@@ -2934,12 +2934,27 @@ document.addEventListener('DOMContentLoaded', function() {
                     .then(window.parseJsonResponseSafe)
                     .then(function(data) {
                         if (data.success) {
-                            showDraftModernAlert('Success: ' + data.message);
-                            if (draftInfo.isNew && draftInfo.id > 0) {
-                                window.location.href = '<?= url('purchases/mapping/draft/') ?>' + draftInfo.id;
-                            } else {
-                                window.location.reload();
+                            resetRollsBtn();
+                            if (Array.isArray(data.items) && typeof window.renderSavedVariantsTable === 'function') {
+                                window.renderSavedVariantsTable(data.items);
                             }
+                            if (draftInfo.isNew && draftInfo.id > 0) {
+                                window.__currentMappingBillId = draftInfo.id;
+                                draftRollsForm.action = '<?= url('purchases/mapping/draft/') ?>' + draftInfo.id + '/add-product';
+                                try { sessionStorage.setItem('mapping_draft_active_tab_' + draftInfo.id, 'tabFabricRollsBtn'); } catch (e) {}
+                                if (window.history && typeof window.history.replaceState === 'function') {
+                                    window.history.replaceState({}, '', '<?= url('purchases/mapping/draft/') ?>' + draftInfo.id);
+                                }
+                            }
+                            const fName = draftRollsForm.querySelector('[name="fabric_name"]');
+                            if (fName) fName.value = '';
+                            draftRollsForm.querySelectorAll('tbody tr').forEach(function (tr, rIdx) {
+                                if (rIdx > 0) { tr.remove(); return; }
+                                tr.querySelectorAll('input').forEach(function (inp) {
+                                    if (!inp.readOnly && inp.type !== 'hidden') inp.value = '';
+                                });
+                            });
+                            showDraftModernAlert('Success: ' + data.message);
                         } else {
                             resetRollsBtn();
                             showDraftModernAlert('Error: ' + (data.message || 'Failed to save rolls.'));
