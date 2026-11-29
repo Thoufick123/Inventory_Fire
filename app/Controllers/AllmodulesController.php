@@ -4178,8 +4178,70 @@ class AllmodulesController {
             $complementaryCatalogHierarchies = array_values(array_unique($complementaryCatalogHierarchies));
         } catch (\Throwable $e) {}
 
+        $categoryHsnMap = [];
+        try {
+            $catHsnRows = Database::fetchAll(
+                "SELECT LOWER(TRIM(COALESCE(c.name, ''))) AS cat_name,
+                        LOWER(TRIM(COALESCE(sc.name, ''))) AS sub_name,
+                        LOWER(TRIM(COALESCE(ssc.name, ''))) AS sub_sub_name,
+                        TRIM(COALESCE(p.hsn_code, '')) AS hsn_code,
+                        p.gst_percentage
+                 FROM products p
+                 LEFT JOIN categories c ON c.id = p.category_id
+                 LEFT JOIN subcategories sc ON sc.id = p.subcategory_id
+                 LEFT JOIN sub_subcategories ssc ON ssc.id = p.sub_subcategory_id
+                 WHERE p.is_active = 1
+                   AND (TRIM(COALESCE(p.hsn_code, '')) <> '' OR p.gst_percentage IS NOT NULL)
+                 ORDER BY p.id DESC"
+            );
+            foreach ($catHsnRows as $chr) {
+                $cName = $chr['cat_name'] ?? '';
+                if ($cName === '') continue;
+                $sName = $chr['sub_name'] ?? '';
+                $ssName = $chr['sub_sub_name'] ?? '';
+                $hsnVal = trim((string)($chr['hsn_code'] ?? ''));
+                $gstVal = $chr['gst_percentage'] !== null ? (float)$chr['gst_percentage'] : null;
+                if ($hsnVal === '' && $gstVal === null) continue;
+                $keys = array_filter([
+                    ($sName !== '' && $ssName !== '') ? "$cName|$sName|$ssName" : '',
+                    $sName !== '' ? "$cName|$sName" : '',
+                    $cName,
+                ]);
+                foreach ($keys as $k) {
+                    if (!isset($categoryHsnMap[$k])) {
+                        $categoryHsnMap[$k] = [
+                            'hsn_code' => $hsnVal,
+                            'gst_rate' => $gstVal,
+                        ];
+                    }
+                }
+            }
+        } catch (\Throwable $e) {}
+        foreach ($hsnList as $hl) {
+            $cName = strtolower(trim((string)($hl['category_name'] ?? '')));
+            if ($cName === '') continue;
+            $sName = strtolower(trim((string)($hl['subcategory_name'] ?? '')));
+            $ssName = strtolower(trim((string)($hl['sub_subcategory_name'] ?? '')));
+            $hsnVal = trim((string)($hl['hsn_code'] ?? ''));
+            $gstVal = isset($hl['gst_rate']) ? (float)$hl['gst_rate'] : null;
+            $keys = array_filter([
+                ($sName !== '' && $ssName !== '') ? "$cName|$sName|$ssName" : '',
+                $sName !== '' ? "$cName|$sName" : '',
+                $cName,
+            ]);
+            foreach ($keys as $k) {
+                if (!isset($categoryHsnMap[$k])) {
+                    $categoryHsnMap[$k] = [
+                        'hsn_code' => $hsnVal,
+                        'gst_rate' => $gstVal,
+                    ];
+                }
+            }
+        }
+
         return [
             'categories'            => $categories,
+            'categoryHsnMap'        => $categoryHsnMap,
             'subcategories'         => $subcategories,
             'subSubcategories'      => $subSubcategories,
             'complementaryCatalogHierarchies' => $complementaryCatalogHierarchies,

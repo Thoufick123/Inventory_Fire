@@ -3045,6 +3045,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const draftMasterSizes = <?= json_encode(array_values(array_filter(array_map(static fn($s) => trim((string)($s['name'] ?? '')), $masterSizes ?? []))), JSON_UNESCAPED_UNICODE) ?>;
     const draftMasterColors = <?= json_encode(array_values(array_filter(array_map(static fn($c) => trim((string)($c['name'] ?? '')), $masterColors ?? []))), JSON_UNESCAPED_UNICODE) ?>;
     const draftHsnList = <?= json_encode($hsnList ?? [], JSON_UNESCAPED_UNICODE) ?>;
+    const draftCategoryHsnMap = <?= json_encode($categoryHsnMap ?? [], JSON_UNESCAPED_UNICODE) ?>;
     const draftCatalogProductsMap = <?= json_encode((static function () use ($existingProducts) {
         $map = [];
         foreach (($existingProducts ?? []) as $ep) {
@@ -3366,6 +3367,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 ssSel.value = '';
             }
             updateCardComplementaryBadge(card);
+            autoFillHsnAndGstForCard(card);
             renderDraftAttributeChips(card);
         } else if (e.target.classList.contains('gen-subcategory')) {
             const card = e.target.closest('.tp-product-card');
@@ -3382,11 +3384,56 @@ document.addEventListener('DOMContentLoaded', function() {
                 ssSel.value = '';
             }
             updateCardComplementaryBadge(card);
+            autoFillHsnAndGstForCard(card);
             renderDraftAttributeChips(card);
         } else if (e.target.classList.contains('gen-subsubcategory')) {
             const card = e.target.closest('.tp-product-card');
             updateCardComplementaryBadge(card);
+            autoFillHsnAndGstForCard(card);
             renderDraftAttributeChips(card);
+        }
+    });
+
+    function autoFillHsnAndGstForCard(card) {
+        if (!card || typeof draftCategoryHsnMap === 'undefined') return;
+        const catSel = card.querySelector('.gen-category');
+        const subSel = card.querySelector('.gen-subcategory');
+        const ssSel = card.querySelector('.gen-subsubcategory');
+        const catOpt = catSel && catSel.selectedIndex >= 0 ? catSel.options[catSel.selectedIndex] : null;
+        const subOpt = subSel && subSel.selectedIndex >= 0 ? subSel.options[subSel.selectedIndex] : null;
+        const ssOpt = ssSel && ssSel.selectedIndex >= 0 ? ssSel.options[ssSel.selectedIndex] : null;
+
+        const cName = catOpt && catOpt.value ? (catOpt.text || '').trim().toLowerCase() : '';
+        if (!cName) return;
+        const sName = subOpt && subOpt.value ? (subOpt.text || '').trim().toLowerCase() : '';
+        const ssName = ssOpt && ssOpt.value ? (ssOpt.text || '').trim().toLowerCase() : '';
+
+        const match =
+            (sName && ssName && draftCategoryHsnMap[${cName}||]) ||
+            (sName && draftCategoryHsnMap[${cName}|]) ||
+            draftCategoryHsnMap[cName] ||
+            null;
+
+        if (!match) return;
+
+        const hsnInp = card.querySelector('.gen-hsn');
+        const gstInp = card.querySelector('.gen-gst');
+        if (hsnInp && match.hsn_code && (hsnInp.value.trim() === '' || hsnInp.dataset.autoFilled === '1')) {
+            hsnInp.value = String(match.hsn_code);
+            hsnInp.dataset.autoFilled = '1';
+        }
+        if (gstInp && match.gst_rate !== null && match.gst_rate !== undefined && (gstInp.value.trim() === '' || gstInp.value.trim() === '0' || gstInp.value.trim() === '5' || gstInp.dataset.autoFilled === '1')) {
+            gstInp.value = String(match.gst_rate);
+            gstInp.dataset.autoFilled = '1';
+            if (typeof updateDraftGstPreview === 'function') {
+                updateDraftGstPreview(card);
+            }
+        }
+    }
+
+    document.addEventListener('input', function (e) {
+        if (e.target.classList.contains('gen-hsn') || e.target.classList.contains('gen-gst')) {
+            e.target.dataset.autoFilled = '0';
         }
     });
 
