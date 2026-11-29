@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * Production Controller
  * Handles all production submodules: Dashboard, Sellers, Catalog, Programs,
@@ -5110,16 +5110,25 @@ class AllmodulesController {
                         Database::execute("ALTER TABLE third_party_mapping_items MODIFY COLUMN variant_id INT(10) UNSIGNED DEFAULT NULL");
                     } catch (\Throwable $e) {}
 
+                    $catCompRow = Database::fetchOne(
+                        "SELECT COALESCE(is_complementary, 0) AS is_complementary FROM third_party_categories WHERE id = ? LIMIT 1",
+                        [$categoryId]
+                    );
+                    $isComplementary = (!empty($variant['is_complementary'])
+                        || !empty($pData['is_complementary'])
+                        || !empty($_POST['is_complementary'])
+                        || !empty($catCompRow['is_complementary'])) ? 1 : 0;
+
                     // Variant ID is generated only at QR Generation time, not during Purchase creation
                     Database::execute(
                         "INSERT INTO third_party_mapping_items
                             (mapping_bill_id, product_id, variant_id, item_name, brand_name, product_code, vendor_sku,
                              quantity, unit, unit_price, mrp, selling_price, gst_rate, gst_mode, gst_type, hsn_code, color, size,
-                             category_id, subcategory_id, sub_subcategory_id)
-                         VALUES (?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             category_id, subcategory_id, sub_subcategory_id, is_complementary)
+                         VALUES (?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         [$mappingBillId, $productId, $pName, ($pBrandName !== '' ? $pBrandName : null), $productCode,
                             $qty, $pUnit, $rate, $mrp, $sellingPrice, $gstRate, $gstMode, $gstType, $hsn, $color ?: null,
-                            $size ?: null, $categoryId, $subcategoryId, $subSubcategoryId]
+                            $size ?: null, $categoryId, $subcategoryId, $subSubcategoryId, $isComplementary]
                     );
                     $vCount++;
                     $totalVariants++;

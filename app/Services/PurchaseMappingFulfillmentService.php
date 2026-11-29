@@ -245,6 +245,8 @@ class PurchaseMappingFulfillmentService {
         Database::ensureColumn('third_party_mapping_items', 'gst_type', "VARCHAR(20) NOT NULL DEFAULT 'BOTH' AFTER gst_mode");
         Database::ensureColumn('third_party_mapping_items', 'weight_kg', "DECIMAL(10,3) DEFAULT NULL AFTER quantity");
         Database::ensureColumn('third_party_mapping_items', 'meters', "DECIMAL(10,3) DEFAULT NULL AFTER weight_kg");
+        Database::ensureColumn('third_party_mapping_items', 'is_complementary', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER sub_subcategory_id');
+        Database::ensureColumn('products', 'is_complementary', 'TINYINT(1) NOT NULL DEFAULT 0');
         Database::ensureColumn('production_purchase_items', 'brand_name', 'VARCHAR(120) DEFAULT NULL AFTER item_name');
 
         // High-Performance Composite Indexes for ERP mapping, purchases, QR and stock ledger
