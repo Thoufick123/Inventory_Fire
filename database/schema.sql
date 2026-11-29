@@ -2618,6 +2618,7 @@ CREATE TABLE IF NOT EXISTS `third_party_mapping_items` (
   `category_id` int(10) unsigned NOT NULL,
   `subcategory_id` int(10) unsigned DEFAULT NULL,
   `sub_subcategory_id` int(10) unsigned DEFAULT NULL,
+  `is_complementary` tinyint(1) NOT NULL DEFAULT 0,
   `qr_generation_id` int(10) unsigned DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),

@@ -4610,6 +4610,8 @@ class AllmodulesController {
 
     public function deleteThirdPartyMappingDraftItem(string $id): void {
         PurchaseMappingFulfillmentService::ensureSchema();
+        $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
+            || (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
         $mappingItemId = (int)$id;
         $cid = currentConcernId();
         $scope = '';
@@ -4698,9 +4700,24 @@ class AllmodulesController {
                 'mapping_bill_id' => $mappingBillId,
             ]);
             Database::commit();
-            Session::flash('success', "Product '{$item['item_name']}' was deleted from the mapping invoice.");
+            $successMsg = "Product '{$item['item_name']}' was deleted from the mapping invoice.";
+            if ($isAjax) {
+                Response::json([
+                    'success' => true,
+                    'message' => $successMsg,
+                    'deleted_id' => $mappingItemId,
+                    'mapping_bill_id' => $mappingBillId,
+                    'items' => $this->fetchMappingDraftItemsForUi($mappingBillId),
+                ]);
+                return;
+            }
+            Session::flash('success', $successMsg);
         } catch (Throwable $e) {
             Database::rollback();
+            if ($isAjax) {
+                Response::json(['success' => false, 'message' => 'Could not delete mapped product: ' . $e->getMessage()], 422);
+                return;
+            }
             Session::flash('error', 'Could not delete mapped product: ' . $e->getMessage());
         }
         Response::redirect(url('purchases/mapping/draft/' . $mappingBillId));
@@ -4842,10 +4859,6 @@ class AllmodulesController {
                     $submittedQty = isset($r['quantity']) ? (float)$r['quantity'] : 0.0;
                     $qty = $submittedQty > 0 ? $submittedQty : (($weightKg > 0) ? $weightKg : ($meters > 0 ? $meters : 1.0));
                     $unit = $submittedQty > 0 ? 'PCS' : (($weightKg > 0) ? 'KGS' : (($meters > 0) ? 'MTR' : 'KGS'));
-
-                    try {
-                        Database::execute("ALTER TABLE third_party_mapping_items MODIFY COLUMN variant_id INT(10) UNSIGNED DEFAULT NULL");
-                    } catch (\Throwable $e) {}
 
                     // Variant ID is generated only at QR Generation time, not during Purchase creation
                     Database::execute(
@@ -5105,10 +5118,6 @@ class AllmodulesController {
                         $subcategoryId = null;
                         $subSubcategoryId = null;
                     }
-
-                    try {
-                        Database::execute("ALTER TABLE third_party_mapping_items MODIFY COLUMN variant_id INT(10) UNSIGNED DEFAULT NULL");
-                    } catch (\Throwable $e) {}
 
                     $catCompRow = Database::fetchOne(
                         "SELECT COALESCE(is_complementary, 0) AS is_complementary FROM third_party_categories WHERE id = ? LIMIT 1",

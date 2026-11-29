@@ -1041,10 +1041,45 @@ document.addEventListener('submit', function (e) {
     if (form.dataset.confirmed === '1') return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    const isSavedItemDelete = /\/purchases\/mapping\/draft\/item\/\d+\/delete\/?$/.test(form.action || '');
     window.showDraftModernConfirm(
         form.dataset.confirmTitle || 'Please Confirm',
         form.dataset.confirmMsg || 'Are you sure?',
         function () {
+            if (isSavedItemDelete) {
+                const row = form.closest('tr.saved-variant-row');
+                const btn = form.querySelector('button[type="submit"]');
+                if (btn) btn.disabled = true;
+                fetch(form.action, {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    },
+                    body: new FormData(form)
+                })
+                .then(window.parseJsonResponseSafe)
+                .then(function (data) {
+                    if (data && data.success) {
+                        if (Array.isArray(data.items) && typeof window.renderSavedVariantsTable === 'function') {
+                            window.renderSavedVariantsTable(data.items);
+                        } else {
+                            if (row) row.remove();
+                            if (typeof window.reindexSavedVariantsTable === 'function') {
+                                window.reindexSavedVariantsTable();
+                            }
+                        }
+                    } else {
+                        if (btn) btn.disabled = false;
+                        window.showDraftModernAlert('Error: ' + (data?.message || 'Could not delete mapped product.'));
+                    }
+                })
+                .catch(function (err) {
+                    if (btn) btn.disabled = false;
+                    window.showDraftModernAlert('Server error: ' + (err?.message || 'Unable to delete product.'));
+                });
+                return;
+            }
             form.dataset.confirmed = '1';
             if (typeof form.requestSubmit === 'function') form.requestSubmit();
             else form.submit();
@@ -1056,25 +1091,112 @@ document.addEventListener('submit', function (e) {
 </script>
 
 <script>
+window.reindexSavedVariantsTable = function () {
+    const tbody = document.querySelector('#savedVariantsTable tbody');
+    const countBadge = document.getElementById('savedVariantsCountBadge');
+    const searchInput = document.getElementById('savedVariantSearch');
+    if (!tbody) return;
+    const rows = Array.from(tbody.querySelectorAll('tr.saved-variant-row'));
+    if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="15" class="text-center text-muted py-4">No products saved yet.</td></tr>';
+        if (countBadge) countBadge.textContent = '0 variants';
+        return;
+    }
+    const q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+    let visible = 0;
+    rows.forEach(function (row, idx) {
+        const slCell = row.querySelector('td:first-child');
+        if (slCell) slCell.textContent = String(idx + 1);
+        const match = !q || (row.dataset.search || '').includes(q);
+        row.style.display = match ? '' : 'none';
+        if (match) visible++;
+    });
+    if (countBadge) {
+        countBadge.textContent = q ? `${visible} / ${rows.length} variants` : `${rows.length} variants`;
+    }
+};
+
+window.renderSavedVariantsTable = function (items) {
+    const tbody = document.querySelector('#savedVariantsTable tbody');
+    if (!tbody) return;
+    if (!Array.isArray(items) || items.length === 0) {
+        tbody.innerHTML = '';
+        window.reindexSavedVariantsTable();
+        return;
+    }
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[ch]);
+    const fmtMoney = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const canEdit = <?= (!$viewOnly && hasPermission('production_purchase_mapping', 'edit')) ? 'true' : 'false' ?>;
+    const canDelete = <?= (!$viewOnly && hasPermission('production_purchase_mapping', 'delete')) ? 'true' : 'false' ?>;
+    const isMoved = <?= ($bill['status'] === 'MOVED' || !empty($bill['purchase_id'])) ? 'true' : 'false' ?>;
+    const draftId = Number(window.__currentMappingBillId || <?= (int)$mappingBillId ?>);
+
+    tbody.innerHTML = items.map(function (item, idx) {
+        const catParts = [item.category_name, item.subcategory_name, item.sub_subcategory_name].filter(Boolean);
+        const isRoll = String(item.item_type || '').toUpperCase() === 'FABRIC_ROLL';
+        const catLabel = catParts.length ? catParts.join(' / ') : (isRoll ? 'Fabric Roll' : '—');
+        const catShort = catLabel.length > 28 ? (catLabel.slice(0, 25) + '...') : catLabel;
+        const isComp = Number(item.resolved_is_complementary || item.is_complementary || 0) === 1;
+        const brandVal = item.resolved_brand_name || item.brand_name || '';
+        const vid = Number(item.variant_id || 0);
+        const qgId = Number(item.qr_generation_id || 0);
+        const stockAdded = Number(item.stock_added || 0) === 1;
+        const searchStr = [
+            item.item_name || '', brandVal, 'vid ' + vid, catLabel,
+            item.color || '', item.size || '', item.hsn_code || '', item.batch_code || ''
+        ].join(' ').trim().toLowerCase();
+
+        const qrBadge = qgId > 0
+            ? `<span class="qr-status-badge-${qgId}">${stockAdded ? '<span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Stocked</span>' : '<span class="badge bg-warning text-dark"><i class="bi bi-clock me-1"></i>Not stocked</span>'}</span>`
+            : '<span class="badge bg-secondary">No QR</span>';
+
+        const qrActionHtml = qgId > 0
+            ? `<div class="btn-group btn-group-sm"><button type="button" class="btn btn-xs btn-outline-dark" data-bs-toggle="modal" data-bs-target="#modalQrBatch_${qgId}" title="View QR in this panel"><i class="bi bi-eye me-1"></i>View QR</button><button type="button" class="btn btn-xs btn-outline-secondary btn-print-tsc-batch" data-generation-id="${qgId}" title="Print Labels"><i class="bi bi-printer"></i></button></div>`
+            : (isMoved
+                ? `<form method="POST" action="<?= url('purchases/mapping/draft/item/') ?>${Number(item.id)}/generate-qr" class="d-inline"><input type="hidden" name="_csrf_token" value="${esc(csrfToken)}"><input type="hidden" name="mapping_bill_id" value="${draftId}"><button class="btn btn-xs btn-outline-info" type="submit"><i class="bi bi-qr-code me-1"></i>Generate QR</button></form>`
+                : '<button class="btn btn-xs btn-outline-secondary" type="button" disabled title="Move to Purchase first to generate QR"><i class="bi bi-lock me-1"></i>Generate QR</button>');
+
+        const editBtnHtml = (canEdit && !stockAdded)
+            ? `<button type="button" class="btn btn-xs btn-outline-primary btn-edit-saved-item" title="Edit saved variant" data-id="${Number(item.id)}" data-name="${esc(item.item_name)}" data-brand="${esc(brandVal)}" data-color="${esc(item.color || '')}" data-size="${esc(item.size || '')}" data-hsn="${esc(item.hsn_code || '')}" data-unit="${esc(item.unit || 'Pieces')}" data-qty="${Number(item.quantity || 0)}" data-rate="${Number(item.unit_price || 0)}" data-mrp="${Number(item.mrp || 0)}" data-selling="${Number(item.selling_price || 0)}" data-gst-type="${esc(item.gst_type || 'BOTH')}" data-gst-rate="${Number(item.gst_rate ?? 5)}" data-gst-mode="${esc(item.gst_mode || 'EXCLUDED')}"><i class="bi bi-pencil"></i></button>`
+            : '';
+
+        const delBtnHtml = (canDelete && !stockAdded)
+            ? `<form method="POST" action="<?= url('purchases/mapping/draft/item/') ?>${Number(item.id)}/delete" class="d-inline js-draft-confirm-form" data-confirm-title="Delete Saved Product" data-confirm-msg="Delete this product and its unposted QR batch? This cannot be undone." data-confirm-btn="Yes, Delete" data-confirm-class="btn-danger"><input type="hidden" name="_csrf_token" value="${esc(csrfToken)}"><button class="btn btn-xs btn-outline-danger" type="submit" title="Delete product from mapping invoice"><i class="bi bi-trash"></i></button></form>`
+            : '';
+
+        return `<tr class="saved-variant-row" data-search="${esc(searchStr)}">
+            <td class="text-center text-muted fw-semibold font-monospace">${idx + 1}</td>
+            <td title="${esc(catLabel)}">${esc(catShort)}${isComp ? '<div class="mt-1"><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-gift-fill me-1"></i>Complementary</span></div>' : ''}</td>
+            <td><strong class="text-dark">${esc(item.item_name)}</strong> <span class="badge bg-secondary-subtle text-secondary border font-monospace ms-1">VID: #${vid}</span></td>
+            <td>${esc(brandVal || '—')}</td>
+            <td>${esc(item.color || '—')}</td>
+            <td>${esc(item.size || '—')}</td>
+            <td class="font-monospace">${esc(item.hsn_code || '—')}</td>
+            <td class="text-end font-monospace fw-semibold">${Number(item.quantity || 0).toFixed(2)}</td>
+            <td>${esc(item.unit || 'PCS')}</td>
+            <td class="text-end font-monospace">${fmtMoney(item.unit_price)}</td>
+            <td class="text-end font-monospace text-success fw-semibold">${fmtMoney(item.mrp)}</td>
+            <td class="text-end font-monospace text-success fw-semibold">${fmtMoney(item.selling_price)}</td>
+            <td>${qrBadge}</td>
+            <td>${qgId > 0 ? `<input type="text" inputmode="numeric" class="form-control form-control-sm text-center qr-print-count-input" data-generation-id="${qgId}" value="1" style="width: 68px;" title="Customize QR label print count">` : '<span class="text-muted small">—</span>'}</td>
+            <td class="text-end">${qrActionHtml} ${editBtnHtml} ${delBtnHtml}</td>
+        </tr>`;
+    }).join('');
+
+    window.reindexSavedVariantsTable();
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     const searchInput = document.getElementById('savedVariantSearch');
     const scrollBox = document.getElementById('savedVariantsScroll');
     const toggleBtn = document.getElementById('toggleSavedVariantsHeight');
-    const countBadge = document.getElementById('savedVariantsCountBadge');
-    const rows = Array.from(document.querySelectorAll('#savedVariantsTable tbody tr.saved-variant-row'));
 
-    if (searchInput && rows.length) {
+    if (searchInput) {
         searchInput.addEventListener('input', () => {
-            const q = searchInput.value.trim().toLowerCase();
-            let visible = 0;
-            rows.forEach(row => {
-                const match = !q || (row.dataset.search || '').includes(q);
-                row.style.display = match ? '' : 'none';
-                if (match) visible++;
-            });
-            if (countBadge) {
-                countBadge.textContent = q ? `${visible} / ${rows.length} variants` : `${rows.length} variants`;
-            }
+            window.reindexSavedVariantsTable();
         });
     }
 
@@ -1645,12 +1767,26 @@ document.addEventListener('DOMContentLoaded', () => {
                 .then(window.parseJsonResponseSafe)
                 .then(function (data) {
                     if (data.success) {
-                        showDraftModernAlert('Success: ' + data.message);
-                        if (draftInfo.isNew && draftInfo.id > 0) {
-                            window.location.href = '<?= url('purchases/mapping/draft/') ?>' + draftInfo.id;
-                        } else {
-                            window.location.reload();
+                        resetBtn();
+                        if (Array.isArray(data.items) && typeof window.renderSavedVariantsTable === 'function') {
+                            window.renderSavedVariantsTable(data.items);
                         }
+                        if (draftInfo.isNew && draftInfo.id > 0) {
+                            window.__currentMappingBillId = draftInfo.id;
+                            form.action = '<?= url('purchases/mapping/draft/') ?>' + draftInfo.id + '/add-product';
+                            if (window.history && typeof window.history.replaceState === 'function') {
+                                window.history.replaceState({}, '', '<?= url('purchases/mapping/draft/') ?>' + draftInfo.id);
+                            }
+                        }
+                        // Clear generated attribute matrix & product name so next product can be added immediately
+                        const nameInp = form.querySelector('.tp-product-name-input');
+                        if (nameInp) nameInp.value = '';
+                        const titleDisp = form.querySelector('.tp-product-title-display');
+                        if (titleDisp) titleDisp.textContent = 'New Product';
+                        form.querySelectorAll('.tp-variant-rows').forEach((tb) => { tb.innerHTML = ''; });
+                        form.querySelectorAll('.gen-matrix-body').forEach((mb) => { mb.innerHTML = ''; });
+                        form.querySelectorAll('.gen-matrix-wrap').forEach((mw) => { mw.classList.add('d-none'); });
+                        showDraftModernAlert('Success: ' + data.message);
                     } else {
                         resetBtn();
                         showDraftModernAlert('Error: ' + (data.message || 'Failed to save products.'));

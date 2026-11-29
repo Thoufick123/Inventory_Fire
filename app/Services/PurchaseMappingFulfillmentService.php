@@ -29,7 +29,7 @@ class PurchaseMappingFulfillmentService {
         if (self::$schemaEnsured) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_pmf_schema_ensured_20261128_source_module'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_pmf_schema_ensured_20261129_complementary'])) {
             self::$schemaEnsured = true;
             return;
         }
@@ -246,6 +246,10 @@ class PurchaseMappingFulfillmentService {
         Database::ensureColumn('third_party_mapping_items', 'weight_kg', "DECIMAL(10,3) DEFAULT NULL AFTER quantity");
         Database::ensureColumn('third_party_mapping_items', 'meters', "DECIMAL(10,3) DEFAULT NULL AFTER weight_kg");
         Database::ensureColumn('third_party_mapping_items', 'is_complementary', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER sub_subcategory_id');
+        try {
+            Database::execute("ALTER TABLE third_party_mapping_items MODIFY COLUMN variant_id INT(10) UNSIGNED DEFAULT NULL");
+        } catch (\Throwable $e) {
+        }
         Database::ensureColumn('products', 'is_complementary', 'TINYINT(1) NOT NULL DEFAULT 0');
         Database::ensureColumn('production_purchase_items', 'brand_name', 'VARCHAR(120) DEFAULT NULL AFTER item_name');
 
@@ -278,7 +282,7 @@ class PurchaseMappingFulfillmentService {
         // Hard-coded default third-party categories are no longer auto-seeded; only catalog-saved categories are used.
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_pmf_schema_ensured_20261128_source_module'] = 1;
+            $_SESSION['_pmf_schema_ensured_20261129_complementary'] = 1;
         }
         self::$schemaEnsured = true;
     }

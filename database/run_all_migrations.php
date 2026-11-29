@@ -843,6 +843,13 @@ if (file_exists($prePurchaseMappingMigration)) {
     $db->exec(file_get_contents($prePurchaseMappingMigration));
 }
 
+// Migration 27: Add is_complementary to third_party_mapping_items and products.
+echo "  Applying 2026_11_29_add_is_complementary_to_third_party_mapping_items.sql...\n";
+$mappingComplementaryMigration = BASE_PATH . '/database/migrations/2026_11_29_add_is_complementary_to_third_party_mapping_items.sql';
+if (file_exists($mappingComplementaryMigration)) {
+    $db->exec(file_get_contents($mappingComplementaryMigration));
+}
+
 // -------------------------------------------------------------
 // STEP 6: SEED PERMISSIONS & BIND TO SUPER ADMIN
 // -------------------------------------------------------------
