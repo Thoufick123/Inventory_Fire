@@ -3409,8 +3409,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const ssName = ssOpt && ssOpt.value ? (ssOpt.text || '').trim().toLowerCase() : '';
 
         const match =
-            (sName && ssName && draftCategoryHsnMap[${cName}||]) ||
-            (sName && draftCategoryHsnMap[${cName}|]) ||
+            (sName && ssName && draftCategoryHsnMap[`${cName}|${sName}|${ssName}`]) ||
+            (sName && draftCategoryHsnMap[`${cName}|${sName}`]) ||
             draftCategoryHsnMap[cName] ||
             null;
 
