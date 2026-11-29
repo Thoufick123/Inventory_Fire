@@ -608,9 +608,9 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             $item['sub_subcategory_name'] ?? ''
                         ]);
                         $isFabricRollItem = strtoupper((string)($item['item_type'] ?? '')) === 'FABRIC_ROLL';
-                        $catLabel = $catParts ? implode(' / ', $catParts) : ($isFabricRollItem ? 'Fabric Roll' : '—');
+                        $catLabel = $isFabricRollItem ? 'Fabric Roll' : ($catParts ? implode(' / ', $catParts) : '—');
                         $hierKey = strtolower(trim((string)($item['category_name'] ?? ''))) . '|' . strtolower(trim((string)($item['subcategory_name'] ?? ''))) . '|' . strtolower(trim((string)($item['sub_subcategory_name'] ?? '')));
-                        $isCompItem = !empty($item['resolved_is_complementary']) || !empty($item['is_complementary']) || in_array($hierKey, $complementaryCatalogHierarchies ?? [], true);
+                        $isCompItem = !$isFabricRollItem && (!empty($item['resolved_is_complementary']) || !empty($item['is_complementary']) || in_array($hierKey, $complementaryCatalogHierarchies ?? [], true));
                         $searchText = strtolower(trim(implode(' ', [
                             $item['item_name'] ?? '',
                             $item['brand_name'] ?? '',
@@ -1137,9 +1137,9 @@ window.renderSavedVariantsTable = function (items) {
     tbody.innerHTML = items.map(function (item, idx) {
         const catParts = [item.category_name, item.subcategory_name, item.sub_subcategory_name].filter(Boolean);
         const isRoll = String(item.item_type || '').toUpperCase() === 'FABRIC_ROLL';
-        const catLabel = catParts.length ? catParts.join(' / ') : (isRoll ? 'Fabric Roll' : '—');
+        const catLabel = isRoll ? 'Fabric Roll' : (catParts.length ? catParts.join(' / ') : '—');
         const catShort = catLabel.length > 28 ? (catLabel.slice(0, 25) + '...') : catLabel;
-        const isComp = Number(item.resolved_is_complementary || item.is_complementary || 0) === 1;
+        const isComp = !isRoll && Number(item.resolved_is_complementary || item.is_complementary || 0) === 1;
         const brandVal = item.resolved_brand_name || item.brand_name || '';
         const vid = Number(item.variant_id || 0);
         const qgId = Number(item.qr_generation_id || 0);

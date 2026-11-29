@@ -4889,7 +4889,7 @@ class AllmodulesController {
                     $productCode = (string)$product['code'];
                 }
 
-                $rollCategoryId = !empty($_POST['roll_category_id']) ? (int)$_POST['roll_category_id'] : 1;
+                $rollCategoryId = !empty($_POST['roll_category_id']) ? (int)$_POST['roll_category_id'] : 0;
                 $rollSubcategoryId = !empty($_POST['roll_subcategory_id']) ? (int)$_POST['roll_subcategory_id'] : null;
                 $rollSubSubcategoryId = !empty($_POST['roll_sub_subcategory_id']) ? (int)$_POST['roll_sub_subcategory_id'] : null;
                 $rollBrandName = mb_strtoupper(trim((string)($_POST['brand_name'] ?? '')));
@@ -5279,10 +5279,13 @@ class AllmodulesController {
         }
         return Database::fetchAll(
             "SELECT mi.*, pv.sku AS variant_sku, pv.variant_code, qg.batch_code,
-                    qg.stock_added, c.name AS category_name, sc.name AS subcategory_name,
-                    ssc.name AS sub_subcategory_name,
+                    qg.stock_added,
+                    CASE WHEN mi.item_type = 'FABRIC_ROLL' THEN NULL ELSE c.name END AS category_name,
+                    CASE WHEN mi.item_type = 'FABRIC_ROLL' THEN NULL ELSE sc.name END AS subcategory_name,
+                    CASE WHEN mi.item_type = 'FABRIC_ROLL' THEN NULL ELSE ssc.name END AS sub_subcategory_name,
                     COALESCE(NULLIF(mi.brand_name, ''), b.name, '') AS resolved_brand_name,
-                    (CASE WHEN COALESCE(mi.is_complementary, 0) = 1
+                    (CASE WHEN mi.item_type = 'FABRIC_ROLL' THEN 0
+                          WHEN COALESCE(mi.is_complementary, 0) = 1
                            OR COALESCE(c.is_complementary, 0) = 1
                            OR COALESCE(p.is_complementary, 0) = 1
                            OR EXISTS (
