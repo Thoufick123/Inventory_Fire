@@ -54,13 +54,6 @@ class PurchaseMappingFulfillmentService {
         try {
             if (Database::fetchOne("SHOW TABLES LIKE 'third_party_mapping_bills'")) {
                 Database::ensureColumn('third_party_mapping_bills', 'source_module', "VARCHAR(32) NOT NULL DEFAULT 'QR_GENERATION' AFTER status");
-                Database::execute(
-                    "UPDATE third_party_mapping_bills mb
-                     INNER JOIN production_purchases pp ON pp.id = mb.purchase_id
-                     SET mb.source_module = 'PURCHASE'
-                     WHERE mb.source_module = 'QR_GENERATION'
-                       AND COALESCE(pp.notes, '') NOT LIKE 'Created from Purchase Item Mapping Invoice%'"
-                );
             }
         } catch (\Throwable $e) {}
         Database::execute("CREATE TABLE IF NOT EXISTS third_party_categories (

@@ -6793,7 +6793,9 @@ class AllmodulesController {
         $categories = Database::fetchAll(
             "SELECT id, name, code FROM third_party_categories WHERE is_active = 1 ORDER BY name ASC"
         );
-        $draftConds = ["COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION'"];
+        $draftConds = [
+            "(COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION' OR EXISTS (SELECT 1 FROM third_party_mapping_items tmi_p LEFT JOIN qr_generations q_p ON q_p.id = tmi_p.qr_generation_id WHERE tmi_p.mapping_bill_id = mb.id AND (tmi_p.qr_generation_id IS NULL OR COALESCE(q_p.stock_added, 0) = 0)))"
+        ];
         $draftParams = [];
         if ($cid !== null) {
             $draftConds[] = $cid === 1

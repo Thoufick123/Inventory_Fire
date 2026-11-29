@@ -408,7 +408,13 @@ class VariantService {
         }
 
         if (!empty($filters['hide_unstocked_deferred'])) {
-            $sql .= " AND (COALESCE(p.variants_deferred, 0) = 0 OR pv.is_active = 1)";
+            $sql .= " AND (COALESCE(p.variants_deferred, 0) = 0 OR pv.is_active = 1)
+                      AND (
+                          UPPER(COALESCE(p.source_type, '')) <> 'EXTERNAL_PURCHASE'
+                          OR EXISTS (SELECT 1 FROM qr_generations qg WHERE qg.variant_id = pv.id)
+                          OR EXISTS (SELECT 1 FROM qr_generation_items qgi WHERE qgi.variant_id = pv.id)
+                          OR EXISTS (SELECT 1 FROM stock_balances sb WHERE sb.variant_id = pv.id AND sb.quantity > 0)
+                      )";
         }
 
         if (!empty($filters['color_id'])) {
