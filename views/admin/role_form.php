@@ -51,7 +51,6 @@ foreach ($hierarchicalModules as $m) {
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h1 class="h3 mb-0 fw-bold"><?= $isEdit ? 'Edit Role: ' . e($role['name'] ?? '') : 'Add New Role' ?></h1>
-            <div class="text-muted small mt-1">Define the role and assign View, Create, Edit, or Delete access by module.</div>
         </div>
         <div>
             <a href="<?= url('admin/roles') ?>" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
@@ -116,9 +115,8 @@ foreach ($hierarchicalModules as $m) {
                             <div>
                                 <label class="form-label fw-semibold mb-0 d-flex align-items-center gap-1.5">
                                     <i class="bi bi-buildings text-primary"></i>
-                                    <span>Business Concern Scope &amp; Availability</span>
+                                    <span> Business Concern Scope &amp; Availability</span>
                                 </label>
-                                <div class="text-muted small">Specify whether this role can be assigned to staff across all concerns or is restricted to specific business entities.</div>
                             </div>
                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill">
                                 <i class="bi bi-shield-check me-1"></i>Multi-Entity Scoped
@@ -162,7 +160,7 @@ foreach ($hierarchicalModules as $m) {
                                 <div>
                                     <label class="form-label fw-bold small text-uppercase text-dark mb-0 d-flex align-items-center gap-1.5">
                                         <i class="bi bi-buildings-fill text-primary"></i>
-                                        <span>Select Permitted Business Entities</span>
+                                        <span> Select Permitted Business Entities</span>
                                     </label>
                                     <div class="text-muted small">Click a concern card to grant or revoke role availability for that entity.</div>
                                 </div>

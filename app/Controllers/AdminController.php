@@ -1480,6 +1480,11 @@ class AdminController {
         Response::view('admin.role_view', [
             'pageTitle'           => 'View Role: ' . $role['name'],
             'activeMenu'          => 'roles',
+            'breadcrumb'          => [
+                ['label' => 'Staff', 'url' => url('admin/staff?department=all')],
+                ['label' => 'Roles & Permissions', 'url' => url('admin/roles')],
+                ['label' => '#' . (int)$role['id']],
+            ],
             'role'                => $role,
             'rolePermissions'     => Role::getRolePermissionIds((int)$id),
             'hierarchicalModules' => Role::getHierarchicalPermissions(),
