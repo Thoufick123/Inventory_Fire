@@ -833,7 +833,6 @@ class Role {
                 'submodules' => [
                     'audit'         => ['name' => 'Audit Logs', 'icon' => 'bi-journal-text', 'desc' => 'System activity log, user IP address, and change timestamps', 'department' => 'ALL'],
                     'settings'      => ['name' => 'Settings', 'icon' => 'bi-sliders', 'desc' => 'Inventory rules, security policies, theme colors, and data backup', 'department' => 'ALL'],
-                    'notifications' => ['name' => 'Notifications', 'icon' => 'bi-bell', 'desc' => 'View, read, and clear system notifications', 'department' => 'ALL'],
                 ]
             ]
         ];
