@@ -583,15 +583,21 @@ class AllmodulesBillingController
         }
 
         if (!$isVariantLookupNeedle) {
+            $activeCidSearch = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
             $billedTagParams = [$needle];
             $billExclusion = '';
             if ($billId > 0) {
-                $billExclusion = ' AND bill_id <> ?';
+                $billExclusion .= ' AND pbit.bill_id <> ?';
                 $billedTagParams[] = $billId;
             }
+            if ($activeCidSearch > 0) {
+                $billExclusion .= ' AND COALESCE(pb.concern_id, 1) = ?';
+                $billedTagParams[] = $activeCidSearch;
+            }
             $billedTag = Database::fetchOne(
-                "SELECT id FROM production_bill_item_tags
-                 WHERE UPPER(TRIM(tag_code)) = ?{$billExclusion}
+                "SELECT pbit.id FROM production_bill_item_tags pbit
+                 JOIN production_bills pb ON pb.id = pbit.bill_id
+                 WHERE UPPER(TRIM(pbit.tag_code)) = ?{$billExclusion}
                  LIMIT 1",
                 $billedTagParams
             );
@@ -919,12 +925,12 @@ class AllmodulesBillingController
             ], $cidFilterParams));
 
             if (!empty($directQcRows)) {
-                $soldFallbackRows = Database::fetchAll(
-                    $billId > 0
-                        ? "SELECT tag_code FROM production_bill_item_tags WHERE bill_id <> ?"
-                        : "SELECT tag_code FROM production_bill_item_tags",
-                    $billId > 0 ? [$billId] : []
-                );
+                $activeCidFb = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+                $fbSql = "SELECT pbit.tag_code FROM production_bill_item_tags pbit JOIN production_bills pb ON pb.id = pbit.bill_id WHERE 1=1";
+                $fbParams = [];
+                if ($billId > 0) { $fbSql .= " AND pbit.bill_id <> ?"; $fbParams[] = $billId; }
+                if ($activeCidFb > 0) { $fbSql .= " AND COALESCE(pb.concern_id, 1) = ?"; $fbParams[] = $activeCidFb; }
+                $soldFallbackRows = Database::fetchAll($fbSql, $fbParams);
                 $soldFallbackMap = array_fill_keys(array_map(
                     static fn(array $r): string => strtoupper(trim((string)$r['tag_code'])),
                     $soldFallbackRows
@@ -1028,12 +1034,11 @@ class AllmodulesBillingController
                     $sellingPrice = 0.00;
                 }
 
-                $soldBalRows = Database::fetchAll(
-                    $billId > 0
-                        ? "SELECT tag_code FROM production_bill_item_tags WHERE bill_id <> ?"
-                        : "SELECT tag_code FROM production_bill_item_tags",
-                    $billId > 0 ? [$billId] : []
-                );
+                $sbTagSql = "SELECT pbit.tag_code FROM production_bill_item_tags pbit JOIN production_bills pb ON pb.id = pbit.bill_id WHERE 1=1";
+                $sbTagParams = [];
+                if ($billId > 0) { $sbTagSql .= " AND pbit.bill_id <> ?"; $sbTagParams[] = $billId; }
+                if ($activeCidForBills > 0) { $sbTagSql .= " AND COALESCE(pb.concern_id, 1) = ?"; $sbTagParams[] = $activeCidForBills; }
+                $soldBalRows = Database::fetchAll($sbTagSql, $sbTagParams);
                 $soldBalMap = array_fill_keys(array_map(
                     static fn(array $r): string => strtoupper(trim((string)$r['tag_code'])),
                     $soldBalRows
@@ -1236,6 +1241,11 @@ class AllmodulesBillingController
         }
 
         $wild = '%' . $query . '%';
+        $cid = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+        $concernSql = $cid > 0 ? ($cid === 1 ? " AND (concern_id = 1 OR concern_id IS NULL)" : " AND concern_id = ?") : '';
+        $params = [$wild, $wild, $wild, $wild];
+        if ($cid > 1) $params[] = $cid;
+
         $sql = "SELECT 
                     COALESCE(NULLIF(customer_phone, ''), company_phone) AS phone,
                     COALESCE(NULLIF(customer_name, ''), company_name) AS name,
@@ -1250,12 +1260,12 @@ class AllmodulesBillingController
                     MAX(id) AS last_bill_id
                 FROM production_bills
                 WHERE (customer_phone LIKE ? OR company_phone LIKE ? OR customer_name LIKE ? OR company_name LIKE ?)
-                  AND (customer_phone IS NOT NULL AND customer_phone <> '' OR company_phone IS NOT NULL AND company_phone <> '')
+                  AND (customer_phone IS NOT NULL AND customer_phone <> '' OR company_phone IS NOT NULL AND company_phone <> ''){$concernSql}
                 GROUP BY phone
                 ORDER BY purchase_count DESC, last_bill_id DESC
                 LIMIT 8";
 
-        $customers = Database::fetchAll($sql, [$wild, $wild, $wild, $wild]);
+        $customers = Database::fetchAll($sql, $params);
         Response::jsonSuccess('Matches', ['customers' => $customers]);
     }
 
@@ -1270,13 +1280,18 @@ class AllmodulesBillingController
             return;
         }
 
+        $cid = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+        $concernSql = $cid > 0 ? ($cid === 1 ? " AND (concern_id = 1 OR concern_id IS NULL)" : " AND concern_id = ?") : '';
+        $histParams = [$phone, $phone];
+        if ($cid > 1) $histParams[] = $cid;
+
         $bills = Database::fetchAll(
             "SELECT id, bill_number, bill_date, buyer_type, customer_name, company_name, 
                     payment_method, total_amount, staff_name, created_at
              FROM production_bills 
-             WHERE customer_phone = ? OR company_phone = ? 
+             WHERE (customer_phone = ? OR company_phone = ?){$concernSql} 
              ORDER BY bill_date DESC, id DESC LIMIT 15",
-            [$phone, $phone]
+            $histParams
         );
 
         foreach ($bills as &$b) {
@@ -1302,8 +1317,8 @@ class AllmodulesBillingController
                 COALESCE(SUM(total_amount), 0) AS lifetime_spent,
                 MAX(bill_date) AS last_order_date
              FROM production_bills
-             WHERE customer_phone = ? OR company_phone = ?",
-            [$phone, $phone]
+             WHERE (customer_phone = ? OR company_phone = ?){$concernSql}",
+            $histParams
         );
 
         Response::jsonSuccess('Customer History', [
@@ -2880,11 +2895,17 @@ class AllmodulesBillingController
                     ]
                 );
                 $billItemId = (int)Database::lastInsertId();
-                foreach ($item['tags'] as $tag) {
-                    Database::execute(
-                        "INSERT INTO production_bill_item_tags (bill_id, bill_item_id, qc_item_id, tag_code) VALUES (?, ?, ?, ?)",
-                        [$billId, $billItemId, $stock['qc_item_id'], $tag]
-                    );
+                $isSharedVariantTag = ((int)($stock['qc_item_id'] ?? 0) === 0 && (int)$item['quantity'] > count($item['tags']));
+                if (!$isSharedVariantTag) {
+                    foreach ($item['tags'] as $tag) {
+                        if (preg_match('/^V0*[1-9]\d*$/i', trim((string)$tag))) {
+                            continue;
+                        }
+                        Database::execute(
+                            "INSERT INTO production_bill_item_tags (bill_id, bill_item_id, qc_item_id, tag_code) VALUES (?, ?, ?, ?)",
+                            [$billId, $billItemId, $stock['qc_item_id'], $tag]
+                        );
+                    }
                 }
 
                 // Inventory integration: Deduct stock from stock_balances immediately for all POS bills (Customer, B2B Company, Direct)

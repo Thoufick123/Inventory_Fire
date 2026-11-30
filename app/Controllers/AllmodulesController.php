@@ -21875,18 +21875,28 @@ class AllmodulesController {
             }
         }
 
-        // Fetch all billed piece tags from POS billing to deduct from in-stock inventory
+        // Fetch all billed quantities from POS billing (concern-scoped) to deduct from in-stock inventory
+        $billedParams = [];
+        $billedConcernSql = '';
+        if (!empty($activeCid)) {
+            $billedConcernSql = ((int)$activeCid === 1)
+                ? " AND (pb.concern_id = 1 OR pb.concern_id IS NULL)"
+                : " AND pb.concern_id = ?";
+            if ((int)$activeCid !== 1) {
+                $billedParams[] = (int)$activeCid;
+            }
+        }
         $billedCountsSql = "
             SELECT COALESCE(qi.qc_batch_id, 0) as qc_batch_id,
                    COALESCE(pbi.variant_id, qi.variant_id, 0) as variant_id,
-                   COUNT(pbit.id) as billed_qty
-            FROM production_bill_item_tags pbit
-            JOIN production_bill_items pbi ON pbit.bill_item_id = pbi.id
-            LEFT JOIN qc_items qi ON pbit.qc_item_id = qi.id
-            JOIN production_bills pb ON pbit.bill_id = pb.id
-            GROUP BY qi.qc_batch_id, COALESCE(pbi.variant_id, qi.variant_id, 0)
+                   COALESCE(SUM(pbi.quantity), 0) as billed_qty
+            FROM production_bill_items pbi
+            JOIN production_bills pb ON pbi.bill_id = pb.id
+            LEFT JOIN qc_items qi ON pbi.qc_item_id = qi.id
+            WHERE 1=1{$billedConcernSql}
+            GROUP BY COALESCE(qi.qc_batch_id, 0), COALESCE(pbi.variant_id, qi.variant_id, 0)
         ";
-        $allBilledCounts = Database::fetchAll($billedCountsSql);
+        $allBilledCounts = Database::fetchAll($billedCountsSql, $billedParams);
         $billedByQC = [];
         $billedByVariant = [];
         $billedByVariantUnlinked = [];
@@ -22584,6 +22594,11 @@ class AllmodulesController {
                     }
                     $bRow = Database::fetchOne($billedCheckSql, $billedParams);
                     $itemBilledQty = (int)($bRow['cnt'] ?? 0);
+                }
+                if ($itemBilledQty < $recQty && $vId > 0 && !empty($billedByVariantUnlinked[$vId])) {
+                    $takeUnlinked = min($recQty - $itemBilledQty, (int)$billedByVariantUnlinked[$vId]);
+                    $itemBilledQty += $takeUnlinked;
+                    $billedByVariantUnlinked[$vId] -= $takeUnlinked;
                 }
                 $itemRemainingQty = max(0, $recQty - $itemBilledQty);
 
