@@ -79,6 +79,26 @@
         font-size: 1.35rem !important;
     }
 }
+
+#inwardSearchGroup {
+    min-height: 34px;
+    overflow: hidden;
+    border: 1px solid #ced4da;
+    border-radius: 0.375rem;
+    background: #fff;
+}
+#inwardSearchGroup:focus-within {
+    border-color: #86b7fe;
+    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.15);
+}
+#inwardSearchGroup .input-group-text,
+#inwardSearchGroup .form-control {
+    min-height: 32px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
 </style>
 <div class="inward-wrapper">
 <?php
@@ -230,7 +250,7 @@ $canVerify = hasPermission('inward', 'verify');
                         <!-- Search Filter -->
                         <div class="col-12 col-sm-6 col-lg-7">
                             <label class="form-label small fw-semibold text-muted mb-1">Search Filter</label>
-                            <div class="input-group input-group-sm">
+                            <div class="input-group input-group-sm" id="inwardSearchGroup">
                                 <span class="input-group-text bg-white"><i class="bi bi-search text-secondary"></i></span>
                                 <input type="text" name="search" id="mainInwardSearch" class="form-control form-control-sm" placeholder="Search batch, unit, vehicle..." value="<?= e($search ?? '') ?>" autocomplete="off">
                             </div>
@@ -1300,7 +1320,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div class="timeline-wrapper position-relative ps-4 border-start border-3 border-primary ms-3">
                 `;
 
-                // 1. Program & Unit Assignment
+                               // 1. Program & Unit Assignment
                 html += `
                     <div class="timeline-step position-relative mb-4">
                         <span class="timeline-icon position-absolute rounded-circle bg-primary text-white d-flex align-items-center justify-content-center shadow-sm" style="width:34px; height:34px; left:-38px; top:0;">
