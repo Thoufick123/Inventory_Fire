@@ -395,6 +395,10 @@ $canVerify = hasPermission('inward', 'verify');
                                                                 <i class="bi bi-trash"></i>
                                                             </button>
                                                         </form>
+                                                    <?php else: ?>
+                                                        <button type="button" class="btn btn-sm btn-outline-secondary" title="No inward receipt to delete yet" aria-label="No inward receipt to delete yet" disabled>
+                                                            <i class="bi bi-trash"></i>
+                                                        </button>
                                                     <?php endif; ?>
                                                     <a href="<?= url('warehouse/inward/view/' . $b['id']) ?>" class="btn btn-sm <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? ($bIsPartial ? 'btn-warning text-dark fw-bold' : 'btn-primary fw-semibold') : 'btn-outline-primary' ?>">
                                                         <i class="bi <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? 'bi-qr-code-scan' : 'bi-eye' ?> me-1"></i>
@@ -489,10 +493,6 @@ $canVerify = hasPermission('inward', 'verify');
                                         <td>
                                             <?php if ($isRec): ?>
                                                 <span class="badge bg-success">RECEIVED</span>
-                                                <?php if (!empty($co['inwarded_at'])): ?>
-                                                    <div class="text-muted" style="font-size: 0.72rem;"><?= e(date('d M Y H:i', strtotime($co['inwarded_at']))) ?></div>
-                                                <?php endif; ?>
-                                            <?php else: ?>
                                                 <span class="badge bg-warning text-dark">PENDING</span>
                                             <?php endif; ?>
                                         </td>
