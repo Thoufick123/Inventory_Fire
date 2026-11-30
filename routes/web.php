@@ -700,18 +700,19 @@ class Router {
         $this->post('system/backup/send-email/{id}', 'SystemController', 'emailSpecificBackup', ['AuthMiddleware', ['PermissionMiddleware', $backupCreatePerms]]);
 
         // Multi-Concern Enterprise Architecture (concern.pdf)
-        $this->get('admin/concerns', 'ConcernController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);
-        $this->get('admin/concerns/create', 'ConcernController', 'create', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);
-        $this->post('admin/concerns/store', 'ConcernController', 'store', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);
-        $this->get('admin/concerns/edit/{id}', 'ConcernController', 'edit', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);
-        $this->post('admin/concerns/update/{id}', 'ConcernController', 'update', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);
-        $this->post('admin/concerns/assign-staff/{id}', 'ConcernController', 'assignStaff', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);
-        $this->post('admin/concerns/quick-create-staff', 'ConcernController', 'quickCreateStaff', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);
-        $this->get('admin/concerns/modules/{id}', 'ConcernController', 'modules', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);
-        $this->post('admin/concerns/modules/{id}', 'ConcernController', 'updateModules', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);
-        $this->get('admin/concerns/toggle/{id}', 'ConcernController', 'toggleStatus', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);
-        $this->post('admin/concerns/toggle/{id}', 'ConcernController', 'toggleStatus', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);
-        $this->post('admin/concerns/delete/{id}', 'ConcernController', 'delete', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);
+        $this->get('admin/concerns', 'ConcernController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'view']]);
+        $this->get('admin/concerns/view/{id}', 'ConcernController', 'viewConcern', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'view']]);
+        $this->get('admin/concerns/create', 'ConcernController', 'create', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'create']]);
+        $this->post('admin/concerns/store', 'ConcernController', 'store', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'create']]);
+        $this->get('admin/concerns/edit/{id}', 'ConcernController', 'edit', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'edit']]);
+        $this->post('admin/concerns/update/{id}', 'ConcernController', 'update', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'edit']]);
+        $this->post('admin/concerns/assign-staff/{id}', 'ConcernController', 'assignStaff', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'edit']]);
+        $this->post('admin/concerns/quick-create-staff', 'ConcernController', 'quickCreateStaff', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'edit']]);
+        $this->get('admin/concerns/modules/{id}', 'ConcernController', 'modules', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'view']]);
+        $this->post('admin/concerns/modules/{id}', 'ConcernController', 'updateModules', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'edit']]);
+        $this->get('admin/concerns/toggle/{id}', 'ConcernController', 'toggleStatus', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'edit']]);
+        $this->post('admin/concerns/toggle/{id}', 'ConcernController', 'toggleStatus', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'edit']]);
+        $this->post('admin/concerns/delete/{id}', 'ConcernController', 'delete', ['AuthMiddleware', ['PermissionMiddleware', 'concerns', 'delete']]);
         $this->get('system/concerns/switch/{id}', 'ConcernController', 'switch', ['AuthMiddleware']);
     }
 }

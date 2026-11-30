@@ -5486,25 +5486,48 @@ class AllmodulesController {
         } catch (\Throwable $e) {}
 
         $sourceModule = $fromMappingCreate ? 'QR_GENERATION' : 'PURCHASE';
-        if ($invoiceDate !== '') {
-            Database::execute(
-                "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, invoice_date, purchase_id, status, source_module, created_by)
-                 VALUES (?, ?, ?, ?, ?, 'DRAFT', ?, ?)",
-                [$cid, $sellerId, $invoiceNumber, $invoiceDate, ($purchaseId > 0 ? $purchaseId : null), $sourceModule, $userId ?: null]
-            );
-        } else {
-            Database::execute(
-                "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, purchase_id, status, source_module, created_by)
-                 VALUES (?, ?, ?, ?, 'DRAFT', ?, ?)",
-                [$cid, $sellerId, $invoiceNumber, ($purchaseId > 0 ? $purchaseId : null), $sourceModule, $userId ?: null]
-            );
+        try {
+            if ($invoiceDate !== '') {
+                Database::execute(
+                    "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, invoice_date, purchase_id, status, source_module, created_by)
+                     VALUES (?, ?, ?, ?, ?, 'DRAFT', ?, ?)",
+                    [$cid, $sellerId, $invoiceNumber, $invoiceDate, ($purchaseId > 0 ? $purchaseId : null), $sourceModule, $userId ?: null]
+                );
+            } else {
+                Database::execute(
+                    "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, purchase_id, status, source_module, created_by)
+                     VALUES (?, ?, ?, ?, 'DRAFT', ?, ?)",
+                    [$cid, $sellerId, $invoiceNumber, ($purchaseId > 0 ? $purchaseId : null), $sourceModule, $userId ?: null]
+                );
+            }
+            $newId = (int)Database::lastInsertId();
+            if ($newId <= 0) {
+                $row = Database::fetchOne(
+                    "SELECT id FROM third_party_mapping_bills
+                     WHERE seller_id = ? AND concern_id = ? AND UPPER(TRIM(invoice_number)) = UPPER(TRIM(?)) AND status = 'DRAFT'
+                     ORDER BY id DESC LIMIT 1",
+                    [$sellerId, $cid, $invoiceNumber]
+                );
+                $newId = (int)($row['id'] ?? 0);
+            }
+            if ($newId <= 0) {
+                Response::json([
+                    'success' => false,
+                    'message' => 'Draft record was inserted without a valid ID (check AUTO_INCREMENT on third_party_mapping_bills.id).',
+                ], 500);
+                return;
+            }
+            Response::json([
+                'success' => true,
+                'mapping_bill_id' => $newId,
+                'items' => [],
+            ]);
+        } catch (\Throwable $e) {
+            Response::json([
+                'success' => false,
+                'message' => 'Failed to create mapping invoice draft: ' . $e->getMessage(),
+            ], 500);
         }
-        $newId = (int)Database::lastInsertId();
-        Response::json([
-            'success' => true,
-            'mapping_bill_id' => $newId,
-            'items' => [],
-        ]);
     }
 
     public function ajaxPurchaseMappingDraftItems(string $id): void {

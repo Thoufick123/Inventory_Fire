@@ -62,8 +62,8 @@ class ConcernController {
     /**
      * Check if user is authorized to manage concerns.
      */
-    private function authorizeAdmin(): void {
-        if (!isSuperAdmin() && !hasPermission('settings', 'view')) {
+    private function authorizeAdmin(string $action = 'view'): void {
+        if (!isSuperAdmin() && !hasPermission('concerns', $action)) {
             Session::flash('error', 'Unauthorized access to Concern Management.');
             Response::redirect(url('admin/dashboard'));
             exit;
@@ -74,8 +74,7 @@ class ConcernController {
      * List all concerns.
      */
     public function index(): void {
-        $this->authorizeAdmin();
-
+        $this->authorizeAdmin('view');
         $search = trim($_GET['search'] ?? '');
         $statusFilter = $_GET['status'] ?? '';
 
@@ -174,10 +173,62 @@ class ConcernController {
     }
 
     /**
+     * View a single concern (read-only detail page).
+     */
+    public function viewConcern(string $id): void {
+        $this->authorizeAdmin('view');
+
+        $concern = Database::fetchOne("SELECT * FROM concerns WHERE id = ?", [(int)$id]);
+        if (!$concern) {
+            Response::redirect(url('admin/concerns'), 'error', 'Concern not found.');
+            return;
+        }
+
+        // Assigned staff with role info
+        $assignedStaff = Database::fetchAll("
+            SELECT u.id, u.full_name, u.username, u.email, u.phone, u.is_active, u.department,
+                   r.name AS role_name,
+                   uc.is_default
+            FROM user_concerns uc
+            JOIN users u ON u.id = uc.user_id
+            LEFT JOIN roles r ON r.id = u.role_id
+            WHERE uc.concern_id = ?
+            ORDER BY uc.is_default DESC, u.full_name ASC
+        ", [(int)$id]);
+
+        // Enabled modules
+        $enabledModules = Database::fetchAll("
+            SELECT module_key FROM concern_modules
+            WHERE concern_id = ? AND is_enabled = 1
+        ", [(int)$id]);
+        $enabledModuleKeys = array_column($enabledModules, 'module_key');
+
+        // Production units count
+        $unitCount = (int)Database::fetchColumn(
+            "SELECT COUNT(*) FROM production_units WHERE concern_id = ?", [(int)$id]
+        );
+
+        Response::view('admin.concerns.view', [
+            'pageTitle'          => 'View Concern: ' . $concern['name'],
+            'activeModule'       => 'concerns',
+            'activeMenu'         => 'concerns-list',
+            'concern'            => $concern,
+            'assignedStaff'      => $assignedStaff,
+            'enabledModuleKeys'  => $enabledModuleKeys,
+            'unitCount'          => $unitCount,
+            'breadcrumb'         => [
+                ['label' => 'Dashboard', 'url' => url('admin/dashboard')],
+                ['label' => 'Concerns',  'url' => url('admin/concerns')],
+                ['label' => e($concern['name'])],
+            ],
+        ]);
+    }
+
+    /**
      * Concern registration form.
      */
     public function create(): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('create');
 
         $roles = Role::getActive();
 
@@ -198,7 +249,7 @@ class ConcernController {
      * Store new concern.
      */
     public function store(): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('create');
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             Response::redirect(url('admin/concerns'));
@@ -341,7 +392,7 @@ class ConcernController {
      * Edit concern form.
      */
     public function edit(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('edit');
 
         $concernId = (int)$id;
         $concern = Database::fetchOne("SELECT * FROM concerns WHERE id = ?", [$concernId]);
@@ -368,7 +419,7 @@ class ConcernController {
      * Update concern settings.
      */
     public function update(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('edit');
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             Response::redirect(url('admin/concerns'));
@@ -481,7 +532,7 @@ class ConcernController {
      * Quick update of staff assignments for a concern.
      */
     public function assignStaff(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('edit');
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             Response::redirect(url('admin/concerns'));
@@ -588,7 +639,7 @@ class ConcernController {
      * AJAX endpoint to quickly create a staff member from inside Concern Create/Edit.
      */
     public function quickCreateStaff(): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('edit');
 
         $fullName = trim($_POST['full_name'] ?? '');
         $username = strtolower(trim($_POST['username'] ?? ''));
@@ -662,7 +713,7 @@ class ConcernController {
      * View and configure module entitlement matrix.
      */
     public function modules(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('view');
 
         $concernId = (int)$id;
         $concern = Database::fetchOne("SELECT * FROM concerns WHERE id = ?", [$concernId]);
@@ -700,7 +751,7 @@ class ConcernController {
      * Save enabled module matrix into concern_modules.
      */
     public function updateModules(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('edit');
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             Response::redirect(url('admin/concerns'));
@@ -812,7 +863,7 @@ class ConcernController {
      * Toggle active/inactive status.
      */
     public function toggleStatus(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('edit');
 
         $concernId = (int)$id;
         $concern = Database::fetchOne("SELECT * FROM concerns WHERE id = ?", [$concernId]);
@@ -846,7 +897,7 @@ class ConcernController {
      * Delete a business concern when no operational records depend on it.
      */
     public function delete(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('delete');
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             Response::redirect(url('admin/concerns'));

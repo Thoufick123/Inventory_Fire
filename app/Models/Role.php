@@ -329,6 +329,12 @@ class Role {
             ['backup', 'edit', 'Restore Database Snapshots & Edit Configurations', 'backup.edit', 'backup'],
             ['backup', 'delete', 'Delete Database Backup Files & Wipe Test Data', 'backup.delete', null],
 
+            // Concerns Management (Full CRUD)
+            ['concerns', 'view', 'View Business Concerns & Legal Profiles', 'concerns.view', null],
+            ['concerns', 'create', 'Create Business Concerns & Entities', 'concerns.create', 'concerns'],
+            ['concerns', 'edit', 'Edit Concerns, Modules & Staff Assignments', 'concerns.edit', 'concerns'],
+            ['concerns', 'delete', 'Delete Business Concerns & Entities', 'concerns.delete', 'concerns'],
+
             // â”€â”€ Production submodules â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             ['production', 'view', 'View Production Dashboard & KPIs', 'production.view', null],
             ['production', 'create', 'Create Production Records & Work Orders', 'production.create', null],

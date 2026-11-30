@@ -926,6 +926,9 @@ class BackupService {
             // 2. Material Suppliers, Purchase & Inward Operations
             'production_purchases',
             'production_purchase_items',
+            'third_party_mapping_bill_items',
+            'third_party_mapping_bills',
+            'third_party_catalog',
             'seller_rolls',
             'purchase_orders',
             'purchase_items',
