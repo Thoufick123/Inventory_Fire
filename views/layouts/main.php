@@ -131,8 +131,21 @@ if (!empty($authUser['production_unit_name'])) {
         .bg-primary {
             background-color: var(--primary) !important;
         }
-        .bg-primary-subtle {
-            background-color: var(--primary-light) !important;
+        .bg-primary.bg-opacity-10 {
+            --bs-bg-opacity: 0.1;
+            background-color: rgba(var(--primary-rgb), var(--bs-bg-opacity)) !important;
+        }
+        .bg-primary.bg-opacity-25 {
+            --bs-bg-opacity: 0.25;
+            background-color: rgba(var(--primary-rgb), var(--bs-bg-opacity)) !important;
+        }
+        .bg-primary.bg-opacity-50 {
+            --bs-bg-opacity: 0.5;
+            background-color: rgba(var(--primary-rgb), var(--bs-bg-opacity)) !important;
+        }
+        .bg-primary.bg-opacity-75 {
+            --bs-bg-opacity: 0.75;
+            background-color: rgba(var(--primary-rgb), var(--bs-bg-opacity)) !important;
         }
         .border-primary {
             border-color: var(--primary) !important;

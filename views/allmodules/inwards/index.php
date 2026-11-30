@@ -4,9 +4,17 @@
     max-width: 100%;
     overflow-x: hidden;
 }
+.custom-inward-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+}
+.custom-inward-pills .nav-item {
+    margin: 0;
+}
 .custom-inward-pills .nav-link {
     border-radius: 8px;
-    padding: 0.5rem 1.1rem;
+    padding: 0.65rem 1.15rem;
     font-weight: 600;
     font-size: 0.875rem;
     color: #4b5563;
@@ -359,6 +367,11 @@ $canVerify = hasPermission('inward', 'verify');
                                                 <div class="d-inline-flex gap-1">
                                                     <button type="button" class="btn btn-sm btn-outline-info btn-batch-history" data-batch-id="<?= $b['id'] ?>" data-batch-number="<?= e($b['batch_number']) ?>" title="Batch History &amp; Traceability Logs">
                                                         <i class="bi bi-clock-history"></i>
+                                                    </button>
+                                                    <div class="d-inline-flex gap-2">
+                                                    <button type="button" class="btn btn-sm btn-outline-primary btn-batch-history d-inline-flex align-items-center gap-1" data-batch-id="<?= $b['id'] ?>" data-batch-number="<?= e($b['batch_number']) ?>" title="Open Batch Inward Traceability">
+                                                        <i class="bi bi-box-arrow-in-down"></i>
+                                                        <span>Inward</span>
                                                     </button>
                                                     <a href="<?= url('warehouse/inward/view/' . $b['id']) ?>" class="btn btn-sm <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? ($bIsPartial ? 'btn-warning text-dark fw-bold' : 'btn-primary fw-semibold') : 'btn-outline-primary' ?>">
                                                         <i class="bi <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? 'bi-qr-code-scan' : 'bi-eye' ?> me-1"></i>
