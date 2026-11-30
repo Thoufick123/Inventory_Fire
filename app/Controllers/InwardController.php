@@ -356,12 +356,95 @@ class InwardController {
             return;
         }
 
-        Database::execute(
-            "UPDATE cutting_outwards SET inward_status = 'RECEIVED', inwarded_by = ?, inwarded_at = NOW() WHERE id = ?",
-            [(int)(Auth::id() ?? 0) ?: null, $outwardId]
-        );
-        AuditService::log('inward', 'receive', 'cutting_outwards', $outwardId, null, ['outward_number' => $row['outward_number'], 'inward_status' => 'RECEIVED']);
-        Response::redirect('allmodules/inwards', 'success', "Cutting Outward {$row['outward_number']} received into Inward.");
+        $destConcernId = (int)$row['destination_concern_id'];
+        $userId = (int)(Auth::id() ?? 0) ?: null;
+        $items = Database::fetchAll("SELECT * FROM cutting_outward_items WHERE cutting_outward_id = ?", [$outwardId]);
+
+        Database::beginTransaction();
+        try {
+            Database::execute(
+                "UPDATE cutting_outwards SET inward_status = 'RECEIVED', inwarded_by = ?, inwarded_at = NOW() WHERE id = ?",
+                [$userId, $outwardId]
+            );
+
+            $allocatedCount = 0;
+            foreach ($items as $coi) {
+                $srcBatchId = (int)($coi['cutting_batch_id'] ?? 0);
+                $srcBatch = $srcBatchId > 0
+                    ? Database::fetchOne("SELECT * FROM cutting_batches WHERE id = ?", [$srcBatchId])
+                    : null;
+
+                $baseBatchNum = ($srcBatch['batch_number'] ?? $coi['batch_number'] ?? ('CUT-' . $outwardId)) . '-IN';
+                $newBatchNum = $baseBatchNum;
+                $suffix = 1;
+                while (Database::fetchOne("SELECT id FROM cutting_batches WHERE batch_number = ?", [$newBatchNum])) {
+                    $suffix++;
+                    $newBatchNum = $baseBatchNum . '-' . $suffix;
+                }
+
+                $notePrefix = trim((string)($srcBatch['notes'] ?? ''));
+                $recvNote = "Received via Cutting Outward {$row['outward_number']}";
+                $fullNotes = $notePrefix !== '' ? ($notePrefix . "\n" . $recvNote) : $recvNote;
+
+                Database::execute(
+                    "INSERT INTO cutting_batches
+                     (concern_id, program_id, seller_roll_id, category_id, subcategory_id, sub_subcategory_id,
+                      batch_number, name, cut_qty, used_weight, wastage_weight, status, is_active, notes, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'COMPLETED', 1, ?, NOW(), NOW())",
+                    [
+                        $destConcernId,
+                        !empty($srcBatch['program_id']) ? (int)$srcBatch['program_id'] : null,
+                        !empty($srcBatch['seller_roll_id']) ? (int)$srcBatch['seller_roll_id'] : null,
+                        !empty($srcBatch['category_id']) ? (int)$srcBatch['category_id'] : null,
+                        !empty($srcBatch['subcategory_id']) ? (int)$srcBatch['subcategory_id'] : null,
+                        !empty($srcBatch['sub_subcategory_id']) ? (int)$srcBatch['sub_subcategory_id'] : null,
+                        $newBatchNum,
+                        $srcBatch['name'] ?? ($coi['batch_name'] ?? $newBatchNum),
+                        (int)($srcBatch['cut_qty'] ?? $coi['cut_qty'] ?? 0),
+                        (float)($srcBatch['used_weight'] ?? $coi['used_weight'] ?? 0),
+                        $fullNotes,
+                    ]
+                );
+                $newBatchId = (int)Database::lastInsertId();
+
+                if ($srcBatchId > 0 && $newBatchId > 0) {
+                    $srcItems = Database::fetchAll("SELECT * FROM cutting_items WHERE cutting_batch_id = ?", [$srcBatchId]);
+                    foreach ($srcItems as $ci) {
+                        Database::execute(
+                            "INSERT INTO cutting_items
+                             (cutting_batch_id, variant_id, category_id, subcategory_id, sub_subcategory_id, catalog_hierarchy, size_name, color_name, planned_qty, cut_qty, rejected_qty, wastage_qty)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            [
+                                $newBatchId,
+                                !empty($ci['variant_id']) ? (int)$ci['variant_id'] : null,
+                                !empty($ci['category_id']) ? (int)$ci['category_id'] : null,
+                                !empty($ci['subcategory_id']) ? (int)$ci['subcategory_id'] : null,
+                                !empty($ci['sub_subcategory_id']) ? (int)$ci['sub_subcategory_id'] : null,
+                                $ci['catalog_hierarchy'] ?? null,
+                                $ci['size_name'] ?? null,
+                                $ci['color_name'] ?? null,
+                                (int)($ci['planned_qty'] ?? 0),
+                                (int)($ci['cut_qty'] ?? 0),
+                                (int)($ci['rejected_qty'] ?? 0),
+                                (float)($ci['wastage_qty'] ?? 0),
+                            ]
+                        );
+                    }
+                }
+                $allocatedCount++;
+            }
+
+            Database::commit();
+            AuditService::log('inward', 'receive', 'cutting_outwards', $outwardId, null, [
+                'outward_number' => $row['outward_number'],
+                'inward_status' => 'RECEIVED',
+                'allocated_cutting_batches' => $allocatedCount,
+            ]);
+            Response::redirect('allmodules/inwards', 'success', "Cutting Outward {$row['outward_number']} received and {$allocatedCount} cutting batch(es) added to this concern's Cutting module.");
+        } catch (\Throwable $e) {
+            Database::rollback();
+            Response::redirect('allmodules/inwards', 'error', 'Failed to receive Cutting Outward: ' . $e->getMessage());
+        }
     }
 
     public function receiveDamageOutward(string $id): void {
@@ -386,12 +469,69 @@ class InwardController {
             return;
         }
 
-        Database::execute(
-            "UPDATE damage_outwards SET inward_status = 'RECEIVED', inwarded_by = ?, inwarded_at = NOW() WHERE id = ?",
-            [(int)(Auth::id() ?? 0) ?: null, $outwardId]
-        );
-        AuditService::log('inward', 'receive', 'damage_outwards', $outwardId, null, ['outward_number' => $row['outward_number'], 'inward_status' => 'RECEIVED']);
-        Response::redirect('allmodules/inwards', 'success', "Damage Outward {$row['outward_number']} received into Inward.");
+        $destConcernId = (int)$row['destination_concern_id'];
+        $userId = (int)(Auth::id() ?? 0) ?: null;
+        $items = Database::fetchAll("SELECT * FROM damage_outward_items WHERE damage_outward_id = ?", [$outwardId]);
+
+        Database::beginTransaction();
+        try {
+            Database::execute(
+                "UPDATE damage_outwards SET inward_status = 'RECEIVED', inwarded_by = ?, inwarded_at = NOW() WHERE id = ?",
+                [$userId, $outwardId]
+            );
+
+            $allocatedCount = 0;
+            foreach ($items as $doi) {
+                $srcDmgId = (int)($doi['roll_damage_id'] ?? 0);
+                $srcDmg = $srcDmgId > 0
+                    ? Database::fetchOne("SELECT * FROM roll_damages WHERE id = ?", [$srcDmgId])
+                    : null;
+
+                $newDamageNumber = 'DMG-IN-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
+                $srcNotes = trim((string)($srcDmg['defect_notes'] ?? ''));
+                $recvNote = "Received via Damage Outward {$row['outward_number']}";
+                $fullNotes = $srcNotes !== '' ? ($srcNotes . "\n" . $recvNote) : $recvNote;
+
+                Database::execute(
+                    "INSERT INTO roll_damages (
+                        concern_id, damage_number, item_type, seller_id, seller_roll_id, product_id, variant_id,
+                        product_name, variant_info, qr_code, damaged_quantity, damaged_weight, loss_amount,
+                        damage_reason, defect_notes, photo_url, status, resolution_type, reported_by, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'LOGGED', 'NONE', ?, NOW(), NOW())",
+                    [
+                        $destConcernId,
+                        $newDamageNumber,
+                        $srcDmg['item_type'] ?? 'PRODUCT',
+                        !empty($srcDmg['seller_id']) ? (int)$srcDmg['seller_id'] : null,
+                        !empty($srcDmg['seller_roll_id']) ? (int)$srcDmg['seller_roll_id'] : null,
+                        !empty($srcDmg['product_id']) ? (int)$srcDmg['product_id'] : null,
+                        !empty($srcDmg['variant_id']) ? (int)$srcDmg['variant_id'] : null,
+                        $srcDmg['product_name'] ?? ($doi['product_name'] ?? 'Damaged Item'),
+                        $srcDmg['variant_info'] ?? null,
+                        $srcDmg['qr_code'] ?? ($doi['qr_code'] ?? $newDamageNumber),
+                        (int)($srcDmg['damaged_quantity'] ?? $doi['damaged_quantity'] ?? 0),
+                        (float)($srcDmg['damaged_weight'] ?? $doi['damaged_weight'] ?? 0),
+                        (float)($srcDmg['loss_amount'] ?? 0),
+                        $srcDmg['damage_reason'] ?? 'Inward Damage Transfer',
+                        $fullNotes,
+                        $srcDmg['photo_url'] ?? null,
+                        $userId,
+                    ]
+                );
+                $allocatedCount++;
+            }
+
+            Database::commit();
+            AuditService::log('inward', 'receive', 'damage_outwards', $outwardId, null, [
+                'outward_number' => $row['outward_number'],
+                'inward_status' => 'RECEIVED',
+                'allocated_damages' => $allocatedCount,
+            ]);
+            Response::redirect('allmodules/inwards', 'success', "Damage Outward {$row['outward_number']} received and {$allocatedCount} item(s) added to this concern's Damages module.");
+        } catch (\Throwable $e) {
+            Database::rollback();
+            Response::redirect('allmodules/inwards', 'error', 'Failed to receive Damage Outward: ' . $e->getMessage());
+        }
     }
 
     // =========================================================================

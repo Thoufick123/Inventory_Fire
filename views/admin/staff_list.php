@@ -228,11 +228,11 @@ if (empty($currentDept)) $currentDept = 'all';
                                     </td>
                                     <td>
                                         <div class="fw-semibold text-dark">
-                                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1 me-1">
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 me-1">
                                                 <i class="bi bi-shield-check me-1"></i><?= e($s['role_name'] ?? 'Unassigned') ?>
                                             </span>
                                             <?php if (!empty($s['staff_role'])): ?>
-                                                <span class="badge bg-secondary bg-opacity-10 text-dark border px-2 py-1">
+                                                <span class="badge bg-secondary-subtle text-dark border px-2 py-1">
                                                     <?= match($s['staff_role']) {
                                                         'CUTTING_MASTER' => '<i class="bi bi-scissors text-danger me-1"></i>Cutting Master',
                                                         'TAILOR'         => '<i class="bi bi-person-workspace text-primary me-1"></i>Tailor',
@@ -293,25 +293,25 @@ if (empty($currentDept)) $currentDept = 'all';
                                     </td>
                                     <td class="text-end pe-4" style="white-space: nowrap;">
                                         <div class="d-flex align-items-center justify-content-end gap-1 flex-nowrap">
-                                            <a href="<?= url('admin/staff/view/' . $s['id']) ?>" class="btn btn-sm btn-outline-primary" title="View Staff Details">
-                                                <i class="bi bi-eye me-1"></i>View
+                                            <a href="<?= url('admin/staff/view/' . $s['id']) ?>" class="btn btn-sm btn-outline-primary" title="View Staff Details" aria-label="View Staff Details">
+                                                <i class="bi bi-eye"></i>
                                             </a>
                                             <?php if (hasPermission('staff', 'edit')): ?>
-                                            <a href="<?= url('admin/staff/edit/' . $s['id']) ?>" class="btn btn-sm btn-outline-secondary" title="Edit Staff Member">
-                                                <i class="bi bi-pencil me-1"></i>Edit
+                                            <a href="<?= url('admin/staff/edit/' . $s['id']) ?>" class="btn btn-sm btn-outline-secondary" title="Edit Staff Member" aria-label="Edit Staff Member">
+                                                <i class="bi bi-pencil"></i>
                                             </a>
                                             <form method="POST" action="<?= url('admin/staff/toggle/' . $s['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Are you sure you want to <?= $s['is_active'] ? 'deactivate' : 'activate' ?> this staff member?');">
                                                 <?= CSRF::field() ?>
-                                                <button type="submit" class="btn btn-sm <?= $s['is_active'] ? 'btn-outline-warning' : 'btn-outline-success' ?>" title="<?= $s['is_active'] ? 'Deactivate Staff Member' : 'Activate Staff Member' ?>">
-                                                    <i class="bi <?= $s['is_active'] ? 'bi-person-x' : 'bi-person-check' ?> me-1"></i><?= $s['is_active'] ? 'Deactivate' : 'Activate' ?>
+                                                <button type="submit" class="btn btn-sm <?= $s['is_active'] ? 'btn-outline-warning' : 'btn-outline-success' ?>" title="<?= $s['is_active'] ? 'Deactivate Staff Member' : 'Activate Staff Member' ?>" aria-label="<?= $s['is_active'] ? 'Deactivate Staff Member' : 'Activate Staff Member' ?>">
+                                                    <i class="bi <?= $s['is_active'] ? 'bi-person-x' : 'bi-person-check' ?>"></i>
                                                 </button>
                                             </form>
                                             <?php endif; ?>
                                             <?php if (hasPermission('staff', 'delete')): ?>
                                             <form method="POST" action="<?= url('admin/staff/delete/' . $s['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Are you sure you want to permanently delete staff member \'<?= e($s['full_name']) ?>\'?');">
                                                 <?= CSRF::field() ?>
-                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Staff Member">
-                                                    <i class="bi bi-trash me-1"></i>Delete
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Staff Member" aria-label="Delete Staff Member">
+                                                    <i class="bi bi-trash"></i>
                                                 </button>
                                             </form>
                                             <?php endif; ?>
