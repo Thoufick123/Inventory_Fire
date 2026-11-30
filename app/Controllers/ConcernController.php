@@ -62,8 +62,8 @@ class ConcernController {
     /**
      * Check if user is authorized to manage concerns.
      */
-    private function authorizeAdmin(): void {
-        if (!isSuperAdmin() && !hasPermission('settings', 'view')) {
+    private function authorizeAdmin(string $action = 'view'): void {
+        if (!isSuperAdmin() && !hasPermission('concerns', $action)) {
             Session::flash('error', 'Unauthorized access to Concern Management.');
             Response::redirect(url('admin/dashboard'));
             exit;
@@ -74,7 +74,7 @@ class ConcernController {
      * List all concerns.
      */
     public function index(): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('view');
 
         $search = trim($_GET['search'] ?? '');
         $statusFilter = $_GET['status'] ?? '';
@@ -177,7 +177,7 @@ class ConcernController {
      * Concern registration form.
      */
     public function create(): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('create');
 
         $roles = Role::getActive();
 
@@ -198,7 +198,7 @@ class ConcernController {
      * Store new concern.
      */
     public function store(): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('create');
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             Response::redirect(url('admin/concerns'));
@@ -341,7 +341,7 @@ class ConcernController {
      * Edit concern form.
      */
     public function edit(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('edit');
 
         $concernId = (int)$id;
         $concern = Database::fetchOne("SELECT * FROM concerns WHERE id = ?", [$concernId]);
@@ -368,7 +368,7 @@ class ConcernController {
      * Update concern settings.
      */
     public function update(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('edit');
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             Response::redirect(url('admin/concerns'));
@@ -481,7 +481,7 @@ class ConcernController {
      * Quick update of staff assignments for a concern.
      */
     public function assignStaff(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('edit');
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             Response::redirect(url('admin/concerns'));
@@ -588,7 +588,7 @@ class ConcernController {
      * AJAX endpoint to quickly create a staff member from inside Concern Create/Edit.
      */
     public function quickCreateStaff(): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('edit');
 
         $fullName = trim($_POST['full_name'] ?? '');
         $username = strtolower(trim($_POST['username'] ?? ''));
@@ -662,7 +662,7 @@ class ConcernController {
      * View and configure module entitlement matrix.
      */
     public function modules(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('view');
 
         $concernId = (int)$id;
         $concern = Database::fetchOne("SELECT * FROM concerns WHERE id = ?", [$concernId]);
@@ -700,7 +700,7 @@ class ConcernController {
      * Save enabled module matrix into concern_modules.
      */
     public function updateModules(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('edit');
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             Response::redirect(url('admin/concerns'));
@@ -812,7 +812,7 @@ class ConcernController {
      * Toggle active/inactive status.
      */
     public function toggleStatus(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('edit');
 
         $concernId = (int)$id;
         $concern = Database::fetchOne("SELECT * FROM concerns WHERE id = ?", [$concernId]);
@@ -846,7 +846,7 @@ class ConcernController {
      * Delete a business concern when no operational records depend on it.
      */
     public function delete(string $id): void {
-        $this->authorizeAdmin();
+        $this->authorizeAdmin('delete');
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             Response::redirect(url('admin/concerns'));
