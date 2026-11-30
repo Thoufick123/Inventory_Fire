@@ -19162,6 +19162,10 @@ class AllmodulesController {
             ORDER BY w.name ASC
         ", $whParams);
 
+        $otherConcerns = Database::fetchAll(
+            "SELECT id, name, code, concern_type FROM concerns WHERE is_active = 1" . ($cid ? " AND id != " . (int)$cid : "") . " ORDER BY name ASC"
+        );
+
         Response::view('allmodules.batches.index', [
             'pageTitle'    => 'Batches',
             'activeModule' => 'production',
@@ -20134,6 +20138,10 @@ class AllmodulesController {
             ORDER BY w.name ASC
         ", $whParams);
 
+        $otherConcerns = Database::fetchAll(
+            "SELECT id, name, code, concern_type FROM concerns WHERE is_active = 1" . ($cid ? " AND id != " . (int)$cid : "") . " ORDER BY name ASC"
+        );
+
         $cuttingOutwards = [];
         try {
             $coWhere = '';
@@ -20184,6 +20192,7 @@ class AllmodulesController {
             'pendingOutwardBills' => $pendingOutwardBills,
             'preselectBillId'     => (int)($_GET['bill_id'] ?? 0),
             'warehouses'          => $warehouses,
+            'otherConcerns'       => $otherConcerns,
             'search'              => $search,
             'scopedUnitId'        => $scopedUnitId,
             'breadcrumb'          => [
@@ -20202,10 +20211,32 @@ class AllmodulesController {
 
         $billId = (int)($_POST['production_bill_id'] ?? 0);
         if ($billId > 0) {
-            $warehouseId = (int)($_POST['destination_warehouse_id'] ?? $_POST['warehouse_id'] ?? 0);
+            $rawDest = trim((string)($_POST['destination_warehouse_id'] ?? $_POST['warehouse_id'] ?? ''));
+            $warehouseId = 0;
+            if (str_starts_with($rawDest, 'CONCERN:')) {
+                $destCid = (int)substr($rawDest, 8);
+                if ($destCid > 0) {
+                    $whRow = Database::fetchOne("SELECT id FROM warehouses WHERE concern_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1", [$destCid]);
+                    if ($whRow) {
+                        $warehouseId = (int)$whRow['id'];
+                    } else {
+                        $cRow = Database::fetchOne("SELECT id, name, code FROM concerns WHERE id = ? AND is_active = 1", [$destCid]);
+                        if ($cRow) {
+                            $whCode = ($cRow['code'] ?: 'WH') . '-' . $destCid;
+                            Database::execute(
+                                "INSERT INTO warehouses (concern_id, name, code, is_active, created_at) VALUES (?, ?, ?, 1, NOW())",
+                                [$destCid, $cRow['name'] . ' Warehouse', $whCode]
+                            );
+                            $warehouseId = (int)Database::lastInsertId();
+                        }
+                    }
+                }
+            } else {
+                $warehouseId = (int)$rawDest;
+            }
             $vehicleNumber = trim($_POST['vehicle_number'] ?? '');
             if ($warehouseId <= 0) {
-                Session::flash('error', 'Please select a Destination Warehouse before dispatching.');
+                Session::flash('error', 'Please select a Destination Warehouse / Concern before dispatching.');
                 Response::back();
                 return;
             }

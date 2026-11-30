@@ -682,12 +682,23 @@ function openCdOutwardEditModal(btn) {
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold required">Destination Warehouse <span class="text-danger">*</span></label>
+                            <label class="form-label fw-semibold required">Destination Warehouse / Concern <span class="text-danger">*</span></label>
                             <select name="destination_warehouse_id" id="modal_warehouse_id" class="form-select fw-medium" required>
-                                <option value="">Select Warehouse...</option>
-                                <?php foreach ($warehouses ?? [] as $wh): ?>
+                                <option value="">Select Destination...</option>
+                                <?php
+                                $whConcernIds = [];
+                                foreach ($warehouses ?? [] as $wh):
+                                    if (!empty($wh['concern_id'])) $whConcernIds[(int)$wh['concern_id']] = true;
+                                ?>
                                     <option value="<?= (int)$wh['id'] ?>" data-concern-id="<?= (int)($wh['concern_id'] ?? 0) ?>">
                                         <?= e($wh['name']) ?> (<?= e($wh['code'] ?? 'WH') ?>)<?= !empty($wh['concern_name']) ? ' — [' . e($wh['concern_name']) . ']' : '' ?>
+                                    </option>
+                                <?php endforeach; ?>
+                                <?php foreach ($otherConcerns ?? [] as $oc):
+                                    if (!empty($whConcernIds[(int)$oc['id']])) continue;
+                                ?>
+                                    <option value="CONCERN:<?= (int)$oc['id'] ?>" data-concern-id="<?= (int)$oc['id'] ?>">
+                                        <?= e($oc['name']) ?> (<?= e($oc['code'] ?? 'CN') ?>) — [Concern]
                                     </option>
                                 <?php endforeach; ?>
                             </select>
