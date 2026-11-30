@@ -85,16 +85,16 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                         <div>
                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                 <h4 class="fw-bold text-dark mb-0"><?= e($selectedStaff['full_name']) ?></h4>
-                                <span class="badge bg-primary text-white rounded-pill px-2.5 py-1 text-uppercase" style="font-size: 0.72rem;">
+                                <span class="badge bg-primary text-white rounded-pill px-3 py-1 text-uppercase" style="font-size: 0.72rem;">
                                     <i class="bi bi-shield-lock me-1"></i><?= e($selectedStaff['role_name'] ?? 'Staff') ?>
                                 </span>
-                                <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1" style="font-size: 0.72rem;">
+                                <span class="badge bg-light text-secondary border rounded-pill px-3 py-1" style="font-size: 0.72rem;">
                                     <i class="bi bi-building me-1"></i><?= e(strtoupper($selectedStaff['department'] ?? 'GENERAL')) ?>
                                 </span>
                                 <?php if ($selectedStaff['is_active']): ?>
-                                    <span class="badge bg-success-subtle text-success rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">Active</span>
+                                    <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1" style="font-size: 0.7rem;">Active</span>
                                 <?php else: ?>
-                                    <span class="badge bg-danger-subtle text-danger rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">Inactive</span>
+                                    <span class="badge bg-danger-subtle text-danger rounded-pill px-2 py-1" style="font-size: 0.7rem;">Inactive</span>
                                 <?php endif; ?>
                             </div>
                             <div class="text-muted small mt-1 d-flex flex-wrap align-items-center gap-3">
@@ -116,20 +116,20 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                         </div>
                     </div>
 
-                    <div class="d-flex align-items-center gap-2.5 flex-wrap">
-                        <div class="bg-light p-2.5 px-3 rounded-4 border text-center">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <div class="bg-light py-2 px-3 rounded-4 border text-center">
                             <div class="text-muted small fw-semibold" style="font-size: 11px;">TOTAL ACTIONS</div>
                             <div class="fs-5 fw-bold text-dark"><?= number_format($selectedStaff['log_count'] ?? 0) ?></div>
                         </div>
-                        <div class="bg-success-subtle p-2.5 px-3 rounded-4 border border-success-subtle text-center text-success">
+                        <div class="bg-success-subtle py-2 px-3 rounded-4 border border-success-subtle text-center text-success">
                             <div class="text-muted small fw-semibold" style="font-size: 11px;">CREATIONS</div>
                             <div class="fs-5 fw-bold text-success"><?= number_format($selectedStaff['create_count'] ?? 0) ?></div>
                         </div>
-                        <div class="bg-warning-subtle p-2.5 px-3 rounded-4 border border-warning-subtle text-center text-warning-emphasis">
+                        <div class="bg-warning-subtle py-2 px-3 rounded-4 border border-warning-subtle text-center text-warning-emphasis">
                             <div class="text-muted small fw-semibold" style="font-size: 11px;">UPDATES</div>
                             <div class="fs-5 fw-bold text-warning-emphasis"><?= number_format($selectedStaff['update_count'] ?? 0) ?></div>
                         </div>
-                        <div class="bg-danger-subtle p-2.5 px-3 rounded-4 border border-danger-subtle text-center text-danger">
+                        <div class="bg-danger-subtle py-2 px-3 rounded-4 border border-danger-subtle text-center text-danger">
                             <div class="text-muted small fw-semibold" style="font-size: 11px;">DELETIONS</div>
                             <div class="fs-5 fw-bold text-danger"><?= number_format($selectedStaff['delete_count'] ?? 0) ?></div>
                         </div>
@@ -163,7 +163,7 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-md-3 d-flex align-items-center gap-1.5">
+                    <div class="col-md-3 d-flex align-items-center gap-2">
                         <input type="date" name="date_from" id="auditDateInput" class="form-control form-control-sm" value="<?= e($filters['date_from'] ?? '') ?>" onchange="document.getElementById('auditFilterForm').submit()" title="Filter by date">
                         <?php if (!empty($filters['search']) || !empty($filters['module']) || !empty($filters['date_from'])): ?>
                             <a href="<?= url('system/audit?user_id=' . $selectedStaff['id']) ?>" class="btn btn-sm btn-light border text-danger rounded-circle flex-shrink-0" style="width:31px; height:31px; display:inline-flex; align-items:center; justify-content:center;" title="Reset filters">
@@ -179,7 +179,7 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
         <div class="card border-0 shadow-sm rounded-4">
             <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
                 <div class="fw-bold text-dark small text-uppercase">
-                    <i class="bi bi-clock-history text-primary me-1.5"></i>Activity History for <?= e($selectedStaff['full_name']) ?>
+                    <i class="bi bi-clock-history text-primary me-1"></i>Activity History for <?= e($selectedStaff['full_name']) ?>
                 </div>
                 <div class="text-muted small">Total: <strong><?= count($logs) ?></strong> entries</div>
             </div>
@@ -224,8 +224,8 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                                         <div class="fw-semibold text-dark"><?= formatDateTime($log['created_at']) ?></div>
                                         <small class="text-muted"><?= date('H:i:s', strtotime($log['created_at'])) ?> (IP: <?= e($log['ip_address'] ?? '127.0.0.1') ?>)</small>
                                     </td>
-                                    <td><span class="badge bg-light text-dark border rounded-pill px-2.5 py-1 text-uppercase fw-semibold" style="font-size: 0.72rem;"><?= e($moduleName) ?></span></td>
-                                    <td><span class="badge <?= $badgeClass ?> rounded-pill px-2.5 py-1 text-uppercase fw-bold" style="font-size: 0.7rem;"><?= e($log['action']) ?></span></td>
+                                    <td><span class="badge bg-light text-dark border rounded-pill px-3 py-1 text-uppercase fw-semibold" style="font-size: 0.72rem;"><?= e($moduleName) ?></span></td>
+                                    <td><span class="badge <?= $badgeClass ?> rounded-pill px-3 py-1 text-uppercase fw-bold" style="font-size: 0.7rem;"><?= e($log['action']) ?></span></td>
                                     <td><span class="small text-dark fw-medium"><?= $summaryText ?></span></td>
                                     <td class="text-end pe-4">
                                         <?php if ($log['previous_value'] || $log['new_value']): ?>
@@ -317,12 +317,12 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
             <ul class="nav nav-pills nav-pills-custom gap-2">
                 <li class="nav-item">
                     <a class="nav-link <?= $viewMode === 'profiles' ? 'active' : '' ?>" href="<?= url('system/audit?view=profiles') ?>">
-                        <i class="bi bi-person-lines-fill me-1.5"></i>Staff Profiles Directory (One Profile per row)
+                        <i class="bi bi-person-lines-fill me-1"></i>Staff Profiles Directory (One Profile per row)
                     </a>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link <?= $viewMode === 'stream' ? 'active' : '' ?>" href="<?= url('system/audit?view=stream') ?>">
-                        <i class="bi bi-list-ul me-1.5"></i>Complete Activity Stream
+                        <i class="bi bi-list-ul me-1"></i>Complete Activity Stream
                     </a>
                 </li>
             </ul>
@@ -337,7 +337,7 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
             <div class="card border-0 shadow-sm rounded-4">
                 <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
                     <div class="fw-bold text-dark small text-uppercase">
-                        <i class="bi bi-people text-primary me-1.5"></i>Staff Profile Change Summary Directory
+                        <i class="bi bi-people text-primary me-1"></i>Staff Profile Change Summary Directory
                     </div>
                     <div class="text-muted small">
                         Showing <strong><?= count($staffProfiles) ?></strong> Unique Staff Profiles
@@ -374,7 +374,7 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                                                     <?= $initial ?>
                                                 </div>
                                                 <div>
-                                                    <div class="fw-bold text-dark d-flex align-items-center gap-1.5">
+                                                    <div class="fw-bold text-dark d-flex align-items-center gap-2">
                                                         <span><?= e($sp['full_name']) ?></span>
                                                         <?php if ($sp['is_active']): ?>
                                                             <span class="badge bg-success-subtle text-success rounded-pill" style="font-size: 9px;">Active</span>
@@ -383,7 +383,7 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                                                         <?php endif; ?>
                                                     </div>
                                                     <div class="text-muted small" style="font-size: 11px;">
-                                                        @<?= e($sp['username']) ?> &bull; <span class="badge bg-light text-primary border rounded-pill px-2 py-0.5"><?= e($sp['role_name'] ?? 'Staff') ?></span>
+                                                        @<?= e($sp['username']) ?> &bull; <span class="badge bg-light text-primary border rounded-pill px-2 py-1"><?= e($sp['role_name'] ?? 'Staff') ?></span>
                                                     </div>
                                                 </div>
                                             </div>
@@ -392,7 +392,7 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                                             <div class="fw-semibold text-dark small">
                                                 <i class="bi bi-building text-secondary me-1"></i><?= e(strtoupper($sp['department'] ?? 'GENERAL')) ?>
                                             </div>
-                                            <div class="text-muted small mt-0.5" style="font-size: 11px;">
+                                            <div class="text-muted small mt-1" style="font-size: 11px;">
                                                 <?php if (!empty($sp['production_unit_name'])): ?>
                                                     <i class="bi bi-gear-wide me-1"></i><?= e($sp['production_unit_name']) ?>
                                                 <?php elseif (!empty($sp['warehouse_name'])): ?>
@@ -405,8 +405,8 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                                             </div>
                                         </td>
                                         <td>
-                                            <div class="d-flex align-items-center gap-1.5 flex-wrap">
-                                                <span class="badge bg-primary text-white rounded-pill px-2.5 py-1 fw-bold" style="font-size: 11px;">
+                                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                <span class="badge bg-primary text-white rounded-pill px-3 py-1 fw-bold" style="font-size: 11px;">
                                                     <?= number_format($sp['log_count']) ?> Total Changes
                                                 </span>
                                                 <?php if ($sp['create_count'] > 0): ?>
@@ -429,8 +429,8 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                                         <td>
                                             <?php if ($sp['last_activity_at']): ?>
                                                 <div class="fw-semibold text-dark small"><?= formatDateTime($sp['last_activity_at']) ?></div>
-                                                <div class="text-muted small mt-0.5" style="font-size: 11px;">
-                                                    <span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5" style="font-size: 10px;"><?= e(strtoupper($sp['last_action'] ?? 'ACTION')) ?></span> in <?= e(ucfirst($sp['last_module'] ?? 'System')) ?>
+                                                <div class="text-muted small mt-1" style="font-size: 11px;">
+                                                    <span class="badge bg-light text-secondary border rounded-pill px-2 py-1" style="font-size: 10px;"><?= e(strtoupper($sp['last_action'] ?? 'ACTION')) ?></span> in <?= e(ucfirst($sp['last_module'] ?? 'System')) ?>
                                                 </div>
                                             <?php else: ?>
                                                 <span class="text-muted small fst-italic">No recorded activity yet</span>
@@ -483,7 +483,7 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-md-2 d-flex align-items-center gap-1.5">
+                        <div class="col-md-2 d-flex align-items-center gap-2">
                             <input type="date" name="date_from" id="auditDateInput" class="form-control form-control-sm" value="<?= e($filters['date_from'] ?? '') ?>" onchange="document.getElementById('auditFilterForm').submit()">
                         </div>
                     </form>
@@ -535,7 +535,7 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                                         </td>
                                         <td>
                                             <?php if (!empty($log['user_id'])): ?>
-                                                <a href="<?= url('system/audit?user_id=' . $log['user_id']) ?>" class="text-decoration-none fw-bold text-primary small d-flex align-items-center gap-1.5" title="Inspect only this staff">
+                                                <a href="<?= url('system/audit?user_id=' . $log['user_id']) ?>" class="text-decoration-none fw-bold text-primary small d-flex align-items-center gap-1" title="Inspect only this staff">
                                                     <span><?= $userName ?></span>
                                                     <i class="bi bi-arrow-right-short opacity-50"></i>
                                                 </a>
@@ -543,8 +543,8 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                                                 <span class="fw-bold text-dark small"><?= $userName ?></span>
                                             <?php endif; ?>
                                         </td>
-                                        <td><span class="badge bg-light text-dark border rounded-pill px-2.5 py-1 text-uppercase fw-semibold" style="font-size: 0.72rem;"><?= e($moduleName) ?></span></td>
-                                        <td><span class="badge <?= $badgeClass ?> rounded-pill px-2.5 py-1 text-uppercase fw-bold" style="font-size: 0.7rem;"><?= e($log['action']) ?></span></td>
+                                        <td><span class="badge bg-light text-dark border rounded-pill px-3 py-1 text-uppercase fw-semibold" style="font-size: 0.72rem;"><?= e($moduleName) ?></span></td>
+                                        <td><span class="badge <?= $badgeClass ?> rounded-pill px-3 py-1 text-uppercase fw-bold" style="font-size: 0.7rem;"><?= e($log['action']) ?></span></td>
                                         <td><span class="small text-dark fw-medium"><?= $summaryText ?></span></td>
                                         <td class="text-end pe-4">
                                             <?php if ($log['previous_value'] || $log['new_value']): ?>
