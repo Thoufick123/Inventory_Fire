@@ -177,7 +177,7 @@ foreach ($hierarchicalModules as $m) {
                                     $checked = in_array($cid, $applicableCids, true);
                                 ?>
                                     <div class="col-12 col-md-6 col-xl-4">
-                                        <label class="card h-100 rounded-3 p-3 cursor-pointer mb-0 role-concern-card transition-all <?= $checked ? 'border-primary bg-primary bg-opacity-10 shadow-sm' : 'border bg-white' ?>" style="transition: all 0.15s ease;">
+                                        <label class="card h-100 rounded-3 p-3 cursor-pointer mb-0 role-concern-card transition-all <?= $checked ? 'border-primary bg-primary-subtle shadow-sm' : 'border bg-white' ?>" style="transition: all 0.15s ease;">
                                             <div class="d-flex align-items-start gap-2.5">
                                                 <input class="form-check-input role-concern-checkbox mt-1 flex-shrink-0" type="checkbox" name="applicable_concerns[]" value="<?= $cid ?>" <?= $checked ? 'checked' : '' ?> onchange="syncRoleConcernCard(this)">
                                                 <div class="flex-grow-1" style="min-width: 0;">
@@ -204,9 +204,9 @@ foreach ($hierarchicalModules as $m) {
                             if (!card) return;
                             if (cb.checked) {
                                 card.classList.remove('border', 'bg-white');
-                                card.classList.add('border-primary', 'bg-primary', 'bg-opacity-10', 'shadow-sm');
+                                card.classList.add('border-primary', 'bg-primary-subtle', 'shadow-sm');
                             } else {
-                                card.classList.remove('border-primary', 'bg-primary', 'bg-opacity-10', 'shadow-sm');
+                                card.classList.remove('border-primary', 'bg-primary-subtle', 'shadow-sm');
                                 card.classList.add('border', 'bg-white');
                             }
                         }
