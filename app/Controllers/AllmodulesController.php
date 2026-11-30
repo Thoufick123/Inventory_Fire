@@ -22595,6 +22595,11 @@ class AllmodulesController {
                     $bRow = Database::fetchOne($billedCheckSql, $billedParams);
                     $itemBilledQty = (int)($bRow['cnt'] ?? 0);
                 }
+                if ($itemBilledQty < $recQty && $vId > 0 && !empty($billedByVariantUnlinked[$vId])) {
+                    $takeUnlinked = min($recQty - $itemBilledQty, (int)$billedByVariantUnlinked[$vId]);
+                    $itemBilledQty += $takeUnlinked;
+                    $billedByVariantUnlinked[$vId] -= $takeUnlinked;
+                }
                 $itemRemainingQty = max(0, $recQty - $itemBilledQty);
 
                 $batches[$bKey]['total_passed_pieces'] += $recQty;

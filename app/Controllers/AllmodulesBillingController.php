@@ -1241,6 +1241,11 @@ class AllmodulesBillingController
         }
 
         $wild = '%' . $query . '%';
+        $cid = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+        $concernSql = $cid > 0 ? ($cid === 1 ? " AND (concern_id = 1 OR concern_id IS NULL)" : " AND concern_id = ?") : '';
+        $params = [$wild, $wild, $wild, $wild];
+        if ($cid > 1) $params[] = $cid;
+
         $sql = "SELECT 
                     COALESCE(NULLIF(customer_phone, ''), company_phone) AS phone,
                     COALESCE(NULLIF(customer_name, ''), company_name) AS name,
@@ -1255,12 +1260,12 @@ class AllmodulesBillingController
                     MAX(id) AS last_bill_id
                 FROM production_bills
                 WHERE (customer_phone LIKE ? OR company_phone LIKE ? OR customer_name LIKE ? OR company_name LIKE ?)
-                  AND (customer_phone IS NOT NULL AND customer_phone <> '' OR company_phone IS NOT NULL AND company_phone <> '')
+                  AND (customer_phone IS NOT NULL AND customer_phone <> '' OR company_phone IS NOT NULL AND company_phone <> ''){$concernSql}
                 GROUP BY phone
                 ORDER BY purchase_count DESC, last_bill_id DESC
                 LIMIT 8";
 
-        $customers = Database::fetchAll($sql, [$wild, $wild, $wild, $wild]);
+        $customers = Database::fetchAll($sql, $params);
         Response::jsonSuccess('Matches', ['customers' => $customers]);
     }
 
@@ -1275,13 +1280,18 @@ class AllmodulesBillingController
             return;
         }
 
+        $cid = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+        $concernSql = $cid > 0 ? ($cid === 1 ? " AND (concern_id = 1 OR concern_id IS NULL)" : " AND concern_id = ?") : '';
+        $histParams = [$phone, $phone];
+        if ($cid > 1) $histParams[] = $cid;
+
         $bills = Database::fetchAll(
             "SELECT id, bill_number, bill_date, buyer_type, customer_name, company_name, 
                     payment_method, total_amount, staff_name, created_at
              FROM production_bills 
-             WHERE customer_phone = ? OR company_phone = ? 
+             WHERE (customer_phone = ? OR company_phone = ?){$concernSql} 
              ORDER BY bill_date DESC, id DESC LIMIT 15",
-            [$phone, $phone]
+            $histParams
         );
 
         foreach ($bills as &$b) {
@@ -1307,8 +1317,8 @@ class AllmodulesBillingController
                 COALESCE(SUM(total_amount), 0) AS lifetime_spent,
                 MAX(bill_date) AS last_order_date
              FROM production_bills
-             WHERE customer_phone = ? OR company_phone = ?",
-            [$phone, $phone]
+             WHERE (customer_phone = ? OR company_phone = ?){$concernSql}",
+            $histParams
         );
 
         Response::jsonSuccess('Customer History', [
