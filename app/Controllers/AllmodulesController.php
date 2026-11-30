@@ -19162,6 +19162,10 @@ class AllmodulesController {
             ORDER BY w.name ASC
         ", $whParams);
 
+        $otherConcerns = Database::fetchAll(
+            "SELECT id, name, code, concern_type FROM concerns WHERE is_active = 1" . ($cid ? " AND id != " . (int)$cid : "") . " ORDER BY name ASC"
+        );
+
         Response::view('allmodules.batches.index', [
             'pageTitle'    => 'Batches',
             'activeModule' => 'production',
@@ -20134,6 +20138,10 @@ class AllmodulesController {
             ORDER BY w.name ASC
         ", $whParams);
 
+        $otherConcerns = Database::fetchAll(
+            "SELECT id, name, code, concern_type FROM concerns WHERE is_active = 1" . ($cid ? " AND id != " . (int)$cid : "") . " ORDER BY name ASC"
+        );
+
         $cuttingOutwards = [];
         try {
             $coWhere = '';
@@ -20184,6 +20192,7 @@ class AllmodulesController {
             'pendingOutwardBills' => $pendingOutwardBills,
             'preselectBillId'     => (int)($_GET['bill_id'] ?? 0),
             'warehouses'          => $warehouses,
+            'otherConcerns'       => $otherConcerns,
             'search'              => $search,
             'scopedUnitId'        => $scopedUnitId,
             'breadcrumb'          => [
@@ -20202,10 +20211,32 @@ class AllmodulesController {
 
         $billId = (int)($_POST['production_bill_id'] ?? 0);
         if ($billId > 0) {
-            $warehouseId = (int)($_POST['destination_warehouse_id'] ?? $_POST['warehouse_id'] ?? 0);
+            $rawDest = trim((string)($_POST['destination_warehouse_id'] ?? $_POST['warehouse_id'] ?? ''));
+            $warehouseId = 0;
+            if (str_starts_with($rawDest, 'CONCERN:')) {
+                $destCid = (int)substr($rawDest, 8);
+                if ($destCid > 0) {
+                    $whRow = Database::fetchOne("SELECT id FROM warehouses WHERE concern_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1", [$destCid]);
+                    if ($whRow) {
+                        $warehouseId = (int)$whRow['id'];
+                    } else {
+                        $cRow = Database::fetchOne("SELECT id, name, code FROM concerns WHERE id = ? AND is_active = 1", [$destCid]);
+                        if ($cRow) {
+                            $whCode = ($cRow['code'] ?: 'WH') . '-' . $destCid;
+                            Database::execute(
+                                "INSERT INTO warehouses (concern_id, name, code, is_active, created_at) VALUES (?, ?, ?, 1, NOW())",
+                                [$destCid, $cRow['name'] . ' Warehouse', $whCode]
+                            );
+                            $warehouseId = (int)Database::lastInsertId();
+                        }
+                    }
+                }
+            } else {
+                $warehouseId = (int)$rawDest;
+            }
             $vehicleNumber = trim($_POST['vehicle_number'] ?? '');
             if ($warehouseId <= 0) {
-                Session::flash('error', 'Please select a Destination Warehouse before dispatching.');
+                Session::flash('error', 'Please select a Destination Warehouse / Concern before dispatching.');
                 Response::back();
                 return;
             }
@@ -20636,14 +20667,20 @@ class AllmodulesController {
             Response::redirect('allmodules/outward', 'error', 'Cutting outward record not found.');
             return;
         }
+        $outwardDate = trim((string)($_POST['outward_date'] ?? ($row['outward_date'] ?? '')));
+        if ($outwardDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $outwardDate)) {
+            Response::redirect('allmodules/outward', 'error', 'Invalid outward date format.');
+            return;
+        }
         $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
         $driverName = trim((string)($_POST['driver_name'] ?? ''));
         $notes = trim((string)($_POST['notes'] ?? ''));
         Database::execute(
-            "UPDATE cutting_outwards SET vehicle_number = ?, driver_name = ?, notes = ? WHERE id = ?",
-            [$vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardId]
+            "UPDATE cutting_outwards SET outward_date = ?, vehicle_number = ?, driver_name = ?, notes = ? WHERE id = ?",
+            [$outwardDate ?: ($row['outward_date'] ?? date('Y-m-d')), $vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardId]
         );
         AuditService::log('outward', 'update', 'cutting_outwards', $outwardId, $row, [
+            'outward_date' => $outwardDate ?: $row['outward_date'],
             'vehicle_number' => $vehicleNumber ?: null,
             'driver_name' => $driverName ?: null,
             'notes' => $notes ?: null,
@@ -20703,14 +20740,20 @@ class AllmodulesController {
             Response::redirect('allmodules/outward', 'error', 'Damage outward record not found.');
             return;
         }
+        $outwardDate = trim((string)($_POST['outward_date'] ?? ($row['outward_date'] ?? '')));
+        if ($outwardDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $outwardDate)) {
+            Response::redirect('allmodules/outward', 'error', 'Invalid outward date format.');
+            return;
+        }
         $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
         $driverName = trim((string)($_POST['driver_name'] ?? ''));
         $notes = trim((string)($_POST['notes'] ?? ''));
         Database::execute(
-            "UPDATE damage_outwards SET vehicle_number = ?, driver_name = ?, notes = ? WHERE id = ?",
-            [$vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardId]
+            "UPDATE damage_outwards SET outward_date = ?, vehicle_number = ?, driver_name = ?, notes = ? WHERE id = ?",
+            [$outwardDate ?: ($row['outward_date'] ?? date('Y-m-d')), $vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardId]
         );
         AuditService::log('outward', 'update', 'damage_outwards', $outwardId, $row, [
+            'outward_date' => $outwardDate ?: $row['outward_date'],
             'vehicle_number' => $vehicleNumber ?: null,
             'driver_name' => $driverName ?: null,
             'notes' => $notes ?: null,
@@ -20812,7 +20855,10 @@ class AllmodulesController {
              LEFT JOIN products p ON COALESCE(qg.product_id, pp.product_id) = p.id
              LEFT JOIN stitching_batches sb ON qg.stitching_batch_id = sb.id
              WHERE 1=1$unitClause$concernClause
-               AND (qg.qr_source = 'PRODUCTION_PRODUCT' OR qg.stitching_batch_id IS NOT NULL OR qg.generation_type = 'CATALOG_VARIANT')
+               AND (qg.qr_source = 'PRODUCTION_PRODUCT' OR qg.stitching_batch_id IS NOT NULL)
+               AND COALESCE(qg.qr_source, '') NOT IN ('FABRIC_ROLL', 'RAW_MATERIAL', 'THIRD_PARTY')
+               AND qg.source_mapping_item_id IS NULL
+               AND qg.source_purchase_item_id IS NULL
                AND (qg.qc_batch_id IS NULL OR qg.id NOT IN (SELECT qr_generation_id FROM qc_batches WHERE qr_generation_id IS NOT NULL))
              ORDER BY qg.id DESC",
             $qrParams
@@ -20998,6 +21044,16 @@ class AllmodulesController {
         if ($qrGenerationId) {
             $qg = Database::fetchOne("SELECT * FROM qr_generations WHERE id = ?", [$qrGenerationId]);
             if ($qg) {
+                $src = strtoupper((string)($qg['qr_source'] ?? ''));
+                $isProductionQr = ($src === 'PRODUCTION_PRODUCT' || !empty($qg['stitching_batch_id']))
+                    && !in_array($src, ['FABRIC_ROLL', 'RAW_MATERIAL', 'THIRD_PARTY'], true)
+                    && empty($qg['source_mapping_item_id'])
+                    && empty($qg['source_purchase_item_id']);
+                if (!$isProductionQr) {
+                    Session::flash('error', 'Only Production / Stitching QR generated batches can be selected for Quality Check.');
+                    Response::redirect(url('production/qc/create'));
+                    return;
+                }
                 $programId = !empty($qg['program_id']) ? (int)$qg['program_id'] : null;
                 if (!$stitchingBatchId && !empty($qg['stitching_batch_id'])) {
                     $stitchingBatchId = (int)$qg['stitching_batch_id'];

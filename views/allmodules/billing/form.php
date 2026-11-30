@@ -515,7 +515,7 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                 <div class="row g-3">
                                     <div class="col-sm-6">
                                         <label class="form-label fw-bold text-dark mb-1" for="cashGivenInput">
-                                            <i class="bi bi-cash-stack text-success me-1"></i>Cash Given by Customer (₹)
+                                            <i class="bi bi-cash-stack text-success me-1"></i>Cash Given by Customer (₹) <span class="text-danger">*</span>
                                         </label>
                                         <input type="text" inputmode="decimal" autocomplete="off" name="cash_given" id="cashGivenInput" 
                                                class="form-control form-control-lg text-end fw-bold font-monospace fs-5 border-success-subtle" 
@@ -1612,7 +1612,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!sourceItem || addCount <= 0) return;
 
         const availableToAssign = selectableTags(sourceItem);
-        const remainingCount = availableToAssign.length;
+        const curQty = Array.isArray(sourceItem.tags) ? sourceItem.tags.length : 0;
+        const maxVariantStock = Number(sourceItem.variant_id || 0) > 0 ? Math.max(0, Number(sourceItem.available_stock || 0)) : 0;
+        const sharedRemaining = Math.max(0, maxVariantStock - curQty);
+        const isSharedVariantQty = availableToAssign.length === 0 && sharedRemaining > 0 && curQty > 0;
+        const remainingCount = isSharedVariantQty ? sharedRemaining : availableToAssign.length;
         if (remainingCount <= 0) {
             showInventoryLimit(
                 'Available stock limit reached',
@@ -1629,10 +1633,17 @@ document.addEventListener('DOMContentLoaded', () => {
             );
         }
 
-        const pool = poolTagsForGroup(sourceItem);
-        sourceItem.available_tags = [...pool];
         if (!Array.isArray(sourceItem.tags)) sourceItem.tags = [];
-        sourceItem.tags.push(...availableToAssign.slice(0, actualAdd));
+        if (isSharedVariantQty) {
+            const sharedTag = sourceItem.tags[0];
+            for (let i = 0; i < actualAdd; i++) {
+                sourceItem.tags.push(sharedTag);
+            }
+        } else {
+            const pool = poolTagsForGroup(sourceItem);
+            sourceItem.available_tags = [...pool];
+            sourceItem.tags.push(...availableToAssign.slice(0, actualAdd));
+        }
 
         renderCart();
         showSuccessToast();
@@ -1751,6 +1762,12 @@ document.addEventListener('DOMContentLoaded', () => {
             hiddenVar.value = item.variant_id || 0;
             productCell.append(hiddenVar);
 
+            const hiddenQty = document.createElement('input');
+            hiddenQty.type = 'hidden';
+            hiddenQty.name = `items[${index}][quantity]`;
+            hiddenQty.value = String(Array.isArray(item.tags) ? Math.max(1, item.tags.length) : 1);
+            productCell.append(hiddenQty);
+
             // 2. Quantity cell (each piece row is Qty 1; + or typing >1 spawns independent editable piece rows)
             const quantityCell = row.insertCell();
             quantityCell.className = 'text-center';
@@ -1822,22 +1839,32 @@ document.addEventListener('DOMContentLoaded', () => {
                 const curQty = item.tags.length;
                 if (requestedQuantity > curQty) {
                     const availableToAssign = selectableTags(item);
-                    const maxTotal = curQty + availableToAssign.length;
+                    const maxVariantStock = Number(item.variant_id || 0) > 0 ? Math.max(0, Number(item.available_stock || 0)) : 0;
+                    const sharedRemaining = Math.max(0, maxVariantStock - curQty);
+                    const isSharedVariantQty = availableToAssign.length === 0 && sharedRemaining > 0 && curQty > 0;
+                    const addPoolLen = isSharedVariantQty ? sharedRemaining : availableToAssign.length;
+                    const maxTotal = curQty + addPoolLen;
                     if (requestedQuantity > maxTotal) {
                         showInventoryLimit(
                             'Available stock limit reached',
-                            `Only ${availableToAssign.length} more piece(s) are available in stock for ${item.product_name}.`,
+                            `Only ${addPoolLen} more piece(s) are available in stock for ${item.product_name}.`,
                             quantityInput
                         );
                     }
-                    const actualAdd = Math.min(requestedQuantity - curQty, availableToAssign.length);
+                    const actualAdd = Math.min(requestedQuantity - curQty, addPoolLen);
                     if (actualAdd > 0) {
-                        item.tags.push(...availableToAssign.slice(0, actualAdd));
+                        if (isSharedVariantQty) {
+                            const sharedTag = item.tags[0];
+                            for (let i = 0; i < actualAdd; i++) item.tags.push(sharedTag);
+                        } else {
+                            item.tags.push(...availableToAssign.slice(0, actualAdd));
+                        }
                     }
                     quantityInput.value = String(item.tags.length);
                 } else if (requestedQuantity < curQty) {
                     item.tags = item.tags.slice(0, requestedQuantity);
                 }
+                hiddenQty.value = String(item.tags.length);
 
                 hiddenTagsContainer.innerHTML = '';
                 item.tags.forEach(tag => {
@@ -2458,6 +2485,23 @@ document.addEventListener('DOMContentLoaded', () => {
             ...Array.from(cartBody.querySelectorAll('.billing-price-input')).map(el => ({ el, decimal: true, label: 'Price / Pc', min: 0 })),
             ...Array.from(cartBody.querySelectorAll('.billing-gst-rate-input')).map(el => ({ el, decimal: true, label: 'GST %', min: 0, max: 100 })),
         ];
+        if (paymentMethodSelect.value === 'CASH' && getSelectedPaymentStatus() === 'PAID' && lastComputedGrandTotal > 0) {
+            if (!cashGivenField || cashGivenField.value.trim() === '') {
+                e.preventDefault();
+                cashGivenField?.classList.add('is-invalid');
+                cashGivenField?.focus();
+                alert('Please enter the Cash Given by Customer amount.');
+                return;
+            }
+            const cashGivenNum = parseFloat(cashGivenField.value.trim());
+            if (!Number.isFinite(cashGivenNum) || cashGivenNum + 0.01 < lastComputedGrandTotal) {
+                e.preventDefault();
+                cashGivenField?.classList.add('is-invalid');
+                cashGivenField?.focus();
+                alert('Cash Given by Customer cannot be less than the total bill amount.');
+                return;
+            }
+        }
         if (cashGivenField && cashGivenField.value.trim() !== '') {
             numericChecks.push({ el: cashGivenField, decimal: true, label: 'Cash Given by Customer', min: 0 });
         }
