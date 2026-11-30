@@ -428,6 +428,7 @@ class Router {
         $this->post('allmodules/inwards/store', 'InwardController', 'store', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'verify']]);
         $this->get('allmodules/inwards/view/{id}', 'InwardController', 'view', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'view']]);
         $this->post('allmodules/inwards/verify/{id}', 'InwardController', 'verifyInward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'verify']]);
+        $this->post('allmodules/inwards/delete/{id}', 'InwardController', 'deleteInward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'delete']]);
         $this->post('allmodules/inwards/cutting-outward/receive/{id}', 'InwardController', 'receiveCuttingOutward', ['AuthMiddleware', ['PermissionMiddleware', [['inward', 'verify'], ['inward', 'create'], ['inward', 'edit']]]]);
         $this->post('allmodules/inwards/cutting-outward/update/{id}', 'InwardController', 'updateCuttingOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'edit']]);
         $this->post('allmodules/inwards/cutting-outward/delete/{id}', 'InwardController', 'deleteCuttingOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'delete']]);

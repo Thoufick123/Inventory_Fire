@@ -79,6 +79,26 @@
         font-size: 1.35rem !important;
     }
 }
+
+#inwardSearchGroup {
+    min-height: 34px;
+    overflow: hidden;
+    border: 1px solid #ced4da;
+    border-radius: 0.375rem;
+    background: #fff;
+}
+#inwardSearchGroup:focus-within {
+    border-color: #86b7fe;
+    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.15);
+}
+#inwardSearchGroup .input-group-text,
+#inwardSearchGroup .form-control {
+    min-height: 32px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
 </style>
 <div class="inward-wrapper">
 <?php
@@ -228,16 +248,16 @@ $canVerify = hasPermission('inward', 'verify');
                 <div class="card-body p-3">
                     <form method="GET" action="<?= url('production/inwards') ?>" class="row g-2 align-items-end">
                         <!-- Search Filter -->
-                        <div class="col-12 col-sm-6 col-lg-7">
+                        <div class="col-12 col-md-6">
                             <label class="form-label small fw-semibold text-muted mb-1">Search Filter</label>
-                            <div class="input-group input-group-sm">
+                            <div class="input-group input-group-sm" id="inwardSearchGroup">
                                 <span class="input-group-text bg-white"><i class="bi bi-search text-secondary"></i></span>
                                 <input type="text" name="search" id="mainInwardSearch" class="form-control form-control-sm" placeholder="Search batch, unit, vehicle..." value="<?= e($search ?? '') ?>" autocomplete="off">
                             </div>
                         </div>
 
                         <!-- Inward Status -->
-                        <div class="col-8 col-sm-4 col-lg-3">
+                        <div class="col-12 col-md-3">
                             <label class="form-label small fw-semibold text-muted mb-1">Inward Status</label>
                             <select name="status" id="inwardStatusSelect" class="form-select form-select-sm">
                                 <option value="">All Statuses</option>
@@ -247,10 +267,10 @@ $canVerify = hasPermission('inward', 'verify');
                         </div>
 
                         <!-- Action Buttons -->
-                        <div class="col-4 col-sm-2 col-lg-2">
+                        <div class="col-12 col-md-3">
                             <div class="btn-group btn-group-sm w-100" role="group">
-                                <button type="submit" class="btn btn-primary" title="Apply Filter"><i class="bi bi-funnel-fill"></i></button>
-                                <a href="<?= url('production/inwards') ?>" class="btn btn-outline-secondary" title="Reset Filters"><i class="bi bi-arrow-clockwise"></i></a>
+                                <button type="submit" class="btn btn-primary" title="Apply Filter"><i class="bi bi-funnel-fill"></i> <span class="d-md-none d-lg-inline">Filter</span></button>
+                                <a href="<?= url('production/inwards') ?>" class="btn btn-outline-secondary" title="Reset Filters"><i class="bi bi-arrow-clockwise"></i> <span class="d-md-none d-lg-inline">Reset</span></a>
                             </div>
                         </div>
                     </form>
@@ -368,6 +388,14 @@ $canVerify = hasPermission('inward', 'verify');
                                                     <button type="button" class="btn btn-sm btn-outline-info btn-batch-history" data-batch-id="<?= $b['id'] ?>" data-batch-number="<?= e($b['batch_number']) ?>" title="Batch History &amp; Traceability Logs">
                                                         <i class="bi bi-clock-history"></i>
                                                     </button>
+                                                    <?php if ($b['status'] === 'RECEIVED' && hasPermission('inward', 'delete')): ?>
+                                                        <form method="POST" action="<?= url('allmodules/inwards/delete/' . $b['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Delete this inward and reverse the credited stock? This will restore the batch to Awaiting GRN.');">
+                                                            <?= CSRF::field() ?>
+                                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Inward" aria-label="Delete Inward">
+                                                                <i class="bi bi-trash"></i>
+                                                            </button>
+                                                        </form>
+                                                    <?php endif; ?>
                                                     <a href="<?= url('warehouse/inward/view/' . $b['id']) ?>" class="btn btn-sm <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? ($bIsPartial ? 'btn-warning text-dark fw-bold' : 'btn-primary fw-semibold') : 'btn-outline-primary' ?>">
                                                         <i class="bi <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? 'bi-qr-code-scan' : 'bi-eye' ?> me-1"></i>
                                                         <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? 'Inward' : 'View Inward' ?>
@@ -1300,7 +1328,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div class="timeline-wrapper position-relative ps-4 border-start border-3 border-primary ms-3">
                 `;
 
-                // 1. Program & Unit Assignment
+                               // 1. Program & Unit Assignment
                 html += `
                     <div class="timeline-step position-relative mb-4">
                         <span class="timeline-icon position-absolute rounded-circle bg-primary text-white d-flex align-items-center justify-content-center shadow-sm" style="width:34px; height:34px; left:-38px; top:0;">
