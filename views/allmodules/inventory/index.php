@@ -470,6 +470,16 @@ $inventoryVariantCount = array_sum(array_map(
                                             'selling_price'=> $minPrice,
                                             'mrp'          => $minMrp,
                                             'remaining_qty'=> $totalInStock,
+                                            'variants'     => array_values(array_map(static fn($bv) => [
+                                                'variant_id'    => (int)($bv['variant_id'] ?? 0),
+                                                'sku'           => (string)($bv['sku'] ?? ($bv['variant_code'] ?? '')),
+                                                'size_name'     => (string)($bv['size_name'] ?? 'STD'),
+                                                'color_name'    => (string)($bv['color_name'] ?? ''),
+                                                'mrp'           => (float)($bv['mrp'] ?? $minMrp),
+                                                'selling_price' => (float)($bv['selling_price'] ?? $minPrice),
+                                                'cost_price'    => (float)($bv['cost_price'] ?? $firstCost),
+                                                'remaining_qty' => (int)($bv['remaining_qty'] ?? 0),
+                                            ], array_filter($batchVariants, static fn($bv) => (int)($bv['variant_id'] ?? 0) > 0))),
                                         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                     <i class="bi bi-pencil-square"></i>
                                 </button>
@@ -693,6 +703,16 @@ $inventoryVariantCount = array_sum(array_map(
 
                 <form id="editProductPriceForm" onsubmit="submitProductPriceEdit(event)">
                     <input type="hidden" id="modalVariantIdsInput" name="variant_ids" value="">
+
+                    <!-- Attribute / Variant Selector (shown when batch has multiple attributes) -->
+                    <div class="mb-3 d-none" id="modalAttributeSelectorWrap">
+                        <label for="modalVariantAttributeSelect" class="form-label small fw-bold text-uppercase text-muted">
+                            SELECT ATTRIBUTE / VARIANT TO EDIT <span class="text-danger">*</span>
+                        </label>
+                        <select id="modalVariantAttributeSelect" class="form-select form-select-sm fw-semibold border-primary-subtle" onchange="onModalVariantAttributeChange()">
+                        </select>
+                        <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Choose a single attribute (e.g. Size/Color) to set a different price for it, or keep All Attributes.</small>
+                    </div>
 
                     <!-- Price Inputs (Image 3) -->
                     <div class="row g-3 mb-3">
@@ -933,11 +953,64 @@ function clearPriceSelection() {
     updateSelectedPriceCount();
 }
 
+let currentModalVariantsList = [];
+let currentModalBatchAllIds = '';
+
+function onModalVariantAttributeChange() {
+    const sel = document.getElementById('modalVariantAttributeSelect');
+    if (!sel) return;
+    const val = sel.value;
+    document.getElementById('modalVariantIdsInput').value = val;
+    const match = currentModalVariantsList.find(v => String(v.variant_id) === String(val));
+    if (match) {
+        document.getElementById('modalPriceHeaderSku').textContent = 'SKU: ' + (match.sku || '—');
+        document.getElementById('modalPriceBadgeSku').textContent = match.sku || 'SKU';
+        currentModalCostPrice = parseFloat(match.cost_price || 0);
+        document.getElementById('modalPriceBadgeCost').textContent = 'Cost: ₹' + currentModalCostPrice.toFixed(2);
+        document.getElementById('modalMrpInput').value = match.mrp > 0 ? parseFloat(match.mrp).toFixed(2) : '';
+        document.getElementById('modalSellingPriceInput').value = match.selling_price > 0 ? parseFloat(match.selling_price).toFixed(2) : '';
+        const noticeEl = document.getElementById('modalCurrentStockNotice');
+        if (noticeEl) noticeEl.textContent = 'Available in stock: ' + (parseInt(match.remaining_qty || 0, 10)) + ' pcs';
+        const reduceInput = document.getElementById('modalReduceQtyInput');
+        if (reduceInput) reduceInput.max = parseInt(match.remaining_qty || 0, 10);
+        calculatePriceMargins();
+    }
+}
+
 // Open modal for a single product (Image 3)
 function openEditPriceModal(data) {
     if (!data) return;
     const modalEl = document.getElementById('editProductPriceModal');
     if (!modalEl) return;
+
+    currentModalVariantsList = Array.isArray(data.variants) ? data.variants : [];
+    currentModalBatchAllIds = String(data.variant_id || '');
+    const attrWrap = document.getElementById('modalAttributeSelectorWrap');
+    const attrSel = document.getElementById('modalVariantAttributeSelect');
+    if (attrWrap && attrSel) {
+        if (currentModalVariantsList.length > 1) {
+            attrSel.innerHTML = '';
+            const allOpt = document.createElement('option');
+            allOpt.value = currentModalBatchAllIds;
+            allOpt.textContent = `All Attributes (${currentModalVariantsList.length} variants)`;
+            attrSel.appendChild(allOpt);
+            currentModalVariantsList.forEach(v => {
+                const opt = document.createElement('option');
+                opt.value = String(v.variant_id);
+                const labelParts = [
+                    v.size_name ? ('Size: ' + v.size_name) : '',
+                    v.color_name ? ('Color: ' + v.color_name) : '',
+                    v.sku ? ('SKU: ' + v.sku) : ('VID #' + v.variant_id)
+                ].filter(Boolean);
+                opt.textContent = labelParts.join(' | ') + ' (' + (v.remaining_qty || 0) + ' pcs — ₹' + parseFloat(v.selling_price || 0).toFixed(2) + ')';
+                attrSel.appendChild(opt);
+            });
+            attrWrap.classList.remove('d-none');
+        } else {
+            attrWrap.classList.add('d-none');
+            attrSel.innerHTML = '';
+        }
+    }
 
     document.getElementById('modalVariantIdsInput').value = data.variant_id || '';
     document.getElementById('modalPriceHeaderSku').textContent = 'SKU: ' + (data.sku || '—');
