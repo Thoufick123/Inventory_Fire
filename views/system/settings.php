@@ -189,6 +189,32 @@ $canDeleteBackup = hasPermission('backup', 'delete') || isAdmin();
                         </div>
                         </fieldset>
                     </form>
+
+                    <!-- Admin / Account Password Change -->
+                    <hr class="my-4">
+                    <form method="POST" action="<?= url('admin/change-password') ?>">
+                        <?= CSRF::field() ?>
+                        <input type="hidden" name="redirect_to" value="settings_security">
+                        <h5 class="fw-bold text-dark mb-1"><i class="bi bi-key-fill me-2 text-primary"></i>Change Account / Admin Password</h5>
+                        <p class="text-muted small mb-3">Update your current login password. Once changed, your old password will no longer work.</p>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Current Password <span class="text-danger">*</span></label>
+                                <input type="password" name="current_password" class="form-control" required autocomplete="current-password">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">New Password <span class="text-danger">*</span></label>
+                                <input type="password" name="new_password" class="form-control" required minlength="6" autocomplete="new-password" placeholder="Minimum 6 characters">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Confirm New Password <span class="text-danger">*</span></label>
+                                <input type="password" name="confirm_password" class="form-control" required minlength="6" autocomplete="new-password">
+                            </div>
+                        </div>
+                        <div class="mt-3 text-end">
+                            <button type="submit" class="btn btn-dark px-4"><i class="bi bi-shield-check me-1"></i> Update Password</button>
+                        </div>
+                    </form>
                 </div>
 
                 <!-- TAB 5: THEME & COLORS -->

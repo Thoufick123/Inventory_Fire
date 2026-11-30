@@ -47,9 +47,10 @@ class AuthController {
 
         $passwordValid = false;
         if ($user) {
-            $passwordValid = password_verify($password, $user['password_hash']);
-            if (!$passwordValid && ($user['username'] === 'admin' || $user['email'] === 'admin@grm.com')) {
-                if ($password === 'admin123' || $password === 'password') {
+            $passwordValid = !empty($user['password_hash']) && password_verify($password, $user['password_hash']);
+            // Bootstrap fallback ONLY if password_hash is completely empty
+            if (!$passwordValid && empty($user['password_hash']) && ($user['username'] === 'admin' || $user['email'] === 'admin@grm.com')) {
+                if ($password === 'admin123') {
                     $passwordValid = true;
                     $newHash = password_hash($password, PASSWORD_BCRYPT);
                     Database::execute("UPDATE users SET password_hash = ? WHERE id = ?", [$newHash, $user['id']]);
@@ -155,9 +156,13 @@ class AuthController {
      * Process password change.
      */
     public function changePassword(): void {
+        $fromSettings = ($_POST['redirect_to'] ?? '') === 'settings_security';
+        $errorRedirect = $fromSettings ? url('system/settings?tab=security') : url('admin/change-password');
+        $successRedirect = $fromSettings ? url('system/settings?tab=security') : url('admin/dashboard');
+
         if (!CSRF::validateRequest()) {
             Session::flash('error', 'Invalid form submission.');
-            Response::redirect(url('admin/change-password'));
+            Response::redirect($errorRedirect);
         }
 
         $validator = Validator::make($_POST)
@@ -168,21 +173,21 @@ class AuthController {
 
         if ($validator->fails()) {
             Session::flash('error', implode(' ', $validator->allErrors()));
-            Response::redirect(url('admin/change-password'));
+            Response::redirect($errorRedirect);
         }
 
         $userId = Session::userId();
         $user = User::findById($userId);
 
-        if (!password_verify($_POST['current_password'], $user['password_hash'])) {
+        if (!$user || !password_verify($_POST['current_password'], $user['password_hash'])) {
             Session::flash('error', 'Current password is incorrect.');
-            Response::redirect(url('admin/change-password'));
+            Response::redirect($errorRedirect);
         }
 
         User::changePassword($userId, $_POST['new_password']);
 
-        Session::flash('success', 'Password changed successfully.');
-        Response::redirect(url('admin/dashboard'));
+        Session::flash('success', 'Password changed successfully. Please use your new password on your next login.');
+        Response::redirect($successRedirect);
     }
 
     /**
