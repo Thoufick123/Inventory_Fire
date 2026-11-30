@@ -461,16 +461,52 @@ $canVerify = hasPermission('inward', 'verify');
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-end">
-                                            <?php if (!$isRec && $canReceiveOutward): ?>
-                                                <form method="POST" action="<?= url('allmodules/inwards/cutting-outward/receive/' . $co['id']) ?>" class="d-inline" onsubmit="return confirm('Receive Cutting Outward <?= e($co['outward_number']) ?> into Inward?');">
-                                                    <?= CSRF::field() ?>
-                                                    <button type="submit" class="btn btn-sm btn-success fw-semibold">
-                                                        <i class="bi bi-check2-circle me-1"></i>Receive
+                                            <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
+                                                <?php if (!$isRec && $canReceiveOutward): ?>
+                                                    <form method="POST" action="<?= url('allmodules/inwards/cutting-outward/receive/' . $co['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Receive Cutting Outward <?= e($co['outward_number']) ?> into Inward?');">
+                                                        <?= CSRF::field() ?>
+                                                        <button type="submit" class="btn btn-sm btn-success fw-semibold" title="Receive Cutting Outward">
+                                                            <i class="bi bi-check2-circle me-1"></i>Receive
+                                                        </button>
+                                                    </form>
+                                                <?php endif; ?>
+                                                <?php if (hasPermission('inward', 'view')): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-info" title="View Details"
+                                                            data-type="Cutting Outward"
+                                                            data-number="<?= e($co['outward_number']) ?>"
+                                                            data-date="<?= !empty($co['outward_date']) ? e(date('d M Y', strtotime($co['outward_date']))) : '—' ?>"
+                                                            data-from="<?= e(($co['from_concern_name'] ?? 'Concern') . (!empty($co['from_concern_code']) ? ' (' . $co['from_concern_code'] . ')' : '')) ?>"
+                                                            data-items="<?= e($co['batches_summary'] ?? '—') ?>"
+                                                            data-count="<?= (int)($co['total_batches'] ?? 0) ?> batch(es) / <?= number_format((int)($co['total_cut_qty'] ?? 0)) ?> pcs"
+                                                            data-vehicle="<?= e($co['vehicle_number'] ?? '') ?>"
+                                                            data-driver="<?= e($co['driver_name'] ?? '') ?>"
+                                                            data-notes="<?= e($co['notes'] ?? '') ?>"
+                                                            data-status="<?= $isRec ? 'RECEIVED' : 'PENDING' ?>"
+                                                            data-received-at="<?= !empty($co['inwarded_at']) ? e(date('d M Y H:i', strtotime($co['inwarded_at']))) : '—' ?>"
+                                                            onclick="openOutwardInwardViewModal(this)">
+                                                        <i class="bi bi-eye"></i>
                                                     </button>
-                                                </form>
-                                            <?php else: ?>
-                                                <span class="text-muted">—</span>
-                                            <?php endif; ?>
+                                                <?php endif; ?>
+                                                <?php if (hasPermission('inward', 'edit')): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit Inward Details"
+                                                            data-action="<?= url('allmodules/inwards/cutting-outward/update/' . $co['id']) ?>"
+                                                            data-title="Edit Cutting Outward — <?= e($co['outward_number']) ?>"
+                                                            data-vehicle="<?= e($co['vehicle_number'] ?? '') ?>"
+                                                            data-driver="<?= e($co['driver_name'] ?? '') ?>"
+                                                            data-notes="<?= e($co['notes'] ?? '') ?>"
+                                                            onclick="openOutwardInwardEditModal(this)">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                <?php endif; ?>
+                                                <?php if (hasPermission('inward', 'delete')): ?>
+                                                    <form method="POST" action="<?= url('allmodules/inwards/cutting-outward/delete/' . $co['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Delete Cutting Outward <?= e($co['outward_number']) ?>? Any inwarded cutting batches will also be removed.');">
+                                                        <?= CSRF::field() ?>
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Outward Inward">
+                                                            <i class="bi bi-trash"></i>
+                                                        </button>
+                                                    </form>
+                                                <?php endif; ?>
+                                            </div>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -567,16 +603,52 @@ $canVerify = hasPermission('inward', 'verify');
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-end">
-                                            <?php if (!$isRec && $canReceiveOutward): ?>
-                                                <form method="POST" action="<?= url('allmodules/inwards/damage-outward/receive/' . $do['id']) ?>" class="d-inline" onsubmit="return confirm('Receive Damage Outward <?= e($do['outward_number']) ?> into Inward?');">
-                                                    <?= CSRF::field() ?>
-                                                    <button type="submit" class="btn btn-sm btn-success fw-semibold">
-                                                        <i class="bi bi-check2-circle me-1"></i>Receive
+                                            <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
+                                                <?php if (!$isRec && $canReceiveOutward): ?>
+                                                    <form method="POST" action="<?= url('allmodules/inwards/damage-outward/receive/' . $do['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Receive Damage Outward <?= e($do['outward_number']) ?> into Inward?');">
+                                                        <?= CSRF::field() ?>
+                                                        <button type="submit" class="btn btn-sm btn-success fw-semibold" title="Receive Damage Outward">
+                                                            <i class="bi bi-check2-circle me-1"></i>Receive
+                                                        </button>
+                                                    </form>
+                                                <?php endif; ?>
+                                                <?php if (hasPermission('inward', 'view')): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-info" title="View Details"
+                                                            data-type="Damage Outward"
+                                                            data-number="<?= e($do['outward_number']) ?>"
+                                                            data-date="<?= !empty($do['outward_date']) ? e(date('d M Y', strtotime($do['outward_date']))) : '—' ?>"
+                                                            data-from="<?= e(($do['from_concern_name'] ?? 'Concern') . (!empty($do['from_concern_code']) ? ' (' . $do['from_concern_code'] . ')' : '')) ?>"
+                                                            data-items="<?= e($do['items_summary'] ?? '—') ?>"
+                                                            data-count="<?= (int)($do['total_items'] ?? 0) ?> item(s)"
+                                                            data-vehicle="<?= e($do['vehicle_number'] ?? '') ?>"
+                                                            data-driver="<?= e($do['driver_name'] ?? '') ?>"
+                                                            data-notes="<?= e($do['notes'] ?? '') ?>"
+                                                            data-status="<?= $isRec ? 'RECEIVED' : 'PENDING' ?>"
+                                                            data-received-at="<?= !empty($do['inwarded_at']) ? e(date('d M Y H:i', strtotime($do['inwarded_at']))) : '—' ?>"
+                                                            onclick="openOutwardInwardViewModal(this)">
+                                                        <i class="bi bi-eye"></i>
                                                     </button>
-                                                </form>
-                                            <?php else: ?>
-                                                <span class="text-muted">—</span>
-                                            <?php endif; ?>
+                                                <?php endif; ?>
+                                                <?php if (hasPermission('inward', 'edit')): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit Inward Details"
+                                                            data-action="<?= url('allmodules/inwards/damage-outward/update/' . $do['id']) ?>"
+                                                            data-title="Edit Damage Outward — <?= e($do['outward_number']) ?>"
+                                                            data-vehicle="<?= e($do['vehicle_number'] ?? '') ?>"
+                                                            data-driver="<?= e($do['driver_name'] ?? '') ?>"
+                                                            data-notes="<?= e($do['notes'] ?? '') ?>"
+                                                            onclick="openOutwardInwardEditModal(this)">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                <?php endif; ?>
+                                                <?php if (hasPermission('inward', 'delete')): ?>
+                                                    <form method="POST" action="<?= url('allmodules/inwards/damage-outward/delete/' . $do['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Delete Damage Outward <?= e($do['outward_number']) ?>? Any inwarded damage records will also be removed.');">
+                                                        <?= CSRF::field() ?>
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Outward Inward">
+                                                            <i class="bi bi-trash"></i>
+                                                        </button>
+                                                    </form>
+                                                <?php endif; ?>
+                                            </div>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -618,7 +690,98 @@ function filterOutwardInwardTable(inputId, tbodyId) {
         noMatch.style.display = 'none';
     }
 }
+
+function openOutwardInwardViewModal(btn) {
+    if (!btn) return;
+    document.getElementById('oiViewTitle').textContent = (btn.dataset.type || 'Outward') + ' — ' + (btn.dataset.number || '');
+    document.getElementById('oiViewDate').textContent = btn.dataset.date || '—';
+    document.getElementById('oiViewFrom').textContent = btn.dataset.from || '—';
+    document.getElementById('oiViewStatus').textContent = btn.dataset.status || 'PENDING';
+    document.getElementById('oiViewReceivedAt').textContent = btn.dataset.receivedAt || '—';
+    document.getElementById('oiViewCount').textContent = btn.dataset.count || '—';
+    document.getElementById('oiViewVehicle').textContent = [btn.dataset.vehicle, btn.dataset.driver].filter(Boolean).join(' / ') || '—';
+    document.getElementById('oiViewItems').textContent = btn.dataset.items || '—';
+    document.getElementById('oiViewNotes').textContent = btn.dataset.notes || '—';
+    const modalEl = document.getElementById('outwardInwardViewModal');
+    if (modalEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+}
+
+function openOutwardInwardEditModal(btn) {
+    if (!btn) return;
+    const form = document.getElementById('outwardInwardEditForm');
+    if (form) form.action = btn.dataset.action || '';
+    document.getElementById('oiEditTitle').textContent = btn.dataset.title || 'Edit Outward Inward';
+    document.getElementById('oiEditVehicle').value = btn.dataset.vehicle || '';
+    document.getElementById('oiEditDriver').value = btn.dataset.driver || '';
+    document.getElementById('oiEditNotes').value = btn.dataset.notes || '';
+    const modalEl = document.getElementById('outwardInwardEditModal');
+    if (modalEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+}
 </script>
+
+<!-- Modal: View Outward Inward Details -->
+<div class="modal fade" id="outwardInwardViewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light border-bottom">
+                <h6 class="modal-title fw-bold mb-0" id="oiViewTitle">Outward Details</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 small">
+                    <div class="col-6"><div class="text-muted">Date</div><div class="fw-semibold" id="oiViewDate">—</div></div>
+                    <div class="col-6"><div class="text-muted">From Concern</div><div class="fw-semibold" id="oiViewFrom">—</div></div>
+                    <div class="col-6"><div class="text-muted">Status</div><div class="fw-semibold" id="oiViewStatus">—</div></div>
+                    <div class="col-6"><div class="text-muted">Received At</div><div class="fw-semibold" id="oiViewReceivedAt">—</div></div>
+                    <div class="col-6"><div class="text-muted">Count</div><div class="fw-semibold" id="oiViewCount">—</div></div>
+                    <div class="col-6"><div class="text-muted">Vehicle / Driver</div><div class="fw-semibold" id="oiViewVehicle">—</div></div>
+                    <div class="col-12"><div class="text-muted">Items</div><div class="fw-semibold" id="oiViewItems">—</div></div>
+                    <div class="col-12"><div class="text-muted">Notes</div><div class="text-dark" id="oiViewNotes">—</div></div>
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Edit Outward Inward -->
+<div class="modal fade" id="outwardInwardEditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" action="" id="outwardInwardEditForm" class="modal-content border-0 shadow">
+            <?= CSRF::field() ?>
+            <div class="modal-header bg-light border-bottom">
+                <h6 class="modal-title fw-bold mb-0" id="oiEditTitle">Edit Outward Inward</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Vehicle Number</label>
+                    <input type="text" name="vehicle_number" id="oiEditVehicle" class="form-control form-control-sm" placeholder="e.g. TN39CP0115">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Driver Name</label>
+                    <input type="text" name="driver_name" id="oiEditDriver" class="form-control form-control-sm" placeholder="Driver name">
+                </div>
+                <div class="mb-0">
+                    <label class="form-label small fw-semibold">Notes</label>
+                    <textarea name="notes" id="oiEditNotes" class="form-control form-control-sm" rows="3" placeholder="Remarks or inward notes..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-sm btn-primary fw-semibold">
+                    <i class="bi bi-check2-circle me-1"></i>Save Changes
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 
 <!-- ========================================================================= -->
 <!-- MODAL: BATCH LIFECYCLE HISTORY & TRACEABILITY LOGS -->
