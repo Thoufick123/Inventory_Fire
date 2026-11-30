@@ -365,6 +365,9 @@ $canVerify = hasPermission('inward', 'verify');
                                             <td><?= renderConcernBadge($b) ?></td>
                                             <td class="text-end">
                                                 <div class="d-inline-flex gap-2">
+                                                    <button type="button" class="btn btn-sm btn-outline-info btn-batch-history" data-batch-id="<?= $b['id'] ?>" data-batch-number="<?= e($b['batch_number']) ?>" title="Batch History &amp; Traceability Logs">
+                                                        <i class="bi bi-clock-history"></i>
+                                                    </button>
                                                     <a href="<?= url('warehouse/inward/view/' . $b['id']) ?>" class="btn btn-sm <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? ($bIsPartial ? 'btn-warning text-dark fw-bold' : 'btn-primary fw-semibold') : 'btn-outline-primary' ?>">
                                                         <i class="bi <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? 'bi-qr-code-scan' : 'bi-eye' ?> me-1"></i>
                                                         <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? 'Inward' : 'View Inward' ?>
