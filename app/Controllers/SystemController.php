@@ -272,26 +272,15 @@ class SystemController {
             Response::error(403, 'Your assigned role does not have permission to view Backups.');
             return;
         }
-        $backups = BackupService::listBackups();
-
-        Response::view('system.backup', [
-            'pageTitle'    => 'Data Backup & Disaster Recovery',
-            'activeModule' => 'system',
-            'activeMenu'   => 'system-backup',
-            'breadcrumb'   => [
-                ['label' => 'System', 'url' => url('system/backup')],
-                ['label' => 'Backups'],
-            ],
-            'backups'      => $backups,
-        ]);
+        Response::redirect(url('system/settings?tab=backup'));
     }
 
     private function backupRedirectUrl(): string {
         $target = trim((string)($_POST['redirect_to'] ?? $_GET['redirect_to'] ?? ''));
-        if ($target === 'settings_backup') {
-            return url('system/settings?tab=backup');
+        if ($target === 'legacy_backup') {
+            return url('system/backup');
         }
-        return url('system/backup');
+        return url('system/settings?tab=backup');
     }
 
     public function createWholeBackup(): void {

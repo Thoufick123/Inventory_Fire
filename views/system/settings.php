@@ -408,11 +408,20 @@ $canDeleteBackup = hasPermission('backup', 'delete') || isAdmin();
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
                         <div>
                             <h5 class="fw-bold text-dark mb-1"><i class="bi bi-cloud-check text-primary me-2"></i>Whole Data Backup &amp; Monthly Auto-Schedule</h5>
-                            <p class="text-muted small mb-0">Configure automated monthly email backups (Primary &amp; Secondary), export separate Excel/PDF reports, or create full database archives.</p>
+                            <p class="text-muted small mb-0">Configure automated monthly email backups (Primary &amp; Secondary), export separate Excel/PDF reports, or import &amp; restore database archives.</p>
                         </div>
-                        <a href="<?= url('system/backup') ?>" class="btn btn-sm btn-outline-secondary">
-                            <i class="bi bi-hdd-stack me-1"></i> Full Disaster Recovery Center
-                        </a>
+                        <div class="d-flex flex-wrap gap-2">
+                            <?php if ($canCreateBackup): ?>
+                                <button type="button" class="btn btn-sm btn-outline-success fw-semibold" data-bs-toggle="modal" data-bs-target="#importBackupModal">
+                                    <i class="bi bi-upload me-1"></i> Import &amp; Restore Backup
+                                </button>
+                            <?php endif; ?>
+                            <?php if ($canDeleteBackup): ?>
+                                <button type="button" class="btn btn-sm btn-outline-danger fw-semibold" data-bs-toggle="modal" data-bs-target="#wipeTestDataModal">
+                                    <i class="bi bi-trash3 me-1"></i> Reset Test Data
+                                </button>
+                            <?php endif; ?>
+                        </div>
                     </div>
 
                     <!-- 1. Monthly Auto-Backup Configuration -->
@@ -600,10 +609,30 @@ $canDeleteBackup = hasPermission('backup', 'delete') || isAdmin();
                                                 <td><span class="badge bg-secondary-subtle text-dark border"><?= e($bk['type']) ?></span></td>
                                                 <td><?= e($bk['created_at']) ?></td>
                                                 <td><?= e($bk['size_formatted']) ?></td>
-                                                <td class="text-end pe-3">
-                                                    <a href="<?= url('system/backup/download/' . urlencode($bk['filename'])) ?>" class="btn btn-sm btn-outline-primary py-0 px-2" title="Download">
-                                                        <i class="bi bi-download"></i>
-                                                    </a>
+                                                <td class="text-end pe-3 text-nowrap">
+                                                    <div class="btn-group btn-group-sm">
+                                                        <?php if ($canCreateBackup): ?>
+                                                            <a href="<?= url('system/backup/send-email/' . urlencode($bk['filename'])) ?>" class="btn btn-outline-info py-0 px-2" title="Email to configured Primary & Secondary" onclick="return confirm('Send <?= e($bk['filename']) ?> to configured backup email(s)?');">
+                                                                <i class="bi bi-envelope"></i>
+                                                            </a>
+                                                        <?php endif; ?>
+                                                        <a href="<?= url('system/backup/download/' . urlencode($bk['filename'])) ?>" class="btn btn-outline-primary py-0 px-2" title="Download">
+                                                            <i class="bi bi-download"></i>
+                                                        </a>
+                                                        <?php if ($canCreateBackup): ?>
+                                                            <button type="button" class="btn btn-outline-warning text-dark py-0 px-2 btn-trigger-restore" data-filename="<?= e($bk['filename']) ?>" title="Restore Database">
+                                                                <i class="bi bi-arrow-repeat"></i>
+                                                            </button>
+                                                        <?php endif; ?>
+                                                        <?php if ($canDeleteBackup): ?>
+                                                            <form method="POST" action="<?= url('system/backup/delete/' . urlencode($bk['filename'])) ?>" class="d-inline" onsubmit="return confirm('Delete backup snapshot <?= e($bk['filename']) ?>?');">
+                                                                <?= CSRF::field() ?>
+                                                                <button type="submit" class="btn btn-outline-danger py-0 px-2" title="Delete Snapshot">
+                                                                    <i class="bi bi-trash"></i>
+                                                                </button>
+                                                            </form>
+                                                        <?php endif; ?>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         <?php endforeach; ?>
@@ -613,6 +642,129 @@ $canDeleteBackup = hasPermission('backup', 'delete') || isAdmin();
                         </div>
                     </div>
                 </div>
+
+                <?php if ($canCreateBackup): ?>
+                <!-- Import Backup Modal -->
+                <div class="modal fade" id="importBackupModal" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered">
+                        <div class="modal-content border-0 shadow rounded-4">
+                            <form method="POST" action="<?= url('system/backup/import') ?>" enctype="multipart/form-data">
+                                <?= CSRF::field() ?>
+                                <div class="modal-header border-bottom py-3">
+                                    <h5 class="modal-title fw-bold text-dark"><i class="bi bi-upload text-success me-2"></i>Import Backup File</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body p-4">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold">Choose Backup Archive (.zip or .sql) <span class="text-danger">*</span></label>
+                                        <input type="file" name="backup_file" class="form-control" accept=".zip,.sql" required>
+                                        <div class="form-text text-muted">Supports complete ZIP backup archives (containing SQL dumps) or direct .sql files.</div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold">Note / Description (Optional)</label>
+                                        <input type="text" name="notes" class="form-control" placeholder="e.g. Imported backup snapshot">
+                                    </div>
+                                    <div class="form-check form-switch bg-light p-3 rounded-3 border mb-2">
+                                        <input class="form-check-input ms-0 me-2" type="checkbox" name="restore_now" id="restoreNowSwitch" value="1" checked>
+                                        <label class="form-check-label fw-bold text-dark" for="restoreNowSwitch">
+                                            Restore Database Immediately After Upload
+                                        </label>
+                                        <div class="small text-muted ms-4">Automatically creates a pre-restore rollback snapshot before applying the uploaded backup data.</div>
+                                    </div>
+                                </div>
+                                <div class="modal-footer bg-light border-0 py-2">
+                                    <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 fw-semibold shadow-sm"><i class="bi bi-cloud-upload me-1"></i> Import &amp; Apply Backup</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Restore Snapshot Modal -->
+                <div class="modal fade" id="restoreModal" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered">
+                        <div class="modal-content border-0 shadow rounded-4">
+                            <form method="POST" action="<?= url('system/backup/restore') ?>">
+                                <?= CSRF::field() ?>
+                                <input type="hidden" name="filename" id="restoreFilename">
+                                <div class="modal-header bg-warning text-dark border-0 py-3">
+                                    <h5 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle-fill me-2 text-dark"></i>Confirm Database Restore</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body p-4">
+                                    <div class="alert alert-warning border-0 small mb-3">
+                                        <i class="bi bi-info-circle-fill me-1"></i> Restoring snapshot <strong id="restoreFilenameDisplay" class="text-dark"></strong> will replace current data. An automatic pre-restore safety snapshot will be created first.
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold">Admin Password (Optional if authenticated)</label>
+                                        <input type="password" name="password" class="form-control" placeholder="Enter admin password (optional)">
+                                    </div>
+                                    <div class="mb-1">
+                                        <label class="form-label fw-semibold">Confirmation Phrase</label>
+                                        <input type="text" name="confirmation" class="form-control font-monospace" value="grm-restore" placeholder="grm-restore">
+                                    </div>
+                                </div>
+                                <div class="modal-footer bg-light border-0 py-2">
+                                    <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-sm btn-warning rounded-pill px-4 fw-semibold"><i class="bi bi-arrow-repeat me-1"></i> Restore Snapshot</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
+
+                <?php if ($canDeleteBackup): ?>
+                <!-- Wipe Test Data Modal -->
+                <div class="modal fade" id="wipeTestDataModal" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered">
+                        <div class="modal-content border-0 shadow rounded-4">
+                            <form method="POST" action="<?= url('system/backup/wipe-test-data') ?>">
+                                <?= CSRF::field() ?>
+                                <div class="modal-header bg-danger text-white border-0 py-3">
+                                    <h5 class="modal-title fw-bold"><i class="bi bi-radioactive me-2"></i>Delete All Test Data</h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body p-4">
+                                    <div class="alert alert-danger border-0 small mb-3">
+                                        Purges all testing transactions, stock, production, and billing records while preserving Super Admin, roles, categories, and settings. A <code>pre_wipe_*.zip</code> safety backup is created automatically.
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold">Super Admin Password <span class="text-danger">*</span></label>
+                                        <input type="password" name="password" class="form-control" required placeholder="Enter password to authenticate">
+                                    </div>
+                                    <div class="mb-1">
+                                        <label class="form-label fw-semibold">Type <code>grm-delete-all-test-data</code> <span class="text-danger">*</span></label>
+                                        <input type="text" name="confirmation" class="form-control font-monospace" required placeholder="grm-delete-all-test-data">
+                                    </div>
+                                </div>
+                                <div class="modal-footer bg-light border-0 py-2">
+                                    <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-sm btn-danger rounded-pill px-4 fw-semibold"><i class="bi bi-trash3-fill me-1"></i> Confirm &amp; Delete</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
+
+                <script>
+                document.addEventListener('DOMContentLoaded', function() {
+                    const restoreModalEl = document.getElementById('restoreModal');
+                    const restoreModal = restoreModalEl ? new bootstrap.Modal(restoreModalEl) : null;
+                    document.querySelectorAll('.btn-trigger-restore').forEach(function(btn) {
+                        btn.addEventListener('click', function() {
+                            const filename = this.getAttribute('data-filename');
+                            const fnInput = document.getElementById('restoreFilename');
+                            const fnDisp = document.getElementById('restoreFilenameDisplay');
+                            if (fnInput) fnInput.value = filename;
+                            if (fnDisp) fnDisp.textContent = filename;
+                            if (restoreModal) restoreModal.show();
+                        });
+                    });
+                });
+                </script>
                 <?php endif; ?>
 
             </div>

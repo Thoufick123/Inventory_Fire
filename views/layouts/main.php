@@ -368,8 +368,7 @@ if (!empty($authUser['production_unit_name'])) {
                             <?php if ($canViewSystem): ?>
                             <li class="sidebar-sub-heading text-uppercase px-3 pt-2 pb-1" style="font-size: 10px; font-weight: 700; letter-spacing: 0.5px;">System &amp; Settings</li>
                             <li><a href="<?= url('system/audit') ?>" class="<?= in_array(($activeMenu ?? ''), ['audit', 'system-audit']) ? 'active' : '' ?>">Audit Logs</a></li>
-                            <li><a href="<?= url('system/settings') ?>" class="<?= in_array(($activeMenu ?? ''), ['settings', 'system-settings']) ? 'active' : '' ?>">Settings</a></li>
-                            <li><a href="<?= url('system/backup') ?>" class="<?= in_array(($activeMenu ?? ''), ['backup', 'system-backup']) ? 'active' : '' ?>">Backup</a></li>
+                            <li><a href="<?= url('system/settings') ?>" class="<?= in_array(($activeMenu ?? ''), ['settings', 'system-settings', 'backup', 'system-backup']) ? 'active' : '' ?>">Settings</a></li>
                             <?php endif; ?>
                         </ul>
                     </li>
