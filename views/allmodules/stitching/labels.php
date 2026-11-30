@@ -25,46 +25,38 @@ foreach ($srcBatchItems as $bi) {
     }
 }
 
-// Group items by Variant (same variant -> single shared QR card; different variants -> distinct QR cards)
+// Build one QR card per piece in $items (e.g., 50 pcs -> 50 QR labels)
 $variantCards = [];
 foreach ($items as $it) {
     $vid = (int)($it['variant_id'] ?? 0);
     $sizeStr = trim((string)($it['size_name'] ?: 'Standard'));
     $colorStr = trim((string)($it['color_name'] ?: 'Standard'));
     $attrKey = strtoupper($sizeStr . '|' . $colorStr);
-    $groupKey = $vid > 0 ? ('v_' . $vid) : ('a_' . $attrKey);
 
-    if (!isset($variantCards[$groupKey])) {
-        $vCode = trim((string)($it['variant_code'] ?? ''));
-        if ($vCode === '' && $vid > 0) {
-            $vCode = 'V' . str_pad((string)$vid, 4, '0', STR_PAD_LEFT);
-        }
-        if ($vCode === '') {
-            $rawQr = trim((string)($it['qr_code'] ?? ''));
-            $vCode = str_contains($rawQr, '-') ? explode('-', $rawQr)[0] : ($rawQr ?: 'V0001');
-        }
-        $subSubStr = ($vid > 0 && isset($subSubByVid[$vid]))
-            ? $subSubByVid[$vid]
-            : ($subSubByAttr[$attrKey] ?? $defaultSubSub);
+    $vCode = trim((string)($it['variant_code'] ?? ''));
+    if ($vCode === '' && $vid > 0) {
+        $vCode = 'V' . str_pad((string)$vid, 4, '0', STR_PAD_LEFT);
+    }
+    if ($vCode === '') {
+        $rawQr = trim((string)($it['qr_code'] ?? ''));
+        $vCode = str_contains($rawQr, '-') ? explode('-', $rawQr)[0] : ($rawQr ?: 'V0001');
+    }
+    $subSubStr = ($vid > 0 && isset($subSubByVid[$vid]))
+        ? $subSubByVid[$vid]
+        : ($subSubByAttr[$attrKey] ?? $defaultSubSub);
 
-        $variantCards[$groupKey] = [
-            'variant_id'           => $vid,
-            'variant_code'         => $vCode,
-            'sub_subcategory_name' => $subSubStr,
-            'size_name'            => $sizeStr,
-            'color_name'           => $colorStr,
-            'mrp'                  => (float)($it['mrp'] ?? 0),
-            'selling_price'        => (float)($it['selling_price'] ?? 0),
-            'qty'                  => 0,
-            'sample_qrs'           => [],
-        ];
-    }
-    $variantCards[$groupKey]['qty']++;
-    if (!empty($it['qr_code'])) {
-        $variantCards[$groupKey]['sample_qrs'][] = $it['qr_code'];
-    }
+    $variantCards[] = [
+        'variant_id'           => $vid,
+        'variant_code'         => $vCode,
+        'sub_subcategory_name' => $subSubStr,
+        'size_name'            => $sizeStr,
+        'color_name'           => $colorStr,
+        'mrp'                  => (float)($it['mrp'] ?? 0),
+        'selling_price'        => (float)($it['selling_price'] ?? 0),
+        'qty'                  => 1,
+        'sample_qrs'           => !empty($it['qr_code']) ? [$it['qr_code']] : [],
+    ];
 }
-$variantCards = array_values($variantCards);
 $totalVariants = count($variantCards);
 ?>
 <style>
