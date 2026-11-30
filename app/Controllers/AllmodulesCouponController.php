@@ -276,6 +276,10 @@ class AllmodulesCouponController
             Response::redirect($redirectTarget, 'error', 'Enter a valid expiry date.');
             return;
         }
+        if ($expiresAt !== '' && $expiresAt < date('Y-m-d')) {
+            Response::redirect($redirectTarget, 'error', 'Expiry Date cannot be in the past. Please select today or a future date.');
+            return;
+        }
         if (!in_array($status, ['ACTIVE', 'INACTIVE'], true)) {
             $status = 'ACTIVE';
         }

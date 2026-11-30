@@ -20612,14 +20612,20 @@ class AllmodulesController {
             Response::redirect('allmodules/outward', 'error', 'Cutting outward record not found.');
             return;
         }
+        $outwardDate = trim((string)($_POST['outward_date'] ?? ($row['outward_date'] ?? '')));
+        if ($outwardDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $outwardDate)) {
+            Response::redirect('allmodules/outward', 'error', 'Invalid outward date format.');
+            return;
+        }
         $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
         $driverName = trim((string)($_POST['driver_name'] ?? ''));
         $notes = trim((string)($_POST['notes'] ?? ''));
         Database::execute(
-            "UPDATE cutting_outwards SET vehicle_number = ?, driver_name = ?, notes = ? WHERE id = ?",
-            [$vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardId]
+            "UPDATE cutting_outwards SET outward_date = ?, vehicle_number = ?, driver_name = ?, notes = ? WHERE id = ?",
+            [$outwardDate ?: ($row['outward_date'] ?? date('Y-m-d')), $vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardId]
         );
         AuditService::log('outward', 'update', 'cutting_outwards', $outwardId, $row, [
+            'outward_date' => $outwardDate ?: $row['outward_date'],
             'vehicle_number' => $vehicleNumber ?: null,
             'driver_name' => $driverName ?: null,
             'notes' => $notes ?: null,
@@ -20679,14 +20685,20 @@ class AllmodulesController {
             Response::redirect('allmodules/outward', 'error', 'Damage outward record not found.');
             return;
         }
+        $outwardDate = trim((string)($_POST['outward_date'] ?? ($row['outward_date'] ?? '')));
+        if ($outwardDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $outwardDate)) {
+            Response::redirect('allmodules/outward', 'error', 'Invalid outward date format.');
+            return;
+        }
         $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
         $driverName = trim((string)($_POST['driver_name'] ?? ''));
         $notes = trim((string)($_POST['notes'] ?? ''));
         Database::execute(
-            "UPDATE damage_outwards SET vehicle_number = ?, driver_name = ?, notes = ? WHERE id = ?",
-            [$vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardId]
+            "UPDATE damage_outwards SET outward_date = ?, vehicle_number = ?, driver_name = ?, notes = ? WHERE id = ?",
+            [$outwardDate ?: ($row['outward_date'] ?? date('Y-m-d')), $vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardId]
         );
         AuditService::log('outward', 'update', 'damage_outwards', $outwardId, $row, [
+            'outward_date' => $outwardDate ?: $row['outward_date'],
             'vehicle_number' => $vehicleNumber ?: null,
             'driver_name' => $driverName ?: null,
             'notes' => $notes ?: null,

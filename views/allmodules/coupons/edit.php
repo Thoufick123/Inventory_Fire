@@ -51,7 +51,8 @@
                 </div>
                 <div class="col-md-4">
                     <label class="form-label fw-semibold">Expiry Date <span class="text-muted fw-normal">(Optional)</span></label>
-                    <input type="date" name="expires_at" class="form-control" value="<?= e($coupon['expires_at'] ?? '') ?>">
+                    <input type="date" name="expires_at" id="expiryDateInput" min="<?= date('Y-m-d') ?>" class="form-control" value="<?= e($coupon['expires_at'] ?? '') ?>">
+                    <div class="form-text">Must be today or a future date.</div>
                 </div>
             </div>
 
@@ -116,6 +117,14 @@
                 discountInput?.classList.add('is-invalid');
                 discountInput?.focus();
                 alert('Percentage discount cannot exceed 100%.');
+                return;
+            }
+            const expInput = document.getElementById('expiryDateInput');
+            if (expInput && expInput.value && expInput.value < '<?= date('Y-m-d') ?>') {
+                e.preventDefault();
+                expInput.classList.add('is-invalid');
+                expInput.focus();
+                alert('Expiry Date cannot be in the past. Please select today or a future date.');
                 return;
             }
             const mRaw = (minInput?.value || '').trim();

@@ -328,6 +328,7 @@ $damageOutwards  = $damageOutwards ?? [];
                                             <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit Outward"
                                                     data-action="<?= url('allmodules/outward/cutting/update/' . $co['id']) ?>"
                                                     data-title="Edit Cutting Outward — <?= e($co['outward_number']) ?>"
+                                                    data-raw-date="<?= e($co['outward_date'] ?? '') ?>"
                                                     data-vehicle="<?= e($co['vehicle_number'] ?? '') ?>"
                                                     data-driver="<?= e($co['driver_name'] ?? '') ?>"
                                                     data-notes="<?= e($co['notes'] ?? '') ?>"
@@ -437,6 +438,7 @@ $damageOutwards  = $damageOutwards ?? [];
                                             <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit Outward"
                                                     data-action="<?= url('allmodules/outward/damage/update/' . $do['id']) ?>"
                                                     data-title="Edit Damage Outward — <?= e($do['outward_number']) ?>"
+                                                    data-raw-date="<?= e($do['outward_date'] ?? '') ?>"
                                                     data-vehicle="<?= e($do['vehicle_number'] ?? '') ?>"
                                                     data-driver="<?= e($do['driver_name'] ?? '') ?>"
                                                     data-notes="<?= e($do['notes'] ?? '') ?>"
@@ -502,6 +504,10 @@ $damageOutwards  = $damageOutwards ?? [];
             </div>
             <div class="modal-body">
                 <div class="mb-3">
+                    <label class="form-label small fw-semibold">Outward Date</label>
+                    <input type="date" name="outward_date" id="cdEditDate" class="form-control form-control-sm">
+                </div>
+                <div class="mb-3">
                     <label class="form-label small fw-semibold">Vehicle Number</label>
                     <input type="text" name="vehicle_number" id="cdEditVehicle" class="form-control form-control-sm" placeholder="e.g. TN39CP0115">
                 </div>
@@ -553,6 +559,7 @@ function openCdOutwardEditModal(btn) {
     const f = document.getElementById('cdOutwardEditForm');
     if (f) f.action = btn.dataset.action || '';
     document.getElementById('cdEditTitle').textContent = btn.dataset.title || 'Edit Outward';
+    document.getElementById('cdEditDate').value = btn.dataset.rawDate || '';
     document.getElementById('cdEditVehicle').value = btn.dataset.vehicle || '';
     document.getElementById('cdEditDriver').value = btn.dataset.driver || '';
     document.getElementById('cdEditNotes').value = btn.dataset.notes || '';
