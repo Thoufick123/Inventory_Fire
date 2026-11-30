@@ -1954,11 +1954,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         $unitDisplay = strtolower(trim((string)($item['unit'] ?? 'pcs')));
                         $totalBatchLabels = count($batchQrItems);
                         $isFabricRollLabel = strtoupper((string)($item['item_type'] ?? '')) === 'FABRIC_ROLL';
-                        foreach ($batchQrItems as $qIdx => $q): ?>
+                        foreach ($batchQrItems as $qIdx => $q):
+                            $rollMonthYear = date('M Y', strtotime((string)($q['created_at'] ?? ($bill['invoice_date'] ?? 'now')))); ?>
                         <div class="col-xl-3 col-lg-4 col-md-6">
                             <div class="card h-100 border border-light-subtle shadow-sm qr-label-card"
                                  style="border-radius: 12px; overflow: hidden; background: #fff;"
                                  data-item-type="<?= e(strtoupper((string)($item['item_type'] ?? ''))) ?>"
+                                 data-month-year="<?= e($rollMonthYear) ?>"
                                  data-qr-code="<?= e($q['qr_code']) ?>"
                                  data-vid="VID: #<?= (int)($item['variant_id'] ?? 0) ?>"
                                  data-concern="<?= e($billConcernName) ?>"
@@ -1987,7 +1989,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <?php if ($isFabricRollLabel): ?>
                                         <div class="d-flex flex-column align-items-center justify-content-center py-2 my-auto">
                                             <div class="panel-qr-canvas p-1 bg-white border rounded" data-code="<?= e($q['qr_code']) ?>" style="width: 96px; height: 96px; display: flex; align-items: center; justify-content: center;"></div>
-                                            <div class="font-monospace fw-bold text-dark mt-2 qr-lbl-code" style="font-size: 13px; letter-spacing: 0.5px;"><?= e($q['qr_code']) ?></div>
+                                            <div class="font-monospace fw-bold text-dark mt-2 qr-lbl-code" style="font-size: 13px; letter-spacing: 0.5px;"><?= e($rollMonthYear) ?></div>
                                         </div>
                                     <?php else: ?>
                                         <div>
@@ -2451,7 +2453,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const isRollOnly = (d.itemType || '').toUpperCase() === 'FABRIC_ROLL';
         const qrPx = Math.max(40, Math.min(76, cfg.qrSize * 16));
         const html = isRollOnly
-            ? `<div style="width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;box-sizing:border-box;padding:1.5mm;"><div class="tsc-qr-target" data-code="${(d.qrCode || '').replace(/"/g, '&quot;')}" data-qr-px="${qrPx}"></div><div style="font-family:monospace;font-weight:700;font-size:9pt;color:#000;letter-spacing:0.4px;">${(d.qrCode || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div></div>`
+            ? `<div style="width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;box-sizing:border-box;padding:1.5mm;"><div class="tsc-qr-target" data-code="${(d.qrCode || '').replace(/"/g, '&quot;')}" data-qr-px="${qrPx}"></div><div style="font-family:monospace;font-weight:700;font-size:9pt;color:#000;letter-spacing:0.4px;">${(d.monthYear || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div></div>`
             : renderTscStickerHtml(cfg, {
                 concern: d.concern || <?= json_encode($billConcernName) ?>,
                 brand: d.brand || '',
@@ -2594,7 +2596,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     return `
                         <div class="sticker" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2mm;padding:1.2mm;">
                             ${qrSrc ? `<img src="${qrSrc}" style="width:${qrMm}mm;height:${qrMm}mm;display:block;">` : ''}
-                            <div style="font-family:monospace;font-weight:700;font-size:${Math.max(6.5, fontPt)}pt;color:#0f172a;letter-spacing:0.4px;text-align:center;">${esc(d.qrCode)}</div>
+                            <div style="font-family:monospace;font-weight:700;font-size:${Math.max(6.5, fontPt)}pt;color:#0f172a;letter-spacing:0.4px;text-align:center;">${esc(d.monthYear || '')}</div>
                         </div>
                     `;
                 }
