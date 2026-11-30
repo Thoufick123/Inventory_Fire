@@ -1506,7 +1506,7 @@ class AllmodulesBillingController
                     pv.is_complementary AS var_is_comp
              FROM qc_items qi
              JOIN qc_batches qb ON qb.id = qi.qc_batch_id
-             JOIN production_programs pp ON pp.id = qb.program_id
+             LEFT JOIN production_programs pp ON pp.id = qb.program_id
              LEFT JOIN products p ON p.id = pp.product_id
              LEFT JOIN product_variants pv ON pv.id = qi.variant_id
              WHERE qi.qc_batch_id = ? AND qi.passed_qty > 0
@@ -1778,7 +1778,7 @@ class AllmodulesBillingController
                     c.name AS color_from_variant, sz.name AS size_from_variant
              FROM qc_items qi
              JOIN qc_batches qb ON qb.id = qi.qc_batch_id
-             JOIN production_programs pp ON pp.id = qb.program_id
+             LEFT JOIN production_programs pp ON pp.id = qb.program_id
              LEFT JOIN products p ON p.id = pp.product_id
              LEFT JOIN product_variants pv ON pv.id = qi.variant_id
              LEFT JOIN colors c ON c.id = pv.color_id
@@ -2305,6 +2305,11 @@ class AllmodulesBillingController
                 ];
                 $availableTagMap = array_fill_keys(array_map('strtoupper', $tags), true);
             } else {
+                if (!isset($inventory[$qcItemId]) && $productionUnitId > 0) {
+                    foreach ($this->getAvailableInventory($billId ?? 0, 0) as $fallbackEntry) {
+                        $inventory[(int)$fallbackEntry['qc_item_id']] = $fallbackEntry;
+                    }
+                }
                 if (!isset($inventory[$qcItemId])) {
                     Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'One or more selected items are no longer available.');
                     return;
@@ -2688,6 +2693,10 @@ class AllmodulesBillingController
         }
         $rawCashGiven = trim((string)($_POST['cash_given'] ?? ''));
         $rawChangeReturned = trim((string)($_POST['change_returned'] ?? ''));
+        if ($paymentMethod === 'CASH' && $paymentStatus === 'PAID' && ($totalAmount ?? 0) > 0 && $rawCashGiven === '') {
+            Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Please enter the Cash Given by Customer amount.');
+            return;
+        }
         if ($rawCashGiven !== '') {
             $parsedCashGiven = filter_var($rawCashGiven, FILTER_VALIDATE_FLOAT);
             if ($parsedCashGiven === false || $parsedCashGiven < 0) {
@@ -2695,6 +2704,10 @@ class AllmodulesBillingController
                 return;
             }
             $cashGiven = round((float)$parsedCashGiven, 2);
+            if ($paymentMethod === 'CASH' && $paymentStatus === 'PAID' && ($totalAmount ?? 0) > 0 && ($cashGiven + 0.01) < $totalAmount) {
+                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Cash Given by Customer cannot be less than the total bill amount.');
+                return;
+            }
         } else {
             $cashGiven = 0.0;
         }

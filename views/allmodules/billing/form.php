@@ -515,7 +515,7 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                 <div class="row g-3">
                                     <div class="col-sm-6">
                                         <label class="form-label fw-bold text-dark mb-1" for="cashGivenInput">
-                                            <i class="bi bi-cash-stack text-success me-1"></i>Cash Given by Customer (₹)
+                                            <i class="bi bi-cash-stack text-success me-1"></i>Cash Given by Customer (₹) <span class="text-danger">*</span>
                                         </label>
                                         <input type="text" inputmode="decimal" autocomplete="off" name="cash_given" id="cashGivenInput" 
                                                class="form-control form-control-lg text-end fw-bold font-monospace fs-5 border-success-subtle" 
@@ -2458,6 +2458,23 @@ document.addEventListener('DOMContentLoaded', () => {
             ...Array.from(cartBody.querySelectorAll('.billing-price-input')).map(el => ({ el, decimal: true, label: 'Price / Pc', min: 0 })),
             ...Array.from(cartBody.querySelectorAll('.billing-gst-rate-input')).map(el => ({ el, decimal: true, label: 'GST %', min: 0, max: 100 })),
         ];
+        if (paymentMethodSelect.value === 'CASH' && getSelectedPaymentStatus() === 'PAID' && lastComputedGrandTotal > 0) {
+            if (!cashGivenField || cashGivenField.value.trim() === '') {
+                e.preventDefault();
+                cashGivenField?.classList.add('is-invalid');
+                cashGivenField?.focus();
+                alert('Please enter the Cash Given by Customer amount.');
+                return;
+            }
+            const cashGivenNum = parseFloat(cashGivenField.value.trim());
+            if (!Number.isFinite(cashGivenNum) || cashGivenNum + 0.01 < lastComputedGrandTotal) {
+                e.preventDefault();
+                cashGivenField?.classList.add('is-invalid');
+                cashGivenField?.focus();
+                alert('Cash Given by Customer cannot be less than the total bill amount.');
+                return;
+            }
+        }
         if (cashGivenField && cashGivenField.value.trim() !== '') {
             numericChecks.push({ el: cashGivenField, decimal: true, label: 'Cash Given by Customer', min: 0 });
         }
