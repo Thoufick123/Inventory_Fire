@@ -143,8 +143,8 @@
                                             <i class="bi bi-pencil"></i>
                                         </a>
                                         <?php endif; ?>
-                                        <?php if (empty($b['qr_generation_id']) && $b['status'] !== 'CANCELLED' && (hasPermission('stitching', 'create') || hasPermission('stitching', 'edit'))): ?>
-                                            <a href="<?= url('production/stitching/qr/' . $b['id']) ?>" class="btn btn-outline-warning btn-action-icon text-dark" title="Generate QR Codes &amp; Print Labels">
+                                        <?php if ($b['status'] !== 'CANCELLED' && (hasPermission('stitching', 'create') || hasPermission('stitching', 'edit'))): ?>
+                                            <a href="<?= url('production/stitching/qr/' . $b['id']) ?>" class="btn btn-outline-warning btn-action-icon text-dark" title="<?= !empty($b['qr_generation_id']) ? 'Edit QR Label Configuration' : 'Generate QR Codes &amp; Print Labels' ?>">
                                                 <i class="bi bi-qr-code-scan"></i>
                                             </a>
                                         <?php endif; ?>

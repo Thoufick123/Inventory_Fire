@@ -23,10 +23,6 @@
             <span class="badge bg-light text-muted border px-3 py-2">
                 <i class="bi bi-printer me-1"></i>3. Print Garment Labels
             </span>
-            <i class="bi bi-chevron-right text-muted d-none d-md-inline"></i>
-            <span class="badge bg-light text-muted border px-3 py-2">
-                <i class="bi bi-patch-check me-1"></i>4. Quality Check (QC)
-            </span>
         </div>
     </div>
 </div>
@@ -67,21 +63,21 @@
 
                     <div class="mb-3">
                         <label class="form-label fw-semibold" for="qrPrefixInput">QR Code Prefix <span class="text-muted fw-normal">(Optional)</span></label>
-                        <input type="text" name="qr_prefix" id="qrPrefixInput" class="form-control font-monospace text-uppercase" placeholder="Leave blank to use Variant ID (e.g. V0001)">
+                        <input type="text" name="qr_prefix" id="qrPrefixInput" class="form-control font-monospace text-uppercase" value="<?= e($defaultPrefix ?? '') ?>" placeholder="Leave blank to use Variant ID (e.g. V0001)">
                         <div class="form-text">When blank, each piece receives its Variant-ID serial code (e.g. <code>V0001-0001</code>) for unified QC and POS tracking.</div>
                     </div>
 
                     <div class="mb-0">
                         <label class="form-label fw-semibold" for="qrNotesInput">Notes <span class="text-muted fw-normal">(Optional)</span></label>
-                        <textarea name="notes" id="qrNotesInput" class="form-control" rows="2" placeholder="Optional QR batch remarks..."><?= e($batch['notes'] ?? '') ?></textarea>
+                        <textarea name="notes" id="qrNotesInput" class="form-control" rows="2" placeholder="Optional QR batch remarks..."><?= e($defaultNotes ?? ($batch['notes'] ?? '')) ?></textarea>
                     </div>
                 </div>
                 <div class="card-footer bg-white p-3 d-flex justify-content-between align-items-center border-top">
-                    <a href="<?= url('production/stitching') ?>" class="btn btn-outline-secondary">
+                    <a href="<?= !empty($isEditConfig) ? url('production/stitching/labels/' . (int)$batch['id']) : url('production/stitching') ?>" class="btn btn-outline-secondary">
                         <i class="bi bi-x-circle me-1"></i> Cancel
                     </a>
                     <button type="submit" class="btn btn-primary px-4 fw-semibold">
-                        <i class="bi bi-qr-code-scan me-1"></i> Generate Piece QRs &amp; Continue
+                        <i class="bi bi-qr-code-scan me-1"></i> <?= !empty($isEditConfig) ? 'Update QR Configuration &amp; Continue' : 'Generate Piece QRs &amp; Continue' ?>
                     </button>
                 </div>
             </form>

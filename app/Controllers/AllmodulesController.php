@@ -18152,25 +18152,28 @@ class AllmodulesController {
             return;
         }
 
-        if (!empty($batch['qr_generation_id'])) {
-            Response::redirect(url('production/stitching/labels/' . $batchId));
-            return;
-        }
+        $isEditConfig = !empty($batch['qr_generation_id']);
+        $existingGen = $isEditConfig ? QrGenerationService::getBatch((int)$batch['qr_generation_id']) : null;
 
         $items = StitchingBatch::getItems($batchId);
         $cid = !empty($batch['concern_id']) ? (int)$batch['concern_id'] : (function_exists('currentConcernId') ? (currentConcernId() ?: 1) : 1);
         $concern = function_exists('concernById') ? concernById($cid) : null;
-        $defaultBrand = trim((string)($concern['name'] ?? '')) ?: 'GRM APPARELS';
+        $defaultBrand = trim((string)($existingGen['brand_name'] ?? '')) ?: (trim((string)($concern['name'] ?? '')) ?: 'GRM APPARELS');
+        $defaultPrefix = trim((string)($existingGen['qr_prefix'] ?? ''));
+        $defaultNotes = trim((string)($existingGen['notes'] ?? ($batch['notes'] ?? '')));
 
         Response::view('allmodules.stitching.qr_generate', [
-            'pageTitle'    => 'Generate QR Codes — ' . ($batch['batch_number'] ?: ('#' . $batchId)),
-            'activeModule' => 'production',
-            'activeMenu'   => 'stitching',
-            'batch'        => $batch,
-            'items'        => $items,
-            'concern'      => $concern,
-            'defaultBrand' => $defaultBrand,
-            'breadcrumb'   => [
+            'pageTitle'     => ($isEditConfig ? 'Edit QR Configuration — ' : 'Generate QR Codes — ') . ($batch['batch_number'] ?: ('#' . $batchId)),
+            'activeModule'  => 'production',
+            'activeMenu'    => 'stitching',
+            'batch'         => $batch,
+            'items'         => $items,
+            'concern'       => $concern,
+            'isEditConfig'  => $isEditConfig,
+            'defaultBrand'  => $defaultBrand,
+            'defaultPrefix' => $defaultPrefix,
+            'defaultNotes'  => $defaultNotes,
+            'breadcrumb'    => [
                 ['label' => 'All Modules', 'url' => url('purchases')],
                 ['label' => 'Stitching', 'url' => url('production/stitching')],
                 ['label' => $batch['batch_number'] ?: ('#' . $batchId), 'url' => url('production/stitching/view/' . $batchId)],
@@ -18197,7 +18200,20 @@ class AllmodulesController {
         }
 
         if (!empty($batch['qr_generation_id'])) {
-            Session::flash('info', 'QR codes have already been generated for this stitching batch.');
+            $genId = (int)$batch['qr_generation_id'];
+            $brandName = trim((string)($_POST['brand_name'] ?? ''));
+            $qrPrefix = strtoupper(trim((string)($_POST['qr_prefix'] ?? '')));
+            $notes = trim((string)($_POST['notes'] ?? ''));
+            if ($brandName === '') {
+                Session::flash('error', 'Label Brand Name is required.');
+                Response::redirect(url('production/stitching/qr/' . $batchId));
+                return;
+            }
+            Database::execute(
+                "UPDATE qr_generations SET brand_name = ?, qr_prefix = ?, notes = ? WHERE id = ?",
+                [$brandName, $qrPrefix !== '' ? $qrPrefix : null, $notes !== '' ? $notes : null, $genId]
+            );
+            Session::flash('success', 'QR Label Configuration updated successfully.');
             Response::redirect(url('production/stitching/labels/' . $batchId));
             return;
         }

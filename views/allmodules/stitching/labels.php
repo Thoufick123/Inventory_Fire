@@ -135,11 +135,20 @@ $totalVariants = count($variantCards);
         <a href="<?= url('production/stitching') ?>" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i> Back to Stitching
         </a>
+        <?php if (hasPermission('stitching', 'create') || hasPermission('stitching', 'edit')): ?>
+            <a href="<?= url('production/stitching/qr/' . (int)$batch['id']) ?>" class="btn btn-outline-warning text-dark fw-semibold">
+                <i class="bi bi-pencil-square me-1"></i> Edit QR Config
+            </a>
+        <?php endif; ?>
         <button type="button" class="btn btn-outline-primary fw-semibold px-3" id="btnOpenStitchingPrintConfig" data-bs-toggle="modal" data-bs-target="#modalTscPrinterConfig">
             <i class="bi bi-sliders me-1"></i> Print Config
         </button>
+        <div class="input-group" style="width: auto;">
+            <span class="input-group-text bg-white small fw-semibold">QR Count</span>
+            <input type="number" id="stitchingPrintCountInput" class="form-control text-center fw-bold" style="width: 82px;" min="1" value="<?= max(1, $totalVariants) ?>" oninput="document.getElementById('printCountBtnLabel').textContent = Math.max(1, parseInt(this.value || '1', 10) || 1);" title="Number of QR labels to print">
+        </div>
         <button type="button" class="btn btn-dark fw-semibold px-3" id="btnPrintStitchingLabels" onclick="triggerStitchingLabelPrint(null)">
-            <i class="bi bi-printer-fill me-1"></i> Print All Variant QRs (<?= $totalVariants ?>)
+            <i class="bi bi-printer-fill me-1"></i> Print All Variant QRs (<span id="printCountBtnLabel"><?= $totalVariants ?></span>)
         </button>
     </div>
 </div>
@@ -677,9 +686,16 @@ function buildThermalPrintWindow(cardNodes, cfg) {
 
 function triggerStitchingLabelPrint(singleCardNum) {
     const cards = Array.from(document.querySelectorAll('#variantQrCardsGrid .variant-card-col'));
-    const selectedCards = singleCardNum
-        ? cards.filter(c => c.id === 'variant-card-' + singleCardNum)
-        : cards;
+    let selectedCards = [];
+    if (singleCardNum) {
+        selectedCards = cards.filter(c => c.id === 'variant-card-' + singleCardNum);
+    } else if (cards.length > 0) {
+        const countInput = document.getElementById('stitchingPrintCountInput');
+        const requestedCount = Math.max(1, parseInt(countInput?.value || String(cards.length), 10) || cards.length);
+        for (let i = 0; i < requestedCount; i++) {
+            selectedCards.push(cards[i % cards.length]);
+        }
+    }
 
     cards.forEach(c => {
         if (singleCardNum && c.id !== 'variant-card-' + singleCardNum) {
