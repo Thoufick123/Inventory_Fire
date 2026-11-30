@@ -20824,7 +20824,10 @@ class AllmodulesController {
              LEFT JOIN products p ON COALESCE(qg.product_id, pp.product_id) = p.id
              LEFT JOIN stitching_batches sb ON qg.stitching_batch_id = sb.id
              WHERE 1=1$unitClause$concernClause
-               AND (qg.qr_source = 'PRODUCTION_PRODUCT' OR qg.stitching_batch_id IS NOT NULL OR qg.generation_type = 'CATALOG_VARIANT')
+               AND (qg.qr_source = 'PRODUCTION_PRODUCT' OR qg.stitching_batch_id IS NOT NULL)
+               AND COALESCE(qg.qr_source, '') NOT IN ('FABRIC_ROLL', 'RAW_MATERIAL', 'THIRD_PARTY')
+               AND qg.source_mapping_item_id IS NULL
+               AND qg.source_purchase_item_id IS NULL
                AND (qg.qc_batch_id IS NULL OR qg.id NOT IN (SELECT qr_generation_id FROM qc_batches WHERE qr_generation_id IS NOT NULL))
              ORDER BY qg.id DESC",
             $qrParams
@@ -21010,6 +21013,16 @@ class AllmodulesController {
         if ($qrGenerationId) {
             $qg = Database::fetchOne("SELECT * FROM qr_generations WHERE id = ?", [$qrGenerationId]);
             if ($qg) {
+                $src = strtoupper((string)($qg['qr_source'] ?? ''));
+                $isProductionQr = ($src === 'PRODUCTION_PRODUCT' || !empty($qg['stitching_batch_id']))
+                    && !in_array($src, ['FABRIC_ROLL', 'RAW_MATERIAL', 'THIRD_PARTY'], true)
+                    && empty($qg['source_mapping_item_id'])
+                    && empty($qg['source_purchase_item_id']);
+                if (!$isProductionQr) {
+                    Session::flash('error', 'Only Production / Stitching QR generated batches can be selected for Quality Check.');
+                    Response::redirect(url('production/qc/create'));
+                    return;
+                }
                 $programId = !empty($qg['program_id']) ? (int)$qg['program_id'] : null;
                 if (!$stitchingBatchId && !empty($qg['stitching_batch_id'])) {
                     $stitchingBatchId = (int)$qg['stitching_batch_id'];
