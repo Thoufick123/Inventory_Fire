@@ -2243,7 +2243,13 @@ class AllmodulesBillingController
             natcasesort($tags);
             $tags = array_values($tags);
 
-            if ($qcItemId === 0 && $variantId > 0) {
+            if ($qcItemId > 0 && !isset($inventory[$qcItemId]) && $productionUnitId > 0) {
+                foreach ($this->getAvailableInventory($billId ?? 0, 0) as $fallbackEntry) {
+                    $inventory[(int)$fallbackEntry['qc_item_id']] = $fallbackEntry;
+                }
+            }
+
+            if (($qcItemId === 0 || !isset($inventory[$qcItemId])) && $variantId > 0) {
                 $varRow = Database::fetchOne(
                     "SELECT pv.*, p.name as product_name, p.hsn_code as prod_hsn, p.gst_percentage as prod_gst,
                             p.is_complementary as prod_is_comp,
@@ -2305,11 +2311,6 @@ class AllmodulesBillingController
                 ];
                 $availableTagMap = array_fill_keys(array_map('strtoupper', $tags), true);
             } else {
-                if (!isset($inventory[$qcItemId]) && $productionUnitId > 0) {
-                    foreach ($this->getAvailableInventory($billId ?? 0, 0) as $fallbackEntry) {
-                        $inventory[(int)$fallbackEntry['qc_item_id']] = $fallbackEntry;
-                    }
-                }
                 if (!isset($inventory[$qcItemId])) {
                     Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'One or more selected items are no longer available.');
                     return;
