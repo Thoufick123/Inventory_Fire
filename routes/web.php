@@ -675,23 +675,27 @@ class Router {
         $this->post('system/settings/presets/save', 'SystemController', 'saveThemePreset', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'edit']]);
         $this->post('system/settings/presets/delete', 'SystemController', 'deleteThemePreset', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'edit']]);
 
-        // System: Backup & Recovery (Role-Based Access)
-        $this->get('system/backup', 'SystemController', 'backupList', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'view']]);
-        $this->get('system/backup/export-sql', 'SystemController', 'exportSqlDirect', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
-        $this->get('system/backup/export-zip', 'SystemController', 'exportZipDirect', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
-        $this->get('system/backup/export-report', 'SystemController', 'exportReportBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'view']]);
-        $this->post('system/backup/export-report', 'SystemController', 'exportReportBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'view']]);
-        $this->post('system/backup/create', 'SystemController', 'createBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
-        $this->post('system/backup/create-whole', 'SystemController', 'createWholeBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
-        $this->post('system/backup/run-auto-now', 'SystemController', 'runAutoBackupNow', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
-        $this->post('system/backup/import', 'SystemController', 'importBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
-        $this->get('system/backup/download/{id}', 'SystemController', 'downloadBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'view']]);
-        $this->post('system/backup/restore', 'SystemController', 'restoreBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'edit']]);
-        $this->post('system/backup/delete/{id}', 'SystemController', 'deleteBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'delete']]);
-        $this->post('system/backup/wipe-test-data', 'SystemController', 'wipeTestData', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'delete']]);
-        $this->post('system/backup/email-latest', 'SystemController', 'emailLatestBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
-        $this->get('system/backup/send-email/{id}', 'SystemController', 'emailSpecificBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
-        $this->post('system/backup/send-email/{id}', 'SystemController', 'emailSpecificBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
+        // System: Backup & Recovery (accessible via Settings or Backup permissions)
+        $backupViewPerms   = [['backup', 'view'], ['settings', 'view']];
+        $backupCreatePerms = [['backup', 'create'], ['settings', 'create'], ['settings', 'edit']];
+        $backupEditPerms   = [['backup', 'edit'], ['backup', 'create'], ['settings', 'edit']];
+        $backupDeletePerms = [['backup', 'delete'], ['settings', 'delete']];
+        $this->get('system/backup', 'SystemController', 'backupList', ['AuthMiddleware', ['PermissionMiddleware', $backupViewPerms]]);
+        $this->get('system/backup/export-sql', 'SystemController', 'exportSqlDirect', ['AuthMiddleware', ['PermissionMiddleware', $backupCreatePerms]]);
+        $this->get('system/backup/export-zip', 'SystemController', 'exportZipDirect', ['AuthMiddleware', ['PermissionMiddleware', $backupCreatePerms]]);
+        $this->get('system/backup/export-report', 'SystemController', 'exportReportBackup', ['AuthMiddleware', ['PermissionMiddleware', $backupViewPerms]]);
+        $this->post('system/backup/export-report', 'SystemController', 'exportReportBackup', ['AuthMiddleware', ['PermissionMiddleware', $backupViewPerms]]);
+        $this->post('system/backup/create', 'SystemController', 'createBackup', ['AuthMiddleware', ['PermissionMiddleware', $backupCreatePerms]]);
+        $this->post('system/backup/create-whole', 'SystemController', 'createWholeBackup', ['AuthMiddleware', ['PermissionMiddleware', $backupCreatePerms]]);
+        $this->post('system/backup/run-auto-now', 'SystemController', 'runAutoBackupNow', ['AuthMiddleware', ['PermissionMiddleware', $backupCreatePerms]]);
+        $this->post('system/backup/import', 'SystemController', 'importBackup', ['AuthMiddleware', ['PermissionMiddleware', $backupEditPerms]]);
+        $this->get('system/backup/download/{id}', 'SystemController', 'downloadBackup', ['AuthMiddleware', ['PermissionMiddleware', $backupViewPerms]]);
+        $this->post('system/backup/restore', 'SystemController', 'restoreBackup', ['AuthMiddleware', ['PermissionMiddleware', $backupEditPerms]]);
+        $this->post('system/backup/delete/{id}', 'SystemController', 'deleteBackup', ['AuthMiddleware', ['PermissionMiddleware', $backupDeletePerms]]);
+        $this->post('system/backup/wipe-test-data', 'SystemController', 'wipeTestData', ['AuthMiddleware', ['PermissionMiddleware', $backupDeletePerms]]);
+        $this->post('system/backup/email-latest', 'SystemController', 'emailLatestBackup', ['AuthMiddleware', ['PermissionMiddleware', $backupCreatePerms]]);
+        $this->get('system/backup/send-email/{id}', 'SystemController', 'emailSpecificBackup', ['AuthMiddleware', ['PermissionMiddleware', $backupCreatePerms]]);
+        $this->post('system/backup/send-email/{id}', 'SystemController', 'emailSpecificBackup', ['AuthMiddleware', ['PermissionMiddleware', $backupCreatePerms]]);
 
         // Multi-Concern Enterprise Architecture (concern.pdf)
         $this->get('admin/concerns', 'ConcernController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'settings', 'view']]);

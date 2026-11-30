@@ -135,7 +135,7 @@ class SystemController {
             return;
         }
         $groupedSettings = SettingsService::getAllGrouped();
-        $backups = (hasPermission('backup', 'view') || isAdmin()) ? BackupService::listBackups() : [];
+        $backups = ($this->canBackupAction('view') || isAdmin()) ? BackupService::listBackups() : [];
 
         Response::view('system.settings', [
             'pageTitle'    => 'Unified System Settings Hub',
@@ -267,8 +267,18 @@ class SystemController {
     // DATA BACKUP & DISASTER RECOVERY
     // =========================================================================
 
+    private function canBackupAction(string $action): bool {
+        return match ($action) {
+            'view'   => hasPermission('backup', 'view') || hasPermission('settings', 'view'),
+            'create' => hasPermission('backup', 'create') || hasPermission('settings', 'create') || hasPermission('settings', 'edit'),
+            'edit'   => hasPermission('backup', 'edit') || hasPermission('backup', 'create') || hasPermission('settings', 'edit'),
+            'delete' => hasPermission('backup', 'delete') || hasPermission('settings', 'delete'),
+            default  => false,
+        };
+    }
+
     public function backupList(): void {
-        if (!hasPermission('backup', 'view')) {
+        if (!$this->canBackupAction('view')) {
             Response::error(403, 'Your assigned role does not have permission to view Backups.');
             return;
         }
@@ -284,7 +294,7 @@ class SystemController {
     }
 
     public function createWholeBackup(): void {
-        if (!hasPermission('backup', 'create')) {
+        if (!$this->canBackupAction('create')) {
             Response::error(403, 'Your assigned role does not have permission to create backups.');
             return;
         }
@@ -316,7 +326,7 @@ class SystemController {
     }
 
     public function exportReportBackup(): void {
-        if (!hasPermission('backup', 'create') && !hasPermission('backup', 'view')) {
+        if (!$this->canBackupAction('view') && !$this->canBackupAction('create')) {
             Response::error(403, 'Your assigned role does not have permission to export report backups.');
             return;
         }
@@ -334,7 +344,7 @@ class SystemController {
     }
 
     public function runAutoBackupNow(): void {
-        if (!hasPermission('backup', 'create') && !hasPermission('settings', 'edit')) {
+        if (!$this->canBackupAction('create')) {
             Response::error(403, 'Your assigned role does not have permission to trigger auto-backup.');
             return;
         }
@@ -353,7 +363,7 @@ class SystemController {
     }
 
     public function createBackup(): void {
-        if (!hasPermission('backup', 'create')) {
+        if (!$this->canBackupAction('create')) {
             Response::error(403, 'Your assigned role does not have permission to create backups.');
             return;
         }
@@ -382,7 +392,7 @@ class SystemController {
     }
 
     public function importBackup(): void {
-        if (!hasPermission('backup', 'create') && !hasPermission('backup', 'edit')) {
+        if (!$this->canBackupAction('edit')) {
             Response::error(403, 'Your assigned role does not have permission to import backups.');
             return;
         }
@@ -416,7 +426,7 @@ class SystemController {
     }
 
     public function downloadBackup(string $filename): void {
-        if (!hasPermission('backup', 'view') && !hasPermission('backup', 'create')) {
+        if (!$this->canBackupAction('view') && !$this->canBackupAction('create')) {
             Response::error(403, 'Your assigned role does not have permission to download backups.');
             return;
         }
@@ -440,7 +450,7 @@ class SystemController {
     }
 
     public function restoreBackup(): void {
-        if (!hasPermission('backup', 'edit') && !hasPermission('backup', 'create')) {
+        if (!$this->canBackupAction('edit')) {
             Response::error(403, 'Your assigned role does not have permission to restore database backups.');
             return;
         }
@@ -459,7 +469,7 @@ class SystemController {
     }
 
     public function exportSqlDirect(): void {
-        if (!hasPermission('backup', 'create')) {
+        if (!$this->canBackupAction('create')) {
             Response::error(403, 'Your assigned role does not have permission to export backups.');
             return;
         }
@@ -473,7 +483,7 @@ class SystemController {
     }
 
     public function exportZipDirect(): void {
-        if (!hasPermission('backup', 'create')) {
+        if (!$this->canBackupAction('create')) {
             Response::error(403, 'Your assigned role does not have permission to export backups.');
             return;
         }
@@ -487,7 +497,7 @@ class SystemController {
     }
 
     public function wipeTestData(): void {
-        if (!hasPermission('backup', 'delete')) {
+        if (!$this->canBackupAction('delete')) {
             Response::error(403, 'Your assigned role does not have permission to delete or wipe data.');
             return;
         }
@@ -518,7 +528,7 @@ class SystemController {
     }
 
     public function deleteBackup(string $filename): void {
-        if (!hasPermission('backup', 'delete')) {
+        if (!$this->canBackupAction('delete')) {
             Response::error(403, 'Your assigned role does not have permission to delete backups.');
             return;
         }
@@ -569,21 +579,26 @@ class SystemController {
     }
 
     public function emailSpecificBackup(string $filename): void {
-        $email = trim($_GET['email'] ?? $_POST['email'] ?? 'abiprasath6@gmail.com');
-        
+        if (!$this->canBackupAction('create')) {
+            Response::error(403, 'Your assigned role does not have permission to email backups.');
+            return;
+        }
+        $email = trim((string)($_GET['email'] ?? $_POST['email'] ?? ''));
+
         try {
-            $result = BackupService::sendBackupByEmail($email, $filename, false);
+            $result = BackupService::sendBackupByEmail($email !== '' ? $email : null, $filename, false);
             if ($result['success']) {
-                Session::setFlash('success', "✓ Backup archive {$filename} successfully sent to {$email}!");
+                $sentList = !empty($result['sent_to']) ? implode(', ', $result['sent_to']) : $result['email'];
+                Session::setFlash('success', "✓ Backup archive {$filename} successfully sent to {$sentList}!");
             } else {
                 $errMsg = MailService::getLastError() ?: "Please verify SMTP configuration in .env.";
-                Session::setFlash('warning', "Failed to deliver {$filename} to {$email}: {$errMsg}");
+                Session::setFlash('warning', "Failed to deliver {$filename}: {$errMsg}");
             }
         } catch (Exception $e) {
             Session::setFlash('error', 'Failed to send backup email: ' . $e->getMessage());
         }
 
-        Response::redirect(url('system/backup'));
+        Response::redirect(url('system/settings?tab=backup'));
     }
 
     // =========================================================================

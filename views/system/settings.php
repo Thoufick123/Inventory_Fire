@@ -4,9 +4,9 @@ $allowedTabs = ['inventory', 'security', 'theme', 'backup'];
 $requestedTab = $_GET['tab'] ?? 'inventory';
 $activeTab = in_array($requestedTab, $allowedTabs, true) ? $requestedTab : 'inventory';
 $canEditSettings = hasPermission('settings', 'edit') || hasPermission('settings', 'create');
-$canViewBackup = hasPermission('backup', 'view') || isAdmin();
-$canCreateBackup = hasPermission('backup', 'create') || isAdmin();
-$canDeleteBackup = hasPermission('backup', 'delete') || isAdmin();
+$canViewBackup = hasPermission('backup', 'view') || hasPermission('settings', 'view') || isAdmin();
+$canCreateBackup = hasPermission('backup', 'create') || hasPermission('settings', 'edit') || hasPermission('settings', 'create') || isAdmin();
+$canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings', 'delete') || isAdmin();
 ?>
 <div class="container-fluid py-4">
     <!-- Header -->

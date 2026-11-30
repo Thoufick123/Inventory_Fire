@@ -832,8 +832,7 @@ class Role {
                 'department' => 'ALL',
                 'submodules' => [
                     'audit'         => ['name' => 'Audit Logs', 'icon' => 'bi-journal-text', 'desc' => 'System activity log, user IP address, and change timestamps', 'department' => 'ALL'],
-                    'settings'      => ['name' => 'Settings', 'icon' => 'bi-sliders', 'desc' => 'Company profile, invoice prefixes, tax rates, and configurations', 'department' => 'ALL'],
-                    'backup'        => ['name' => 'Backup', 'icon' => 'bi-database-down', 'desc' => 'Create SQL snapshots, download backups, and restore data', 'department' => 'ALL'],
+                    'settings'      => ['name' => 'Settings', 'icon' => 'bi-sliders', 'desc' => 'Inventory rules, security policies, theme colors, and data backup', 'department' => 'ALL'],
                     'notifications' => ['name' => 'Notifications', 'icon' => 'bi-bell', 'desc' => 'View, read, and clear system notifications', 'department' => 'ALL'],
                 ]
             ]
