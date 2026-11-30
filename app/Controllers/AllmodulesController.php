@@ -9506,7 +9506,8 @@ class AllmodulesController {
             SELECT qri.id as qr_item_id, qri.qr_code, qri.status as qr_status,
                    qrg.id as generation_id, qrg.product_id, qrg.variant_id, qrg.category_name, qrg.subcategory_name,
                    qrg.color_name, qrg.size_name, qrg.mrp, qrg.selling_price, qrg.qr_source,
-                   p.name as product_name, p.code as product_code, p.concern_id as record_concern_id,
+                   qrg.source_purchase_item_id, qrg.source_mapping_item_id, qrg.concern_id as qrg_concern_id,
+                   p.name as product_name, p.code as product_code, COALESCE(p.concern_id, qrg.concern_id) as record_concern_id,
                    pv.sku, pv.weight as variant_weight, pv.selling_price as var_selling_price, pv.mrp as var_mrp
             FROM qr_generation_items qri
             JOIN qr_generations qrg ON qri.generation_id = qrg.id
@@ -9519,6 +9520,71 @@ class AllmodulesController {
         if ($qrg && $this->damageItemMatchesActiveConcern(
             isset($qrg['record_concern_id']) ? (int)$qrg['record_concern_id'] : null
         )) {
+            if (strtoupper((string)($qrg['qr_source'] ?? '')) === 'FABRIC_ROLL') {
+                $linkedRoll = null;
+                if (!empty($qrg['source_purchase_item_id'])) {
+                    $linkedRoll = Database::fetchOne(
+                        "SELECT sr.*, s.name as seller_name, s.company as seller_company
+                         FROM production_purchase_items ppi
+                         JOIN seller_rolls sr ON sr.id = ppi.seller_roll_id
+                         LEFT JOIN sellers s ON sr.seller_id = s.id
+                         WHERE ppi.id = ? LIMIT 1",
+                        [(int)$qrg['source_purchase_item_id']]
+                    );
+                }
+                if (!$linkedRoll && !empty($qrg['source_mapping_item_id'])) {
+                    $linkedRoll = Database::fetchOne(
+                        "SELECT sr.*, s.name as seller_name, s.company as seller_company
+                         FROM third_party_mapping_items mi
+                         JOIN production_purchase_items ppi ON ppi.id = mi.purchase_item_id
+                         JOIN seller_rolls sr ON sr.id = ppi.seller_roll_id
+                         LEFT JOIN sellers s ON sr.seller_id = s.id
+                         WHERE mi.id = ? LIMIT 1",
+                        [(int)$qrg['source_mapping_item_id']]
+                    );
+                }
+                if (!$linkedRoll) {
+                    $linkedRoll = Database::fetchOne(
+                        "SELECT sr.*, s.name as seller_name, s.company as seller_company
+                         FROM seller_rolls sr
+                         LEFT JOIN sellers s ON sr.seller_id = s.id
+                         WHERE UPPER(TRIM(sr.qr_code)) = ? OR UPPER(TRIM(sr.start_code)) = ? OR UPPER(TRIM(sr.end_code)) = ?
+                         LIMIT 1",
+                        [$cleanCode, $cleanCode, $cleanCode]
+                    );
+                }
+                if ($linkedRoll) {
+                    $rollQty = (float)($linkedRoll['quantity'] ?? 1);
+                    $rollWeight = (float)($linkedRoll['weight'] ?? 0);
+                    $rollPrice = (float)($linkedRoll['price'] ?? ($qrg['selling_price'] ?? 0));
+                    $pieceWeight = $rollQty > 0 ? round($rollWeight / $rollQty, 3) : $rollWeight;
+                    $piecePrice = $rollQty > 0 ? round($rollPrice / $rollQty, 2) : $rollPrice;
+                    return [
+                        'item_type'       => 'ROLL',
+                        'damage_kind'     => 'ROLL',
+                        'product_id'      => (int)($qrg['product_id'] ?? 0) ?: null,
+                        'variant_id'      => (int)($qrg['variant_id'] ?? 0) ?: null,
+                        'seller_id'       => (int)($linkedRoll['seller_id'] ?? 0) ?: null,
+                        'seller_roll_id'  => (int)$linkedRoll['id'],
+                        'product_name'    => $linkedRoll['material_type'] ?: ($qrg['product_name'] ?: 'Fabric Roll'),
+                        'sku'             => $linkedRoll['roll_number'] ?: $scanCode,
+                        'size'            => '',
+                        'color'           => $linkedRoll['color'] ?? ($qrg['color_name'] ?? ''),
+                        'seller_name'     => $linkedRoll['seller_company'] ?: ($linkedRoll['seller_name'] ?: 'Supplier'),
+                        'roll_number'     => $linkedRoll['roll_number'] ?: $scanCode,
+                        'price'           => $rollPrice,
+                        'loss'            => $piecePrice,
+                        'weight'          => $rollWeight,
+                        'piece_weight'    => $pieceWeight,
+                        'piece_loss'      => $piecePrice,
+                        'available_stock' => $rollQty,
+                        'quantity'        => $rollQty,
+                        'code'            => $scanCode,
+                        'found_in'        => 'seller_rolls'
+                    ];
+                }
+            }
+
             $varId = (int)($qrg['variant_id'] ?? 0);
             $availStock = 0.0;
             if ($varId > 0) {
@@ -11778,7 +11844,7 @@ class AllmodulesController {
                         );
                     }
                 }
-                if ($matchingRoll) {
+                if ($matchingRoll && empty($item['seller_roll_id'])) {
                     Database::execute(
                         "UPDATE seller_rolls SET quantity = GREATEST(0, quantity - ?), weight = GREATEST(0, weight - ?) WHERE id = ?",
                         [$qty, $damagedWeight, (int)$matchingRoll['id']]
