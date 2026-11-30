@@ -1837,11 +1837,30 @@ document.addEventListener('DOMContentLoaded', () => {
                                 window.history.replaceState({}, '', '<?= url('purchases/mapping/draft/') ?>' + draftInfo.id);
                             }
                         }
-                        // Clear generated attribute matrix & product name so next product can be added immediately
-                        const nameInp = form.querySelector('.tp-product-name-input');
-                        if (nameInp) nameInp.value = '';
-                        const titleDisp = form.querySelector('.tp-product-title-display');
-                        if (titleDisp) titleDisp.textContent = 'New Product';
+                        // Reset entire Product box (Category, Subcategories, Name, Brand, HSN, GST, Attributes)
+                        form.querySelectorAll('.tp-product-name-input').forEach(el => { el.value = ''; });
+                        form.querySelectorAll('.tp-product-title-display').forEach(el => { el.textContent = 'New Product'; });
+                        form.querySelectorAll('[name$="[brand_name]"]').forEach(el => { el.value = ''; });
+                        form.querySelectorAll('.gen-unit-select').forEach(el => { el.value = 'Pieces'; });
+                        form.querySelectorAll('.gen-custom-unit').forEach(el => { el.value = ''; el.classList.add('d-none'); });
+                        form.querySelectorAll('.gen-hsn').forEach(el => { el.value = ''; });
+                        form.querySelectorAll('.gen-gst-type').forEach(el => {
+                            el.value = 'BOTH';
+                            el.dispatchEvent(new Event('change', { bubbles: true }));
+                        });
+                        form.querySelectorAll('.gen-gst').forEach(el => {
+                            el.value = '5';
+                            el.dispatchEvent(new Event('input', { bubbles: true }));
+                        });
+                        form.querySelectorAll('.gen-gst-mode[value="EXCLUDED"]').forEach(el => { el.checked = true; });
+                        form.querySelectorAll('.gen-category').forEach(el => {
+                            el.value = '';
+                            el.dispatchEvent(new Event('change', { bubbles: true }));
+                        });
+                        form.querySelectorAll('.gen-subcategory, .gen-subsubcategory').forEach(el => { el.value = ''; });
+                        form.querySelectorAll('.gen-category-comp-badge').forEach(el => { el.classList.add('d-none'); });
+                        form.querySelectorAll('.gen-attributes-col').forEach(el => { el.classList.add('d-none'); });
+                        form.querySelectorAll('.gen-size-chips, .gen-color-chips').forEach(el => { el.innerHTML = ''; });
                         form.querySelectorAll('.tp-variant-rows').forEach((tb) => { tb.innerHTML = ''; });
                         form.querySelectorAll('.gen-matrix-body').forEach((mb) => { mb.innerHTML = ''; });
                         form.querySelectorAll('.gen-matrix-wrap').forEach((mw) => { mw.classList.add('d-none'); });

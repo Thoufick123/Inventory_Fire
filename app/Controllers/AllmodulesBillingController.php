@@ -2880,11 +2880,17 @@ class AllmodulesBillingController
                     ]
                 );
                 $billItemId = (int)Database::lastInsertId();
-                foreach ($item['tags'] as $tag) {
-                    Database::execute(
-                        "INSERT INTO production_bill_item_tags (bill_id, bill_item_id, qc_item_id, tag_code) VALUES (?, ?, ?, ?)",
-                        [$billId, $billItemId, $stock['qc_item_id'], $tag]
-                    );
+                $isSharedVariantTag = ((int)($stock['qc_item_id'] ?? 0) === 0 && (int)$item['quantity'] > count($item['tags']));
+                if (!$isSharedVariantTag) {
+                    foreach ($item['tags'] as $tag) {
+                        if (preg_match('/^V0*[1-9]\d*$/i', trim((string)$tag))) {
+                            continue;
+                        }
+                        Database::execute(
+                            "INSERT INTO production_bill_item_tags (bill_id, bill_item_id, qc_item_id, tag_code) VALUES (?, ?, ?, ?)",
+                            [$billId, $billItemId, $stock['qc_item_id'], $tag]
+                        );
+                    }
                 }
 
                 // Inventory integration: Deduct stock from stock_balances immediately for all POS bills (Customer, B2B Company, Direct)
