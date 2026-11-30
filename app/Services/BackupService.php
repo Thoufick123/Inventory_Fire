@@ -1082,6 +1082,14 @@ class BackupService {
      * Native mysqldump CLI invocation with Windows XAMPP path auto-detection.
      */
     private static function exportMysqldump(string $sqlPath, ?array $tables = null): bool {
+        if (!function_exists('exec')) {
+            return false;
+        }
+        $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
+        if (in_array('exec', $disabled, true)) {
+            return false;
+        }
+
         $config = require BASE_PATH . '/config/database.php';
         
         // Check for mysqldump binary in standard XAMPP paths or PATH
