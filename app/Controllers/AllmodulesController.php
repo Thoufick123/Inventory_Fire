@@ -14843,7 +14843,8 @@ class AllmodulesController {
                 [$rollId, $rollId]
             );
 
-            if (!empty($qrBatchItems)) {
+            $hasGeneratedQr = !empty($qrBatchItems);
+            if ($hasGeneratedQr) {
                 foreach ($qrBatchItems as $qItem) {
                     $code = strtoupper(trim((string)$qItem['qr_code']));
                     $seq = (int)$qItem['sequence_num'];
@@ -14879,38 +14880,6 @@ class AllmodulesController {
                         'meta'   => $meta,
                     ];
                 }
-            } else {
-                for ($seq = $startSeq; $seq <= $endSeq; $seq++) {
-                    $code = $prefix . sprintf('%0' . $seqDigits . 'd', $seq);
-                    $status = 'AVAILABLE';
-                    $meta = '';
-
-                    if (isset($deletedMap[$rollId . '_' . $seq])) {
-                        $status = 'DELETED';
-                        $meta = 'Deleted Label';
-                    } elseif (isset($damageMap[strtoupper($code)])) {
-                        $status = 'DAMAGED';
-                        $meta = 'Damage ' . $damageMap[strtoupper($code)];
-                    } elseif (isset($allocatedMap[strtoupper($code)])) {
-                        $status = 'USED';
-                        $meta = 'Allocated to ' . $allocatedMap[strtoupper($code)];
-                    } elseif ($legacyToSkip > 0) {
-                        $status = 'USED';
-                        $meta = 'Used in Program';
-                        $legacyToSkip--;
-                    }
-
-                    if ($status === 'AVAILABLE') {
-                        $availCodes[] = $code;
-                    }
-
-                    $pieces[] = [
-                        'seq' => $seq,
-                        'code' => $code,
-                        'status' => $status,
-                        'meta' => $meta,
-                    ];
-                }
             }
 
             $rangeSummary = '';
@@ -14918,12 +14887,29 @@ class AllmodulesController {
                 $rangeSummary = (count($availCodes) === 1) ? $availCodes[0] : ($availCodes[0] . ' → ' . end($availCodes));
             }
 
+            $roll['has_generated_qr'] = $hasGeneratedQr;
             $roll['pieces'] = $pieces;
             $roll['available_codes'] = $availCodes;
             $roll['range_summary'] = $rangeSummary;
             $roll['available_quantity'] = count($availCodes);
         }
         unset($roll);
+
+        $existingProgramRollIds = [];
+        if ($excludeProgramId > 0) {
+            $existingRows = Database::fetchAll(
+                "SELECT seller_roll_id FROM production_program_rolls WHERE production_program_id = ? OR program_id = ?",
+                [$excludeProgramId, $excludeProgramId]
+            );
+            foreach ($existingRows as $er) {
+                $existingProgramRollIds[(int)$er['seller_roll_id']] = true;
+            }
+        }
+
+        // Only expose rolls that have generated QR codes (or are already attached to the program being edited)
+        $rolls = array_values(array_filter($rolls, function ($r) use ($existingProgramRollIds) {
+            return !empty($r['has_generated_qr']) || isset($existingProgramRollIds[(int)($r['id'] ?? 0)]);
+        }));
 
         return $rolls;
     }

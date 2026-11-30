@@ -165,15 +165,17 @@
                                     <?php endif; ?>
                                 </div>
 
-                                <!-- Color & Design Pattern -->
-                                <?php
-                                    $cName = trim((string)($item['color_name'] ?: ($stock['color_name'] ?? '')));
-                                    $dName = trim((string)($item['design_name'] ?: ($stock['design_name'] ?? '')));
-                                ?>
-                                <?php if ($cName !== '' || $dName !== ''): ?>
-                                    <div class="small text-muted mt-1" style="font-size: 11px;">
-                                        <?= e($cName) ?><?= ($cName !== '' && $dName !== '') ? ' · ' : '' ?><?= e($dName) ?>
-                                    </div>
+                                <!-- Color & Design Pattern (hidden for Fabric Roll QR cards so only month & year are shown) -->
+                                <?php if (($stock['item_type'] ?? '') !== 'FABRIC_ROLL'): ?>
+                                    <?php
+                                        $cName = trim((string)($item['color_name'] ?: ($stock['color_name'] ?? '')));
+                                        $dName = trim((string)($item['design_name'] ?: ($stock['design_name'] ?? '')));
+                                    ?>
+                                    <?php if ($cName !== '' || $dName !== ''): ?>
+                                        <div class="small text-muted mt-1" style="font-size: 11px;">
+                                            <?= e($cName) ?><?= ($cName !== '' && $dName !== '') ? ' · ' : '' ?><?= e($dName) ?>
+                                        </div>
+                                    <?php endif; ?>
                                 <?php endif; ?>
 
                                 <!-- Used Roll / Damaged / In Stock Status -->

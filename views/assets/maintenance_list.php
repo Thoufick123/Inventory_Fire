@@ -8,9 +8,11 @@
             <p class="text-muted small mb-0">Record and monitor equipment breakdowns, routine servicing, AMC, and parts replaced</p>
         </div>
         <div class="d-flex gap-2">
+            <?php if (hasPermission('asset_maintenance', 'create') || hasPermission('assets', 'create') || isSuperAdmin()): ?>
             <a href="<?= url('assets/maintenance/create') ?>" class="btn btn-primary fw-semibold">
                 <i class="bi bi-plus-circle me-1"></i> Log Maintenance Ticket
             </a>
+            <?php endif; ?>
         </div>
     </div>
 

@@ -7,9 +7,11 @@
             <h4 class="fw-bold mb-1"><i class="bi bi-tools text-primary me-2"></i>Fixed Assets &amp; Plant Machinery</h4>
         </div>
         <div class="d-flex gap-2">
+            <?php if (hasPermission('asset_register', 'create') || hasPermission('assets', 'create') || isSuperAdmin()): ?>
             <a href="<?= url('assets/create') ?>" class="btn btn-primary fw-semibold">
                 <i class="bi bi-plus-circle me-1"></i> Register New Asset
             </a>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -148,9 +150,11 @@
                             <td colspan="10" class="text-center py-5 text-muted">
                                 <i class="bi bi-tools fs-1 d-block mb-2 text-secondary"></i>
                                 No equipment or fixed assets registered yet.
+                                <?php if (hasPermission('asset_register', 'create') || hasPermission('assets', 'create') || isSuperAdmin()): ?>
                                 <div class="mt-2">
                                     <a href="<?= url('assets/create') ?>" class="btn btn-sm btn-primary">Register First Asset</a>
                                 </div>
+                                <?php endif; ?>
                             </td>
                         </tr>
                         <?php else: ?>
