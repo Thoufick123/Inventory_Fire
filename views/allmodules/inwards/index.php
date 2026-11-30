@@ -969,7 +969,7 @@ document.addEventListener('DOMContentLoaded', function() {
             body: formData
         })
         .then(res => res.json())
-        .then data => {
+        .then(data => {
             if (!data.success) {
                 playAudioBeep(false);
                 showFeedback('danger', '<i class="bi bi-exclamation-triangle-fill me-2"></i> ' + (data.message || 'Batch not found.'));
@@ -1249,15 +1249,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
         fetch('<?= url('api/warehouse/inward/batch-history/') ?>' + batchId)
             .then(res => res.json())
-            .then(res => {
+            .then(data => {
                 historyLoading.classList.add('d-none');
-                if (!res.success || !res.data) {
-                    historyContent.innerHTML = `<div class="alert alert-danger"><i class="bi bi-exclamation-triangle-fill me-2"></i> ${res.message || 'Failed to load batch history.'}</div>`;
+                if (!data.success || !data.data) {
+                    historyContent.innerHTML = `<div class="alert alert-danger"><i class="bi bi-exclamation-triangle-fill me-2"></i> ${data.message || 'Failed to load batch history.'}</div>`;
                     historyContent.classList.remove('d-none');
                     return;
                 }
 
-                const d = res.data;
+                const d = data.data;
                 const batch = d.batch || {};
                 const prog = d.program || {};
                 const rolls = d.rolls || [];
@@ -1308,7 +1308,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         </span>
                         <div class="card border-0 shadow-sm">
                             <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
-                                <strong class="text-dark"><i class="bi bi-calendar2-check text-primary me-1"></i>Stage 1: Production Program &amp; Facility Assignment</strong>
+                                <strong class="text-dark"><i class="bi bi-calendar2-check text-primary me-1"></i>Stage 1: Production Program
                                 <span class="badge bg-light text-dark border">${escapeHtml(prog.created_at || 'Logged')}</span>
                             </div>
                             <div class="card-body p-3">
