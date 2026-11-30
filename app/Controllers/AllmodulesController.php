@@ -9492,7 +9492,7 @@ class AllmodulesController {
      * Universal QR Lookup for Damage Module.
      * Recognizes ANY QR in the system: QR batches, catalog products, fabric rolls, warehouse items, QC items, variants, and supplies.
      */
-    private function damageItemMatchesActiveConcern(?int $concernId): bool {
+    private function damageItemMatchesActiveConcern(?int $concernId, int $variantId = 0): bool {
         $activeCid = currentConcernId();
         if ($activeCid === null) return true;
         // Global master catalog items (concern_id is null or 0) belong to all concerns
@@ -9500,6 +9500,20 @@ class AllmodulesController {
         if ((int)$concernId === (int)$activeCid) return true;
         // Main concern items (concern_id 1) are also accessible if active concern is a branch/warehouse
         if ((int)$concernId === 1) return true;
+        // Cross-concern inwarded stock: allow if this variant has live stock in the active concern
+        if ($variantId > 0) {
+            $hasLocalStock = Database::fetchOne(
+                "SELECT sb.id
+                 FROM stock_balances sb
+                 LEFT JOIN warehouses w ON (sb.location_type = 'WAREHOUSE' AND w.id = sb.location_id)
+                 LEFT JOIN production_units pu ON (sb.location_type = 'PRODUCTION_UNIT' AND pu.id = sb.location_id)
+                 WHERE sb.variant_id = ? AND sb.stock_state = 'AVAILABLE' AND sb.quantity > 0
+                   AND (w.concern_id = ? OR pu.concern_id = ?)
+                 LIMIT 1",
+                [$variantId, (int)$activeCid, (int)$activeCid]
+            );
+            if ($hasLocalStock) return true;
+        }
         return false;
     }
 
@@ -9530,7 +9544,8 @@ class AllmodulesController {
         ", [$cleanCode, $codePrefix]);
 
         if ($qrg && $this->damageItemMatchesActiveConcern(
-            isset($qrg['record_concern_id']) ? (int)$qrg['record_concern_id'] : null
+            isset($qrg['record_concern_id']) ? (int)$qrg['record_concern_id'] : null,
+            (int)($qrg['variant_id'] ?? 0)
         )) {
             if (strtoupper((string)($qrg['qr_source'] ?? '')) === 'FABRIC_ROLL') {
                 $linkedRoll = null;
@@ -9737,7 +9752,7 @@ class AllmodulesController {
 
         // 3. Check warehouse_qr_codes
         $whQr = Database::fetchOne("
-            SELECT wq.*, p.id as product_id, p.name as product_name, p.concern_id as record_concern_id,
+            SELECT wq.*, p.id as product_id, p.name as product_name, COALESCE(w.concern_id, p.concern_id) as record_concern_id,
                    pv.id as variant_id, pv.sku, pv.selling_price, pv.mrp,
                    pv.weight as variant_weight, sz.name as size_name, cl.name as color_name, w.name as warehouse_name
             FROM warehouse_qr_codes wq
@@ -9751,7 +9766,8 @@ class AllmodulesController {
         ", [$scanCode]);
 
         if ($whQr && $this->damageItemMatchesActiveConcern(
-            isset($whQr['record_concern_id']) ? (int)$whQr['record_concern_id'] : null
+            isset($whQr['record_concern_id']) ? (int)$whQr['record_concern_id'] : null,
+            (int)($whQr['variant_id'] ?? 0)
         )) {
             $varId = (int)($whQr['variant_id'] ?? 0);
             $availStock = (float)(Database::fetchColumn("SELECT COALESCE(SUM(quantity), 0) FROM stock_balances WHERE variant_id = ?", [$varId]) ?? 0);
