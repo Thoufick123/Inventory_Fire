@@ -2232,16 +2232,19 @@ class AllmodulesBillingController
             }
             $qcItemId = (int)($submitted['qc_item_id'] ?? 0);
             $variantId = (int)($submitted['variant_id'] ?? 0);
-            $tags = array_values(array_unique(array_filter(array_map(
+            $rawTags = array_values(array_filter(array_map(
                 static fn($tag): string => trim((string)$tag),
                 (array)($submitted['tags'] ?? [])
-            ))));
+            )));
+            $submittedQty = max(count($rawTags), (int)($submitted['quantity'] ?? 0));
+            $tags = array_values(array_unique($rawTags));
             if (!$tags) {
                 continue;
             }
             $tags = array_values(array_unique($tags));
             natcasesort($tags);
             $tags = array_values($tags);
+            $lineQty = max(count($tags), $submittedQty);
 
             if ($qcItemId > 0 && !isset($inventory[$qcItemId]) && $productionUnitId > 0) {
                 foreach ($this->getAvailableInventory($billId ?? 0, 0) as $fallbackEntry) {
@@ -2286,7 +2289,7 @@ class AllmodulesBillingController
                         }
                     }
                 }
-                $requestedVariantQty = ($variantRequestedQuantities[$variantId] ?? 0) + count($tags);
+                $requestedVariantQty = ($variantRequestedQuantities[$variantId] ?? 0) + $lineQty;
                 if (!$varRow || $availableVariantQty < $requestedVariantQty) {
                     Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Insufficient available stock for variant ' . ($varRow['variant_code'] ?? "ID $variantId") . '. Available: ' . $availableVariantQty);
                     return;
@@ -2466,7 +2469,7 @@ class AllmodulesBillingController
             $itemPayload[] = [
                 'stock' => $stock,
                 'tags' => $tags,
-                'quantity' => count($tags),
+                'quantity' => $lineQty,
                 'unit_price' => round((float)$unitPrice, 2),
                 'is_complementary' => $isComplementary ? 1 : 0,
                 'is_coupon_product' => !empty($submitted['is_coupon_product']) ? 1 : 0,

@@ -1612,7 +1612,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!sourceItem || addCount <= 0) return;
 
         const availableToAssign = selectableTags(sourceItem);
-        const remainingCount = availableToAssign.length;
+        const curQty = Array.isArray(sourceItem.tags) ? sourceItem.tags.length : 0;
+        const maxVariantStock = Number(sourceItem.variant_id || 0) > 0 ? Math.max(0, Number(sourceItem.available_stock || 0)) : 0;
+        const sharedRemaining = Math.max(0, maxVariantStock - curQty);
+        const isSharedVariantQty = availableToAssign.length === 0 && sharedRemaining > 0 && curQty > 0;
+        const remainingCount = isSharedVariantQty ? sharedRemaining : availableToAssign.length;
         if (remainingCount <= 0) {
             showInventoryLimit(
                 'Available stock limit reached',
@@ -1629,10 +1633,17 @@ document.addEventListener('DOMContentLoaded', () => {
             );
         }
 
-        const pool = poolTagsForGroup(sourceItem);
-        sourceItem.available_tags = [...pool];
         if (!Array.isArray(sourceItem.tags)) sourceItem.tags = [];
-        sourceItem.tags.push(...availableToAssign.slice(0, actualAdd));
+        if (isSharedVariantQty) {
+            const sharedTag = sourceItem.tags[0];
+            for (let i = 0; i < actualAdd; i++) {
+                sourceItem.tags.push(sharedTag);
+            }
+        } else {
+            const pool = poolTagsForGroup(sourceItem);
+            sourceItem.available_tags = [...pool];
+            sourceItem.tags.push(...availableToAssign.slice(0, actualAdd));
+        }
 
         renderCart();
         showSuccessToast();
@@ -1751,6 +1762,12 @@ document.addEventListener('DOMContentLoaded', () => {
             hiddenVar.value = item.variant_id || 0;
             productCell.append(hiddenVar);
 
+            const hiddenQty = document.createElement('input');
+            hiddenQty.type = 'hidden';
+            hiddenQty.name = `items[${index}][quantity]`;
+            hiddenQty.value = String(Array.isArray(item.tags) ? Math.max(1, item.tags.length) : 1);
+            productCell.append(hiddenQty);
+
             // 2. Quantity cell (each piece row is Qty 1; + or typing >1 spawns independent editable piece rows)
             const quantityCell = row.insertCell();
             quantityCell.className = 'text-center';
@@ -1822,22 +1839,32 @@ document.addEventListener('DOMContentLoaded', () => {
                 const curQty = item.tags.length;
                 if (requestedQuantity > curQty) {
                     const availableToAssign = selectableTags(item);
-                    const maxTotal = curQty + availableToAssign.length;
+                    const maxVariantStock = Number(item.variant_id || 0) > 0 ? Math.max(0, Number(item.available_stock || 0)) : 0;
+                    const sharedRemaining = Math.max(0, maxVariantStock - curQty);
+                    const isSharedVariantQty = availableToAssign.length === 0 && sharedRemaining > 0 && curQty > 0;
+                    const addPoolLen = isSharedVariantQty ? sharedRemaining : availableToAssign.length;
+                    const maxTotal = curQty + addPoolLen;
                     if (requestedQuantity > maxTotal) {
                         showInventoryLimit(
                             'Available stock limit reached',
-                            `Only ${availableToAssign.length} more piece(s) are available in stock for ${item.product_name}.`,
+                            `Only ${addPoolLen} more piece(s) are available in stock for ${item.product_name}.`,
                             quantityInput
                         );
                     }
-                    const actualAdd = Math.min(requestedQuantity - curQty, availableToAssign.length);
+                    const actualAdd = Math.min(requestedQuantity - curQty, addPoolLen);
                     if (actualAdd > 0) {
-                        item.tags.push(...availableToAssign.slice(0, actualAdd));
+                        if (isSharedVariantQty) {
+                            const sharedTag = item.tags[0];
+                            for (let i = 0; i < actualAdd; i++) item.tags.push(sharedTag);
+                        } else {
+                            item.tags.push(...availableToAssign.slice(0, actualAdd));
+                        }
                     }
                     quantityInput.value = String(item.tags.length);
                 } else if (requestedQuantity < curQty) {
                     item.tags = item.tags.slice(0, requestedQuantity);
                 }
+                hiddenQty.value = String(item.tags.length);
 
                 hiddenTagsContainer.innerHTML = '';
                 item.tags.forEach(tag => {
