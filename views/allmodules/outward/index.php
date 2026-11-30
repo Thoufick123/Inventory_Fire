@@ -83,6 +83,37 @@
     </div>
 <?php endif; ?>
 
+<?php
+$cuttingOutwards = $cuttingOutwards ?? [];
+$damageOutwards  = $damageOutwards ?? [];
+?>
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <ul class="nav nav-pills gap-2" id="outwardModuleTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active fw-semibold" id="tab-b2b-outwards-btn" data-bs-toggle="pill" data-bs-target="#tab-b2b-outwards" type="button" role="tab">
+                    <i class="bi bi-truck me-1"></i>B2B Dispatch Outwards
+                    <span class="badge bg-white text-primary ms-1"><?= count($outwards) ?></span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link fw-semibold" id="tab-cutting-outwards-btn" data-bs-toggle="pill" data-bs-target="#tab-cutting-outwards" type="button" role="tab">
+                    <i class="bi bi-scissors me-1"></i>Cutting Outwards
+                    <span class="badge bg-primary-subtle text-primary ms-1"><?= count($cuttingOutwards) ?></span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link fw-semibold" id="tab-damage-outwards-btn" data-bs-toggle="pill" data-bs-target="#tab-damage-outwards" type="button" role="tab">
+                    <i class="bi bi-exclamation-octagon me-1"></i>Damage Outwards
+                    <span class="badge bg-danger-subtle text-danger ms-1"><?= count($damageOutwards) ?></span>
+                </button>
+            </li>
+        </ul>
+    </div>
+</div>
+
+<div class="tab-content" id="outwardModuleTabContent">
+<div class="tab-pane fade show active" id="tab-b2b-outwards" role="tabpanel">
 <!-- Outward History Table -->
 <div class="card shadow-sm border-0">
     <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
@@ -212,6 +243,323 @@
         </nav>
     </div>
 </div>
+</div><!-- /#tab-b2b-outwards -->
+
+<!-- TAB 2: CUTTING OUTWARDS -->
+<div class="tab-pane fade" id="tab-cutting-outwards" role="tabpanel">
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <h5 class="card-title mb-0 fw-bold"><i class="bi bi-scissors me-2 text-primary"></i>Cutting Outwards</h5>
+                <span class="badge bg-light text-dark border rounded-pill px-3 py-2"><?= count($cuttingOutwards) ?> Records</span>
+            </div>
+            <div class="input-group input-group-sm" style="width: 260px;">
+                <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                <input type="text" id="cuttingOutwardSearch" class="form-control border-start-0 ps-0" placeholder="Search outward #, batch, concern..." oninput="filterCdOutwardTable('cuttingOutwardSearch', 'cuttingOutwardTbody')">
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr class="small text-uppercase text-secondary">
+                            <th>Outward #</th>
+                            <th>Date</th>
+                            <th>To Concern</th>
+                            <th>Cutting Batches</th>
+                            <th class="text-center">Batches / Qty</th>
+                            <th>Vehicle / Driver</th>
+                            <th>Inward Status</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cuttingOutwardTbody">
+                        <?php if (empty($cuttingOutwards)): ?>
+                            <tr><td colspan="8" class="text-center py-5 text-muted">No cutting outwards recorded yet.</td></tr>
+                        <?php else: foreach ($cuttingOutwards as $co):
+                            $isRec = strtoupper((string)($co['inward_status'] ?? 'PENDING')) === 'RECEIVED';
+                        ?>
+                            <tr>
+                                <td>
+                                    <div class="fw-bold text-primary font-monospace"><?= e($co['outward_number']) ?></div>
+                                    <?php if (!empty($co['notes'])): ?>
+                                        <small class="text-muted"><?= e($co['notes']) ?></small>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="small text-nowrap"><?= !empty($co['outward_date']) ? e(date('d M Y', strtotime($co['outward_date']))) : '—' ?></td>
+                                <td>
+                                    <span class="badge bg-info-subtle text-info-emphasis border">
+                                        <?= e($co['destination_concern_name'] ?? 'Concern') ?><?= !empty($co['destination_concern_code']) ? ' (' . e($co['destination_concern_code']) . ')' : '' ?>
+                                    </span>
+                                </td>
+                                <td><span class="small text-dark fw-medium"><?= e($co['items_summary'] ?? '—') ?></span></td>
+                                <td class="text-center small fw-semibold"><?= (int)($co['total_batches'] ?? 0) ?> / <?= number_format((int)($co['total_cut_qty'] ?? 0)) ?> pcs</td>
+                                <td class="small"><?= e(trim(($co['vehicle_number'] ?? '') . ' ' . ($co['driver_name'] ?? '')) ?: '—') ?></td>
+                                <td>
+                                    <?php if ($isRec): ?>
+                                        <span class="badge bg-success">RECEIVED</span>
+                                        <?php if (!empty($co['inwarded_at'])): ?>
+                                            <div class="text-muted" style="font-size: 0.72rem;"><?= e(date('d M Y H:i', strtotime($co['inwarded_at']))) ?></div>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span class="badge bg-warning text-dark">PENDING</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
+                                        <?php if (hasPermission('outward', 'view')): ?>
+                                            <button type="button" class="btn btn-sm btn-outline-info" title="View Details"
+                                                    data-type="Cutting Outward"
+                                                    data-number="<?= e($co['outward_number']) ?>"
+                                                    data-date="<?= !empty($co['outward_date']) ? e(date('d M Y', strtotime($co['outward_date']))) : '—' ?>"
+                                                    data-to="<?= e(($co['destination_concern_name'] ?? 'Concern') . (!empty($co['destination_concern_code']) ? ' (' . $co['destination_concern_code'] . ')' : '')) ?>"
+                                                    data-items="<?= e($co['items_summary'] ?? '—') ?>"
+                                                    data-count="<?= (int)($co['total_batches'] ?? 0) ?> batch(es) / <?= number_format((int)($co['total_cut_qty'] ?? 0)) ?> pcs"
+                                                    data-vehicle="<?= e($co['vehicle_number'] ?? '') ?>"
+                                                    data-driver="<?= e($co['driver_name'] ?? '') ?>"
+                                                    data-notes="<?= e($co['notes'] ?? '') ?>"
+                                                    data-status="<?= $isRec ? 'RECEIVED' : 'PENDING' ?>"
+                                                    data-received-at="<?= !empty($co['inwarded_at']) ? e(date('d M Y H:i', strtotime($co['inwarded_at']))) : '—' ?>"
+                                                    onclick="openCdOutwardViewModal(this)">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                        <?php endif; ?>
+                                        <?php if (hasPermission('outward', 'edit')): ?>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit Outward"
+                                                    data-action="<?= url('allmodules/outward/cutting/update/' . $co['id']) ?>"
+                                                    data-title="Edit Cutting Outward — <?= e($co['outward_number']) ?>"
+                                                    data-vehicle="<?= e($co['vehicle_number'] ?? '') ?>"
+                                                    data-driver="<?= e($co['driver_name'] ?? '') ?>"
+                                                    data-notes="<?= e($co['notes'] ?? '') ?>"
+                                                    onclick="openCdOutwardEditModal(this)">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                        <?php endif; ?>
+                                        <?php if (hasPermission('outward', 'delete')): ?>
+                                            <form method="POST" action="<?= url('allmodules/outward/cutting/delete/' . $co['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Delete Cutting Outward <?= e($co['outward_number']) ?>? Linked cutting batches will be restored.');">
+                                                <?= CSRF::field() ?>
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Outward">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- TAB 3: DAMAGE OUTWARDS -->
+<div class="tab-pane fade" id="tab-damage-outwards" role="tabpanel">
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <h5 class="card-title mb-0 fw-bold"><i class="bi bi-exclamation-octagon me-2 text-danger"></i>Damage Outwards</h5>
+                <span class="badge bg-danger-subtle text-danger border rounded-pill px-3 py-2"><?= count($damageOutwards) ?> Records</span>
+            </div>
+            <div class="input-group input-group-sm" style="width: 260px;">
+                <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                <input type="text" id="damageOutwardSearch" class="form-control border-start-0 ps-0" placeholder="Search outward #, damage #, concern..." oninput="filterCdOutwardTable('damageOutwardSearch', 'damageOutwardTbody')">
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr class="small text-uppercase text-secondary">
+                            <th>Outward #</th>
+                            <th>Date</th>
+                            <th>To Concern</th>
+                            <th>Damaged Items</th>
+                            <th class="text-center">Count</th>
+                            <th>Vehicle / Driver</th>
+                            <th>Inward Status</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="damageOutwardTbody">
+                        <?php if (empty($damageOutwards)): ?>
+                            <tr><td colspan="8" class="text-center py-5 text-muted">No damage outwards recorded yet.</td></tr>
+                        <?php else: foreach ($damageOutwards as $do):
+                            $isRec = strtoupper((string)($do['inward_status'] ?? 'PENDING')) === 'RECEIVED';
+                        ?>
+                            <tr>
+                                <td>
+                                    <div class="fw-bold text-primary font-monospace"><?= e($do['outward_number']) ?></div>
+                                    <?php if (!empty($do['notes'])): ?>
+                                        <small class="text-muted"><?= e($do['notes']) ?></small>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="small text-nowrap"><?= !empty($do['outward_date']) ? e(date('d M Y', strtotime($do['outward_date']))) : '—' ?></td>
+                                <td>
+                                    <span class="badge bg-info-subtle text-info-emphasis border">
+                                        <?= e($do['destination_concern_name'] ?? 'Concern') ?><?= !empty($do['destination_concern_code']) ? ' (' . e($do['destination_concern_code']) . ')' : '' ?>
+                                    </span>
+                                </td>
+                                <td><span class="small text-dark fw-medium"><?= e($do['items_summary'] ?? '—') ?></span></td>
+                                <td class="text-center fw-bold"><?= (int)($do['total_items'] ?? 0) ?></td>
+                                <td class="small"><?= e(trim(($do['vehicle_number'] ?? '') . ' ' . ($do['driver_name'] ?? '')) ?: '—') ?></td>
+                                <td>
+                                    <?php if ($isRec): ?>
+                                        <span class="badge bg-success">RECEIVED</span>
+                                        <?php if (!empty($do['inwarded_at'])): ?>
+                                            <div class="text-muted" style="font-size: 0.72rem;"><?= e(date('d M Y H:i', strtotime($do['inwarded_at']))) ?></div>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span class="badge bg-warning text-dark">PENDING</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
+                                        <?php if (hasPermission('outward', 'view')): ?>
+                                            <button type="button" class="btn btn-sm btn-outline-info" title="View Details"
+                                                    data-type="Damage Outward"
+                                                    data-number="<?= e($do['outward_number']) ?>"
+                                                    data-date="<?= !empty($do['outward_date']) ? e(date('d M Y', strtotime($do['outward_date']))) : '—' ?>"
+                                                    data-to="<?= e(($do['destination_concern_name'] ?? 'Concern') . (!empty($do['destination_concern_code']) ? ' (' . $do['destination_concern_code'] . ')' : '')) ?>"
+                                                    data-items="<?= e($do['items_summary'] ?? '—') ?>"
+                                                    data-count="<?= (int)($do['total_items'] ?? 0) ?> item(s)"
+                                                    data-vehicle="<?= e($do['vehicle_number'] ?? '') ?>"
+                                                    data-driver="<?= e($do['driver_name'] ?? '') ?>"
+                                                    data-notes="<?= e($do['notes'] ?? '') ?>"
+                                                    data-status="<?= $isRec ? 'RECEIVED' : 'PENDING' ?>"
+                                                    data-received-at="<?= !empty($do['inwarded_at']) ? e(date('d M Y H:i', strtotime($do['inwarded_at']))) : '—' ?>"
+                                                    onclick="openCdOutwardViewModal(this)">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                        <?php endif; ?>
+                                        <?php if (hasPermission('outward', 'edit')): ?>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit Outward"
+                                                    data-action="<?= url('allmodules/outward/damage/update/' . $do['id']) ?>"
+                                                    data-title="Edit Damage Outward — <?= e($do['outward_number']) ?>"
+                                                    data-vehicle="<?= e($do['vehicle_number'] ?? '') ?>"
+                                                    data-driver="<?= e($do['driver_name'] ?? '') ?>"
+                                                    data-notes="<?= e($do['notes'] ?? '') ?>"
+                                                    onclick="openCdOutwardEditModal(this)">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                        <?php endif; ?>
+                                        <?php if (hasPermission('outward', 'delete')): ?>
+                                            <form method="POST" action="<?= url('allmodules/outward/damage/delete/' . $do['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Delete Damage Outward <?= e($do['outward_number']) ?>? Linked damage records will be restored.');">
+                                                <?= CSRF::field() ?>
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Outward">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+</div><!-- /.tab-content -->
+
+<!-- Modal: View Cutting / Damage Outward -->
+<div class="modal fade" id="cdOutwardViewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light border-bottom">
+                <h6 class="modal-title fw-bold mb-0" id="cdViewTitle">Outward Details</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 small">
+                    <div class="col-6"><div class="text-muted">Date</div><div class="fw-semibold" id="cdViewDate">—</div></div>
+                    <div class="col-6"><div class="text-muted">To Concern</div><div class="fw-semibold" id="cdViewTo">—</div></div>
+                    <div class="col-6"><div class="text-muted">Inward Status</div><div class="fw-semibold" id="cdViewStatus">—</div></div>
+                    <div class="col-6"><div class="text-muted">Received At</div><div class="fw-semibold" id="cdViewReceivedAt">—</div></div>
+                    <div class="col-6"><div class="text-muted">Count</div><div class="fw-semibold" id="cdViewCount">—</div></div>
+                    <div class="col-6"><div class="text-muted">Vehicle / Driver</div><div class="fw-semibold" id="cdViewVehicle">—</div></div>
+                    <div class="col-12"><div class="text-muted">Items / Batches</div><div class="fw-semibold" id="cdViewItems">—</div></div>
+                    <div class="col-12"><div class="text-muted">Notes</div><div class="text-dark" id="cdViewNotes">—</div></div>
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Edit Cutting / Damage Outward -->
+<div class="modal fade" id="cdOutwardEditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" action="" id="cdOutwardEditForm" class="modal-content border-0 shadow">
+            <?= CSRF::field() ?>
+            <div class="modal-header bg-light border-bottom">
+                <h6 class="modal-title fw-bold mb-0" id="cdEditTitle">Edit Outward</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Vehicle Number</label>
+                    <input type="text" name="vehicle_number" id="cdEditVehicle" class="form-control form-control-sm" placeholder="e.g. TN39CP0115">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Driver Name</label>
+                    <input type="text" name="driver_name" id="cdEditDriver" class="form-control form-control-sm" placeholder="Driver name">
+                </div>
+                <div class="mb-0">
+                    <label class="form-label small fw-semibold">Notes</label>
+                    <textarea name="notes" id="cdEditNotes" class="form-control form-control-sm" rows="3" placeholder="Remarks..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-sm btn-primary fw-semibold">
+                    <i class="bi bi-check2-circle me-1"></i>Save Changes
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function filterCdOutwardTable(inputId, tbodyId) {
+    const q = (document.getElementById(inputId)?.value || '').trim().toLowerCase();
+    const tbody = document.getElementById(tbodyId);
+    if (!tbody) return;
+    tbody.querySelectorAll('tr').forEach(tr => {
+        if (tr.querySelector('td[colspan]')) return;
+        tr.style.display = (!q || (tr.textContent || '').toLowerCase().includes(q)) ? '' : 'none';
+    });
+}
+function openCdOutwardViewModal(btn) {
+    if (!btn) return;
+    document.getElementById('cdViewTitle').textContent = (btn.dataset.type || 'Outward') + ' — ' + (btn.dataset.number || '');
+    document.getElementById('cdViewDate').textContent = btn.dataset.date || '—';
+    document.getElementById('cdViewTo').textContent = btn.dataset.to || '—';
+    document.getElementById('cdViewStatus').textContent = btn.dataset.status || 'PENDING';
+    document.getElementById('cdViewReceivedAt').textContent = btn.dataset.receivedAt || '—';
+    document.getElementById('cdViewCount').textContent = btn.dataset.count || '—';
+    document.getElementById('cdViewVehicle').textContent = [btn.dataset.vehicle, btn.dataset.driver].filter(Boolean).join(' / ') || '—';
+    document.getElementById('cdViewItems').textContent = btn.dataset.items || '—';
+    document.getElementById('cdViewNotes').textContent = btn.dataset.notes || '—';
+    const el = document.getElementById('cdOutwardViewModal');
+    if (el && typeof bootstrap !== 'undefined') bootstrap.Modal.getOrCreateInstance(el).show();
+}
+function openCdOutwardEditModal(btn) {
+    if (!btn) return;
+    const f = document.getElementById('cdOutwardEditForm');
+    if (f) f.action = btn.dataset.action || '';
+    document.getElementById('cdEditTitle').textContent = btn.dataset.title || 'Edit Outward';
+    document.getElementById('cdEditVehicle').value = btn.dataset.vehicle || '';
+    document.getElementById('cdEditDriver').value = btn.dataset.driver || '';
+    document.getElementById('cdEditNotes').value = btn.dataset.notes || '';
+    const el = document.getElementById('cdOutwardEditModal');
+    if (el && typeof bootstrap !== 'undefined') bootstrap.Modal.getOrCreateInstance(el).show();
+}
+</script>
 
 <!-- Modal: View Outward & Dispatch Breakdown -->
 <div class="modal fade" id="viewOutwardDispatchModal" tabindex="-1" aria-hidden="true">

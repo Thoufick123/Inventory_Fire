@@ -612,6 +612,10 @@ class Router {
         $this->get('allmodules/outward/view-ajax/{id}', 'AllmodulesController', 'outwardDetailsAjax', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'view']]);
         $this->post('allmodules/outward/update/{id}', 'AllmodulesController', 'updateOutward', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'edit']]);
         $this->post('allmodules/outward/delete/{id}', 'AllmodulesController', 'deleteOutward', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'delete']]);
+        $this->post('allmodules/outward/cutting/update/{id}', 'AllmodulesController', 'updateCuttingOutwardDispatch', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'edit']]);
+        $this->post('allmodules/outward/cutting/delete/{id}', 'AllmodulesController', 'deleteCuttingOutwardDispatch', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'delete']]);
+        $this->post('allmodules/outward/damage/update/{id}', 'AllmodulesController', 'updateDamageOutwardDispatch', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'edit']]);
+        $this->post('allmodules/outward/damage/delete/{id}', 'AllmodulesController', 'deleteDamageOutwardDispatch', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'delete']]);
 
         // Production Reports
         $this->get('allmodules/reports', 'AllmodulesController', 'reports', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
