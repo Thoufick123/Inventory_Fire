@@ -2946,8 +2946,26 @@ document.addEventListener('DOMContentLoaded', function() {
                                     window.history.replaceState({}, '', '<?= url('purchases/mapping/draft/') ?>' + draftInfo.id);
                                 }
                             }
-                            const fName = draftRollsForm.querySelector('[name="fabric_name"]');
-                            if (fName) fName.value = '';
+                            const setField = (sel, val) => {
+                                const el = draftRollsForm.querySelector(sel);
+                                if (el) el.value = val;
+                            };
+                            const rollCount = Array.isArray(data.items)
+                                ? data.items.filter(it => (it.item_type || '').toUpperCase() === 'FABRIC_ROLL').length
+                                : 0;
+                            setField('[name="rolls[0][roll_code]"]', 'ROLL-' + String(rollCount + 1).padStart(2, '0'));
+                            setField('[name="fabric_name"]', '');
+                            setField('[name="brand_name"]', '');
+                            setField('[name="rolls[0][color]"]', '');
+                            setField('[name="rolls[0][design_name]"]', '');
+                            setField('[name="rolls[0][quantity]"]', '1');
+                            setField('[name="rolls[0][weight_kg]"]', '');
+                            setField('[name="rolls[0][rate]"]', '');
+                            setField('[name="rolls[0][hsn_code]"]', '5208');
+                            setField('[name="rolls[0][gst_type]"]', 'BOTH');
+                            setField('[name="rolls[0][gst_rate]"]', '5');
+                            const excRadio = draftRollsForm.querySelector('#draftRollGstExc');
+                            if (excRadio) excRadio.checked = true;
                             draftRollsForm.querySelectorAll('tbody tr').forEach(function (tr, rIdx) {
                                 if (rIdx > 0) { tr.remove(); return; }
                                 tr.querySelectorAll('input').forEach(function (inp) {

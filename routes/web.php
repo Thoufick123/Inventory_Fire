@@ -429,7 +429,11 @@ class Router {
         $this->get('allmodules/inwards/view/{id}', 'InwardController', 'view', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'view']]);
         $this->post('allmodules/inwards/verify/{id}', 'InwardController', 'verifyInward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'verify']]);
         $this->post('allmodules/inwards/cutting-outward/receive/{id}', 'InwardController', 'receiveCuttingOutward', ['AuthMiddleware', ['PermissionMiddleware', [['inward', 'verify'], ['inward', 'create'], ['inward', 'edit']]]]);
+        $this->post('allmodules/inwards/cutting-outward/update/{id}', 'InwardController', 'updateCuttingOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'edit']]);
+        $this->post('allmodules/inwards/cutting-outward/delete/{id}', 'InwardController', 'deleteCuttingOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'delete']]);
         $this->post('allmodules/inwards/damage-outward/receive/{id}', 'InwardController', 'receiveDamageOutward', ['AuthMiddleware', ['PermissionMiddleware', [['inward', 'verify'], ['inward', 'create'], ['inward', 'edit']]]]);
+        $this->post('allmodules/inwards/damage-outward/update/{id}', 'InwardController', 'updateDamageOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'edit']]);
+        $this->post('allmodules/inwards/damage-outward/delete/{id}', 'InwardController', 'deleteDamageOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'delete']]);
         $this->get('allmodules/inwards/label/{id}', 'InwardController', 'printBatchQRLabel', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'view']]);
         $this->get('allmodules/inwards/gatepass/{id}', 'InwardController', 'printOutwardGatePass', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'view']]);
 
