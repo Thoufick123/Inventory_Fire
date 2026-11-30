@@ -679,7 +679,11 @@ class Router {
         $this->get('system/backup', 'SystemController', 'backupList', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'view']]);
         $this->get('system/backup/export-sql', 'SystemController', 'exportSqlDirect', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
         $this->get('system/backup/export-zip', 'SystemController', 'exportZipDirect', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
+        $this->get('system/backup/export-report', 'SystemController', 'exportReportBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'view']]);
+        $this->post('system/backup/export-report', 'SystemController', 'exportReportBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'view']]);
         $this->post('system/backup/create', 'SystemController', 'createBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
+        $this->post('system/backup/create-whole', 'SystemController', 'createWholeBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
+        $this->post('system/backup/run-auto-now', 'SystemController', 'runAutoBackupNow', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
         $this->post('system/backup/import', 'SystemController', 'importBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'create']]);
         $this->get('system/backup/download/{id}', 'SystemController', 'downloadBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'view']]);
         $this->post('system/backup/restore', 'SystemController', 'restoreBackup', ['AuthMiddleware', ['PermissionMiddleware', 'backup', 'edit']]);

@@ -135,6 +135,7 @@ class SystemController {
             return;
         }
         $groupedSettings = SettingsService::getAllGrouped();
+        $backups = (hasPermission('backup', 'view') || isAdmin()) ? BackupService::listBackups() : [];
 
         Response::view('system.settings', [
             'pageTitle'    => 'Unified System Settings Hub',
@@ -146,6 +147,7 @@ class SystemController {
             ],
             'settings'     => $groupedSettings,
             'themePresets' => SettingsService::getThemePresets(),
+            'backups'      => $backups,
         ]);
     }
 
@@ -164,6 +166,25 @@ class SystemController {
         $settingsData = is_array($_POST['settings'] ?? null) ? $_POST['settings'] : [];
         if ($group === 'inventory') {
             unset($settingsData['default_warehouse_id']);
+        }
+        if ($group === 'backup') {
+            $day = max(1, min(28, (int)($settingsData['auto_backup_day'] ?? 1)));
+            $primaryEmail = trim((string)($settingsData['auto_backup_email'] ?? ''));
+            $secondaryEmail = trim((string)($settingsData['auto_backup_secondary_email'] ?? ''));
+
+            if ($primaryEmail !== '' && !filter_var($primaryEmail, FILTER_VALIDATE_EMAIL)) {
+                Session::setFlash('error', 'Primary backup email address is invalid.');
+                Response::redirect(url('system/settings?tab=backup'));
+                return;
+            }
+            if ($secondaryEmail !== '' && !filter_var($secondaryEmail, FILTER_VALIDATE_EMAIL)) {
+                Session::setFlash('error', 'Secondary backup email address is invalid.');
+                Response::redirect(url('system/settings?tab=backup'));
+                return;
+            }
+            $settingsData['auto_backup_day'] = (string)$day;
+            $settingsData['auto_backup_email'] = $primaryEmail;
+            $settingsData['auto_backup_secondary_email'] = $secondaryEmail;
         }
 
         if ($group === 'theme') {
@@ -263,6 +284,83 @@ class SystemController {
             ],
             'backups'      => $backups,
         ]);
+    }
+
+    private function backupRedirectUrl(): string {
+        $target = trim((string)($_POST['redirect_to'] ?? $_GET['redirect_to'] ?? ''));
+        if ($target === 'settings_backup') {
+            return url('system/settings?tab=backup');
+        }
+        return url('system/backup');
+    }
+
+    public function createWholeBackup(): void {
+        if (!hasPermission('backup', 'create')) {
+            Response::error(403, 'Your assigned role does not have permission to create backups.');
+            return;
+        }
+        CSRF::verify();
+        $packageType = strtoupper(trim((string)($_POST['package_type'] ?? 'ALL')));
+        $startDate = trim((string)($_POST['start_date'] ?? date('Y-m-01')));
+        $endDate = trim((string)($_POST['end_date'] ?? date('Y-m-d')));
+        $notes = trim((string)($_POST['notes'] ?? 'Whole Data & Report Backup'));
+        $sendEmail = isset($_POST['send_email']) && $_POST['send_email'] === '1';
+
+        try {
+            $filename = BackupService::createWholeBackupPackage($packageType, $startDate, $endDate, $notes, 'whole_backup');
+            if ($sendEmail) {
+                $delivery = BackupService::sendBackupByEmail(null, $filename, false);
+                if ($delivery['success']) {
+                    Session::setFlash('success', "Whole-data backup {$filename} created and emailed to: " . implode(', ', $delivery['sent_to'] ?? [$delivery['email']]));
+                } else {
+                    $mailError = MailService::getLastError() ?: 'Check SMTP settings.';
+                    Session::setFlash('warning', "Whole-data backup {$filename} created, but email failed: {$mailError}");
+                }
+            } else {
+                Session::setFlash('success', "Whole-data backup snapshot created: {$filename}");
+            }
+        } catch (Throwable $e) {
+            Session::setFlash('error', 'Whole-data backup failed: ' . $e->getMessage());
+        }
+
+        Response::redirect($this->backupRedirectUrl());
+    }
+
+    public function exportReportBackup(): void {
+        if (!hasPermission('backup', 'create') && !hasPermission('backup', 'view')) {
+            Response::error(403, 'Your assigned role does not have permission to export report backups.');
+            return;
+        }
+        $format = strtoupper(trim((string)($_REQUEST['format'] ?? 'EXCEL')));
+        $startDate = trim((string)($_REQUEST['start_date'] ?? date('Y-m-01')));
+        $endDate = trim((string)($_REQUEST['end_date'] ?? date('Y-m-d')));
+        $concernId = !empty($_REQUEST['concern_id']) ? (int)$_REQUEST['concern_id'] : null;
+
+        try {
+            BackupService::streamReportBackup($format, $startDate, $endDate, $concernId);
+        } catch (Throwable $e) {
+            Session::setFlash('error', 'Report backup export failed: ' . $e->getMessage());
+            Response::redirect($this->backupRedirectUrl());
+        }
+    }
+
+    public function runAutoBackupNow(): void {
+        if (!hasPermission('backup', 'create') && !hasPermission('settings', 'edit')) {
+            Response::error(403, 'Your assigned role does not have permission to trigger auto-backup.');
+            return;
+        }
+        CSRF::verify();
+        try {
+            $res = BackupService::runScheduledBackupIfDue(true);
+            if (!empty($res['success'])) {
+                Session::setFlash('success', "Monthly auto-backup dispatched ({$res['filename']}) to: " . implode(', ', $res['emails'] ?? []));
+            } else {
+                Session::setFlash('warning', "Auto-backup ran ({$res['filename']}), but email delivery reported: " . ($res['status'] ?? 'Failed'));
+            }
+        } catch (Throwable $e) {
+            Session::setFlash('error', 'Auto-backup failed: ' . $e->getMessage());
+        }
+        Response::redirect(url('system/settings?tab=backup'));
     }
 
     public function createBackup(): void {

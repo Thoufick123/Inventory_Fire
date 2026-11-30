@@ -1,9 +1,12 @@
 <?php
 // views/system/settings.php
-$allowedTabs = ['inventory', 'security', 'theme'];
+$allowedTabs = ['inventory', 'coupons', 'security', 'theme', 'backup'];
 $requestedTab = $_GET['tab'] ?? 'inventory';
 $activeTab = in_array($requestedTab, $allowedTabs, true) ? $requestedTab : 'inventory';
 $canEditSettings = hasPermission('settings', 'edit') || hasPermission('settings', 'create');
+$canViewBackup = hasPermission('backup', 'view') || isAdmin();
+$canCreateBackup = hasPermission('backup', 'create') || isAdmin();
+$canDeleteBackup = hasPermission('backup', 'delete') || isAdmin();
 ?>
 <div class="container-fluid py-4">
     <!-- Header -->
@@ -47,6 +50,13 @@ $canEditSettings = hasPermission('settings', 'edit') || hasPermission('settings'
                         <i class="bi bi-palette me-2"></i>Theme &amp; Colors
                     </button>
                 </li>
+                <?php if ($canViewBackup): ?>
+                <li class="nav-item">
+                    <button class="nav-link fw-semibold py-3 border-0 <?= $activeTab === 'backup' ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="backup-tab" data-bs-toggle="tab" data-bs-target="#backup-pane">
+                        <i class="bi bi-database-gear me-2"></i>Data Backup
+                    </button>
+                </li>
+                <?php endif; ?>
             </ul>
         </div>
         <div class="card-body p-4">
@@ -381,6 +391,229 @@ $canEditSettings = hasPermission('settings', 'edit') || hasPermission('settings'
                     </form>
                     <?php endif; ?>
                 </div>
+
+                <?php if ($canViewBackup): ?>
+                <!-- TAB 5: DATA BACKUP & AUTO-SCHEDULE -->
+                <?php
+                    $bCfg = $settings['backup'] ?? [];
+                    $autoEnabled = ($bCfg['auto_backup_enabled'] ?? 'true') !== 'false';
+                    $autoDay = max(1, min(28, (int)($bCfg['auto_backup_day'] ?? 1)));
+                    $autoFormat = (string)($bCfg['auto_backup_format'] ?? 'ALL');
+                    $primaryEmail = (string)($bCfg['auto_backup_email'] ?? env('BACKUP_EMAIL', ''));
+                    $secondaryEmail = (string)($bCfg['auto_backup_secondary_email'] ?? '');
+                    $lastRunAt = (string)($bCfg['auto_backup_last_run_at'] ?? '');
+                    $lastStatus = (string)($bCfg['auto_backup_last_status'] ?? '');
+                ?>
+                <div class="tab-pane fade <?= $activeTab === 'backup' ? 'show active' : '' ?>" id="backup-pane">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                        <div>
+                            <h5 class="fw-bold text-dark mb-1"><i class="bi bi-cloud-check text-primary me-2"></i>Whole Data Backup &amp; Monthly Auto-Schedule</h5>
+                            <p class="text-muted small mb-0">Configure automated monthly email backups (Primary &amp; Secondary), export separate Excel/PDF reports, or create full database archives.</p>
+                        </div>
+                        <a href="<?= url('system/backup') ?>" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-hdd-stack me-1"></i> Full Disaster Recovery Center
+                        </a>
+                    </div>
+
+                    <!-- 1. Monthly Auto-Backup Configuration -->
+                    <div class="card border shadow-xs rounded-3 mb-4">
+                        <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span class="fw-bold small text-uppercase text-secondary"><i class="bi bi-calendar-check me-1 text-primary"></i>Monthly Auto-Backup Configuration</span>
+                            <?php if ($lastRunAt !== ''): ?>
+                                <span class="badge bg-info-subtle text-dark border small">
+                                    Last Run: <?= e($lastRunAt) ?><?= $lastStatus !== '' ? ' · ' . e($lastStatus) : '' ?>
+                                </span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="card-body p-3">
+                            <form method="POST" action="<?= url('system/settings/update') ?>">
+                                <?= CSRF::field() ?>
+                                <input type="hidden" name="group" value="backup">
+                                <fieldset <?= !$canEditSettings ? 'disabled' : '' ?>>
+                                    <div class="row g-3">
+                                        <div class="col-md-12">
+                                            <div class="form-check form-switch">
+                                                <input type="hidden" name="settings[auto_backup_enabled]" value="false">
+                                                <input class="form-check-input" type="checkbox" name="settings[auto_backup_enabled]" value="true" id="autoBackupEnabledSwitch" <?= $autoEnabled ? 'checked' : '' ?>>
+                                                <label class="form-check-label fw-semibold" for="autoBackupEnabledSwitch">Enable Automated Monthly Backup</label>
+                                                <div class="form-text">Automatically generates the whole-data backup on the configured day each month and emails it to both configured email IDs.</div>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <label class="form-label fw-semibold small">Monthly Backup Day (1–28)</label>
+                                            <select name="settings[auto_backup_day]" class="form-select">
+                                                <?php for ($d = 1; $d <= 28; $d++): ?>
+                                                    <option value="<?= $d ?>" <?= $autoDay === $d ? 'selected' : '' ?>>Day <?= $d ?> of every month</option>
+                                                <?php endfor; ?>
+                                            </select>
+                                            <div class="form-text">Dynamically configurable day each month.</div>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <label class="form-label fw-semibold small">Auto-Backup Package Content</label>
+                                            <select name="settings[auto_backup_format]" class="form-select">
+                                                <option value="ALL" <?= $autoFormat === 'ALL' ? 'selected' : '' ?>>Whole DB + Excel + PDF Reports</option>
+                                                <option value="DB_AND_EXCEL" <?= $autoFormat === 'DB_AND_EXCEL' ? 'selected' : '' ?>>Whole DB + Excel Report (.xlsx)</option>
+                                                <option value="DB_AND_PDF" <?= $autoFormat === 'DB_AND_PDF' ? 'selected' : '' ?>>Whole DB + PDF Report (.pdf)</option>
+                                                <option value="DB_ONLY" <?= $autoFormat === 'DB_ONLY' ? 'selected' : '' ?>>Database SQL/ZIP Only</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <label class="form-label fw-semibold small">Primary Backup Email <span class="text-danger">*</span></label>
+                                            <input type="email" name="settings[auto_backup_email]" class="form-control" value="<?= e($primaryEmail) ?>" placeholder="primary@example.com">
+                                            <div class="form-text">Primary recipient for monthly backups.</div>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <label class="form-label fw-semibold small">Secondary Backup Email</label>
+                                            <input type="email" name="settings[auto_backup_secondary_email]" class="form-control" value="<?= e($secondaryEmail) ?>" placeholder="secondary@example.com">
+                                            <div class="form-text">Optional secondary / CC backup email.</div>
+                                        </div>
+                                    </div>
+                                    <div class="mt-3 pt-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div>
+                                            <?php if ($canCreateBackup): ?>
+                                                <button type="submit" formaction="<?= url('system/backup/run-auto-now') ?>" class="btn btn-outline-info btn-sm fw-semibold" onclick="return confirm('Run the monthly auto-backup now and email it to the configured Primary & Secondary addresses?');">
+                                                    <i class="bi bi-send-check me-1"></i> Run Auto-Backup Now
+                                                </button>
+                                            <?php endif; ?>
+                                        </div>
+                                        <?php if ($canEditSettings): ?>
+                                            <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check-circle me-1"></i> Save Auto-Backup Config</button>
+                                        <?php endif; ?>
+                                    </div>
+                                </fieldset>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- 2. Whole Data & Separate Report Backups -->
+                    <div class="row g-3 mb-4">
+                        <div class="col-lg-6">
+                            <div class="card border shadow-xs rounded-3 h-100">
+                                <div class="card-header bg-light py-2 px-3 fw-bold small text-uppercase text-secondary">
+                                    <i class="bi bi-file-earmark-spreadsheet text-success me-1"></i> Separate Report Backup (Excel / PDF)
+                                </div>
+                                <div class="card-body p-3">
+                                    <form method="GET" action="<?= url('system/backup/export-report') ?>">
+                                        <div class="row g-2">
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-semibold">From Date</label>
+                                                <input type="date" name="start_date" class="form-control form-control-sm" value="<?= date('Y-m-01') ?>" required>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-semibold">To Date</label>
+                                                <input type="date" name="end_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" required>
+                                            </div>
+                                            <div class="col-md-12">
+                                                <label class="form-label small fw-semibold">Report Format</label>
+                                                <select name="format" class="form-select form-select-sm">
+                                                    <option value="EXCEL">Excel Workbook (.xlsx — All Modules + Executive Summary)</option>
+                                                    <option value="PDF">PDF Document (.pdf — Financial &amp; Stock Summary)</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="mt-3 d-flex gap-2">
+                                            <button type="submit" class="btn btn-success btn-sm fw-semibold px-3">
+                                                <i class="bi bi-download me-1"></i> Download Report Backup
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-lg-6">
+                            <div class="card border shadow-xs rounded-3 h-100">
+                                <div class="card-header bg-light py-2 px-3 fw-bold small text-uppercase text-secondary">
+                                    <i class="bi bi-archive-fill text-primary me-1"></i> Whole Data + Report Archive (.ZIP)
+                                </div>
+                                <div class="card-body p-3">
+                                    <?php if ($canCreateBackup): ?>
+                                    <form method="POST" action="<?= url('system/backup/create-whole') ?>">
+                                        <?= CSRF::field() ?>
+                                        <input type="hidden" name="redirect_to" value="settings_backup">
+                                        <div class="row g-2">
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-semibold">Report Period From</label>
+                                                <input type="date" name="start_date" class="form-control form-control-sm" value="<?= date('Y-m-01') ?>">
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-semibold">Report Period To</label>
+                                                <input type="date" name="end_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>">
+                                            </div>
+                                            <div class="col-md-7">
+                                                <label class="form-label small fw-semibold">Package Contents</label>
+                                                <select name="package_type" class="form-select form-select-sm">
+                                                    <option value="ALL">Full DB (.sql) + Excel (.xlsx) + PDF (.pdf)</option>
+                                                    <option value="DB_AND_EXCEL">Full DB (.sql) + Excel (.xlsx)</option>
+                                                    <option value="DB_AND_PDF">Full DB (.sql) + PDF (.pdf)</option>
+                                                    <option value="DB_ONLY">Full DB (.sql) Only</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-5 d-flex align-items-end">
+                                                <div class="form-check mb-1">
+                                                    <input class="form-check-input" type="checkbox" name="send_email" value="1" id="wholeBackupEmailChk" checked>
+                                                    <label class="form-check-label small fw-semibold" for="wholeBackupEmailChk">Email to configured IDs</label>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="mt-3 d-flex gap-2 flex-wrap">
+                                            <button type="submit" class="btn btn-primary btn-sm fw-semibold px-3">
+                                                <i class="bi bi-cloud-arrow-up me-1"></i> Create Whole Backup
+                                            </button>
+                                            <a href="<?= url('system/backup/export-zip') ?>" class="btn btn-outline-primary btn-sm">
+                                                <i class="bi bi-file-earmark-zip me-1"></i> Instant DB ZIP
+                                            </a>
+                                        </div>
+                                    </form>
+                                    <?php else: ?>
+                                        <p class="text-muted small mb-0">You have view-only access to backups.</p>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Saved Backup Snapshots -->
+                    <div class="card border shadow-xs rounded-3">
+                        <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
+                            <span class="fw-bold small text-uppercase text-secondary"><i class="bi bi-clock-history me-1 text-primary"></i>Saved Backup Archives</span>
+                            <span class="badge bg-white text-dark border"><?= count($backups ?? []) ?> Archives</span>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 13px;">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th class="ps-3">Archive File</th>
+                                        <th>Type</th>
+                                        <th>Created</th>
+                                        <th>Size</th>
+                                        <th class="text-end pe-3">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php if (empty($backups)): ?>
+                                        <tr><td colspan="5" class="text-center py-4 text-muted">No backup archives saved yet.</td></tr>
+                                    <?php else: ?>
+                                        <?php foreach (array_slice($backups, 0, 15) as $bk): ?>
+                                            <tr>
+                                                <td class="ps-3 font-monospace fw-semibold text-primary"><?= e($bk['filename']) ?></td>
+                                                <td><span class="badge bg-secondary-subtle text-dark border"><?= e($bk['type']) ?></span></td>
+                                                <td><?= e($bk['created_at']) ?></td>
+                                                <td><?= e($bk['size_formatted']) ?></td>
+                                                <td class="text-end pe-3">
+                                                    <a href="<?= url('system/backup/download/' . urlencode($bk['filename'])) ?>" class="btn btn-sm btn-outline-primary py-0 px-2" title="Download">
+                                                        <i class="bi bi-download"></i>
+                                                    </a>
+                                                </td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    <?php endif; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
 
             </div>
         </div>

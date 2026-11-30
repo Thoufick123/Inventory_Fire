@@ -487,6 +487,16 @@ class AdminController {
      * Admin Dashboard.
      */
     public function dashboard(): void {
+        if (isAdmin() && empty($_SESSION['_auto_backup_checked_ym']) || (isAdmin() && ($_SESSION['_auto_backup_checked_ym'] ?? '') !== date('Y-m'))) {
+            $_SESSION['_auto_backup_checked_ym'] = date('Y-m');
+            try {
+                if (class_exists('BackupService')) {
+                    BackupService::runScheduledBackupIfDue(false);
+                }
+            } catch (Throwable $e) {
+                error_log('Auto-backup dashboard check failed: ' . $e->getMessage());
+            }
+        }
         if (!hasPermission('dashboard', 'view') && empty(getAvailableUserConcerns())) {
             $dashboardRoutes = [
                 'sellers'                    => ['production/sellers', 'production/sellers/create'],

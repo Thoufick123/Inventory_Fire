@@ -10,6 +10,8 @@ require_once BASE_PATH . '/app/Helpers/Session.php';
 require_once BASE_PATH . '/app/Helpers/Database.php';
 require_once BASE_PATH . '/app/Services/AuditService.php';
 require_once BASE_PATH . '/app/Services/MailService.php';
+require_once BASE_PATH . '/app/Services/SettingsService.php';
+require_once BASE_PATH . '/app/Services/ReportBackupBuilder.php';
 
 class BackupService {
     private static function getBackupDir(): string {
@@ -352,18 +354,258 @@ class BackupService {
     }
 
     /**
-     * Send backup snapshot attached to an email.
+     * Resolve configured primary and secondary backup email addresses.
+     */
+    public static function getConfiguredEmails(): array {
+        $primary = trim((string)SettingsService::get('auto_backup_email', ''));
+        if ($primary === '') {
+            $primary = trim((string)env('BACKUP_EMAIL', 'abiprasath6@gmail.com'));
+        }
+        $secondary = trim((string)SettingsService::get('auto_backup_secondary_email', ''));
+
+        $emails = [];
+        foreach ([$primary, $secondary] as $candidate) {
+            if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_EMAIL)) {
+                $lower = strtolower($candidate);
+                if (!isset($emails[$lower])) {
+                    $emails[$lower] = $candidate;
+                }
+            }
+        }
+        return array_values($emails);
+    }
+
+    /**
+     * Create a whole-data backup package (.zip) containing the SQL dump and optional Excel/PDF reports.
      *
-     * @param string|null $recipient Target recipient email (defaults to abiprasath6@gmail.com)
+     * @param string $packageType DB_ONLY | DB_AND_EXCEL | DB_AND_PDF | ALL
+     */
+    public static function createWholeBackupPackage(
+        string $packageType = 'ALL',
+        string $startDate = '',
+        string $endDate = '',
+        string $notes = '',
+        string $prefix = 'backup',
+        ?int $concernId = null
+    ): string {
+        $packageType = strtoupper(trim($packageType));
+        if (!in_array($packageType, ['DB_ONLY', 'DB_AND_EXCEL', 'DB_AND_PDF', 'ALL'], true)) {
+            $packageType = 'ALL';
+        }
+        if ($startDate === '') {
+            $startDate = date('Y-m-01');
+        }
+        if ($endDate === '') {
+            $endDate = date('Y-m-d');
+        }
+
+        if ($packageType === 'DB_ONLY' || !class_exists('ZipArchive')) {
+            return self::createBackup(null, true, $notes ?: 'Whole Database Backup', $prefix);
+        }
+
+        $backupDir = self::getBackupDir();
+        $timestamp = date('Ymd_His');
+        $baseName = sprintf('%s_%s_%s', $prefix, $timestamp, substr(md5(uniqid()), 0, 6));
+        $sqlPath = $backupDir . $baseName . '.sql';
+
+        $success = self::exportMysqldump($sqlPath, null);
+        if (!$success || !file_exists($sqlPath) || filesize($sqlPath) === 0) {
+            self::exportPurePhp($sqlPath, null);
+        }
+        if (!file_exists($sqlPath) || filesize($sqlPath) === 0) {
+            throw new RuntimeException('Failed to generate database SQL dump.');
+        }
+
+        $tempFiles = [$sqlPath];
+        $excelPath = null;
+        $pdfPath = null;
+
+        if ($packageType === 'DB_AND_EXCEL' || $packageType === 'ALL') {
+            $excelPath = $backupDir . 'report_' . $baseName . '.xlsx';
+            ReportBackupBuilder::buildExcelReport($startDate, $endDate, $excelPath, $concernId);
+            $tempFiles[] = $excelPath;
+        }
+        if ($packageType === 'DB_AND_PDF' || $packageType === 'ALL') {
+            $pdfPath = $backupDir . 'report_' . $baseName . '.pdf';
+            ReportBackupBuilder::buildPdfReport($startDate, $endDate, $pdfPath, $concernId);
+            $tempFiles[] = $pdfPath;
+        }
+
+        $zipPath = $backupDir . $baseName . '.zip';
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            foreach ($tempFiles as $tf) {
+                @unlink($tf);
+            }
+            throw new RuntimeException('Failed to create whole-data ZIP archive.');
+        }
+
+        $zip->addFile($sqlPath, $baseName . '.sql');
+        if ($excelPath && file_exists($excelPath)) {
+            $zip->addFile($excelPath, 'report_' . $startDate . '_to_' . $endDate . '.xlsx');
+        }
+        if ($pdfPath && file_exists($pdfPath)) {
+            $zip->addFile($pdfPath, 'report_' . $startDate . '_to_' . $endDate . '.pdf');
+        }
+
+        $infoJson = json_encode([
+            'filename'      => $baseName . '.zip',
+            'created_at'    => date('Y-m-d H:i:s'),
+            'type'          => 'WHOLE_DATA_BACKUP (' . $packageType . ')',
+            'notes'         => $notes ?: "Whole Data Backup ({$startDate} to {$endDate})",
+            'report_period' => "{$startDate} to {$endDate}",
+            'php_version'   => PHP_VERSION,
+            'db_engine'     => 'MySQL',
+        ], JSON_PRETTY_PRINT);
+        $zip->addFromString('backup_info.json', $infoJson);
+        $zip->close();
+
+        foreach ($tempFiles as $tf) {
+            if (file_exists($tf)) {
+                @unlink($tf);
+            }
+        }
+
+        return $baseName . '.zip';
+    }
+
+    /**
+     * Stream a standalone Excel (.xlsx) or PDF (.pdf) report backup directly to the browser.
+     */
+    public static function streamReportBackup(string $format, string $startDate, string $endDate, ?int $concernId = null): void {
+        $format = strtoupper(trim($format));
+        $backupDir = self::getBackupDir();
+        $token = date('Ymd_His') . '_' . substr(md5(uniqid()), 0, 5);
+
+        if ($format === 'PDF') {
+            $filePath = $backupDir . 'temp_report_' . $token . '.pdf';
+            ReportBackupBuilder::buildPdfReport($startDate, $endDate, $filePath, $concernId);
+            $downloadName = "grm_report_backup_{$startDate}_to_{$endDate}.pdf";
+            $contentType = 'application/pdf';
+        } else {
+            $filePath = $backupDir . 'temp_report_' . $token . '.xlsx';
+            ReportBackupBuilder::buildExcelReport($startDate, $endDate, $filePath, $concernId);
+            $downloadName = "grm_report_backup_{$startDate}_to_{$endDate}.xlsx";
+            $contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        }
+
+        if (!file_exists($filePath)) {
+            throw new RuntimeException("Failed to generate {$format} report backup.");
+        }
+
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        header('Content-Description: File Transfer');
+        header('Content-Type: ' . $contentType);
+        header('Content-Disposition: attachment; filename="' . $downloadName . '"');
+        header('Content-Length: ' . filesize($filePath));
+        header('Pragma: public');
+        readfile($filePath);
+        @unlink($filePath);
+        exit;
+    }
+
+    /**
+     * Run scheduled monthly auto-backup if enabled and due (or when forced).
+     */
+    public static function runScheduledBackupIfDue(bool $force = false): array {
+        $enabled = SettingsService::get('auto_backup_enabled', 'true');
+        $isEnabled = !($enabled === false || $enabled === 'false' || $enabled === '0');
+        if (!$force && !$isEnabled) {
+            return ['ran' => false, 'reason' => 'disabled'];
+        }
+
+        $configuredDay = max(1, min(28, (int)SettingsService::get('auto_backup_day', 1)));
+        $currentDay = (int)date('j');
+        $currentYm = date('Y-m');
+        $lastRunYm = trim((string)SettingsService::get('auto_backup_last_run_ym', ''));
+
+        if (!$force) {
+            if ($currentDay < $configuredDay) {
+                return ['ran' => false, 'reason' => 'not_due_yet'];
+            }
+            if ($lastRunYm === $currentYm) {
+                return ['ran' => false, 'reason' => 'already_ran_this_month'];
+            }
+        }
+
+        $lockFile = self::getBackupDir() . '.auto_backup.lock';
+        $lockFp = @fopen($lockFile, 'c+');
+        if ($lockFp && !flock($lockFp, LOCK_EX | LOCK_NB)) {
+            @fclose($lockFp);
+            return ['ran' => false, 'reason' => 'locked'];
+        }
+
+        try {
+            $recipients = self::getConfiguredEmails();
+            if (empty($recipients)) {
+                throw new RuntimeException('No valid primary or secondary backup email is configured.');
+            }
+
+            $packageType = (string)SettingsService::get('auto_backup_format', 'ALL');
+            $startDate = date('Y-m-01');
+            $endDate = date('Y-m-d');
+            $notes = 'Automated Monthly Backup (' . date('F Y') . ')';
+
+            $filename = self::createWholeBackupPackage($packageType, $startDate, $endDate, $notes, 'monthly_auto');
+            $delivery = self::sendBackupByEmail(implode(',', $recipients), $filename, false);
+
+            $statusText = $delivery['success']
+                ? 'Sent to ' . implode(', ', $delivery['sent_to'] ?? [$delivery['email']])
+                : ('Failed: ' . (MailService::getLastError() ?: 'SMTP error'));
+
+            if ($delivery['success']) {
+                SettingsService::set('auto_backup_last_run_ym', $currentYm, 'backup');
+            }
+            SettingsService::set('auto_backup_last_run_at', date('Y-m-d H:i:s'), 'backup');
+            SettingsService::set('auto_backup_last_status', $statusText, 'backup');
+
+            return [
+                'ran'      => true,
+                'success'  => $delivery['success'],
+                'filename' => $filename,
+                'emails'   => $delivery['sent_to'] ?? [],
+                'failed'   => $delivery['failed_to'] ?? [],
+                'status'   => $statusText,
+            ];
+        } finally {
+            if ($lockFp) {
+                @flock($lockFp, LOCK_UN);
+                @fclose($lockFp);
+            }
+        }
+    }
+
+    /**
+     * Send backup snapshot attached to an email (supports comma-separated or configured Primary + Secondary).
+     *
+     * @param string|null $recipient Target recipient email(s) (defaults to configured Primary & Secondary)
      * @param string|null $filename Specific backup filename (or picks latest / generates fresh)
      * @param bool $deleteLocal Whether to purge the local file after sending (Zero Local Storage)
      * @return array
      */
     public static function sendBackupByEmail(?string $recipient = null, ?string $filename = null, bool $deleteLocal = false): array {
-        $targetEmail = trim($recipient ?: env('BACKUP_EMAIL', 'abiprasath6@gmail.com'));
-        if (empty($targetEmail)) {
-            $targetEmail = 'abiprasath6@gmail.com';
+        $recipientList = [];
+        if ($recipient !== null && trim($recipient) !== '') {
+            foreach (explode(',', $recipient) as $part) {
+                $email = trim($part);
+                if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    $recipientList[strtolower($email)] = $email;
+                }
+            }
         }
+        if (empty($recipientList)) {
+            foreach (self::getConfiguredEmails() as $cfgEmail) {
+                $recipientList[strtolower($cfgEmail)] = $cfgEmail;
+            }
+        }
+        if (empty($recipientList)) {
+            $fallback = trim((string)env('BACKUP_EMAIL', 'abiprasath6@gmail.com')) ?: 'abiprasath6@gmail.com';
+            $recipientList[strtolower($fallback)] = $fallback;
+        }
+        $recipients = array_values($recipientList);
+        $targetEmail = implode(', ', $recipients);
 
         $backupDir = self::getBackupDir();
         $filePath = null;
@@ -423,25 +665,38 @@ class BackupService {
             </div>
         </div>";
 
-        $sent = MailService::sendWithAttachment($targetEmail, $subject, $htmlBody, $filePath, basename($filePath));
+        $sentTo = [];
+        $failedTo = [];
+        foreach ($recipients as $rcpt) {
+            if (MailService::sendWithAttachment($rcpt, $subject, $htmlBody, $filePath, basename($filePath))) {
+                $sentTo[] = $rcpt;
+            } else {
+                $failedTo[] = $rcpt;
+            }
+        }
+        $sent = !empty($sentTo);
 
         AuditService::log('system_backup', 'EMAIL_BACKUP', 'file', null, null, [
             'recipient'    => $targetEmail,
+            'sent_to'      => $sentTo,
+            'failed_to'    => $failedTo,
             'filename'     => basename($filePath),
             'sent'         => $sent ? 'YES' : 'NO',
-            'delete_local' => ($sent && $deleteLocal) ? 'YES' : 'NO'
+            'delete_local' => ($sent && $deleteLocal && empty($failedTo)) ? 'YES' : 'NO'
         ]);
 
-        if ($sent && $deleteLocal && file_exists($filePath)) {
+        if ($sent && empty($failedTo) && $deleteLocal && file_exists($filePath)) {
             @unlink($filePath);
         }
 
         return [
             'success'       => $sent,
             'email'         => $targetEmail,
+            'sent_to'       => $sentTo,
+            'failed_to'     => $failedTo,
             'filename'      => basename($filePath),
             'size'          => $filesizeFormatted,
-            'deleted_local' => $sent && $deleteLocal,
+            'deleted_local' => $sent && empty($failedTo) && $deleteLocal,
         ];
     }
 
