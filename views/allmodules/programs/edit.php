@@ -209,10 +209,10 @@
                                 </small>
                             <?php else: ?>
                                 <label class="form-label fw-semibold">Production Unit</label>
-                                <select name="production_unit_id" class="form-select">
+                                <select name="production_unit_id" id="programProductionUnitSelect" class="form-select">
                                     <option value="">Select Unit</option>
                                     <?php foreach ($units as $u): ?>
-                                        <option value="<?= $u['id'] ?>" <?= ($program['production_unit_id'] == $u['id']) ? 'selected' : '' ?>><?= e($u['name']) ?></option>
+                                        <option value="<?= $u['id'] ?>" data-concern-id="<?= (int)($u['concern_id'] ?? 0) ?>" <?= ($program['production_unit_id'] == $u['id']) ? 'selected' : '' ?>><?= e($u['name']) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                                 <small class="text-muted d-block mt-1">Optional manufacturing facility for this program</small>
@@ -229,10 +229,10 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">Supervisor / Manager</label>
-                            <select name="assigned_to" class="form-select">
+                            <select name="assigned_to" id="programSupervisorSelect" class="form-select">
                                 <option value="">Select Supervisor / Staff</option>
                                 <?php foreach ($users as $u): ?>
-                                    <option value="<?= $u['id'] ?>" <?= ($program['assigned_to'] == $u['id']) ? 'selected' : '' ?>><?= e($u['full_name']) ?></option>
+                                    <option value="<?= $u['id'] ?>" data-concern-ids="<?= e($u['concern_ids'] ?? '') ?>" data-default-concern-id="<?= (int)($u['default_concern_id'] ?? 0) ?>" <?= ($program['assigned_to'] == $u['id']) ? 'selected' : '' ?>><?= e($u['full_name']) ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -246,6 +246,45 @@
             </div>
         </div>
     </div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const concernSel = document.getElementById('adminTargetConcernSelect');
+    const unitSel = document.getElementById('programProductionUnitSelect');
+    const supSel = document.getElementById('programSupervisorSelect');
+    const activeConcernId = <?= (int)(!empty($program['concern_id']) ? $program['concern_id'] : (function_exists('currentConcernId') && currentConcernId() !== null ? currentConcernId() : 0)) ?>;
+
+    function filterByConcern() {
+        const cid = concernSel ? (parseInt(concernSel.value || '0', 10) || 0) : activeConcernId;
+        if (!cid) return;
+
+        if (unitSel) {
+            Array.from(unitSel.options).forEach(function (opt) {
+                if (!opt.value) return;
+                const uCid = parseInt(opt.dataset.concernId || '0', 10) || 0;
+                const show = (uCid === cid) || (cid === 1 && uCid === 0) || opt.selected;
+                opt.hidden = !show;
+                opt.disabled = !show;
+            });
+        }
+
+        if (supSel) {
+            Array.from(supSel.options).forEach(function (opt) {
+                if (!opt.value) return;
+                const ids = (opt.dataset.concernIds || '').split(',').map(v => parseInt(v, 10)).filter(v => v > 0);
+                const defCid = parseInt(opt.dataset.defaultConcernId || '0', 10) || 0;
+                const show = ids.includes(cid) || defCid === cid || (ids.length === 0 && defCid === 0) || opt.selected;
+                opt.hidden = !show;
+                opt.disabled = !show;
+            });
+        }
+    }
+
+    filterByConcern();
+    if (concernSel) {
+        concernSel.addEventListener('change', filterByConcern);
+    }
+});
+</script>
 
     <!-- Bottom Sticky Actions -->
     <div class="card shadow-sm border-0 mb-5 sticky-bottom bg-white py-3 px-4 border-top">

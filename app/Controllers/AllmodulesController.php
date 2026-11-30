@@ -15097,13 +15097,25 @@ class AllmodulesController {
     public function createProgram(): void {
         self::ensureProgramRollAttributesSchema();
         $scopedUnitId = function_exists('currentProductionUnitId') ? currentProductionUnitId() : null;
-        $units = function_exists('getScopedProductionUnits') ? getScopedProductionUnits() : Database::fetchAll("SELECT * FROM production_units WHERE is_active = 1 ORDER BY name ASC");
+        $units = $scopedUnitId !== null
+            ? (function_exists('getScopedProductionUnits') ? getScopedProductionUnits() : Database::fetchAll("SELECT * FROM production_units WHERE id = ? AND is_active = 1 ORDER BY name ASC", [$scopedUnitId]))
+            : Database::fetchAll("SELECT id, name, concern_id FROM production_units WHERE is_active = 1 ORDER BY name ASC");
         $categories = Database::fetchAll(
             "SELECT c.* FROM categories c
              WHERE c.is_active = 1
              ORDER BY c.sort_order ASC, c.name ASC"
         );
-        $users = Database::fetchAll("SELECT id, full_name FROM users WHERE is_active = 1 AND (staff_role IS NULL OR staff_role NOT IN ('CUTTING_MASTER', 'TAILOR', 'QC_INSPECTOR')) ORDER BY full_name ASC");
+        $users = Database::fetchAll(
+            "SELECT u.id, u.full_name,
+                    COALESCE(u.default_concern_id, 0) AS default_concern_id,
+                    GROUP_CONCAT(DISTINCT uc.concern_id) AS concern_ids
+             FROM users u
+             LEFT JOIN user_concerns uc ON uc.user_id = u.id
+             WHERE u.is_active = 1
+               AND (u.staff_role IS NULL OR u.staff_role NOT IN ('CUTTING_MASTER', 'TAILOR', 'QC_INSPECTOR'))
+             GROUP BY u.id, u.full_name, u.default_concern_id
+             ORDER BY u.full_name ASC"
+        );
 
         // Fetch raw material rolls from seller_rolls with individual piece QR codes breakdown and live availability
         $rolls = $this->getAvailableSellerRollsWithPieces();
@@ -15396,7 +15408,9 @@ class AllmodulesController {
         }
 
         $scopedUnitId = function_exists('currentProductionUnitId') ? currentProductionUnitId() : null;
-        $units = function_exists('getScopedProductionUnits') ? getScopedProductionUnits() : Database::fetchAll("SELECT * FROM production_units WHERE is_active = 1 ORDER BY name ASC");
+        $units = $scopedUnitId !== null
+            ? (function_exists('getScopedProductionUnits') ? getScopedProductionUnits() : Database::fetchAll("SELECT * FROM production_units WHERE id = ? AND is_active = 1 ORDER BY name ASC", [$scopedUnitId]))
+            : Database::fetchAll("SELECT id, name, concern_id FROM production_units WHERE is_active = 1 ORDER BY name ASC");
         $categories = Database::fetchAll(
             "SELECT c.* FROM categories c
              WHERE c.is_active = 1
@@ -15405,7 +15419,17 @@ class AllmodulesController {
         $subcategories = $program['category_id'] ? Database::fetchAll("SELECT * FROM subcategories WHERE category_id = ? AND is_active = 1 ORDER BY sort_order ASC, name ASC", [$program['category_id']]) : [];
         $subSubcategories = $program['subcategory_id'] ? Database::fetchAll("SELECT * FROM sub_subcategories WHERE subcategory_id = ? AND is_active = 1 ORDER BY name ASC", [$program['subcategory_id']]) : [];
         $assignedStaffId = (int)($program['assigned_to'] ?? 0);
-        $users = Database::fetchAll("SELECT id, full_name FROM users WHERE is_active = 1 AND ((staff_role IS NULL OR staff_role NOT IN ('CUTTING_MASTER', 'TAILOR', 'QC_INSPECTOR'))" . ($assignedStaffId > 0 ? " OR id = $assignedStaffId" : "") . ") ORDER BY full_name ASC");
+        $users = Database::fetchAll(
+            "SELECT u.id, u.full_name,
+                    COALESCE(u.default_concern_id, 0) AS default_concern_id,
+                    GROUP_CONCAT(DISTINCT uc.concern_id) AS concern_ids
+             FROM users u
+             LEFT JOIN user_concerns uc ON uc.user_id = u.id
+             WHERE u.is_active = 1
+               AND ((u.staff_role IS NULL OR u.staff_role NOT IN ('CUTTING_MASTER', 'TAILOR', 'QC_INSPECTOR'))" . ($assignedStaffId > 0 ? " OR u.id = $assignedStaffId" : "") . ")
+             GROUP BY u.id, u.full_name, u.default_concern_id
+             ORDER BY u.full_name ASC"
+        );
         [$concernSql, $concernParams] = $this->getActiveConcernSellerRollScope('sr', 's');
         $rolls = Database::fetchAll(
             "SELECT sr.*, s.name as seller_name, s.company as seller_company, s.material_type,
