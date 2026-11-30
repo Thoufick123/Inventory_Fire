@@ -1059,10 +1059,15 @@ function regenerateAllRollVariants() {
             tbody.appendChild(groupTr);
 
             let rollVariantCount = 0;
+            const renderedKeys = new Set();
             if (resItem.variants && resItem.variants.length > 0) {
                 resItem.variants.forEach(v => {
                     const sName = v.size_name || 'FREE SIZE';
-                    const cName = req.rollColor || v.color_name || 'STANDARD';
+                    const vColor = (v.color_name || '').trim();
+                    const rColor = (req.rollColor || '').trim();
+                    const vKey = (sName.trim() + '___' + vColor).toUpperCase();
+                    const rKey = (sName.trim() + '___' + (rColor || vColor || 'STANDARD')).toUpperCase();
+                    const cName = (vColor && existingQuantities[vKey]) ? vColor : (rColor || vColor || 'STANDARD');
                     const lookupKey = (sName.trim() + '___' + cName.trim()).toUpperCase();
 
                     // If batch was previously saved with specific items, and this variant was NOT saved (or was deleted), DO NOT SHOW ON EDIT PAGE!
@@ -1073,6 +1078,7 @@ function regenerateAllRollVariants() {
                         return;
                     }
 
+                    renderedKeys.add(lookupKey);
                     rollVariantCount++;
                     let pQty = v.planned_quantity || 0;
                     let cQty = pQty;
@@ -1099,6 +1105,7 @@ function regenerateAllRollVariants() {
                             return;
                         }
 
+                        renderedKeys.add(lookupKey);
                         rollVariantCount++;
                         let pQty = 0;
                         let cQty = 0;
@@ -1110,6 +1117,24 @@ function regenerateAllRollVariants() {
                         }
                         appendVariantRow(sz, col, '', '', pQty, req.rollId, groupKey, cQty, rQty, req.catId, req.subcatId, req.subSubcatId, req.catalogPath);
                     });
+                });
+            }
+
+            // Fallback: preserve saved initialItems if roll/catalog color mismatch prevented them from rendering
+            if (hasInitialSavedItems && rollVariantCount === 0 && resIdx === 0 && Array.isArray(initialItems)) {
+                initialItems.forEach(it => {
+                    const sName = String(it.size_name || 'FREE SIZE').trim();
+                    const cName = String(it.color_name || 'STANDARD').trim();
+                    const lookupKey = (sName + '___' + cName).toUpperCase();
+                    if (deletedVariantKeys.has(lookupKey) || renderedKeys.has(lookupKey)) {
+                        return;
+                    }
+                    renderedKeys.add(lookupKey);
+                    rollVariantCount++;
+                    const cQty = parseInt(it.cut_qty) || 0;
+                    const rQty = parseInt(it.rejected_qty) || 0;
+                    const pQty = parseInt(it.planned_qty) || cQty;
+                    appendVariantRow(sName, cName, it.variant_id || '', it.sku || '', pQty, req.rollId, groupKey, cQty, rQty, req.catId, req.subcatId, req.subSubcatId, req.catalogPath);
                 });
             }
 
