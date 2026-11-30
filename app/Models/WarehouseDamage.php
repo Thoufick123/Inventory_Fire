@@ -79,7 +79,7 @@ class WarehouseDamage {
                 LEFT JOIN production_units pu ON pp.production_unit_id = pu.id
                 LEFT JOIN production_outwards po ON po.production_batch_id = pb.id
                 LEFT JOIN production_units pu_out ON po.production_unit_id = pu_out.id
-                WHERE 1=1";
+                WHERE wd.status <> 'CANCELLED'";
         $params = [];
 
         if (!empty($filters['status'])) {
@@ -225,7 +225,9 @@ class WarehouseDamage {
         if ($warehouseId === null && function_exists('currentWarehouseId')) {
             $warehouseId = currentWarehouseId();
         }
-        $where = $warehouseId ? " WHERE wd.warehouse_id = " . (int)$warehouseId : "";
+        $where = $warehouseId
+            ? " WHERE wd.warehouse_id = " . (int)$warehouseId . " AND wd.status <> 'CANCELLED'"
+            : " WHERE wd.status <> 'CANCELLED'";
         $stats = Database::fetchOne(
             "SELECT 
                 COUNT(*) as total_records,

@@ -871,6 +871,148 @@ class InwardController {
         }
     }
 
+    public function deleteInward(string $id): void {
+        if (!CSRF::validateRequest()) {
+            Response::redirect('allmodules/inwards', 'error', 'Invalid security token.');
+            return;
+        }
+
+        $batchId = (int)$id;
+        self::ensureOutwardInwardSchema();
+        Database::beginTransaction();
+
+        try {
+            $batch = Database::fetchOne(
+                "SELECT * FROM production_batches WHERE id = ? FOR UPDATE",
+                [$batchId]
+            );
+            if (!$batch || $batch['status'] !== 'RECEIVED') {
+                throw new RuntimeException('Only received inward batches can be deleted.');
+            }
+
+            $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+            if (!$this->canAccessBatch($batch, $cid)) {
+                throw new RuntimeException('This batch is outside your authorized concern.');
+            }
+
+            $items = Database::fetchAll(
+                "SELECT * FROM production_batch_items WHERE production_batch_id = ? FOR UPDATE",
+                [$batchId]
+            );
+            $receivedTotal = 0;
+            $damagedTotal = 0;
+            $damagedByVariant = [];
+            foreach ($items as $item) {
+                $receivedTotal += (int)$item['received_qty'];
+                $damagedTotal += (int)$item['damaged_qty'];
+                $damagedByVariant[(int)$item['variant_id']] = ($damagedByVariant[(int)$item['variant_id']] ?? 0) + (int)$item['damaged_qty'];
+            }
+
+            if ($receivedTotal !== (int)($batch['received_qty'] ?? 0) || $damagedTotal !== (int)($batch['damaged_qty'] ?? 0)) {
+                throw new RuntimeException('The batch receipt totals do not match its item records; inward deletion was stopped to protect stock accuracy.');
+            }
+
+            $damageRows = Database::fetchAll(
+                "SELECT * FROM warehouse_damages
+                 WHERE source_type = 'PRODUCTION_INWARD' AND reference_id = ? AND status <> 'CANCELLED'
+                 FOR UPDATE",
+                [$batchId]
+            );
+            $damageByVariant = [];
+            foreach ($damageRows as $damage) {
+                if ($damage['status'] !== 'LOGGED' || !empty($damage['replacement_inwarded_at'])) {
+                    throw new RuntimeException('An inward damage case has already been processed and cannot be reversed.');
+                }
+                $variantId = (int)$damage['variant_id'];
+                $damageByVariant[$variantId] = ($damageByVariant[$variantId] ?? 0) + (int)$damage['quantity'];
+            }
+            foreach ($damagedByVariant as $variantId => $quantity) {
+                if (($damageByVariant[$variantId] ?? 0) !== $quantity) {
+                    throw new RuntimeException('Inward damage records do not match the batch quantities; deletion was stopped to protect stock accuracy.');
+                }
+            }
+            foreach ($damageByVariant as $variantId => $quantity) {
+                if (($damagedByVariant[$variantId] ?? 0) !== $quantity) {
+                    throw new RuntimeException('Inward damage records do not match the batch quantities; deletion was stopped to protect stock accuracy.');
+                }
+            }
+
+            $userId = (int)(Session::userId() ?? 0);
+            $warehouseId = (int)$batch['destination_warehouse_id'];
+            foreach ($items as $item) {
+                $variantId = (int)$item['variant_id'];
+                $receivedQty = (int)$item['received_qty'];
+                if ($receivedQty > 0) {
+                    StockService::decrease(
+                        $variantId,
+                        'WAREHOUSE',
+                        $warehouseId,
+                        'AVAILABLE',
+                        $receivedQty,
+                        'PRODUCTION_GRN_REVERSAL',
+                        'production_batch',
+                        $batchId,
+                        $userId,
+                        'Inward reversal for Batch #' . $batch['batch_number']
+                    );
+                }
+            }
+
+            foreach ($damageRows as $damage) {
+                StockService::decrease(
+                    (int)$damage['variant_id'],
+                    'WAREHOUSE',
+                    $warehouseId,
+                    'DAMAGED',
+                    (int)$damage['quantity'],
+                    'PRODUCTION_GRN_REVERSAL',
+                    'warehouse_damage',
+                    (int)$damage['id'],
+                    $userId,
+                    'Inward damage reversal for Batch #' . $batch['batch_number']
+                );
+                Database::execute(
+                    "UPDATE warehouse_damages SET status = 'CANCELLED', deleted_at = NOW(), deleted_by = ? WHERE id = ?",
+                    [$userId, (int)$damage['id']]
+                );
+            }
+
+            Database::execute(
+                "UPDATE production_batch_items
+                 SET received_qty = 0, damaged_qty = 0, missing_qty = 0, received_qr_codes = NULL, damaged_qr_codes = NULL
+                 WHERE production_batch_id = ?",
+                [$batchId]
+            );
+            Database::execute(
+                "UPDATE production_batches SET received_qty = 0, damaged_qty = 0, missing_qty = 0, status = 'DISPATCHED' WHERE id = ?",
+                [$batchId]
+            );
+            Database::execute(
+                "UPDATE production_outwards SET status = 'DISPATCHED', updated_at = NOW()
+                 WHERE status = 'RECEIVED' AND (production_batch_id = ? OR id = ?)",
+                [$batchId, (int)($batch['production_outward_id'] ?? 0)]
+            );
+
+            AuditService::logStrict('warehouse', 'inward_deleted', 'production_batches', $batchId, [
+                'batch_number' => $batch['batch_number'],
+                'received_qty' => $receivedTotal,
+                'damaged_qty' => $damagedTotal,
+                'status' => 'RECEIVED',
+            ], [
+                'received_qty' => 0,
+                'damaged_qty' => 0,
+                'status' => 'DISPATCHED',
+            ], $userId);
+
+            Database::commit();
+            Response::redirect('allmodules/inwards', 'success', 'Inward deleted and stock reversed. The batch is awaiting inward again.');
+        } catch (Throwable $e) {
+            Database::rollback();
+            error_log('Inward deletion failed for batch ' . $batchId . ': ' . $e->getMessage());
+            Response::redirect('allmodules/inwards', 'error', 'Inward deletion failed: ' . $e->getMessage());
+        }
+    }
+
     public function store(): void {
         $batchId = (int)($_POST['production_batch_id'] ?? $_POST['batch_id'] ?? 0);
         if ($batchId > 0) {
