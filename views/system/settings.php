@@ -200,17 +200,48 @@ $canDeleteBackup = hasPermission('backup', 'delete') || isAdmin();
                         <div class="row g-3">
                             <div class="col-md-4">
                                 <label class="form-label fw-semibold">Current Password <span class="text-danger">*</span></label>
-                                <input type="password" name="current_password" class="form-control" required autocomplete="current-password">
+                                <div class="input-group">
+                                    <input type="password" name="current_password" id="settingsCurrentPassword" class="form-control" required autocomplete="current-password" placeholder="Enter current login password">
+                                    <button type="button" class="btn btn-outline-secondary js-toggle-password" data-target="#settingsCurrentPassword" title="Show / Hide Password">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label fw-semibold">New Password <span class="text-danger">*</span></label>
-                                <input type="password" name="new_password" class="form-control" required minlength="6" autocomplete="new-password" placeholder="Minimum 6 characters">
+                                <div class="input-group">
+                                    <input type="password" name="new_password" id="settingsNewPassword" class="form-control" required minlength="6" autocomplete="new-password" placeholder="Minimum 6 characters">
+                                    <button type="button" class="btn btn-outline-secondary js-toggle-password" data-target="#settingsNewPassword" title="Show / Hide Password">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label fw-semibold">Confirm New Password <span class="text-danger">*</span></label>
-                                <input type="password" name="confirm_password" class="form-control" required minlength="6" autocomplete="new-password">
+                                <div class="input-group">
+                                    <input type="password" name="confirm_password" id="settingsConfirmPassword" class="form-control" required minlength="6" autocomplete="new-password" placeholder="Re-enter new password">
+                                    <button type="button" class="btn btn-outline-secondary js-toggle-password" data-target="#settingsConfirmPassword" title="Show / Hide Password">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
                             </div>
                         </div>
+                        <script>
+                        document.addEventListener('DOMContentLoaded', function() {
+                            document.querySelectorAll('.js-toggle-password').forEach(function(btn) {
+                                btn.addEventListener('click', function() {
+                                    const input = document.querySelector(this.getAttribute('data-target'));
+                                    if (!input) return;
+                                    const isHidden = input.type === 'password';
+                                    input.type = isHidden ? 'text' : 'password';
+                                    const icon = this.querySelector('i');
+                                    if (icon) {
+                                        icon.className = isHidden ? 'bi bi-eye-slash' : 'bi bi-eye';
+                                    }
+                                });
+                            });
+                        });
+                        </script>
                         <div class="mt-3 text-end">
                             <button type="submit" class="btn btn-dark px-4"><i class="bi bi-shield-check me-1"></i> Update Password</button>
                         </div>
