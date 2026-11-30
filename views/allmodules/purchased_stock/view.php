@@ -10,7 +10,24 @@
                 <span class="badge bg-info-subtle text-dark border"><i class="bi bi-box-seam me-1"></i>Third-Party</span>
             <?php endif; ?>
         </div>
-        <p class="text-muted small mb-0">Brand: <strong class="text-dark"><?= e($stock['brand_name'] ?: 'GRM GROUP') ?></strong> · <?= count($items) ?> QR Unit Labels</p>
+        <?php
+            $totalQtyView = (float)($stock['purchase_qty'] ?? count($items));
+            $usedQtyView = max((float)($progInfo['used_qty'] ?? 0), (float)($progInfo['used_count'] ?? 0));
+            $dmgQtyView = max((float)($progInfo['damaged_qty'] ?? 0), (float)($progInfo['damaged_count'] ?? 0));
+            $takenQtyView = min($totalQtyView, $usedQtyView + $dmgQtyView);
+            $remQtyView = max(0.0, $totalQtyView - $takenQtyView);
+            $totalWeightView = (float)($stock['weight_kg'] ?? 0);
+            $usedWeightView = (float)($progInfo['used_weight'] ?? 0) + (float)($progInfo['damaged_weight'] ?? 0);
+            $remWeightView = $totalWeightView > 0 ? max(0.0, $totalWeightView - $usedWeightView) : 0.0;
+        ?>
+        <p class="text-muted small mb-0">
+            Brand: <strong class="text-dark"><?= e($stock['brand_name'] ?: 'GRM GROUP') ?></strong>
+            · <?= count($items) ?> QR Unit Labels
+            <?php if ($takenQtyView > 0): ?>
+                · <span class="text-primary fw-semibold">Remaining: <?= rtrim(rtrim(number_format($remQtyView, 2), '0'), '.') ?> / <?= rtrim(rtrim(number_format($totalQtyView, 2), '0'), '.') ?></span>
+                · <span class="text-danger fw-semibold">Used: <?= rtrim(rtrim(number_format($takenQtyView, 2), '0'), '.') ?></span>
+            <?php endif; ?>
+        </p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
         <a href="<?= e($listUrl) ?>" class="btn btn-outline-secondary">
@@ -59,11 +76,24 @@
             <div class="col-md-4">
                 <div class="text-muted small fw-semibold">QUANTITY &amp; VALUATION</div>
                 <div class="fs-6 fw-bold text-dark mt-1">
-                    <?= number_format((float)$stock['purchase_qty'], 2) ?> <?= e($stock['unit'] ?: 'PCS') ?>
-                    <?php if ((float)($stock['weight_kg'] ?? 0) > 0): ?>
-                        <span class="text-muted fw-normal fs-6">(<?= number_format((float)$stock['weight_kg'], 2) ?> kg)</span>
+                    <?php if ($takenQtyView > 0): ?>
+                        <span class="text-primary"><?= number_format($remQtyView, 2) ?></span>
+                        <span class="text-muted fw-normal fs-6">/ <?= number_format($totalQtyView, 2) ?> <?= e($stock['unit'] ?: 'PCS') ?> remaining</span>
+                    <?php else: ?>
+                        <?= number_format($totalQtyView, 2) ?> <?= e($stock['unit'] ?: 'PCS') ?>
+                    <?php endif; ?>
+                    <?php if ($totalWeightView > 0): ?>
+                        <span class="text-muted fw-normal fs-6">(<?= ($takenQtyView > 0 && $remWeightView != $totalWeightView) ? number_format($remWeightView, 2) . ' / ' . number_format($totalWeightView, 2) : number_format($totalWeightView, 2) ?> kg)</span>
                     <?php endif; ?>
                 </div>
+                <?php if ($takenQtyView > 0): ?>
+                    <div class="small text-muted">
+                        Used: <span class="fw-semibold text-danger"><?= number_format($usedQtyView, 2) ?></span>
+                        <?php if ($dmgQtyView > 0): ?>
+                            · Damaged: <span class="fw-semibold text-warning-emphasis"><?= number_format($dmgQtyView, 2) ?></span>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
                 <div class="small text-muted">
                     Purchased Price: <span class="fw-semibold text-dark"><?= formatCurrency((float)((float)($stock['purchase_price'] ?: $stock['unit_price']))) ?></span>
                     · Total: <span class="fw-semibold text-success"><?= formatCurrency((float)((float)$stock['total_price'])) ?></span>
@@ -146,8 +176,19 @@
                                     </div>
                                 <?php endif; ?>
 
-                                <!-- Used Roll / In Stock Status -->
-                                <?php if (!empty($item['is_used_in_program'])): ?>
+                                <!-- Used Roll / Damaged / In Stock Status -->
+                                <?php if (!empty($item['is_damaged'])): ?>
+                                    <div class="mt-2">
+                                        <span class="badge bg-danger text-white px-2 py-1" style="font-size: 10px; font-weight: 600;">
+                                            <i class="bi bi-exclamation-triangle-fill me-1"></i>Damaged
+                                        </span>
+                                        <?php if (!empty($item['damage_label'])): ?>
+                                            <div class="text-danger fw-bold mt-1 text-truncate" style="font-size: 9.5px;" title="<?= e($item['damage_label']) ?>">
+                                                <?= e($item['damage_label']) ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php elseif (!empty($item['is_used_in_program'])): ?>
                                     <div class="mt-2">
                                         <span class="badge bg-success text-white px-2 py-1" style="font-size: 10px; font-weight: 600;">
                                             <i class="bi bi-check-circle-fill me-1"></i>Used Roll

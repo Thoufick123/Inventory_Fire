@@ -27903,7 +27903,13 @@ class AllmodulesController {
                    COALESCE(qrg.sub_subcategory_name, tpssc.name, ssc.name, mi_ssc.name) AS sub_subcategory_name,
                    u.full_name AS stock_added_by_name,
                    used_prog.program_number AS used_program_number,
-                   used_prog.program_name AS used_program_name
+                   used_prog.program_name AS used_program_name,
+                   COALESCE(used_prog.used_roll_qty, 0) AS used_roll_qty,
+                   COALESCE(used_prog.used_roll_weight, 0) AS used_roll_weight,
+                   COALESCE(dmg_roll.damaged_roll_qty, 0) AS damaged_roll_qty,
+                   COALESCE(dmg_roll.damaged_roll_weight, 0) AS damaged_roll_weight,
+                   COALESCE(qis.qr_used_items, 0) AS qr_used_items,
+                   COALESCE(qis.qr_damaged_items, 0) AS qr_damaged_items
             FROM qr_generations qrg
             LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)
             LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
@@ -27923,15 +27929,61 @@ class AllmodulesController {
             LEFT JOIN third_party_sub_subcategories tpssc ON tpssc.id = ppi.mapped_third_party_sub_subcategory_id
             LEFT JOIN users u ON u.id = qrg.stock_added_by
             LEFT JOIN (
-                SELECT ppr.seller_roll_id, MAX(pp.program_number) AS program_number, MAX(pp.name) AS program_name
+                SELECT ppr.seller_roll_id,
+                       MAX(pp.program_number) AS program_number,
+                       MAX(pp.name) AS program_name,
+                       COALESCE(SUM(ppr.roll_qty), 0) AS used_roll_qty,
+                       COALESCE(SUM(ppr.roll_weight), 0) AS used_roll_weight
                 FROM production_program_rolls ppr
                 JOIN production_programs pp ON (pp.id = ppr.production_program_id OR pp.id = ppr.program_id)
                 WHERE (pp.is_active = 1 OR pp.is_active IS NULL) AND pp.status != 'CANCELLED'
                 GROUP BY ppr.seller_roll_id
             ) used_prog ON used_prog.seller_roll_id = ppi.seller_roll_id
+            LEFT JOIN (
+                SELECT rd.seller_roll_id,
+                       COALESCE(SUM(rd.damaged_quantity), 0) AS damaged_roll_qty,
+                       COALESCE(SUM(rd.damaged_weight), 0) AS damaged_roll_weight
+                FROM roll_damages rd
+                WHERE rd.status NOT IN ('CLOSED', 'CANCELLED')
+                GROUP BY rd.seller_roll_id
+            ) dmg_roll ON dmg_roll.seller_roll_id = ppi.seller_roll_id
+            LEFT JOIN (
+                SELECT generation_id,
+                       SUM(CASE WHEN UPPER(COALESCE(status, '')) = 'USED' THEN 1 ELSE 0 END) AS qr_used_items,
+                       SUM(CASE WHEN UPPER(COALESCE(status, '')) = 'DAMAGED' THEN 1 ELSE 0 END) AS qr_damaged_items
+                FROM qr_generation_items
+                GROUP BY generation_id
+            ) qis ON qis.generation_id = qrg.id
             WHERE {$whereSql}
             ORDER BY qrg.stock_added_at DESC, qrg.id DESC
         ", $params);
+
+        // Compute remaining roll/unit counts per stock line
+        $totalRemainingUnits = 0.0;
+        foreach ($stockItems as &$stockRow) {
+            $totalQty = (float)($stockRow['purchase_qty'] ?? $stockRow['qr_quantity'] ?? 0);
+            $progUsed = (float)($stockRow['used_roll_qty'] ?? 0);
+            $dmgUsed = (float)($stockRow['damaged_roll_qty'] ?? 0);
+            $qrUsed = (float)($stockRow['qr_used_items'] ?? 0);
+            $qrDmg = (float)($stockRow['qr_damaged_items'] ?? 0);
+
+            $effectiveUsed = max($progUsed, $qrUsed);
+            $effectiveDmg = max($dmgUsed, $qrDmg);
+            $totalTaken = min($totalQty, $effectiveUsed + $effectiveDmg);
+            $remainingQty = max(0.0, $totalQty - $totalTaken);
+
+            $totalWeight = (float)($stockRow['weight_kg'] ?? 0);
+            $usedWeight = (float)($stockRow['used_roll_weight'] ?? 0) + (float)($stockRow['damaged_roll_weight'] ?? 0);
+            $remainingWeight = $totalWeight > 0 ? max(0.0, $totalWeight - $usedWeight) : 0.0;
+
+            $stockRow['used_qty'] = $effectiveUsed;
+            $stockRow['damaged_qty'] = $effectiveDmg;
+            $stockRow['taken_qty'] = $totalTaken;
+            $stockRow['remaining_qty'] = $remainingQty;
+            $stockRow['remaining_weight'] = $remainingWeight;
+            $totalRemainingUnits += $remainingQty;
+        }
+        unset($stockRow);
 
         // Overall Stock Metrics
         $metricWhere = "WHERE qrg.stock_added = 1";
@@ -27952,6 +28004,39 @@ class AllmodulesController {
             LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)
             LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
             LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
+            {$metricWhere}
+        ", $metricParams);
+
+        $metrics['total_remaining_units'] = (float)Database::fetchColumn("
+            SELECT COALESCE(SUM(
+                GREATEST(0, COALESCE(ppi.quantity, mi.quantity, qrg.quantity) - LEAST(
+                    COALESCE(ppi.quantity, mi.quantity, qrg.quantity),
+                    GREATEST(COALESCE(up.used_qty, 0), COALESCE(qis.qr_used_items, 0)) + GREATEST(COALESCE(dr.dmg_qty, 0), COALESCE(qis.qr_dmg_items, 0))
+                ))
+            ), 0)
+            FROM qr_generations qrg
+            LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
+            LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
+            LEFT JOIN (
+                SELECT ppr.seller_roll_id, COALESCE(SUM(ppr.roll_qty), 0) AS used_qty
+                FROM production_program_rolls ppr
+                JOIN production_programs pp ON (pp.id = ppr.production_program_id OR pp.id = ppr.program_id)
+                WHERE (pp.is_active = 1 OR pp.is_active IS NULL) AND pp.status != 'CANCELLED'
+                GROUP BY ppr.seller_roll_id
+            ) up ON up.seller_roll_id = ppi.seller_roll_id
+            LEFT JOIN (
+                SELECT rd.seller_roll_id, COALESCE(SUM(rd.damaged_quantity), 0) AS dmg_qty
+                FROM roll_damages rd
+                WHERE rd.status NOT IN ('CLOSED', 'CANCELLED')
+                GROUP BY rd.seller_roll_id
+            ) dr ON dr.seller_roll_id = ppi.seller_roll_id
+            LEFT JOIN (
+                SELECT generation_id,
+                       SUM(CASE WHEN UPPER(COALESCE(status, '')) = 'USED' THEN 1 ELSE 0 END) AS qr_used_items,
+                       SUM(CASE WHEN UPPER(COALESCE(status, '')) = 'DAMAGED' THEN 1 ELSE 0 END) AS qr_dmg_items
+                FROM qr_generation_items
+                GROUP BY generation_id
+            ) qis ON qis.generation_id = qrg.id
             {$metricWhere}
         ", $metricParams);
 
@@ -27991,16 +28076,24 @@ class AllmodulesController {
      */
     private function resolveProgramUsage(int $sellerRollId, array &$items): array {
         $progInfo = [
-            'is_used'        => false,
-            'label'          => '',
-            'program_number' => '',
-            'program_name'   => '',
+            'is_used'         => false,
+            'label'           => '',
+            'program_number'  => '',
+            'program_name'    => '',
+            'used_qty'        => 0.0,
+            'used_weight'     => 0.0,
+            'damaged_qty'     => 0.0,
+            'damaged_weight'  => 0.0,
+            'remaining_count' => 0,
+            'used_count'      => 0,
+            'damaged_count'   => 0,
         ];
 
         $progRolls = [];
+        $damageMap = [];
         if ($sellerRollId > 0) {
             $progRolls = Database::fetchAll("
-                SELECT ppr.seller_roll_id, ppr.allocated_qr_codes, ppr.roll_qty,
+                SELECT ppr.seller_roll_id, ppr.allocated_qr_codes, ppr.roll_qty, ppr.roll_weight,
                        pp.id as program_id, pp.program_number, pp.name as program_name, pp.status as program_status
                 FROM production_program_rolls ppr
                 JOIN production_programs pp ON (pp.id = ppr.production_program_id OR pp.id = ppr.program_id)
@@ -28009,7 +28102,7 @@ class AllmodulesController {
 
             if (empty($progRolls)) {
                 $progRolls = Database::fetchAll("
-                    SELECT pp.seller_roll_id, '' as allocated_qr_codes, 1 as roll_qty,
+                    SELECT pp.seller_roll_id, '' as allocated_qr_codes, 1 as roll_qty, 0 as roll_weight,
                            pp.id as program_id, pp.program_number, pp.name as program_name, pp.status as program_status
                     FROM production_programs pp
                     WHERE pp.seller_roll_id = ? AND (pp.is_active = 1 OR pp.is_active IS NULL) AND pp.status != 'CANCELLED'
@@ -28018,7 +28111,7 @@ class AllmodulesController {
 
             if (empty($progRolls)) {
                 $cRolls = Database::fetchAll("
-                    SELECT cbr.seller_roll_id, '' as allocated_qr_codes, 1 as roll_qty,
+                    SELECT cbr.seller_roll_id, '' as allocated_qr_codes, 1 as roll_qty, cbr.roll_weight,
                            cb.id as program_id, cb.batch_number as program_number, 'Cutting' as program_name, cb.status as program_status
                     FROM cutting_batch_rolls cbr
                     JOIN cutting_batches cb ON cb.id = cbr.cutting_batch_id
@@ -28028,10 +28121,24 @@ class AllmodulesController {
                     $progRolls = $cRolls;
                 }
             }
+
+            $damages = Database::fetchAll("
+                SELECT qr_code, damage_number, damaged_quantity, damaged_weight
+                FROM roll_damages
+                WHERE seller_roll_id = ? AND status NOT IN ('CLOSED', 'CANCELLED')
+            ", [$sellerRollId]);
+            foreach ($damages as $d) {
+                $progInfo['damaged_qty'] += (float)($d['damaged_quantity'] ?? 0);
+                $progInfo['damaged_weight'] += (float)($d['damaged_weight'] ?? 0);
+                if (!empty($d['qr_code'])) {
+                    $damageMap[strtoupper(trim((string)$d['qr_code']))] = $d['damage_number'] ?: 'DAMAGED';
+                }
+            }
         }
 
         $isRollUsed = !empty($progRolls);
         $allocatedQrMap = [];
+        $legacyUsedQty = 0;
         $mainLabel = '';
         if ($isRollUsed) {
             $first = $progRolls[0];
@@ -28042,29 +28149,47 @@ class AllmodulesController {
             $progInfo['program_name'] = $first['program_name'] ?? '';
 
             foreach ($progRolls as $pr) {
+                $progInfo['used_qty'] += (float)($pr['roll_qty'] ?? 0);
+                $progInfo['used_weight'] += (float)($pr['roll_weight'] ?? 0);
                 if (!empty($pr['allocated_qr_codes'])) {
                     $codes = array_filter(array_map('trim', explode(',', $pr['allocated_qr_codes'])));
                     foreach ($codes as $c) {
                         $allocatedQrMap[strtoupper($c)] = $pr['program_number'];
                     }
+                } else {
+                    $legacyUsedQty += (int)($pr['roll_qty'] ?? 1);
                 }
             }
         }
 
+        $legacyRemaining = $legacyUsedQty;
         foreach ($items as &$it) {
             $codeUpper = strtoupper(trim((string)($it['qr_code'] ?? '')));
+            $itemStatus = strtoupper((string)($it['status'] ?? ''));
             $it['is_used_in_program'] = false;
             $it['used_program_label'] = '';
+            $it['is_damaged'] = false;
+            $it['damage_label'] = '';
 
-            if (($it['status'] ?? '') === 'USED') {
+            if (isset($damageMap[$codeUpper]) || $itemStatus === 'DAMAGED') {
+                $it['is_damaged'] = true;
+                $it['damage_label'] = $damageMap[$codeUpper] ?? 'DAMAGED';
+                $progInfo['damaged_count']++;
+            } elseif ($itemStatus === 'USED') {
                 $it['is_used_in_program'] = true;
                 $it['used_program_label'] = $mainLabel ?: 'Used in Program';
+                $progInfo['used_count']++;
             } elseif (isset($allocatedQrMap[$codeUpper])) {
                 $it['is_used_in_program'] = true;
                 $it['used_program_label'] = 'Program ' . $allocatedQrMap[$codeUpper];
-            } elseif ($isRollUsed) {
+                $progInfo['used_count']++;
+            } elseif (empty($allocatedQrMap) && $legacyRemaining > 0) {
                 $it['is_used_in_program'] = true;
                 $it['used_program_label'] = $mainLabel ?: 'Used in Program';
+                $legacyRemaining--;
+                $progInfo['used_count']++;
+            } else {
+                $progInfo['remaining_count']++;
             }
         }
         unset($it);

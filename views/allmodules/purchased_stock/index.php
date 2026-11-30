@@ -15,7 +15,7 @@
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Total Stock Batches</div>
                     <div class="fs-3 fw-bold text-success mt-1" id="kpi-total-batches"><?= number_format((int)($metrics['total_batches'] ?? 0)) ?></div>
-                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-boxes text-success me-1"></i><span id="kpi-total-units"><?= number_format((float)($metrics['total_units'] ?? 0)) ?></span> QR units in stock</div>
+                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-boxes text-success me-1"></i><span id="kpi-total-units"><?= number_format((float)($metrics['total_remaining_units'] ?? $metrics['total_units'] ?? 0)) ?></span> remaining of <?= number_format((float)($metrics['total_units'] ?? 0)) ?> units</div>
                 </div>
                 <div class="bg-success-subtle text-success revenue-kpi-icon">
                     <i class="bi bi-boxes fs-4"></i>
@@ -140,11 +140,19 @@
                     </tr>
                 <?php else: ?>
                     <?php $idx = 1; foreach ($stockItems as $item): ?>
+                        <?php
+                            $totalQty = (float)($item['purchase_qty'] ?? $item['qr_quantity'] ?? 0);
+                            $takenQty = (float)($item['taken_qty'] ?? 0);
+                            $remainingQty = (float)($item['remaining_qty'] ?? $totalQty);
+                            $totalWeight = (float)($item['weight_kg'] ?? 0);
+                            $remainingWeight = (float)($item['remaining_weight'] ?? $totalWeight);
+                            $unitLabel = $item['unit'] ?: 'PCS';
+                        ?>
                         <tr id="stock-row-<?= (int)$item['generation_id'] ?>" class="purchased-stock-row" 
                             data-generation-id="<?= (int)$item['generation_id'] ?>" 
                             data-batch-code="<?= e($item['batch_code']) ?>"
                             data-item-type="<?= e($item['item_type']) ?>" 
-                            data-units="<?= (float)$item['qr_quantity'] ?>">
+                            data-units="<?= $remainingQty ?>">
                             <td class="text-muted row-index"><?= $idx++ ?></td>
                             <td id="cell-item-<?= (int)$item['generation_id'] ?>">
                                 <div class="fw-bold text-dark item-name"><?= e($item['item_name']) ?></div>
@@ -185,22 +193,41 @@
                             <td>
                                 <span class="badge bg-light text-dark border font-monospace"><?= e($item['batch_code']) ?></span>
                                 <div class="small text-muted mt-1"><?= (int)$item['qr_quantity'] ?> QR Labels</div>
-                                <?php if (!empty($item['used_program_number'])): ?>
+                                <?php if ($takenQty > 0 || !empty($item['used_program_number'])): ?>
                                     <div class="mt-1">
-                                        <span class="badge bg-success text-white" style="font-size: 10px; font-weight: 600;">
-                                            <i class="bi bi-check-circle-fill me-1"></i>Used Roll
-                                        </span>
-                                        <div class="small text-success fw-semibold mt-0 text-truncate" style="font-size: 10.5px; max-width: 140px;" title="<?= e($item['used_program_number'] . (!empty($item['used_program_name']) ? ' - ' . $item['used_program_name'] : '')) ?>">
-                                            <?= e($item['used_program_number']) ?>
-                                        </div>
+                                        <?php if ($remainingQty > 0): ?>
+                                            <span class="badge bg-warning-subtle text-dark border border-warning-subtle" style="font-size: 10px; font-weight: 600;">
+                                                <i class="bi bi-pie-chart-fill text-warning me-1"></i>Remaining: <?= rtrim(rtrim(number_format($remainingQty, 2), '0'), '.') ?> / <?= rtrim(rtrim(number_format($totalQty, 2), '0'), '.') ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="badge bg-success text-white" style="font-size: 10px; font-weight: 600;">
+                                                <i class="bi bi-check-circle-fill me-1"></i>Fully Used (0 / <?= rtrim(rtrim(number_format($totalQty, 2), '0'), '.') ?>)
+                                            </span>
+                                        <?php endif; ?>
+                                        <?php if (!empty($item['used_program_number'])): ?>
+                                            <div class="small text-success fw-semibold mt-0 text-truncate" style="font-size: 10.5px; max-width: 150px;" title="<?= e($item['used_program_number'] . (!empty($item['used_program_name']) ? ' - ' . $item['used_program_name'] : '')) ?>">
+                                                <?= e($item['used_program_number']) ?>
+                                            </div>
+                                        <?php endif; ?>
                                     </div>
                                 <?php endif; ?>
                             </td>
                             <td class="text-end" id="cell-qty-<?= (int)$item['generation_id'] ?>">
-                                <div class="fw-bold text-dark"><?= number_format((float)$item['purchase_qty'], 2) ?> <?= e($item['unit'] ?: 'PCS') ?></div>
+                                <div class="fw-bold <?= ($takenQty > 0 && $remainingQty <= 0) ? 'text-muted text-decoration-line-through' : 'text-dark' ?>">
+                                    <?= number_format($remainingQty, 2) ?> <?= e($unitLabel) ?>
+                                </div>
+                                <?php if ($takenQty > 0): ?>
+                                    <div class="small text-muted" style="font-size: 11px;">
+                                        of <?= number_format($totalQty, 2) ?> (Used: <span class="text-danger fw-semibold"><?= number_format($takenQty, 2) ?></span>)
+                                    </div>
+                                <?php endif; ?>
                                 <div class="small text-muted weight-display">
-                                    <?php if ((float)($item['weight_kg'] ?? 0) > 0): ?>
-                                        <?= number_format((float)$item['weight_kg'], 2) ?> kg
+                                    <?php if ($totalWeight > 0): ?>
+                                        <?php if ($takenQty > 0 && $remainingWeight != $totalWeight): ?>
+                                            <?= number_format($remainingWeight, 2) ?> / <?= number_format($totalWeight, 2) ?> kg
+                                        <?php else: ?>
+                                            <?= number_format($totalWeight, 2) ?> kg
+                                        <?php endif; ?>
                                     <?php endif; ?>
                                 </div>
                             </td>
