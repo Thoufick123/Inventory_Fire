@@ -583,15 +583,21 @@ class AllmodulesBillingController
         }
 
         if (!$isVariantLookupNeedle) {
+            $activeCidSearch = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
             $billedTagParams = [$needle];
             $billExclusion = '';
             if ($billId > 0) {
-                $billExclusion = ' AND bill_id <> ?';
+                $billExclusion .= ' AND pbit.bill_id <> ?';
                 $billedTagParams[] = $billId;
             }
+            if ($activeCidSearch > 0) {
+                $billExclusion .= ' AND COALESCE(pb.concern_id, 1) = ?';
+                $billedTagParams[] = $activeCidSearch;
+            }
             $billedTag = Database::fetchOne(
-                "SELECT id FROM production_bill_item_tags
-                 WHERE UPPER(TRIM(tag_code)) = ?{$billExclusion}
+                "SELECT pbit.id FROM production_bill_item_tags pbit
+                 JOIN production_bills pb ON pb.id = pbit.bill_id
+                 WHERE UPPER(TRIM(pbit.tag_code)) = ?{$billExclusion}
                  LIMIT 1",
                 $billedTagParams
             );
@@ -919,12 +925,12 @@ class AllmodulesBillingController
             ], $cidFilterParams));
 
             if (!empty($directQcRows)) {
-                $soldFallbackRows = Database::fetchAll(
-                    $billId > 0
-                        ? "SELECT tag_code FROM production_bill_item_tags WHERE bill_id <> ?"
-                        : "SELECT tag_code FROM production_bill_item_tags",
-                    $billId > 0 ? [$billId] : []
-                );
+                $activeCidFb = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+                $fbSql = "SELECT pbit.tag_code FROM production_bill_item_tags pbit JOIN production_bills pb ON pb.id = pbit.bill_id WHERE 1=1";
+                $fbParams = [];
+                if ($billId > 0) { $fbSql .= " AND pbit.bill_id <> ?"; $fbParams[] = $billId; }
+                if ($activeCidFb > 0) { $fbSql .= " AND COALESCE(pb.concern_id, 1) = ?"; $fbParams[] = $activeCidFb; }
+                $soldFallbackRows = Database::fetchAll($fbSql, $fbParams);
                 $soldFallbackMap = array_fill_keys(array_map(
                     static fn(array $r): string => strtoupper(trim((string)$r['tag_code'])),
                     $soldFallbackRows
@@ -1028,12 +1034,11 @@ class AllmodulesBillingController
                     $sellingPrice = 0.00;
                 }
 
-                $soldBalRows = Database::fetchAll(
-                    $billId > 0
-                        ? "SELECT tag_code FROM production_bill_item_tags WHERE bill_id <> ?"
-                        : "SELECT tag_code FROM production_bill_item_tags",
-                    $billId > 0 ? [$billId] : []
-                );
+                $sbTagSql = "SELECT pbit.tag_code FROM production_bill_item_tags pbit JOIN production_bills pb ON pb.id = pbit.bill_id WHERE 1=1";
+                $sbTagParams = [];
+                if ($billId > 0) { $sbTagSql .= " AND pbit.bill_id <> ?"; $sbTagParams[] = $billId; }
+                if ($activeCidForBills > 0) { $sbTagSql .= " AND COALESCE(pb.concern_id, 1) = ?"; $sbTagParams[] = $activeCidForBills; }
+                $soldBalRows = Database::fetchAll($sbTagSql, $sbTagParams);
                 $soldBalMap = array_fill_keys(array_map(
                     static fn(array $r): string => strtoupper(trim((string)$r['tag_code'])),
                     $soldBalRows
