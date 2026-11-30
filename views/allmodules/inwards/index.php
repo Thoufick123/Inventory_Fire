@@ -323,7 +323,7 @@ $canVerify = hasPermission('inward', 'verify');
                                                 <div class="d-flex flex-column gap-1">
                                                     <div class="d-flex align-items-center justify-content-between">
                                                         <span class="small fw-semibold text-dark"><i class="bi bi-gear-wide-connected text-warning me-1"></i>From: <?= e($b['production_unit_name']) ?></span>
-                                                        <span class="badge bg-warning bg-opacity-25 text-dark border border-warning border-opacity-50 font-monospace fs-8"><?= e($b['production_unit_code']) ?></span>
+                                                        <span class="badge bg-warning text-dark border border-warning border-opacity-50 font-monospace fs-8"><?= e($b['production_unit_code']) ?></span>
                                                     </div>
                                                     <div class="d-flex align-items-center justify-content-between">
                                                         <span class="small text-primary fw-semibold"><i class="bi bi-building text-primary me-1"></i>To: <?= e($b['warehouse_name']) ?></span>
@@ -364,18 +364,10 @@ $canVerify = hasPermission('inward', 'verify');
                                             </td>
                                             <td><?= renderConcernBadge($b) ?></td>
                                             <td class="text-end">
-                                                <div class="d-inline-flex gap-1">
-                                                    <button type="button" class="btn btn-sm btn-outline-info btn-batch-history" data-batch-id="<?= $b['id'] ?>" data-batch-number="<?= e($b['batch_number']) ?>" title="Batch History &amp; Traceability Logs">
-                                                        <i class="bi bi-clock-history"></i>
-                                                    </button>
-                                                    <div class="d-inline-flex gap-2">
-                                                    <button type="button" class="btn btn-sm btn-outline-primary btn-batch-history d-inline-flex align-items-center gap-1" data-batch-id="<?= $b['id'] ?>" data-batch-number="<?= e($b['batch_number']) ?>" title="Open Batch Inward Traceability">
-                                                        <i class="bi bi-box-arrow-in-down"></i>
-                                                        <span>Inward</span>
-                                                    </button>
+                                                <div class="d-inline-flex gap-2">
                                                     <a href="<?= url('warehouse/inward/view/' . $b['id']) ?>" class="btn btn-sm <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? ($bIsPartial ? 'btn-warning text-dark fw-bold' : 'btn-primary fw-semibold') : 'btn-outline-primary' ?>">
                                                         <i class="bi <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? 'bi-qr-code-scan' : 'bi-eye' ?> me-1"></i>
-                                                        <?= ($canVerify && $b['status'] === 'DISPATCHED') ? 'Cross-Check &amp; Inward' : (($canVerify && $bIsPartial) ? "Scan Remaining ($bMis)" : 'View Inward') ?>
+                                                        <?= ($canVerify && ($b['status'] === 'DISPATCHED' || $bIsPartial)) ? 'Inward' : 'View Inward' ?>
                                                     </a>
                                                 </div>
                                             </td>
@@ -974,7 +966,7 @@ document.addEventListener('DOMContentLoaded', function() {
             body: formData
         })
         .then(res => res.json())
-        .then(data => {
+        .then data => {
             if (!data.success) {
                 playAudioBeep(false);
                 showFeedback('danger', '<i class="bi bi-exclamation-triangle-fill me-2"></i> ' + (data.message || 'Batch not found.'));
