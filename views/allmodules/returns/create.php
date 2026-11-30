@@ -119,10 +119,11 @@
             <div id="billInfoBanner" class="alert alert-light border border-2 border-primary-subtle mt-3 mb-0 rounded-3 shadow-sm d-none">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
                     <div>
-                        <div class="d-flex align-items-center gap-2 mb-1">
+                        <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
                             <span class="badge bg-primary px-2 py-1 fs-6 font-monospace" id="bInfoNumber"></span>
                             <span class="badge bg-secondary-subtle text-secondary border" id="bInfoDate"></span>
                             <span class="badge bg-info-subtle text-info border" id="bInfoUnit"></span>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-none" id="bInfoCouponBadge"></span>
                         </div>
                         <div class="text-muted small">
                             Customer / Company: <strong class="text-dark" id="bInfoCustomer"></strong> | Phone: <span class="fw-semibold" id="bInfoPhone"></span>
@@ -449,6 +450,18 @@ function handleUniversalScan() {
             document.getElementById('bInfoCustomer').textContent = b.customer_name || b.company_name || 'B2B Client';
             document.getElementById('bInfoPhone').textContent = b.customer_phone || b.company_phone || '-';
             document.getElementById('bInfoTotal').textContent = '₹' + parseFloat(b.total_amount).toFixed(2);
+            const couponBadge = document.getElementById('bInfoCouponBadge');
+            if (couponBadge) {
+                if (b.applied_coupon_code) {
+                    const discAmt = parseFloat(b.coupon_discount_amount || 0);
+                    const modeTxt = (b.coupon_mode === 'PRODUCT') ? 'Buy Product' : 'Bill Discount';
+                    couponBadge.innerHTML = `<i class="bi bi-ticket-perforated-fill me-1"></i>Coupon: ${b.applied_coupon_code}${discAmt > 0 ? ' (-₹' + discAmt.toFixed(2) + ')' : ''} · ${modeTxt}`;
+                    couponBadge.classList.remove('d-none');
+                } else {
+                    couponBadge.textContent = '';
+                    couponBadge.classList.add('d-none');
+                }
+            }
             document.getElementById('billInfoBanner').classList.remove('d-none');
 
             // Render items
@@ -494,6 +507,7 @@ function handleUniversalScan() {
                             </td>
                             <td>
                                 <strong class="text-dark">${item.product_name}</strong>
+                                ${Number(item.is_coupon_product || 0) === 1 ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-2"><i class="bi bi-ticket-perforated-fill me-1"></i>Coupon Applied${b.applied_coupon_code ? ' (' + b.applied_coupon_code + ')' : ''}</span>` : ''}
                                 <div class="small text-muted">${item.size_name ? 'Size: ' + item.size_name : ''} ${item.color_name ? '· Color: ' + item.color_name : ''}</div>
                             </td>
                             <td><span class="badge bg-light text-dark border font-monospace">${item.hsn_code || '6109'}</span></td>
@@ -532,6 +546,7 @@ function handleUniversalScan() {
                         </td>
                         <td>
                             <strong class="text-dark">${item.product_name}</strong>
+                            ${Number(item.is_coupon_product || 0) === 1 ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-2"><i class="bi bi-ticket-perforated-fill me-1"></i>Coupon Applied${b.applied_coupon_code ? ' (' + b.applied_coupon_code + ')' : ''}</span>` : ''}
                             <div class="small text-muted">${item.size_name ? 'Size: ' + item.size_name : ''} ${item.color_name ? '· Color: ' + item.color_name : ''}</div>
                         </td>
                         <td><span class="badge bg-light text-dark border font-monospace">${item.hsn_code || '6109'}</span></td>
