@@ -816,8 +816,9 @@ class ExportService
             );
 
             $data['cash_flow'] = Database::fetchAll(
-                "SELECT c.id, c.transaction_type, c.amount, c.reference_type, c.reference_id,
-                        c.notes, c.created_at, s.shift_code, u.full_name AS user_name,
+                "SELECT c.id, c.tx_number, c.transaction_type, c.flow, c.payment_mode, c.amount,
+                        c.source_or_recipient, c.reference_number AS reference_type, NULL AS reference_id,
+                        c.reason AS notes, c.created_at, s.shift_code, u.full_name AS user_name,
                         con.code AS concern_code, con.name AS concern_name
                  FROM cash_flow_transactions c
                  LEFT JOIN shop_shifts s ON s.id = c.shift_id
