@@ -20055,6 +20055,8 @@ class AllmodulesController {
     public function outwardList(): void {
         Database::ensureColumn('production_outwards', 'production_bill_id', 'INT NULL DEFAULT NULL');
         Database::ensureColumn('production_bills', 'destination_concern_id', 'INT NULL DEFAULT NULL');
+        self::ensureCuttingOutwardSchema();
+        self::ensureDamageOutwardSchema();
         $scopedUnitId = function_exists('currentProductionUnitId') ? currentProductionUnitId() : null;
         $search = $_GET['search'] ?? '';
         $cid = currentConcernId();
@@ -20108,11 +20110,53 @@ class AllmodulesController {
             ORDER BY w.name ASC
         ", $whParams);
 
+        $cuttingOutwards = [];
+        try {
+            $coWhere = '';
+            $coParams = [];
+            if ($cid) {
+                $coWhere = $cid === 1 ? "WHERE (co.concern_id = 1 OR co.concern_id IS NULL)" : "WHERE co.concern_id = ?";
+                if ($cid !== 1) $coParams[] = (int)$cid;
+            }
+            $cuttingOutwards = Database::fetchAll(
+                "SELECT co.*, c_dest.name AS destination_concern_name, c_dest.code AS destination_concern_code,
+                        (SELECT GROUP_CONCAT(CONCAT(coi.batch_number, ' (', coi.cut_qty, ' pcs)') SEPARATOR ', ')
+                         FROM cutting_outward_items coi WHERE coi.cutting_outward_id = co.id) AS items_summary
+                 FROM cutting_outwards co
+                 LEFT JOIN concerns c_dest ON c_dest.id = co.destination_concern_id
+                 {$coWhere}
+                 ORDER BY co.id DESC",
+                $coParams
+            );
+        } catch (\Throwable $e) {}
+
+        $damageOutwards = [];
+        try {
+            $doWhere = '';
+            $doParams = [];
+            if ($cid) {
+                $doWhere = $cid === 1 ? "WHERE (do.concern_id = 1 OR do.concern_id IS NULL)" : "WHERE do.concern_id = ?";
+                if ($cid !== 1) $doParams[] = (int)$cid;
+            }
+            $damageOutwards = Database::fetchAll(
+                "SELECT do.*, c_dest.name AS destination_concern_name, c_dest.code AS destination_concern_code,
+                        (SELECT GROUP_CONCAT(CONCAT(doi.damage_number, ' • ', doi.product_name, ' (', doi.damaged_quantity, ' pcs)') SEPARATOR ', ')
+                         FROM damage_outward_items doi WHERE doi.damage_outward_id = do.id) AS items_summary
+                 FROM damage_outwards do
+                 LEFT JOIN concerns c_dest ON c_dest.id = do.destination_concern_id
+                 {$doWhere}
+                 ORDER BY do.id DESC",
+                $doParams
+            );
+        } catch (\Throwable $e) {}
+
         Response::view('allmodules.outward.index', [
             'pageTitle'           => 'Production Outward & Dispatch',
             'activeModule'        => 'production',
             'activeMenu'          => 'outward',
             'outwards'            => $outwards,
+            'cuttingOutwards'     => $cuttingOutwards,
+            'damageOutwards'      => $damageOutwards,
             'pendingOutwardBills' => $pendingOutwardBills,
             'preselectBillId'     => (int)($_GET['bill_id'] ?? 0),
             'warehouses'          => $warehouses,
@@ -20553,6 +20597,136 @@ class AllmodulesController {
         }
 
         Response::redirect('production/outward');
+    }
+
+    public function updateCuttingOutwardDispatch(string $id): void {
+        self::ensureCuttingOutwardSchema();
+        if (!CSRF::validateRequest()) {
+            Response::redirect('allmodules/outward', 'error', 'Invalid security token.');
+            return;
+        }
+        $outwardId = (int)$id;
+        $cid = currentConcernId();
+        $row = Database::fetchOne("SELECT * FROM cutting_outwards WHERE id = ?", [$outwardId]);
+        if (!$row || ($cid && (int)($row['concern_id'] ?? 1) !== (int)$cid)) {
+            Response::redirect('allmodules/outward', 'error', 'Cutting outward record not found.');
+            return;
+        }
+        $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
+        $driverName = trim((string)($_POST['driver_name'] ?? ''));
+        $notes = trim((string)($_POST['notes'] ?? ''));
+        Database::execute(
+            "UPDATE cutting_outwards SET vehicle_number = ?, driver_name = ?, notes = ? WHERE id = ?",
+            [$vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardId]
+        );
+        AuditService::log('outward', 'update', 'cutting_outwards', $outwardId, $row, [
+            'vehicle_number' => $vehicleNumber ?: null,
+            'driver_name' => $driverName ?: null,
+            'notes' => $notes ?: null,
+        ]);
+        Response::redirect('allmodules/outward', 'success', "Cutting Outward {$row['outward_number']} updated.");
+    }
+
+    public function deleteCuttingOutwardDispatch(string $id): void {
+        self::ensureCuttingOutwardSchema();
+        if (!CSRF::validateRequest()) {
+            Response::redirect('allmodules/outward', 'error', 'Invalid security token.');
+            return;
+        }
+        $outwardId = (int)$id;
+        $cid = currentConcernId();
+        $row = Database::fetchOne("SELECT * FROM cutting_outwards WHERE id = ?", [$outwardId]);
+        if (!$row || ($cid && (int)($row['concern_id'] ?? 1) !== (int)$cid)) {
+            Response::redirect('allmodules/outward', 'error', 'Cutting outward record not found.');
+            return;
+        }
+        Database::beginTransaction();
+        try {
+            $destCid = (int)$row['destination_concern_id'];
+            $allocatedBatches = Database::fetchAll(
+                "SELECT id FROM cutting_batches WHERE concern_id = ? AND notes LIKE ?",
+                [$destCid, '%Received via Cutting Outward ' . $row['outward_number'] . '%']
+            );
+            foreach ($allocatedBatches as $ab) {
+                Database::execute("DELETE FROM cutting_items WHERE cutting_batch_id = ?", [(int)$ab['id']]);
+                Database::execute("DELETE FROM cutting_batches WHERE id = ?", [(int)$ab['id']]);
+            }
+            Database::execute(
+                "UPDATE cutting_batches SET status = 'COMPLETED', cutting_outward_id = NULL, outward_concern_id = NULL WHERE cutting_outward_id = ?",
+                [$outwardId]
+            );
+            Database::execute("DELETE FROM cutting_outward_items WHERE cutting_outward_id = ?", [$outwardId]);
+            Database::execute("DELETE FROM cutting_outwards WHERE id = ?", [$outwardId]);
+            Database::commit();
+            AuditService::log('outward', 'delete', 'cutting_outwards', $outwardId, $row, null);
+            Response::redirect('allmodules/outward', 'success', "Cutting Outward {$row['outward_number']} deleted.");
+        } catch (\Throwable $e) {
+            Database::rollback();
+            Response::redirect('allmodules/outward', 'error', 'Failed to delete Cutting Outward: ' . $e->getMessage());
+        }
+    }
+
+    public function updateDamageOutwardDispatch(string $id): void {
+        self::ensureDamageOutwardSchema();
+        if (!CSRF::validateRequest()) {
+            Response::redirect('allmodules/outward', 'error', 'Invalid security token.');
+            return;
+        }
+        $outwardId = (int)$id;
+        $cid = currentConcernId();
+        $row = Database::fetchOne("SELECT * FROM damage_outwards WHERE id = ?", [$outwardId]);
+        if (!$row || ($cid && (int)($row['concern_id'] ?? 1) !== (int)$cid)) {
+            Response::redirect('allmodules/outward', 'error', 'Damage outward record not found.');
+            return;
+        }
+        $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
+        $driverName = trim((string)($_POST['driver_name'] ?? ''));
+        $notes = trim((string)($_POST['notes'] ?? ''));
+        Database::execute(
+            "UPDATE damage_outwards SET vehicle_number = ?, driver_name = ?, notes = ? WHERE id = ?",
+            [$vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardId]
+        );
+        AuditService::log('outward', 'update', 'damage_outwards', $outwardId, $row, [
+            'vehicle_number' => $vehicleNumber ?: null,
+            'driver_name' => $driverName ?: null,
+            'notes' => $notes ?: null,
+        ]);
+        Response::redirect('allmodules/outward', 'success', "Damage Outward {$row['outward_number']} updated.");
+    }
+
+    public function deleteDamageOutwardDispatch(string $id): void {
+        self::ensureDamageOutwardSchema();
+        if (!CSRF::validateRequest()) {
+            Response::redirect('allmodules/outward', 'error', 'Invalid security token.');
+            return;
+        }
+        $outwardId = (int)$id;
+        $cid = currentConcernId();
+        $row = Database::fetchOne("SELECT * FROM damage_outwards WHERE id = ?", [$outwardId]);
+        if (!$row || ($cid && (int)($row['concern_id'] ?? 1) !== (int)$cid)) {
+            Response::redirect('allmodules/outward', 'error', 'Damage outward record not found.');
+            return;
+        }
+        Database::beginTransaction();
+        try {
+            $destCid = (int)$row['destination_concern_id'];
+            Database::execute(
+                "DELETE FROM roll_damages WHERE concern_id = ? AND defect_notes LIKE ?",
+                [$destCid, '%Received via Damage Outward ' . $row['outward_number'] . '%']
+            );
+            Database::execute(
+                "UPDATE roll_damages SET status = 'LOGGED', damage_outward_id = NULL, outward_concern_id = NULL WHERE damage_outward_id = ?",
+                [$outwardId]
+            );
+            Database::execute("DELETE FROM damage_outward_items WHERE damage_outward_id = ?", [$outwardId]);
+            Database::execute("DELETE FROM damage_outwards WHERE id = ?", [$outwardId]);
+            Database::commit();
+            AuditService::log('outward', 'delete', 'damage_outwards', $outwardId, $row, null);
+            Response::redirect('allmodules/outward', 'success', "Damage Outward {$row['outward_number']} deleted.");
+        } catch (\Throwable $e) {
+            Database::rollback();
+            Response::redirect('allmodules/outward', 'error', 'Failed to delete Damage Outward: ' . $e->getMessage());
+        }
     }
 
     // =========================================================================
