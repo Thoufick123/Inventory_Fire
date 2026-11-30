@@ -1116,6 +1116,65 @@ window.reindexSavedVariantsTable = function () {
     }
 };
 
+window.__isMovedToPurchase = <?= ($bill['status'] === 'MOVED' || !empty($bill['purchase_id'])) ? 'true' : 'false' ?>;
+
+window.autoMoveMappingToPurchase = function (draftId, latestItems) {
+    if (!draftId || draftId <= 0 || window.__isMovedToPurchase) {
+        return Promise.resolve(false);
+    }
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const fd = new FormData();
+    if (csrfToken) fd.append('_token', csrfToken);
+    const sellerSel = document.getElementById('mappingSellerSelect');
+    const invInput = document.getElementById('mappingInvoiceNumber');
+    const dateInput = document.getElementById('mappingInvoiceDate');
+    const concernSel = document.getElementById('adminTargetConcernSelect');
+    if (sellerSel && sellerSel.value) fd.append('seller_id', sellerSel.value);
+    if (invInput) fd.append('invoice_number', (invInput.value || '').trim());
+    if (dateInput && dateInput.value) fd.append('invoice_date', dateInput.value);
+    if (concernSel && concernSel.value) fd.append('concern_id', concernSel.value);
+
+    return fetch('<?= url('purchases/mapping/draft/') ?>' + draftId + '/move', {
+        method: 'POST',
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'Accept': 'application/json'
+        },
+        body: fd
+    })
+    .then(window.parseJsonResponseSafe)
+    .then(function (moveData) {
+        if (!moveData || !moveData.success) return false;
+        window.__isMovedToPurchase = true;
+        document.querySelectorAll('.js-move-to-purchase-form').forEach(function (mForm) {
+            const box = mForm.parentElement;
+            if (box) {
+                const badge = document.createElement('div');
+                badge.className = 'alert alert-success py-2 px-3 mb-0 text-center small fw-semibold';
+                badge.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Moved to Purchase';
+                mForm.replaceWith(badge);
+            }
+        });
+        document.querySelectorAll('form[action$="/generate-all-qr"]').forEach(function (gForm) {
+            gForm.action = '<?= url('purchases/mapping/draft/') ?>' + draftId + '/generate-all-qr';
+            const btn = gForm.querySelector('button[type="submit"]');
+            if (btn) {
+                btn.disabled = false;
+                btn.classList.remove('btn-outline-secondary');
+                btn.classList.add('btn-outline-info');
+                btn.innerHTML = '<i class="bi bi-qr-code me-1"></i>Generate All QRs';
+            }
+            const card = gForm.closest('.opacity-75');
+            if (card) card.classList.remove('opacity-75');
+        });
+        if (Array.isArray(latestItems) && typeof window.renderSavedVariantsTable === 'function') {
+            window.renderSavedVariantsTable(latestItems);
+        }
+        return true;
+    })
+    .catch(function () { return false; });
+};
+
 window.renderSavedVariantsTable = function (items) {
     const tbody = document.querySelector('#savedVariantsTable tbody');
     if (!tbody) return;
@@ -1131,7 +1190,7 @@ window.renderSavedVariantsTable = function (items) {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const canEdit = <?= (!$viewOnly && hasPermission('production_purchase_mapping', 'edit')) ? 'true' : 'false' ?>;
     const canDelete = <?= (!$viewOnly && hasPermission('production_purchase_mapping', 'delete')) ? 'true' : 'false' ?>;
-    const isMoved = <?= ($bill['status'] === 'MOVED' || !empty($bill['purchase_id'])) ? 'true' : 'false' ?>;
+    const isMoved = Boolean(window.__isMovedToPurchase);
     const draftId = Number(window.__currentMappingBillId || <?= (int)$mappingBillId ?>);
 
     tbody.innerHTML = items.map(function (item, idx) {
@@ -1777,6 +1836,10 @@ document.addEventListener('DOMContentLoaded', () => {
                             if (window.history && typeof window.history.replaceState === 'function') {
                                 window.history.replaceState({}, '', '<?= url('purchases/mapping/draft/') ?>' + draftInfo.id);
                             }
+                        }
+                        const activeTpDraftId = Number(window.__currentMappingBillId || draftInfo.id || 0);
+                        if (typeof window.autoMoveMappingToPurchase === 'function' && activeTpDraftId > 0) {
+                            window.autoMoveMappingToPurchase(activeTpDraftId, data.items);
                         }
                         // Clear generated attribute matrix & product name so next product can be added immediately
                         const nameInp = form.querySelector('.tp-product-name-input');
@@ -2972,6 +3035,10 @@ document.addEventListener('DOMContentLoaded', function() {
                                     window.history.replaceState({}, '', '<?= url('purchases/mapping/draft/') ?>' + draftInfo.id);
                                 }
                             }
+                            const activeRollDraftId = Number(window.__currentMappingBillId || draftInfo.id || 0);
+                            if (typeof window.autoMoveMappingToPurchase === 'function' && activeRollDraftId > 0) {
+                                window.autoMoveMappingToPurchase(activeRollDraftId, data.items);
+                            }
                             const setField = (sel, val) => {
                                 const el = draftRollsForm.querySelector(sel);
                                 if (el) el.value = val;
@@ -3999,6 +4066,9 @@ window.ensureMappingDraftBeforeSubmit = function (targetForm) {
         if (targetForm) {
             targetForm.action = '<?= url('purchases/mapping/draft/') ?>' + window.__currentMappingBillId + '/add-product';
         }
+        document.querySelectorAll('form[action*="/purchases/mapping/draft/0/"]').forEach(function (f) {
+            f.action = f.action.replace('/purchases/mapping/draft/0/', '/purchases/mapping/draft/' + window.__currentMappingBillId + '/');
+        });
         return { id: window.__currentMappingBillId, isNew: true };
     });
 };
