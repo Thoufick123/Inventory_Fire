@@ -1004,6 +1004,24 @@ class AllmodulesController {
         $this->storeSupplierProfile();
     }
 
+    /**
+     * Create a supplier directly from QR Generations (allows QR Generations create/edit or Sellers create permission).
+     */
+    public function storeMappingSupplier(): void {
+        if (!hasPermission('sellers', 'create') && !hasPermission('production_purchase_mapping', 'create') && !hasPermission('production_purchase_mapping', 'edit')) {
+            Response::error(403, 'Access denied: You do not have permission to create suppliers.');
+            return;
+        }
+        if (!CSRF::validateRequest()) {
+            Session::flash('error', 'Invalid security token. Please try again.');
+            Response::back();
+            return;
+        }
+        $_POST['supplier_profile_only'] = '1';
+        $_POST['return_to'] = 'purchases/mapping/create';
+        $this->storeSupplierProfile();
+    }
+
     public function editSeller(string $id): void {
         self::ensureDatabaseSchema();
         $sellerId = (int)$id;
