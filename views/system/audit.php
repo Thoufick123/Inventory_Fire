@@ -133,9 +133,6 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                             <div class="text-muted small fw-semibold" style="font-size: 11px;">DELETIONS</div>
                             <div class="fs-5 fw-bold text-danger"><?= number_format($selectedStaff['delete_count'] ?? 0) ?></div>
                         </div>
-                        <a href="<?= url('system/audit') ?>" class="btn btn-sm btn-light border text-danger rounded-pill px-3" title="Back to All Profiles">
-                            <i class="bi bi-x-circle me-1"></i> View All Staff
-                        </a>
                     </div>
                 </div>
             </div>
