@@ -1081,6 +1081,7 @@ class AllmodulesBillingController
                         'is_complementary' => $isComp ? 1 : 0,
                         'gst_percentage' => max(0, (float)($variantMatch['gst_rate'] ?? $variantMatch['prod_gst'] ?? 0)),
                         'hsn_code' => (string)($variantMatch['hsn_code'] ?? $variantMatch['prod_hsn'] ?? '6109'),
+                        'available_stock' => $availableQty,
                         'available_tags' => $vTags,
                     ]
                 ];
