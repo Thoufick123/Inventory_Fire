@@ -1794,7 +1794,8 @@ document.addEventListener('DOMContentLoaded', () => {
             quantityInput.autocomplete = 'off';
             quantityInput.setAttribute('aria-label', 'Quantity');
             quantityInput.value = String(qty);
-            quantityInput.className = 'form-control form-control-sm text-center fw-bold font-monospace billing-qty-input';
+            quantityInput.className = 'form-control form-control-sm text-center fw-bold font-monospace billing-qty-input bg-light';
+            quantityInput.readOnly = true;
             quantityInput.dataset.qtyInputFor = itemKey;
 
             const plusBtn = document.createElement('button');
