@@ -19,7 +19,7 @@
                 <div class="col-md-4">
                     <div class="d-flex justify-content-between align-items-center gap-2">
                         <label class="form-label fw-semibold mb-2">Supplier / Person <span class="text-danger">*</span></label>
-                        <?php if (hasPermission('sellers', 'create')): ?>
+                        <?php if (hasPermission('sellers', 'create') || hasPermission('production_purchase_mapping', 'create')): ?>
                             <button type="button" class="btn btn-sm btn-outline-primary mb-2" data-bs-toggle="modal" data-bs-target="#createMappingSupplierModal">
                                 <i class="bi bi-person-plus me-1"></i>Create Supplier
                             </button>
@@ -119,11 +119,11 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
-<?php if (hasPermission('sellers', 'create')): ?>
+<?php if (hasPermission('sellers', 'create') || hasPermission('production_purchase_mapping', 'create')): ?>
 <div class="modal fade" id="createMappingSupplierModal" tabindex="-1" aria-labelledby="createMappingSupplierModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow">
-            <form method="POST" action="<?= url('production/sellers/store') ?>" id="createMappingSupplierForm">
+            <form method="POST" action="<?= url('purchases/mapping/create-supplier') ?>" id="createMappingSupplierForm">
                 <?= CSRF::field() ?>
                 <input type="hidden" name="supplier_profile_only" value="1">
                 <input type="hidden" name="return_to" value="purchases/mapping/create">
