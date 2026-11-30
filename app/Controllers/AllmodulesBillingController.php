@@ -12,7 +12,7 @@ class AllmodulesBillingController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v4_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v5_checked'])) {
             $checked = true;
             return;
         }
@@ -65,8 +65,22 @@ class AllmodulesBillingController
             if (!$idx) {
                 Database::execute("ALTER TABLE production_bills ADD INDEX idx_production_bills_direct (is_direct_bill)");
             }
+
+            // Scope QR tag uniqueness per concern so inwarded items can be billed by the receiving concern
+            Database::ensureColumn('production_bill_item_tags', 'concern_id', 'INT(10) UNSIGNED NOT NULL DEFAULT 1 AFTER bill_id');
+            Database::execute(
+                "UPDATE production_bill_item_tags pbit
+                 JOIN production_bills pb ON pb.id = pbit.bill_id
+                 SET pbit.concern_id = COALESCE(pb.concern_id, 1)
+                 WHERE pbit.concern_id <> COALESCE(pb.concern_id, 1)"
+            );
+            $tagIdxRows = Database::fetchAll("SHOW INDEX FROM production_bill_item_tags WHERE Key_name = 'uniq_production_bill_tag'");
+            if (count($tagIdxRows) === 1 && ($tagIdxRows[0]['Column_name'] ?? '') === 'tag_code') {
+                Database::execute("ALTER TABLE production_bill_item_tags DROP INDEX uniq_production_bill_tag, ADD UNIQUE KEY uniq_production_bill_tag (concern_id, tag_code)");
+            }
+
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_billing_schema_v4_checked'] = true;
+                $_SESSION['_allmodules_billing_schema_v5_checked'] = true;
             }
         } catch (\Throwable $e) {}
     }
@@ -2912,6 +2926,7 @@ class AllmodulesBillingController
                     ]
                 );
                 $billItemId = (int)Database::lastInsertId();
+                $billTagCid = (int)(resolveSubmittedConcernId() ?: (currentConcernId() ?: 1));
                 $isSharedVariantTag = ((int)($stock['qc_item_id'] ?? 0) === 0 && (int)$item['quantity'] > count($item['tags']));
                 if (!$isSharedVariantTag) {
                     foreach ($item['tags'] as $tag) {
@@ -2919,8 +2934,8 @@ class AllmodulesBillingController
                             continue;
                         }
                         Database::execute(
-                            "INSERT INTO production_bill_item_tags (bill_id, bill_item_id, qc_item_id, tag_code) VALUES (?, ?, ?, ?)",
-                            [$billId, $billItemId, $stock['qc_item_id'], $tag]
+                            "INSERT INTO production_bill_item_tags (bill_id, concern_id, bill_item_id, qc_item_id, tag_code) VALUES (?, ?, ?, ?, ?)",
+                            [$billId, $billTagCid, $billItemId, $stock['qc_item_id'], $tag]
                         );
                     }
                 }
