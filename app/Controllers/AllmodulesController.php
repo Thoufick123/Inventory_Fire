@@ -3802,11 +3802,7 @@ class AllmodulesController {
             [$cid, $sellerId, $invoiceNumber, $invoiceDate, $linkedPurchaseId, (int)(Session::get('user_id') ?? 0) ?: null]
         );
         $mappingBillId = (int)Database::lastInsertId();
-        if ($existingPurchase) {
-            Session::flash('success', "Mapping entry created and linked to existing Purchase {$existingPurchase['purchase_number']}. Products entered below will be assigned directly to that purchase bill.");
-        } else {
-            Session::flash('success', 'Mapping entry created. Add the products and variants below.');
-        }
+        Session::flash('success', 'Mapping entry created. Add the products and variants below.');
         Response::redirect(url('purchases/mapping/draft/' . $mappingBillId));
     }
 
