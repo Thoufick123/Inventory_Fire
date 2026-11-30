@@ -75,7 +75,6 @@ class ConcernController {
      */
     public function index(): void {
         $this->authorizeAdmin('view');
-
         $search = trim($_GET['search'] ?? '');
         $statusFilter = $_GET['status'] ?? '';
 
@@ -170,6 +169,58 @@ class ConcernController {
                 ['label' => 'Dashboard', 'url' => url('admin/dashboard')],
                 ['label' => 'Concerns', 'url' => null]
             ]
+        ]);
+    }
+
+    /**
+     * View a single concern (read-only detail page).
+     */
+    public function viewConcern(string $id): void {
+        $this->authorizeAdmin('view');
+
+        $concern = Database::fetchOne("SELECT * FROM concerns WHERE id = ?", [(int)$id]);
+        if (!$concern) {
+            Response::redirect(url('admin/concerns'), 'error', 'Concern not found.');
+            return;
+        }
+
+        // Assigned staff with role info
+        $assignedStaff = Database::fetchAll("
+            SELECT u.id, u.full_name, u.username, u.email, u.phone, u.is_active, u.department,
+                   r.name AS role_name,
+                   uc.is_default
+            FROM user_concerns uc
+            JOIN users u ON u.id = uc.user_id
+            LEFT JOIN roles r ON r.id = u.role_id
+            WHERE uc.concern_id = ?
+            ORDER BY uc.is_default DESC, u.full_name ASC
+        ", [(int)$id]);
+
+        // Enabled modules
+        $enabledModules = Database::fetchAll("
+            SELECT module_key FROM concern_modules
+            WHERE concern_id = ? AND is_enabled = 1
+        ", [(int)$id]);
+        $enabledModuleKeys = array_column($enabledModules, 'module_key');
+
+        // Production units count
+        $unitCount = (int)Database::fetchColumn(
+            "SELECT COUNT(*) FROM production_units WHERE concern_id = ?", [(int)$id]
+        );
+
+        Response::view('admin.concerns.view', [
+            'pageTitle'          => 'View Concern: ' . $concern['name'],
+            'activeModule'       => 'concerns',
+            'activeMenu'         => 'concerns-list',
+            'concern'            => $concern,
+            'assignedStaff'      => $assignedStaff,
+            'enabledModuleKeys'  => $enabledModuleKeys,
+            'unitCount'          => $unitCount,
+            'breadcrumb'         => [
+                ['label' => 'Dashboard', 'url' => url('admin/dashboard')],
+                ['label' => 'Concerns',  'url' => url('admin/concerns')],
+                ['label' => e($concern['name'])],
+            ],
         ]);
     }
 

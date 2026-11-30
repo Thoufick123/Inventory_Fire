@@ -207,6 +207,11 @@
                         </td>
                         <td class="text-end">
                             <div class="d-inline-flex gap-1">
+                                <?php if (hasPermission('concerns', 'view')): ?>
+                                <a href="<?= url('admin/concerns/view/' . $c['id']) ?>" class="btn btn-sm btn-outline-info" title="View Concern Details">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                <?php endif; ?>
                                 <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#staffModal_<?= $c['id'] ?>" title="Manage Staff for this Concern">
                                     <i class="bi bi-people"></i>
                                 </button>
