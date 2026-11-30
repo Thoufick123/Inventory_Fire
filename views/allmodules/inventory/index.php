@@ -758,7 +758,7 @@ $inventoryVariantCount = array_sum(array_map(
                     <div class="card border-warning-subtle bg-warning bg-opacity-10 mb-3">
                         <div class="card-body p-3">
                             <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="modalDontAffectOldQr" name="dont_affect_old_qr" value="1" checked>
+                                <input class="form-check-input" type="checkbox" id="modalDontAffectOldQr" name="dont_affect_old_qr" value="1">
                                 <label class="form-check-label fw-bold text-dark small" for="modalDontAffectOldQr">
                                     <i class="bi bi-shield-lock-fill me-1 text-warning"></i> Don't affect old price on existing printed QR codes
                                 </label>

@@ -18795,8 +18795,8 @@ class AllmodulesController {
                 } catch (\Throwable $e) {}
                 try {
                     Database::execute(
-                        "UPDATE qr_generations SET mrp = ?, selling_price = ? WHERE variant_id = ?",
-                        [$newMrp, $newSellingPrice, $vId]
+                        "UPDATE qr_generations SET mrp = ?, selling_price = ? WHERE variant_id = ? OR source_variant_id = ?",
+                        [$newMrp, $newSellingPrice, $vId, $vId]
                     );
                 } catch (\Throwable $e) {}
             }
