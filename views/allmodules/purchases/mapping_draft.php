@@ -1953,10 +1953,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         $qtyDisplay = rtrim(rtrim(number_format((float)($item['quantity'] ?? 0), 2), '0'), '.');
                         $unitDisplay = strtolower(trim((string)($item['unit'] ?? 'pcs')));
                         $totalBatchLabels = count($batchQrItems);
+                        $isFabricRollLabel = strtoupper((string)($item['item_type'] ?? '')) === 'FABRIC_ROLL';
                         foreach ($batchQrItems as $qIdx => $q): ?>
                         <div class="col-xl-3 col-lg-4 col-md-6">
                             <div class="card h-100 border border-light-subtle shadow-sm qr-label-card"
                                  style="border-radius: 12px; overflow: hidden; background: #fff;"
+                                 data-item-type="<?= e(strtoupper((string)($item['item_type'] ?? ''))) ?>"
                                  data-qr-code="<?= e($q['qr_code']) ?>"
                                  data-vid="VID: #<?= (int)($item['variant_id'] ?? 0) ?>"
                                  data-concern="<?= e($billConcernName) ?>"
@@ -1982,42 +1984,49 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <?php endif; ?>
                                 </div>
                                 <div class="card-body p-3 d-flex flex-column justify-content-between">
-                                    <div>
-                                        <div class="text-center fw-bold text-secondary text-uppercase text-truncate mb-2 pb-1 border-bottom qr-lbl-concern" style="font-size: 11.5px; letter-spacing: 0.5px;">
-                                            <?= e($billConcernName) ?>
+                                    <?php if ($isFabricRollLabel): ?>
+                                        <div class="d-flex flex-column align-items-center justify-content-center py-2 my-auto">
+                                            <div class="panel-qr-canvas p-1 bg-white border rounded" data-code="<?= e($q['qr_code']) ?>" style="width: 96px; height: 96px; display: flex; align-items: center; justify-content: center;"></div>
+                                            <div class="font-monospace fw-bold text-dark mt-2 qr-lbl-code" style="font-size: 13px; letter-spacing: 0.5px;"><?= e($q['qr_code']) ?></div>
                                         </div>
-                                        <div class="d-flex justify-content-center align-items-center gap-3 py-1">
-                                            <div class="d-flex flex-column align-items-center flex-shrink-0">
-                                                <div class="panel-qr-canvas p-1 bg-white border rounded" data-code="<?= e($q['qr_code']) ?>" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
-                                                <div class="font-monospace fw-bold text-dark mt-1 qr-lbl-code" style="font-size: 11.5px; letter-spacing: 0.4px;"><?= e($q['qr_code']) ?></div>
+                                    <?php else: ?>
+                                        <div>
+                                            <div class="text-center fw-bold text-secondary text-uppercase text-truncate mb-2 pb-1 border-bottom qr-lbl-concern" style="font-size: 11.5px; letter-spacing: 0.5px;">
+                                                <?= e($billConcernName) ?>
                                             </div>
-                                            <div class="min-w-0 text-start">
-                                                <?php if ($brandDisplay !== ''): ?>
-                                                    <div class="fw-bolder text-truncate text-uppercase qr-lbl-brand" style="font-size: 13.5px; letter-spacing: 0.3px; color: #881337;">
-                                                        <?= e($brandDisplay) ?>
-                                                    </div>
-                                                <?php endif; ?>
-                                                <div class="fw-semibold text-dark text-truncate mb-1 qr-lbl-product" style="font-size: 11.5px;">
-                                                    <?= e($item['item_name']) ?>
+                                            <div class="d-flex justify-content-center align-items-center gap-3 py-1">
+                                                <div class="d-flex flex-column align-items-center flex-shrink-0">
+                                                    <div class="panel-qr-canvas p-1 bg-white border rounded" data-code="<?= e($q['qr_code']) ?>" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
+                                                    <div class="font-monospace fw-bold text-dark mt-1 qr-lbl-code" style="font-size: 11.5px; letter-spacing: 0.4px;"><?= e($q['qr_code']) ?></div>
                                                 </div>
-                                                <?php if ($attrText !== ''): ?>
-                                                    <div class="fw-semibold text-dark mb-1 qr-lbl-attrs" style="font-size: 12.5px;">
-                                                        <?= e($attrText) ?>
+                                                <div class="min-w-0 text-start">
+                                                    <?php if ($brandDisplay !== ''): ?>
+                                                        <div class="fw-bolder text-truncate text-uppercase qr-lbl-brand" style="font-size: 13.5px; letter-spacing: 0.3px; color: #881337;">
+                                                            <?= e($brandDisplay) ?>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                    <div class="fw-semibold text-dark text-truncate mb-1 qr-lbl-product" style="font-size: 11.5px;">
+                                                        <?= e($item['item_name']) ?>
                                                     </div>
-                                                <?php endif; ?>
-                                                <?php if ($mrpNum > $spNum && $mrpNum > 0): ?>
-                                                    <div class="text-muted text-decoration-line-through mb-0 qr-lbl-mrp" style="font-size: 12px;">
-                                                        MRP: <?= formatCurrency($mrpNum) ?>
-                                                    </div>
-                                                <?php endif; ?>
-                                                <?php if ($spNum > 0): ?>
-                                                    <div class="fw-bold qr-lbl-price" style="font-size: 13.5px; color: #15803d;">
-                                                        Disc: <?= formatCurrency($spNum) ?>
-                                                    </div>
-                                                <?php endif; ?>
+                                                    <?php if ($attrText !== ''): ?>
+                                                        <div class="fw-semibold text-dark mb-1 qr-lbl-attrs" style="font-size: 12.5px;">
+                                                            <?= e($attrText) ?>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                    <?php if ($mrpNum > $spNum && $mrpNum > 0): ?>
+                                                        <div class="text-muted text-decoration-line-through mb-0 qr-lbl-mrp" style="font-size: 12px;">
+                                                            MRP: <?= formatCurrency($mrpNum) ?>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                    <?php if ($spNum > 0): ?>
+                                                        <div class="fw-bold qr-lbl-price" style="font-size: 13.5px; color: #15803d;">
+                                                            Disc: <?= formatCurrency($spNum) ?>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
+                                    <?php endif; ?>
                                     <div class="d-flex align-items-center justify-content-end gap-1 pt-2 mt-2 border-top no-print">
                                         <div class="btn-group btn-group-sm">
                                             <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyMappingQrCode('<?= e(addslashes($q['qr_code'])) ?>', this)" title="Copy QR Code">
@@ -2439,18 +2448,22 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!card) return;
         const cfg = getSavedTscConfig();
         const d = card.dataset;
-        const html = renderTscStickerHtml(cfg, {
-            concern: d.concern || <?= json_encode($billConcernName) ?>,
-            brand: d.brand || '',
-            subSubcategory: d.subSubcategory || '',
-            productName: d.productName || '',
-            attributes: d.attributes || '',
-            mrp: d.mrp || '',
-            sellingPrice: d.sellingPrice || '',
-            qrCode: d.qrCode || '',
-            vid: d.vid || '',
-            colIndex: 1
-        });
+        const isRollOnly = (d.itemType || '').toUpperCase() === 'FABRIC_ROLL';
+        const qrPx = Math.max(40, Math.min(76, cfg.qrSize * 16));
+        const html = isRollOnly
+            ? `<div style="width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5mm;box-sizing:border-box;padding:1.5mm;"><div class="tsc-qr-target" data-code="${(d.qrCode || '').replace(/"/g, '&quot;')}" data-qr-px="${qrPx}"></div><div style="font-family:monospace;font-weight:700;font-size:9pt;color:#000;letter-spacing:0.4px;">${(d.qrCode || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div></div>`
+            : renderTscStickerHtml(cfg, {
+                concern: d.concern || <?= json_encode($billConcernName) ?>,
+                brand: d.brand || '',
+                subSubcategory: d.subSubcategory || '',
+                productName: d.productName || '',
+                attributes: d.attributes || '',
+                mrp: d.mrp || '',
+                sellingPrice: d.sellingPrice || '',
+                qrCode: d.qrCode || '',
+                vid: d.vid || '',
+                colIndex: 1
+            });
         const win = window.open('', '_blank', 'width=420,height=320');
         if (!win) return;
         win.document.write(`<!doctype html><html><head><title>Print Label</title><style>@page{size:${cfg.widthMm}mm ${cfg.heightMm}mm;margin:0}body{margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;font-family:sans-serif}</style></head><body>${html}<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script><script>window.onload=function(){document.querySelectorAll('.tsc-qr-target').forEach(function(el){new QRCode(el,{text:el.dataset.code||'',width:parseInt(el.dataset.qrPx||'48',10),height:parseInt(el.dataset.qrPx||'48',10),correctLevel:QRCode.CorrectLevel.M});});setTimeout(function(){window.print();},250);}<\/script></body></html>`);
@@ -2566,7 +2579,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const stickerScale = 0.45; // dots (~203dpi) to mm-friendly print px
             const stickersHtml = printCards.map((card, idx) => {
                 const d = card.dataset;
-                const qrEl = card.querySelector('.tsc-qr-target canvas, .tsc-qr-target img');
+                const isRollOnly = (d.itemType || '').toUpperCase() === 'FABRIC_ROLL';
+                const qrEl = card.querySelector('.tsc-qr-target canvas, .tsc-qr-target img, .panel-qr-canvas canvas, .panel-qr-canvas img');
                 const qrSrc = qrEl ? (qrEl.tagName === 'CANVAS' ? qrEl.toDataURL() : qrEl.src) : '';
                 const shiftMm = (cfg.columns === 2 && idx % 2 === 1) ? (cfg.col2Shift * 0.125) : 0;
                 const qrMm = Math.max(8, Math.min(18, cfg.qrSize * 3.4));
@@ -2576,6 +2590,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 const subTopMm = cfg.subY * 0.125;
                 const txtLeftMm = (cfg.textX * 0.125) + shiftMm;
                 const fontPt = Math.max(5.5, 4.2 + cfg.fontSize * 1.0);
+                if (isRollOnly) {
+                    return `
+                        <div class="sticker" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2mm;padding:1.2mm;">
+                            ${qrSrc ? `<img src="${qrSrc}" style="width:${qrMm}mm;height:${qrMm}mm;display:block;">` : ''}
+                            <div style="font-family:monospace;font-weight:700;font-size:${Math.max(6.5, fontPt)}pt;color:#0f172a;letter-spacing:0.4px;text-align:center;">${esc(d.qrCode)}</div>
+                        </div>
+                    `;
+                }
                 const concernTxt = d.concern || <?= json_encode($billConcernName) ?>;
                 const brandTxt = d.brand || '';
                 const titleTxt = d.productName || d.subSubcategory || '';

@@ -1068,30 +1068,16 @@ class QrGenerationService {
                 $codes[] = ['code' => $code, 'sequence' => $seq, 'status' => 'ACTIVE'];
             }
         } else {
-            // Fabric roll
-            $defaultPrefix = 'FB' . date('my');
-            $startCode = trim((string)($item['roll_code'] ?? ''));
-            $padLen = 2;
-            if ($startCode !== '' && preg_match('/^([A-Za-z]{2}\d{4})(\d+)$/', $startCode, $m)) {
-                $qrPrefix = $m[1];
-                $padLen = max(2, strlen($m[2]));
-            } elseif ($startCode !== '' && preg_match('/^([A-Za-z0-9_-]+?)(\d+)$/', $startCode, $m)) {
-                $qrPrefix = $m[1];
-                $padLen = max(2, strlen($m[2]));
-            } else {
-                $qrPrefix = $defaultPrefix;
-            }
-            $startSeq = self::nextSequence($qrPrefix);
-            $qty = max(1, (int)round((float)($item['quantity'] ?? 1)));
-            for ($i = 0; $i < $qty; $i++) {
-                $seq = $startSeq + $i;
+            // Fabric roll: 1 unique Month+Year QR per roll (regardless of roll quantity)
+            $qrPrefix = 'FB' . date('my');
+            $padLen = 4;
+            $seq = self::nextSequence($qrPrefix);
+            $code = sprintf('%s%0' . $padLen . 'd', $qrPrefix, $seq);
+            while (Database::fetchOne("SELECT id FROM qr_generation_items WHERE qr_code = ?", [$code])) {
+                $seq++;
                 $code = sprintf('%s%0' . $padLen . 'd', $qrPrefix, $seq);
-                while (Database::fetchOne("SELECT id FROM qr_generation_items WHERE qr_code = ?", [$code])) {
-                    $seq++;
-                    $code = sprintf('%s%0' . $padLen . 'd', $qrPrefix, $seq);
-                }
-                $codes[] = ['code' => $code, 'sequence' => $seq, 'status' => 'ACTIVE'];
             }
+            $codes[] = ['code' => $code, 'sequence' => $seq, 'status' => 'ACTIVE'];
         }
 
         if (empty($codes)) {
@@ -1841,7 +1827,9 @@ class QrGenerationService {
                 throw new RuntimeException('Stock for this Mapping product was already added through another QR batch.');
             }
 
-            $quantity = max(1.0, (float)($batch['quantity'] ?: count($batch['items'])));
+            $quantity = (($batch['qr_source'] ?? '') === self::SOURCE_FABRIC && !empty($mappingItem['quantity']))
+                ? max(1.0, (float)$mappingItem['quantity'])
+                : max(1.0, (float)($batch['quantity'] ?: count($batch['items'])));
             $warehouse = Database::fetchOne("SELECT id FROM warehouses WHERE is_active = 1 ORDER BY id ASC LIMIT 1")
                 ?: Database::fetchOne("SELECT id FROM warehouses ORDER BY id ASC LIMIT 1");
             $warehouseId = $targetWarehouseId ?: ($warehouse ? (int)$warehouse['id'] : 1);
