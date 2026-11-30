@@ -729,8 +729,10 @@ class AllmodulesBillingController
 
                 // 1. Check if the printed QR code has a recorded stamped price
                 $qrItem = Database::fetchOne(
-                    "SELECT qri.mrp, qri.selling_price 
-                     FROM qr_generation_items qri 
+                    "SELECT COALESCE(NULLIF(qri.mrp, 0), qrg.mrp) AS mrp,
+                            COALESCE(NULLIF(qri.selling_price, 0), qrg.selling_price) AS selling_price
+                     FROM qr_generation_items qri
+                     JOIN qr_generations qrg ON qrg.id = qri.generation_id
                      WHERE UPPER(TRIM(qri.qr_code)) = ? LIMIT 1",
                     [strtoupper(trim($tagCode))]
                 );
@@ -763,6 +765,7 @@ class AllmodulesBillingController
                         $isProtected = $priceLog && !empty($priceLog['dont_affect_old_qr']);
                         if ($isProtected) {
                             $it['unit_price'] = $printedPrice;
+                            if ($printedMrp > 0) $it['mrp'] = $printedMrp;
                             $it['price_alert'] = "Printed Tag Honored: ₹" . number_format($printedPrice, 2) . " (Current Catalog: ₹" . number_format($catalogPrice, 2) . ")";
                         } else {
                             $it['unit_price'] = $catalogPrice;
@@ -776,15 +779,11 @@ class AllmodulesBillingController
                         $it['price_edited'] = true;
                         $it['printed_price'] = $oldLogPrice;
                         $it['printed_mrp'] = (float)$priceLog['old_mrp'];
-                        $it['current_catalog_price'] = $newLogPrice;
-                        $it['current_catalog_mrp'] = (float)$priceLog['new_mrp'];
-                        if (!empty($priceLog['dont_affect_old_qr'])) {
-                            $it['unit_price'] = $oldLogPrice;
-                            $it['price_alert'] = "Printed Tag Honored: ₹" . number_format($oldLogPrice, 2) . " (Active Catalog: ₹" . number_format($newLogPrice, 2) . ")";
-                        } else {
-                            $it['unit_price'] = $newLogPrice;
-                            $it['price_alert'] = "Price Updated: Tag was ₹" . number_format($oldLogPrice, 2) . " -> Billed at Updated ₹" . number_format($newLogPrice, 2);
-                        }
+                        $it['current_catalog_price'] = $catalogPrice > 0 ? $catalogPrice : $newLogPrice;
+                        $it['current_catalog_mrp'] = $catalogMrp > 0 ? $catalogMrp : (float)$priceLog['new_mrp'];
+                        // No individual printed QR tag matched (e.g. Variant ID scan): always bill at current catalog price
+                        $it['unit_price'] = $it['current_catalog_price'];
+                        $it['price_alert'] = "Price Updated: Was ₹" . number_format($oldLogPrice, 2) . " -> Billed at Current ₹" . number_format($it['unit_price'], 2);
                     }
                 }
             }
