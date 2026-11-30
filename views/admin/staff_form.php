@@ -247,7 +247,7 @@ foreach ($hierarchicalModules as $m) {
                                 $isAssigned = in_array($cid, $staffConcerns ?? [], true);
                                 ?>
                                 <div class="col-12 col-md-6 col-lg-4">
-                                    <div class="card h-100 border rounded-3 p-3 concern-select-card <?= $isAssigned ? 'border-primary bg-primary bg-opacity-10' : 'bg-light bg-opacity-25' ?>" style="cursor: pointer;" onclick="toggleConcernCard(event, <?= $cid ?>)">
+                                    <div class="card h-100 border rounded-3 p-3 concern-select-card <?= $isAssigned ? 'border-primary bg-primary-subtle' : 'bg-light bg-opacity-25' ?>" style="cursor: pointer;" onclick="toggleConcernCard(event, <?= $cid ?>)">
                                         <div class="form-check d-flex align-items-start gap-2">
                                             <input class="form-check-input concern-checkbox mt-1" type="checkbox" name="concerns[]" value="<?= $cid ?>" id="concern_<?= $cid ?>" <?= $isAssigned ? 'checked' : '' ?> data-concern-name="<?= e($concern['name']) ?>" data-concern-code="<?= e($concern['code']) ?>" onchange="syncDefaultConcernOptions()">
                                             <label class="form-check-label w-100" for="concern_<?= $cid ?>" style="cursor: pointer;">
@@ -964,12 +964,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if (cb.checked) {
                 checkedIds.push(parseInt(cb.value));
                 if (card) {
-                    card.classList.add('border-primary', 'bg-primary', 'bg-opacity-10');
+                    card.classList.add('border-primary', 'bg-primary-subtle');
                     card.classList.remove('bg-light', 'bg-opacity-25');
                 }
             } else {
                 if (card) {
-                    card.classList.remove('border-primary', 'bg-primary', 'bg-opacity-10');
+                    card.classList.remove('border-primary', 'bg-primary-subtle');
                     card.classList.add('bg-light', 'bg-opacity-25');
                 }
             }

@@ -67,23 +67,26 @@
                                     <?php if (hasPermission('roles', 'view')): ?>
                                     <a href="<?= url('admin/roles/view/' . $r['id']) ?>"
                                        class="btn btn-sm btn-outline-info"
-                                       title="View Role">
-                                        <i class="bi bi-eye me-1"></i>View
+                                       title="View Role"
+                                       aria-label="View Role">
+                                        <i class="bi bi-eye"></i>
                                     </a>
                                     <?php endif; ?>
                                     <?php if (hasPermission('roles', 'edit')): ?>
                                     <a href="<?= url('admin/roles/edit/' . $r['id']) ?>"
                                        class="btn btn-sm btn-outline-secondary"
-                                       title="Edit Role">
-                                        <i class="bi bi-pencil me-1"></i>Edit
+                                       title="Edit Role"
+                                       aria-label="Edit Role">
+                                        <i class="bi bi-pencil"></i>
                                     </a>
                                     <?php endif; ?>
                                     <?php if (hasPermission('roles', 'delete')): ?>
                                     <button type="button"
                                             class="btn btn-sm btn-outline-danger"
                                             title="Delete Role"
+                                            aria-label="Delete Role"
                                             onclick="openDeleteRoleModal(<?= (int)$r['id'] ?>, <?= htmlspecialchars(json_encode((string)$r['name']), ENT_QUOTES, 'UTF-8') ?>)">
-                                        <i class="bi bi-trash me-1"></i>Delete
+                                        <i class="bi bi-trash"></i>
                                     </button>
                                     <?php endif; ?>
                                 </div>
