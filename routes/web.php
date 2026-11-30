@@ -277,7 +277,7 @@ class Router {
         $this->post('allmodules/purchases/mapping/draft/item/{id}/generate-qr', 'AllmodulesController', 'generateThirdPartyMappingDraftQr', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchase_mapping', 'edit']]);
         $this->post('allmodules/purchases/mapping/draft/{id}/generate-all-qr', 'AllmodulesController', 'generateAllThirdPartyMappingDraftQrs', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchase_mapping', 'edit']]);
         $this->post('api/purchases/mapping/add-to-stock', 'AllmodulesController', 'ajaxAddMappingStockToInventory', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchase_mapping', 'edit']]);
-        $this->post('api/purchases/mapping/ensure-draft', 'AllmodulesController', 'ajaxEnsurePurchaseMappingDraft', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchases', 'create']]);
+        $this->post('api/purchases/mapping/ensure-draft', 'AllmodulesController', 'ajaxEnsurePurchaseMappingDraft', ['AuthMiddleware']);
         $this->get('api/purchases/mapping/draft/{id}/items', 'AllmodulesController', 'ajaxPurchaseMappingDraftItems', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchases', 'view']]);
         $this->post('purchases/mapping/add-to-stock', 'AllmodulesController', 'ajaxAddMappingStockToInventory', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchase_mapping', 'edit']]);
 

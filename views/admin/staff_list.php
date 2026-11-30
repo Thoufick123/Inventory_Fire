@@ -228,7 +228,7 @@ if (empty($currentDept)) $currentDept = 'all';
                                     </td>
                                     <td>
                                         <div class="fw-semibold text-dark">
-                                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1 me-1">
+                                            <span class="badge px-2 py-1 me-1" style="background-color:#6f42c1;color:#fff;border:1px solid #6f42c1;">
                                                 <i class="bi bi-shield-check me-1"></i><?= e($s['role_name'] ?? 'Unassigned') ?>
                                             </span>
                                             <?php if (!empty($s['staff_role'])): ?>

@@ -880,14 +880,8 @@ class QrGenerationService {
                 [$batchCode, $itemId]
             );
 
-            // Move roll directly to purchased stock upon QR generation and ensure seller_rolls sync
+            // Ensure seller_rolls sync for fabric rolls (stock is added later via Add to Stock)
             if ($source === self::SOURCE_FABRIC) {
-                $curUserId = (session_status() === PHP_SESSION_ACTIVE && class_exists('Auth') && Auth::check()) ? Auth::id() : null;
-                Database::execute(
-                    "UPDATE qr_generations SET stock_added = 1, stock_added_at = NOW(), stock_added_by = ? WHERE id = ?",
-                    [$curUserId, $generationId]
-                );
-
                 $rollNumber = trim((string)($item['roll_number'] ?: 'ROLL #1'));
                 $startCode = !empty($codes[0]['code']) ? (string)$codes[0]['code'] : '';
                 $endCode = !empty($codes[count($codes) - 1]['code']) ? (string)$codes[count($codes) - 1]['code'] : $startCode;
@@ -1191,14 +1185,8 @@ class QrGenerationService {
                 );
             }
 
-            // Move roll directly to purchased stock upon QR generation
+            // Create or link seller_rolls record for fabric rolls (stock is added later via Add to Stock)
             if ($source === self::SOURCE_FABRIC) {
-                $curUserId = (session_status() === PHP_SESSION_ACTIVE && class_exists('Auth') && Auth::check()) ? Auth::id() : null;
-                Database::execute(
-                    "UPDATE qr_generations SET stock_added = 1, stock_added_at = NOW(), stock_added_by = ? WHERE id = ?",
-                    [$curUserId, $generationId]
-                );
-
                 // Create or link seller_rolls record
                 try {
                     $rollNumber = trim((string)($item['roll_code'] ?: ($codes[0]['code'] ?? 'ROLL-1')));
@@ -1226,27 +1214,6 @@ class QrGenerationService {
                         );
                     }
                 } catch (\Throwable $e) {}
-
-                // Increase warehouse stock
-                if ($variantId > 0 && class_exists('StockService')) {
-                    $warehouse = Database::fetchOne("SELECT id FROM warehouses WHERE is_active = 1 ORDER BY id ASC LIMIT 1")
-                        ?: Database::fetchOne("SELECT id FROM warehouses ORDER BY id ASC LIMIT 1");
-                    $warehouseId = $warehouse ? (int)$warehouse['id'] : 1;
-                    try {
-                        StockService::increase(
-                            $variantId,
-                            'WAREHOUSE',
-                            $warehouseId,
-                            'AVAILABLE',
-                            (float)($item['quantity'] ?: 1),
-                            'INWARD',
-                            'QR_BATCH',
-                            $generationId,
-                            $curUserId,
-                            "QR batch {$batchCode} — fabric roll credited to purchased stock"
-                        );
-                    } catch (\Throwable $e) {}
-                }
             }
 
             Database::commit();
