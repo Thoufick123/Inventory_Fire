@@ -6113,6 +6113,18 @@ class AllmodulesController {
                 ];
             }
 
+            if (strtoupper((string)($item['item_type'] ?? '')) === 'FABRIC_ROLL') {
+                Database::rollback();
+                $result = QrGenerationService::generateMappingBatch($itemId, QrGenerationService::SOURCE_FABRIC, [
+                    'notes' => 'Fabric roll ' . ($item['item_name'] ?? ''),
+                ]);
+                return [
+                    'created'       => true,
+                    'generation_id' => (int)$result['generation_id'],
+                    'batch_code'    => $result['batch_code'],
+                ];
+            }
+
             $result = QrGenerationService::generateCatalogQrs([
                 'product_id' => (int)$item['product_id'],
                 'variant_id' => (int)$item['variant_id'],

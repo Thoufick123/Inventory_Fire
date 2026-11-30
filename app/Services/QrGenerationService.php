@@ -1068,14 +1068,18 @@ class QrGenerationService {
                 $codes[] = ['code' => $code, 'sequence' => $seq, 'status' => 'ACTIVE'];
             }
         } else {
-            // Fabric roll: 1 unique Month+Year QR per roll (regardless of roll quantity)
-            $qrPrefix = 'FB' . date('my');
-            $padLen = 4;
+            // Fabric roll: 1 unique QR per roll formatted from Fabric Name + Month & Year (no category/supplier/brand)
+            $fabricAlpha = preg_replace('/[^A-Z]/', '', strtoupper((string)($item['item_name'] ?? '')));
+            $fabricCode = substr($fabricAlpha, 0, 4);
+            if ($fabricCode === '') {
+                $fabricCode = 'FAB';
+            }
+            $qrPrefix = $fabricCode . '-' . date('my') . '-';
             $seq = self::nextSequence($qrPrefix);
-            $code = sprintf('%s%0' . $padLen . 'd', $qrPrefix, $seq);
+            $code = $qrPrefix . str_pad((string)$seq, 4, '0', STR_PAD_LEFT);
             while (Database::fetchOne("SELECT id FROM qr_generation_items WHERE qr_code = ?", [$code])) {
                 $seq++;
-                $code = sprintf('%s%0' . $padLen . 'd', $qrPrefix, $seq);
+                $code = $qrPrefix . str_pad((string)$seq, 4, '0', STR_PAD_LEFT);
             }
             $codes[] = ['code' => $code, 'sequence' => $seq, 'status' => 'ACTIVE'];
         }
