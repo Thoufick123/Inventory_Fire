@@ -436,37 +436,62 @@ class QrGenerationService {
             );
         }
 
-        // Form Prefix
-        $catCode = $product['category_code'] ?: self::extractCode($product['category_name'] ?? '', 3);
-        $subcatCode = $product['subcategory_code'] ?: self::extractCode($product['subcategory_name'] ?? '', 3);
-        $subSubcatCode = $product['sub_subcategory_code'] ?: self::extractCode($product['sub_subcategory_name'] ?? '', 3);
+        // Resolve category hierarchy from product or passed mapping/third-party metadata
+        $catName = trim((string)($data['category_name'] ?? ($product['category_name'] ?? '')));
+        $subcatName = trim((string)($data['subcategory_name'] ?? ($product['subcategory_name'] ?? '')));
+        $subSubcatName = trim((string)($data['sub_subcategory_name'] ?? ($product['sub_subcategory_name'] ?? '')));
+
+        $catCode = trim((string)($data['category_code'] ?? ($product['category_code'] ?? '')));
+        if ($catCode === '' && $catName !== '') {
+            $catCode = self::extractCode($catName, 3);
+        }
+        $subcatCode = trim((string)($data['subcategory_code'] ?? ($product['subcategory_code'] ?? '')));
+        if ($subcatCode === '' && $subcatName !== '') {
+            $subcatCode = self::extractCode($subcatName, 3);
+        }
+        $subSubcatCode = trim((string)($data['sub_subcategory_code'] ?? ($product['sub_subcategory_code'] ?? '')));
+        if ($subSubcatCode === '' && $subSubcatName !== '') {
+            $subSubcatCode = self::extractCode($subSubcatName, 3);
+        }
 
         $prefixParts = [$brandCode];
-        if ($catCode) $prefixParts[] = $catCode;
-        if ($subcatCode) $prefixParts[] = $subcatCode;
-        if ($subSubcatCode) $prefixParts[] = $subSubcatCode;
+        if ($catCode !== '') $prefixParts[] = strtoupper($catCode);
+        if ($subcatCode !== '') $prefixParts[] = strtoupper($subcatCode);
+        if ($subSubcatCode !== '') $prefixParts[] = strtoupper($subSubcatCode);
+        if (count($prefixParts) === 1) {
+            $prefixParts[] = 'GEN';
+        }
 
-        $permanentVariantQr = '';
+        $variantCode = '';
         if ($variant) {
-            $permanentVariantQr = strtoupper(trim((string)($variant['qr_code'] ?: ($variant['variant_code'] ?? ''))));
-            if ($permanentVariantQr === '' && class_exists('VariantService')) {
-                $permanentVariantQr = VariantService::generateNextVariantCode();
+            $variantCode = strtoupper(trim((string)($variant['variant_code'] ?? '')));
+            if ($variantCode === '' && class_exists('VariantService')) {
+                $variantCode = VariantService::generateNextVariantCode();
                 Database::execute(
-                    "UPDATE product_variants SET variant_code = COALESCE(NULLIF(variant_code, ''), ?), qr_code = ? WHERE id = ?",
-                    [$permanentVariantQr, $permanentVariantQr, $variantId]
+                    "UPDATE product_variants SET variant_code = ? WHERE id = ?",
+                    [$variantCode, $variantId]
                 );
             }
         }
 
-        if ($permanentVariantQr !== '') {
-            $qrPrefix = $permanentVariantQr;
+        if ($variantCode !== '') {
+            $qrPrefix = $brandCode . '-' . $variantCode;
         } else {
             $qrPrefix = implode('-', $prefixParts);
         }
 
         $quantity = max(1, min(1000, (int)($data['quantity'] ?? 1)));
-        $mrp = $variant ? (float)$variant['mrp'] : 0.00;
-        $sellingPrice = $variant ? (float)$variant['selling_price'] : 0.00;
+        $mrp = (float)($data['mrp'] ?? 0);
+        if ($mrp <= 0 && $variant) {
+            $mrp = (float)($variant['mrp'] ?? 0);
+        }
+        $sellingPrice = (float)($data['selling_price'] ?? 0);
+        if ($sellingPrice <= 0 && $variant) {
+            $sellingPrice = (float)($variant['selling_price'] ?? 0);
+        }
+        $colorName = trim((string)($data['color_name'] ?? ($variant['color_name'] ?? '')));
+        $designName = trim((string)($data['design_name'] ?? ($variant['design_name'] ?? ($product['name'] ?? ''))));
+        $sizeName = trim((string)($data['size_name'] ?? ($variant['size_name'] ?? '')));
 
         $batchCode = self::generateBatchCode();
 
@@ -492,20 +517,20 @@ class QrGenerationService {
                     self::SOURCE_THIRD_PARTY,
                     $concernId,
                     $brandName,
-                    $product['category_id'],
-                    $product['subcategory_id'],
-                    $product['sub_subcategory_id'],
-                    $product['category_name'],
-                    $product['subcategory_name'],
-                    $product['sub_subcategory_name'],
+                    !empty($data['category_id']) ? (int)$data['category_id'] : $product['category_id'],
+                    !empty($data['subcategory_id']) ? (int)$data['subcategory_id'] : $product['subcategory_id'],
+                    !empty($data['sub_subcategory_id']) ? (int)$data['sub_subcategory_id'] : $product['sub_subcategory_id'],
+                    $catName !== '' ? $catName : null,
+                    $subcatName !== '' ? $subcatName : null,
+                    $subSubcatName !== '' ? $subSubcatName : null,
                     $productId,
                     $variantId,
                     $variant['color_id'] ?? null,
                     $variant['design_id'] ?? null,
                     $variant['size_id'] ?? null,
-                    $variant['color_name'] ?? null,
-                    $variant['design_name'] ?? null,
-                    $variant['size_name'] ?? null,
+                    $colorName !== '' ? $colorName : null,
+                    $designName !== '' ? $designName : null,
+                    $sizeName !== '' ? $sizeName : null,
                     $mrp,
                     $sellingPrice,
                     $quantity,
@@ -517,34 +542,49 @@ class QrGenerationService {
             $generationId = (int)Database::lastInsertId();
 
             $generatedCodes = [];
-            $insertItemStmt = Database::getInstance()->prepare(
-                "INSERT INTO qr_generation_items (generation_id, qr_code, sequence_num, status) VALUES (?, ?, ?, 'ACTIVE')"
-            );
+            $qrItemColumns = array_column(Database::fetchAll("SHOW COLUMNS FROM qr_generation_items"), 'Field');
+            $insertColumns = ['generation_id', 'qr_code', 'sequence_num', 'status', 'variant_id', 'size_name', 'color_name', 'design_name', 'mrp', 'selling_price'];
+            if (in_array('item_code', $qrItemColumns, true)) {
+                $insertColumns[] = 'item_code';
+            }
+            if (in_array('sequence_number', $qrItemColumns, true)) {
+                $insertColumns[] = 'sequence_number';
+            }
+            $insertSql = "INSERT INTO qr_generation_items (`" . implode('`, `', $insertColumns) . "`) VALUES ("
+                . implode(', ', array_fill(0, count($insertColumns), '?')) . ")";
+            $insertItemStmt = Database::getInstance()->prepare($insertSql);
 
-            if ($permanentVariantQr !== '') {
-                $existingQrItem = Database::fetchOne(
-                    "SELECT id FROM qr_generation_items WHERE qr_code = ? LIMIT 1",
-                    [$permanentVariantQr]
-                );
-                if (!$existingQrItem) {
-                    $insertItemStmt->execute([$generationId, $permanentVariantQr, 1]);
-                }
-                $generatedCodes[] = $permanentVariantQr;
-            } else {
-                for ($i = 0; $i < $quantity; $i++) {
-                    $currSeq = $startSeq + $i;
+            for ($i = 0; $i < $quantity; $i++) {
+                $currSeq = $startSeq + $i;
+                $seqStr = str_pad((string)$currSeq, 4, '0', STR_PAD_LEFT);
+                $qrCode = $qrPrefix . '-' . $seqStr;
+
+                while (Database::fetchOne("SELECT id FROM qr_generation_items WHERE qr_code = ?", [$qrCode])) {
+                    $currSeq++;
                     $seqStr = str_pad((string)$currSeq, 4, '0', STR_PAD_LEFT);
                     $qrCode = $qrPrefix . '-' . $seqStr;
-
-                    while (Database::fetchOne("SELECT id FROM qr_generation_items WHERE qr_code = ?", [$qrCode])) {
-                        $currSeq++;
-                        $seqStr = str_pad((string)$currSeq, 4, '0', STR_PAD_LEFT);
-                        $qrCode = $qrPrefix . '-' . $seqStr;
-                    }
-
-                    $insertItemStmt->execute([$generationId, $qrCode, $currSeq]);
-                    $generatedCodes[] = $qrCode;
                 }
+
+                $insertParams = [
+                    $generationId,
+                    $qrCode,
+                    $currSeq,
+                    'ACTIVE',
+                    $variantId ?: null,
+                    $sizeName !== '' ? $sizeName : null,
+                    $colorName !== '' ? $colorName : null,
+                    $designName !== '' ? $designName : null,
+                    $mrp,
+                    $sellingPrice,
+                ];
+                if (in_array('item_code', $qrItemColumns, true)) {
+                    $insertParams[] = $qrCode;
+                }
+                if (in_array('sequence_number', $qrItemColumns, true)) {
+                    $insertParams[] = $currSeq;
+                }
+                $insertItemStmt->execute($insertParams);
+                $generatedCodes[] = $qrCode;
             }
 
             if ($variantId > 0 && !empty($generatedCodes[0])) {
@@ -1880,6 +1920,11 @@ class QrGenerationService {
                 throw new RuntimeException('Unable to resolve a stock variant for this item.');
             }
             Database::execute("UPDATE production_purchase_items SET variant_id = ? WHERE id = ?", [$variantId, $itemId]);
+        }
+        if ($variantId > 0) {
+            Database::execute("UPDATE qr_generations SET variant_id = COALESCE(variant_id, ?) WHERE id = ?", [$variantId, $generationId]);
+            Database::execute("UPDATE qr_generation_items SET variant_id = COALESCE(variant_id, ?) WHERE generation_id = ?", [$variantId, $generationId]);
+            Database::execute("UPDATE third_party_mapping_items SET variant_id = COALESCE(variant_id, ?) WHERE qr_generation_id = ?", [$variantId, $generationId]);
         }
 
         $warehouse = Database::fetchOne("SELECT id FROM warehouses WHERE is_active = 1 ORDER BY id ASC LIMIT 1")
