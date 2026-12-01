@@ -2045,7 +2045,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         $isFabricRollLabel = strtoupper((string)($item['item_type'] ?? '')) === 'FABRIC_ROLL';
                         foreach ($batchQrItems as $qIdx => $q):
                             $rollMonthYear = date('M Y', strtotime((string)($q['created_at'] ?? ($bill['invoice_date'] ?? 'now'))));
-                            $cardQrCode = $itemVarCode !== '' ? $itemVarCode : (string)($q['qr_code'] ?? ''); ?>
+                            $cardQrCode = (!$isFabricRollLabel && $itemVarCode !== '') ? $itemVarCode : (string)($q['qr_code'] ?? ''); ?>
                         <div class="col-xl-3 col-lg-4 col-md-6">
                             <div class="card h-100 border border-light-subtle shadow-sm qr-label-card"
                                  style="border-radius: 12px; overflow: hidden; background: #fff;"
@@ -2079,8 +2079,8 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <?php if ($isFabricRollLabel): ?>
                                         <div class="d-flex flex-column align-items-center justify-content-center py-2 my-auto">
                                             <div class="panel-qr-canvas p-1 bg-white border rounded" data-code="<?= e($q['qr_code']) ?>" style="width: 96px; height: 96px; display: flex; align-items: center; justify-content: center;"></div>
-                                            <div class="font-monospace fw-bold text-dark mt-2 qr-lbl-code" style="font-size: 13px; letter-spacing: 0.5px;"><?= e($rollMonthYear) ?></div>
-                                            <div class="font-monospace fw-semibold text-primary mt-1" style="font-size: 11px;">VID: #<?= $itemVarId ?></div>
+                                            <div class="font-monospace fw-bold text-dark mt-2 qr-lbl-code" style="font-size: 12px; letter-spacing: 0.4px;"><?= e($q['qr_code']) ?></div>
+                                            <div class="font-monospace fw-semibold text-secondary mt-0.5" style="font-size: 11px;"><?= e($rollMonthYear) ?> &middot; <span class="text-primary"><?= e($itemVarCode !== '' ? $itemVarCode : ('VID: #' . $itemVarId)) ?></span></div>
                                         </div>
                                     <?php else: ?>
                                         <div>
@@ -2546,7 +2546,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const isRollOnly = (d.itemType || '').toUpperCase() === 'FABRIC_ROLL';
         const qrPx = Math.max(40, Math.min(76, cfg.qrSize * 16));
         const html = isRollOnly
-            ? `<div style="width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1mm;box-sizing:border-box;padding:1.5mm;"><div class="tsc-qr-target" data-code="${(d.qrCode || '').replace(/"/g, '&quot;')}" data-qr-px="${qrPx}"></div><div style="font-family:monospace;font-weight:700;font-size:9pt;color:#000;letter-spacing:0.4px;">${(d.monthYear || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div><div style="font-family:monospace;font-weight:700;font-size:7.5pt;color:#000;">${(d.vid || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div></div>`
+            ? `<div style="width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.8mm;box-sizing:border-box;padding:1.5mm;"><div class="tsc-qr-target" data-code="${(d.qrCode || '').replace(/"/g, '&quot;')}" data-qr-px="${qrPx}"></div><div style="font-family:monospace;font-weight:700;font-size:8pt;color:#000;letter-spacing:0.3px;">${(d.qrCode || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div><div style="font-family:monospace;font-weight:700;font-size:7pt;color:#000;">${(d.monthYear || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')} &middot; ${(d.vid || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div></div>`
             : renderTscStickerHtml(cfg, {
                 concern: d.concern || <?= json_encode($billConcernName) ?>,
                 brand: d.brand || '',
@@ -2687,10 +2687,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 const fontPt = Math.max(5.5, 4.2 + cfg.fontSize * 1.0);
                 if (isRollOnly) {
                     return `
-                        <div class="sticker" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1mm;padding:1.2mm;">
+                        <div class="sticker" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.8mm;padding:1.2mm;">
                             ${qrSrc ? `<img src="${qrSrc}" style="width:${qrMm}mm;height:${qrMm}mm;display:block;">` : ''}
-                            <div style="font-family:monospace;font-weight:700;font-size:${Math.max(6.5, fontPt)}pt;color:#0f172a;letter-spacing:0.4px;text-align:center;">${esc(d.monthYear || '')}</div>
-                            <div style="font-family:monospace;font-weight:700;font-size:${Math.max(5.5, fontPt - 1)}pt;color:#0f172a;text-align:center;">${esc(d.vid || '')}</div>
+                            <div style="font-family:monospace;font-weight:700;font-size:${Math.max(6, fontPt - 0.5)}pt;color:#0f172a;letter-spacing:0.3px;text-align:center;">${esc(d.qrCode || '')}</div>
+                            <div style="font-family:monospace;font-weight:700;font-size:${Math.max(5.5, fontPt - 1)}pt;color:#0f172a;text-align:center;">${esc(d.monthYear || '')} &middot; ${esc(d.vid || '')}</div>
                         </div>
                     `;
                 }
