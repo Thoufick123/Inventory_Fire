@@ -189,18 +189,6 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
 }
 </style>
 
-<!-- Top Breadcrumbs matching Reference -->
-<div class="mb-3">
-    <nav aria-label="breadcrumb">
-        <ol class="breadcrumb mb-1 small fw-semibold">
-            <li class="breadcrumb-item"><a href="<?= url('/') ?>" class="text-decoration-none text-muted">Home</a></li>
-            <li class="breadcrumb-item"><a href="<?= url('production/inventory') ?>" class="text-decoration-none text-muted">Warehouse</a></li>
-            <li class="breadcrumb-item"><a href="<?= url('production/inventory') ?>" class="text-decoration-none text-muted">Stock Ledger</a></li>
-            <li class="breadcrumb-item active font-monospace text-primary" aria-current="page"><?= e($primarySkuDisplay) ?></li>
-        </ol>
-    </nav>
-</div>
-
 <!-- Stock by Warehouse Location Banner matching Reference -->
 <div class="card border-0 shadow-sm mb-4" style="border-radius: 12px;">
     <div class="card-body p-3">

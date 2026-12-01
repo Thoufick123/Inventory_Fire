@@ -23391,8 +23391,14 @@ class AllmodulesController {
         }
 
         $priceChangeLogs = self::fetchPriceChangeLogs($batchVariantIds ?? []);
+        $batchPrimarySku = $first['variant_code'] ?? $first['product_name'] ?? 'Batch';
         Response::view('allmodules.inventory.batch', [
             'pageTitle'           => 'QC Batch #' . $id . ' — Inventory Detail',
+            'breadcrumb'          => [
+                ['label' => 'Warehouse', 'url' => url('allmodules/inventory')],
+                ['label' => 'Stock Ledger', 'url' => url('allmodules/inventory')],
+                ['label' => $batchPrimarySku],
+            ],
             'activeModule'        => 'production',
             'priceChangeLogs'     => $priceChangeLogs,
             'activeMenu'          => 'prod-inventory',
@@ -23805,6 +23811,11 @@ class AllmodulesController {
 
         Response::view('allmodules.inventory.batch', [
             'pageTitle'           => 'Stock Ledger — ' . $skuDisplay,
+            'breadcrumb'          => [
+                ['label' => 'Warehouse', 'url' => url('allmodules/inventory')],
+                ['label' => 'Stock Ledger', 'url' => url('allmodules/inventory')],
+                ['label' => $skuDisplay],
+            ],
             'activeModule'        => 'warehouse',
             'priceChangeLogs'     => $priceChangeLogs,
             'activeMenu'          => 'wh-stock',
@@ -24689,8 +24700,14 @@ class AllmodulesController {
             }
 
             $priceChangeLogs = self::fetchPriceChangeLogs($tpVariantIds, !empty($supplyItem['catalog_product_id']) ? (int)$supplyItem['catalog_product_id'] : null);
+            $tpPrimarySku = $supplyItem['product_sku'] ?? ('TP-' . $supplyItemId);
             Response::view('allmodules.inventory.batch', [
                 'pageTitle'           => 'Purchase #TP-' . $supplyItemId . ' — Inventory Detail',
+                'breadcrumb'          => [
+                    ['label' => 'Warehouse', 'url' => url('allmodules/inventory')],
+                    ['label' => 'Stock Ledger', 'url' => url('allmodules/inventory')],
+                    ['label' => $tpPrimarySku],
+                ],
                 'activeModule'        => 'production',
                 'priceChangeLogs'     => $priceChangeLogs,
                 'activeMenu'          => 'prod-inventory',
