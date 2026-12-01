@@ -1765,12 +1765,31 @@ function processScannedRollCode(rawCode) {
     }
     if (!matchedRoll) {
         matchedRoll = availableSellerRolls.find(roll => [
+            roll.variant_code,
+            roll.variant_qr_code,
+            roll.variant_id ? ('V' + String(roll.variant_id).padStart(4, '0')) : '',
             roll.qr_code,
             roll.roll_number,
             roll.start_code,
             roll.end_code,
             roll.id
         ].some(value => String(value || '').trim().toUpperCase() === code));
+        if (matchedRoll && Array.isArray(matchedRoll.pieces) && matchedRoll.pieces.length > 0) {
+            const usedOnPage = new Set();
+            document.querySelectorAll('.program-roll-card').forEach(c => {
+                if (c.dataset.isScanned === 'true') {
+                    const cId = c.id.match(/\d+$/)?.[0];
+                    const allocInp = document.getElementById('roll_allocated_qrs_' + cId);
+                    if (allocInp && allocInp.value) {
+                        allocInp.value.split(',').forEach(s => {
+                            const t = s.trim().toUpperCase();
+                            if (t) usedOnPage.add(t);
+                        });
+                    }
+                }
+            });
+            matchedPiece = matchedRoll.pieces.find(p => p.status === 'AVAILABLE' && !usedOnPage.has(String(p.code || '').toUpperCase())) || null;
+        }
     }
 
     if (!matchedRoll) {
