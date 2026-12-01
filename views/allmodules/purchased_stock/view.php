@@ -47,7 +47,17 @@
                 <div class="text-muted small fw-semibold">ITEM / MATERIAL NAME</div>
                 <div class="fw-bold fs-6 text-dark mt-1"><?= e($stock['item_name']) ?></div>
                 <div class="small text-muted mt-1">
-                    <?php if (!empty($stock['roll_number'])): ?>
+                    <?php
+                        $sumVarId = (int)($stock['variant_id'] ?? 0);
+                        $sumVarCode = trim((string)($stock['variant_code'] ?? ''));
+                        if ($sumVarCode === '' && $sumVarId > 0) {
+                            $sumVarCode = 'V' . str_pad((string)$sumVarId, 4, '0', STR_PAD_LEFT);
+                        }
+                    ?>
+                    <?php if ($sumVarCode !== ''): ?>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle me-1 font-monospace">Variant ID: <?= e($sumVarCode) ?> (#<?= $sumVarId ?>)</span>
+                    <?php endif; ?>
+                    <?php if (!empty($stock['roll_number']) && empty($sumVarCode)): ?>
                         <span class="badge bg-light text-dark border me-1"><?= e($stock['roll_number']) ?></span>
                     <?php endif; ?>
                     <?php if (!empty($stock['color_name'])): ?>
@@ -151,12 +161,18 @@
                     $stock['subcategory_name'] ?? '',
                     $stock['sub_subcategory_name'] ?? '',
                 ]);
-                $defaultProductLine = !empty($catParts) ? implode(' - ', $catParts) : ($stock['item_name'] ?? 'PRODUCT');
+                $defaultProductLine = !empty($stock['item_name']) ? $stock['item_name'] : (!empty($catParts) ? implode(' - ', $catParts) : 'PRODUCT');
             ?>
             <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-3" id="qrCardsContainer">
                 <?php foreach ($items as $idx => $item): ?>
                     <?php if ($isThirdParty): ?>
                         <?php
+                            $itemVarId = (int)($item['variant_id'] ?? ($stock['variant_id'] ?? 0));
+                            $itemVarCode = trim((string)($item['variant_code'] ?? ($stock['variant_code'] ?? '')));
+                            if ($itemVarCode === '' && $itemVarId > 0) {
+                                $itemVarCode = 'V' . str_pad((string)$itemVarId, 4, '0', STR_PAD_LEFT);
+                            }
+                            $cardQrCode = $itemVarCode !== '' ? $itemVarCode : (string)$item['qr_code'];
                             $itemMrp = (float)($item['mrp'] ?? 0) > 0 ? (float)$item['mrp'] : (float)($stock['mrp'] ?? 0);
                             $itemSell = (float)($item['selling_price'] ?? 0) > 0 ? (float)$item['selling_price'] : (float)($stock['selling_price'] ?? 0);
                             $itemSize = trim((string)($item['size_name'] ?? '') ?: (string)($stock['size_name'] ?? ''));
@@ -164,7 +180,7 @@
                             $attrText = implode(' / ', array_filter([$itemSize, $itemColor]));
                             $labelNo = $idx + 1;
                         ?>
-                        <div class="col qr-card-item" data-code="<?= strtolower(e($item['qr_code'])) ?>">
+                        <div class="col qr-card-item" data-code="<?= strtolower(e($cardQrCode . ' ' . $item['qr_code'])) ?>">
                             <div class="card h-100 border border-light-subtle shadow-sm" style="border-radius: 12px; overflow: hidden; background: #fff;">
                                 <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
                                     <span class="small fw-bold text-secondary">Label #<?= $labelNo ?> of <?= $totalLabels ?></span>
@@ -183,8 +199,10 @@
                                         </div>
                                         <div class="d-flex justify-content-center align-items-center gap-3 py-1">
                                             <div class="d-flex flex-column align-items-center flex-shrink-0">
-                                                <div class="qr-canvas-holder p-1 bg-white border rounded shadow-xs" id="qr-canvas-<?= (int)$item['id'] ?>" data-code="<?= e($item['qr_code']) ?>" data-size="76" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
-                                                <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 11px; letter-spacing: 0.3px;"><?= e($item['qr_code']) ?></div>
+                                                <div class="qr-canvas-holder p-1 bg-white border rounded shadow-xs" id="qr-canvas-<?= (int)$item['id'] ?>" data-code="<?= e($cardQrCode) ?>" data-size="76" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
+                                                <?php if ($itemVarCode !== ''): ?>
+                                                    <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 11px; letter-spacing: 0.3px;"><?= e($itemVarCode) ?></div>
+                                                <?php endif; ?>
                                             </div>
                                             <div class="min-w-0 text-start">
                                                 <div class="fw-bolder text-truncate text-uppercase" style="font-size: 13.5px; letter-spacing: 0.3px; color: #881337;">
@@ -211,7 +229,7 @@
                                     </div>
                                     <div class="d-flex align-items-center justify-content-end gap-1 pt-2 mt-2 border-top no-print">
                                         <div class="btn-group btn-group-sm">
-                                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyQrCode('<?= e($item['qr_code']) ?>', this)" title="Copy QR Code">
+                                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyQrCode('<?= e($cardQrCode) ?>', this)" title="Copy QR Code">
                                                 <i class="bi bi-clipboard"></i>
                                             </button>
                                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="printSingleQrCard(this)" title="Print Label">

@@ -29148,12 +29148,16 @@ class AllmodulesController {
         $genId = (int)$id;
         $stock = Database::fetchOne("
             SELECT qrg.id AS generation_id, qrg.batch_code, qrg.qr_source, qrg.quantity AS qr_quantity,
-                   qrg.stock_added, qrg.stock_added_at, qrg.brand_name,
+                   qrg.stock_added, qrg.stock_added_at,
+                   COALESCE(NULLIF(mi.brand_name, ''), NULLIF(b.name, ''), NULLIF(qrg.brand_name, '')) AS brand_name,
+                   COALESCE(NULLIF(qrg.product_id, 0), NULLIF(ppi.product_id, 0), NULLIF(mi.product_id, 0), 0) AS product_id,
+                   COALESCE(NULLIF(qrg.variant_id, 0), NULLIF(ppi.variant_id, 0), NULLIF(mi.variant_id, 0), 0) AS variant_id,
+                   pv.variant_code, pv.qr_code AS variant_qr_code,
                    COALESCE(NULLIF(qrg.color_name, ''), ppi.color, mi.color) AS color_name,
                    COALESCE(NULLIF(qrg.design_name, ''), ppi.design_name, mi.item_name) AS design_name,
                    COALESCE(NULLIF(qrg.size_name, ''), ppi.size, mi.size) AS size_name,
-                   qrg.mrp,
-                   COALESCE(NULLIF(qrg.selling_price, 0), ppi.unit_price, mi.selling_price) AS selling_price,
+                   COALESCE(NULLIF(qrg.mrp, 0), NULLIF(pv.mrp, 0), NULLIF(ppi.mrp, 0), NULLIF(mi.mrp, 0), 0) AS mrp,
+                   COALESCE(NULLIF(qrg.selling_price, 0), NULLIF(pv.selling_price, 0), NULLIF(ppi.selling_price, 0), NULLIF(mi.selling_price, 0), NULLIF(ppi.unit_price, 0), 0) AS selling_price,
                    COALESCE(ppi.unit_price, mi.unit_price) AS purchase_price,
                    qrg.notes, qrg.qr_prefix,
                    COALESCE(ppi.id, mi.id) AS item_id,
@@ -29175,9 +29179,9 @@ class AllmodulesController {
                    COALESCE(pp.invoice_number, mb.invoice_number) AS invoice_number,
                    COALESCE(s.name, mb_s.name) AS seller_name,
                    COALESCE(s.company, mb_s.company, qrg.brand_name) AS seller_company,
-                   COALESCE(qrg.category_name, tpc.name, c.name, mi_c.name) AS category_name,
-                   COALESCE(qrg.subcategory_name, tpsc.name, sc.name, mi_sc.name) AS subcategory_name,
-                   COALESCE(qrg.sub_subcategory_name, tpssc.name, ssc.name, mi_ssc.name) AS sub_subcategory_name,
+                   COALESCE(NULLIF(qrg.category_name, ''), tpc.name, mi_tpc.name, c.name, mi_c.name) AS category_name,
+                   COALESCE(NULLIF(qrg.subcategory_name, ''), tpsc.name, mi_tpsc.name, sc.name, mi_sc.name) AS subcategory_name,
+                   COALESCE(NULLIF(qrg.sub_subcategory_name, ''), tpssc.name, mi_tpssc.name, ssc.name, mi_ssc.name) AS sub_subcategory_name,
                    c_con.name AS concern_name,
                    u.full_name AS stock_added_by_name
             FROM qr_generations qrg
@@ -29186,6 +29190,9 @@ class AllmodulesController {
             LEFT JOIN production_purchases pp ON pp.id = ppi.purchase_id
             LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
             LEFT JOIN third_party_mapping_bills mb ON mb.id = mi.mapping_bill_id
+            LEFT JOIN products p ON p.id = COALESCE(NULLIF(qrg.product_id, 0), NULLIF(ppi.product_id, 0), NULLIF(mi.product_id, 0))
+            LEFT JOIN brands b ON b.id = p.brand_id
+            LEFT JOIN product_variants pv ON pv.id = COALESCE(NULLIF(qrg.variant_id, 0), NULLIF(ppi.variant_id, 0), NULLIF(mi.variant_id, 0))
             LEFT JOIN sellers s ON s.id = pp.seller_id
             LEFT JOIN sellers mb_s ON mb_s.id = mb.seller_id
             LEFT JOIN categories c ON c.id = COALESCE(qrg.category_id, ppi.mapped_category_id)
@@ -29197,6 +29204,9 @@ class AllmodulesController {
             LEFT JOIN third_party_categories tpc ON tpc.id = ppi.mapped_third_party_category_id
             LEFT JOIN third_party_subcategories tpsc ON tpsc.id = ppi.mapped_third_party_subcategory_id
             LEFT JOIN third_party_sub_subcategories tpssc ON tpssc.id = ppi.mapped_third_party_sub_subcategory_id
+            LEFT JOIN third_party_categories mi_tpc ON mi_tpc.id = mi.category_id
+            LEFT JOIN third_party_subcategories mi_tpsc ON mi_tpsc.id = mi.subcategory_id
+            LEFT JOIN third_party_sub_subcategories mi_tpssc ON mi_tpssc.id = mi.sub_subcategory_id
             LEFT JOIN users u ON u.id = qrg.stock_added_by
             WHERE qrg.id = ?
         ", [$genId]);
@@ -29206,16 +29216,55 @@ class AllmodulesController {
             Response::redirect(url('production/purchased-stock'));
             return;
         }
+        if ((int)($stock['variant_id'] ?? 0) <= 0 && !empty($stock['product_id'])) {
+            $pvMatch = Database::fetchOne(
+                "SELECT pv.id, pv.variant_code, pv.qr_code, pv.mrp, pv.selling_price
+                 FROM product_variants pv
+                 LEFT JOIN sizes sz ON sz.id = pv.size_id
+                 LEFT JOIN colors col ON col.id = pv.color_id
+                 WHERE pv.product_id = ?
+                   AND (COALESCE(TRIM(?), '') = '' OR UPPER(TRIM(COALESCE(sz.name, ''))) = UPPER(TRIM(?)))
+                   AND (COALESCE(TRIM(?), '') = '' OR UPPER(TRIM(COALESCE(col.name, ''))) = UPPER(TRIM(?)))
+                 ORDER BY pv.id ASC
+                 LIMIT 1",
+                [
+                    (int)$stock['product_id'],
+                    (string)($stock['size_name'] ?? ''), (string)($stock['size_name'] ?? ''),
+                    (string)($stock['color_name'] ?? ''), (string)($stock['color_name'] ?? ''),
+                ]
+            );
+            if ($pvMatch) {
+                $stock['variant_id'] = (int)$pvMatch['id'];
+                $stock['variant_code'] = $pvMatch['variant_code'] ?? null;
+                $stock['variant_qr_code'] = $pvMatch['qr_code'] ?? null;
+                if ((float)($stock['mrp'] ?? 0) <= 0 && (float)($pvMatch['mrp'] ?? 0) > 0) {
+                    $stock['mrp'] = (float)$pvMatch['mrp'];
+                }
+                if ((float)($stock['selling_price'] ?? 0) <= 0 && (float)($pvMatch['selling_price'] ?? 0) > 0) {
+                    $stock['selling_price'] = (float)$pvMatch['selling_price'];
+                }
+            }
+        }
 
         $items = Database::fetchAll("
-            SELECT id, generation_id, variant_id, size_name,
-                   COALESCE(NULLIF(color_name, ''), ?) AS color_name,
-                   COALESCE(NULLIF(design_name, ''), ?) AS design_name,
-                   mrp, selling_price, qr_code, sequence_num, status, created_at
-            FROM qr_generation_items
-            WHERE generation_id = ?
-            ORDER BY sequence_num ASC, id ASC
-        ", [$stock['color_name'] ?? '', $stock['design_name'] ?? '', $genId]);
+            SELECT qri.id, qri.generation_id,
+                   COALESCE(NULLIF(qri.variant_id, 0), ?) AS variant_id,
+                   ipv.variant_code,
+                   qri.size_name,
+                   COALESCE(NULLIF(qri.color_name, ''), ?) AS color_name,
+                   COALESCE(NULLIF(qri.design_name, ''), ?) AS design_name,
+                   qri.mrp, qri.selling_price, qri.qr_code, qri.sequence_num, qri.status, qri.created_at
+            FROM qr_generation_items qri
+            LEFT JOIN product_variants ipv ON ipv.id = COALESCE(NULLIF(qri.variant_id, 0), ?)
+            WHERE qri.generation_id = ?
+            ORDER BY qri.sequence_num ASC, qri.id ASC
+        ", [
+            (int)($stock['variant_id'] ?? 0) ?: null,
+            $stock['color_name'] ?? '',
+            $stock['design_name'] ?? '',
+            (int)($stock['variant_id'] ?? 0) ?: null,
+            $genId,
+        ]);
 
         $progInfo = $this->resolveProgramUsage((int)($stock['seller_roll_id'] ?? 0), $items);
 
@@ -29250,12 +29299,16 @@ class AllmodulesController {
         $genId = (int)$id;
         $stock = Database::fetchOne("
             SELECT qrg.id AS generation_id, qrg.batch_code, qrg.qr_source, qrg.quantity AS qr_quantity,
-                   qrg.stock_added, qrg.stock_added_at, qrg.brand_name,
+                   qrg.stock_added, qrg.stock_added_at,
+                   COALESCE(NULLIF(mi.brand_name, ''), NULLIF(b.name, ''), NULLIF(qrg.brand_name, '')) AS brand_name,
+                   COALESCE(NULLIF(qrg.product_id, 0), NULLIF(ppi.product_id, 0), NULLIF(mi.product_id, 0), 0) AS product_id,
+                   COALESCE(NULLIF(qrg.variant_id, 0), NULLIF(ppi.variant_id, 0), NULLIF(mi.variant_id, 0), 0) AS variant_id,
+                   pv.variant_code, pv.qr_code AS variant_qr_code,
                    COALESCE(NULLIF(qrg.color_name, ''), ppi.color, mi.color) AS color_name,
                    COALESCE(NULLIF(qrg.design_name, ''), ppi.design_name, mi.item_name) AS design_name,
                    COALESCE(NULLIF(qrg.size_name, ''), ppi.size, mi.size) AS size_name,
-                   qrg.mrp,
-                   COALESCE(NULLIF(qrg.selling_price, 0), ppi.unit_price, mi.selling_price) AS selling_price,
+                   COALESCE(NULLIF(qrg.mrp, 0), NULLIF(pv.mrp, 0), NULLIF(ppi.mrp, 0), NULLIF(mi.mrp, 0), 0) AS mrp,
+                   COALESCE(NULLIF(qrg.selling_price, 0), NULLIF(pv.selling_price, 0), NULLIF(ppi.selling_price, 0), NULLIF(mi.selling_price, 0), NULLIF(ppi.unit_price, 0), 0) AS selling_price,
                    COALESCE(ppi.unit_price, mi.unit_price) AS purchase_price,
                    qrg.notes, qrg.qr_prefix,
                    COALESCE(ppi.id, mi.id) AS item_id,
@@ -29277,9 +29330,9 @@ class AllmodulesController {
                    COALESCE(pp.invoice_number, mb.invoice_number) AS invoice_number,
                    COALESCE(s.name, mb_s.name) AS seller_name,
                    COALESCE(s.company, mb_s.company, qrg.brand_name) AS seller_company,
-                   COALESCE(qrg.category_name, tpc.name, c.name, mi_c.name) AS category_name,
-                   COALESCE(qrg.subcategory_name, tpsc.name, sc.name, mi_sc.name) AS subcategory_name,
-                   COALESCE(qrg.sub_subcategory_name, tpssc.name, ssc.name, mi_ssc.name) AS sub_subcategory_name,
+                   COALESCE(NULLIF(qrg.category_name, ''), tpc.name, mi_tpc.name, c.name, mi_c.name) AS category_name,
+                   COALESCE(NULLIF(qrg.subcategory_name, ''), tpsc.name, mi_tpsc.name, sc.name, mi_sc.name) AS subcategory_name,
+                   COALESCE(NULLIF(qrg.sub_subcategory_name, ''), tpssc.name, mi_tpssc.name, ssc.name, mi_ssc.name) AS sub_subcategory_name,
                    c_con.name AS concern_name,
                    u.full_name AS stock_added_by_name
             FROM qr_generations qrg
@@ -29288,6 +29341,9 @@ class AllmodulesController {
             LEFT JOIN production_purchases pp ON pp.id = ppi.purchase_id
             LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
             LEFT JOIN third_party_mapping_bills mb ON mb.id = mi.mapping_bill_id
+            LEFT JOIN products p ON p.id = COALESCE(NULLIF(qrg.product_id, 0), NULLIF(ppi.product_id, 0), NULLIF(mi.product_id, 0))
+            LEFT JOIN brands b ON b.id = p.brand_id
+            LEFT JOIN product_variants pv ON pv.id = COALESCE(NULLIF(qrg.variant_id, 0), NULLIF(ppi.variant_id, 0), NULLIF(mi.variant_id, 0))
             LEFT JOIN sellers s ON s.id = pp.seller_id
             LEFT JOIN sellers mb_s ON mb_s.id = mb.seller_id
             LEFT JOIN categories c ON c.id = COALESCE(qrg.category_id, ppi.mapped_category_id)
@@ -29299,6 +29355,9 @@ class AllmodulesController {
             LEFT JOIN third_party_categories tpc ON tpc.id = ppi.mapped_third_party_category_id
             LEFT JOIN third_party_subcategories tpsc ON tpsc.id = ppi.mapped_third_party_subcategory_id
             LEFT JOIN third_party_sub_subcategories tpssc ON tpssc.id = ppi.mapped_third_party_sub_subcategory_id
+            LEFT JOIN third_party_categories mi_tpc ON mi_tpc.id = mi.category_id
+            LEFT JOIN third_party_subcategories mi_tpsc ON mi_tpsc.id = mi.subcategory_id
+            LEFT JOIN third_party_sub_subcategories mi_tpssc ON mi_tpssc.id = mi.sub_subcategory_id
             LEFT JOIN users u ON u.id = qrg.stock_added_by
             WHERE qrg.id = ?
         ", [$genId]);
@@ -29308,16 +29367,55 @@ class AllmodulesController {
             Response::redirect(url('production/purchased-stock'));
             return;
         }
+        if ((int)($stock['variant_id'] ?? 0) <= 0 && !empty($stock['product_id'])) {
+            $pvMatch = Database::fetchOne(
+                "SELECT pv.id, pv.variant_code, pv.qr_code, pv.mrp, pv.selling_price
+                 FROM product_variants pv
+                 LEFT JOIN sizes sz ON sz.id = pv.size_id
+                 LEFT JOIN colors col ON col.id = pv.color_id
+                 WHERE pv.product_id = ?
+                   AND (COALESCE(TRIM(?), '') = '' OR UPPER(TRIM(COALESCE(sz.name, ''))) = UPPER(TRIM(?)))
+                   AND (COALESCE(TRIM(?), '') = '' OR UPPER(TRIM(COALESCE(col.name, ''))) = UPPER(TRIM(?)))
+                 ORDER BY pv.id ASC
+                 LIMIT 1",
+                [
+                    (int)$stock['product_id'],
+                    (string)($stock['size_name'] ?? ''), (string)($stock['size_name'] ?? ''),
+                    (string)($stock['color_name'] ?? ''), (string)($stock['color_name'] ?? ''),
+                ]
+            );
+            if ($pvMatch) {
+                $stock['variant_id'] = (int)$pvMatch['id'];
+                $stock['variant_code'] = $pvMatch['variant_code'] ?? null;
+                $stock['variant_qr_code'] = $pvMatch['qr_code'] ?? null;
+                if ((float)($stock['mrp'] ?? 0) <= 0 && (float)($pvMatch['mrp'] ?? 0) > 0) {
+                    $stock['mrp'] = (float)$pvMatch['mrp'];
+                }
+                if ((float)($stock['selling_price'] ?? 0) <= 0 && (float)($pvMatch['selling_price'] ?? 0) > 0) {
+                    $stock['selling_price'] = (float)$pvMatch['selling_price'];
+                }
+            }
+        }
 
         $items = Database::fetchAll("
-            SELECT id, generation_id, variant_id, size_name,
-                   COALESCE(NULLIF(color_name, ''), ?) AS color_name,
-                   COALESCE(NULLIF(design_name, ''), ?) AS design_name,
-                   mrp, selling_price, qr_code, sequence_num, status, created_at
-            FROM qr_generation_items
-            WHERE generation_id = ?
-            ORDER BY sequence_num ASC, id ASC
-        ", [$stock['color_name'] ?? '', $stock['design_name'] ?? '', $genId]);
+            SELECT qri.id, qri.generation_id,
+                   COALESCE(NULLIF(qri.variant_id, 0), ?) AS variant_id,
+                   ipv.variant_code,
+                   qri.size_name,
+                   COALESCE(NULLIF(qri.color_name, ''), ?) AS color_name,
+                   COALESCE(NULLIF(qri.design_name, ''), ?) AS design_name,
+                   qri.mrp, qri.selling_price, qri.qr_code, qri.sequence_num, qri.status, qri.created_at
+            FROM qr_generation_items qri
+            LEFT JOIN product_variants ipv ON ipv.id = COALESCE(NULLIF(qri.variant_id, 0), ?)
+            WHERE qri.generation_id = ?
+            ORDER BY qri.sequence_num ASC, qri.id ASC
+        ", [
+            (int)($stock['variant_id'] ?? 0) ?: null,
+            $stock['color_name'] ?? '',
+            $stock['design_name'] ?? '',
+            (int)($stock['variant_id'] ?? 0) ?: null,
+            $genId,
+        ]);
 
         $progInfo = $this->resolveProgramUsage((int)($stock['seller_roll_id'] ?? 0), $items);
 
