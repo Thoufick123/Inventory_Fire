@@ -24295,20 +24295,24 @@ class AllmodulesController {
             $damagedTagRemaining = [];
             $damagedVariantRemaining = [];
             try {
-                $dmgRows = Database::fetchAll(
-                    "SELECT UPPER(TRIM(COALESCE(qr_code, ''))) AS qr_code, variant_id, COALESCE(damaged_quantity, 1) AS damaged_quantity
-                     FROM roll_damages
-                     WHERE status != 'CANCELLED'
-                       AND item_type = 'PRODUCT'"
-                );
+                $dmgCid = function_exists('currentConcernId') ? currentConcernId() : null;
+                $dmgSql = "SELECT UPPER(TRIM(COALESCE(qr_code, ''))) AS qr_code, variant_id, COALESCE(damaged_quantity, 1) AS damaged_quantity
+                           FROM roll_damages
+                           WHERE status != 'CANCELLED'
+                             AND item_type = 'PRODUCT'";
+                $dmgParams = [];
+                if ($dmgCid !== null) {
+                    $dmgSql .= " AND concern_id = ?";
+                    $dmgParams[] = $dmgCid;
+                }
+                $dmgRows = Database::fetchAll($dmgSql, $dmgParams);
                 foreach ($dmgRows as $dr) {
                     $dQty = max(1, (int)($dr['damaged_quantity'] ?? 1));
                     $dQr = trim((string)($dr['qr_code'] ?? ''));
                     $dVid = (int)($dr['variant_id'] ?? 0);
                     if ($dQr !== '') {
                         $damagedTagRemaining[$dQr] = ($damagedTagRemaining[$dQr] ?? 0) + $dQty;
-                    }
-                    if ($dVid > 0) {
+                    } elseif ($dVid > 0) {
                         $damagedVariantRemaining[$dVid] = ($damagedVariantRemaining[$dVid] ?? 0) + $dQty;
                     }
                 }
