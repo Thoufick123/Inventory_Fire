@@ -190,7 +190,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
 </style>
 
 <!-- Stock by Warehouse Location Banner matching Reference -->
-<div class="card border-0 shadow-sm mb-4" style="border-radius: 12px;">
+<div class="card border-0 shadow-sm mt-2 mb-4" style="border-radius: 12px;">
     <div class="card-body p-3">
         <div class="d-flex align-items-center justify-content-between mb-3">
             <div class="d-flex align-items-center gap-2">
@@ -227,8 +227,8 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
             </div>
             <?php endforeach; ?>
         </div>
-        <div class="mt-3 pt-2.5 border-top d-flex align-items-center justify-content-between flex-wrap gap-2">
-            <a href="<?= url('production/inventory') ?>" class="text-primary text-decoration-none small fw-semibold d-inline-flex align-items-center gap-1.5">
+        <div class="mt-3 pt-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <a href="<?= url('production/inventory') ?>" class="text-primary text-decoration-none small fw-semibold d-inline-flex align-items-center gap-2">
                 <i class="bi bi-globe"></i> View All Warehouses Combined (<?= number_format($combinedTotalPieces ?? $inStockPcs) ?> pcs)
             </a>
             <span class="text-muted small">
@@ -263,7 +263,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
 
         <!-- Search & Scanner Row matching Reference -->
         <div class="card border-0 shadow-sm mb-4" style="border-radius: 10px;">
-            <div class="card-body p-2.5">
+            <div class="card-body p-3">
                 <div class="row g-2 align-items-center">
                     <div class="col-lg-6 col-md-5">
                         <div class="input-group">
