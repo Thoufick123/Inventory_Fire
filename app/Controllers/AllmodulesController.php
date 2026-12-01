@@ -15027,20 +15027,39 @@ class AllmodulesController {
                 SET sr.concern_id = mb.concern_id
                 WHERE mb.concern_id IS NOT NULL AND (sr.concern_id IS NULL OR sr.concern_id = 1) AND mb.concern_id != 1
             ");
+            Database::execute("
+                UPDATE seller_rolls sr
+                JOIN production_purchase_items ppi ON ppi.seller_roll_id = sr.id
+                JOIN qr_generations qrg ON (qrg.id = ppi.qr_generation_id OR qrg.source_purchase_item_id = ppi.id)
+                SET sr.concern_id = COALESCE(NULLIF(qrg.concern_id, 0), sr.concern_id),
+                    sr.quantity = GREATEST(COALESCE(sr.quantity, 0), COALESCE(qrg.quantity, 0))
+                WHERE qrg.qr_source = 'FABRIC_ROLL' AND qrg.stock_added = 1
+                  AND ((qrg.concern_id IS NOT NULL AND (sr.concern_id IS NULL OR sr.concern_id = 1) AND qrg.concern_id != 1)
+                       OR COALESCE(sr.quantity, 0) < COALESCE(qrg.quantity, 0))
+            ");
 
             // Self-heal: ensure all fabric rolls in Purchased Stock have corresponding seller_rolls records
             $unlinkedStocked = Database::fetchAll("
                 SELECT qrg.id as qrg_id, qrg.concern_id, qrg.quantity, qrg.selling_price, qrg.color_name, qrg.design_name,
-                       ppi.id as ppi_id, ppi.item_name, ppi.roll_number, ppi.weight_kg, ppi.hsn_code, ppi.seller_roll_id,
-                       COALESCE(pp.seller_id, mb.seller_id, 1) AS seller_id,
-                       COALESCE(pp.concern_id, mb.concern_id, qrg.concern_id, 1) AS target_concern_id
+                       qrg.variant_id AS qrg_variant_id,
+                       COALESCE(ppi.id, mi_ppi.id) as ppi_id,
+                       COALESCE(ppi.item_name, mi_ppi.item_name, mi.item_name, qrg.design_name) as item_name,
+                       COALESCE(ppi.roll_number, mi_ppi.roll_number, mi.roll_code) as roll_number,
+                       COALESCE(ppi.weight_kg, mi_ppi.weight_kg, mi.weight_kg, 0) as weight_kg,
+                       COALESCE(ppi.hsn_code, mi_ppi.hsn_code, mi.hsn_code) as hsn_code,
+                       COALESCE(ppi.seller_roll_id, mi_ppi.seller_roll_id) as seller_roll_id,
+                       COALESCE(pp.seller_id, mi_pp.seller_id, mb.seller_id, 1) AS seller_id,
+                       COALESCE(pp.concern_id, mi_pp.concern_id, mb.concern_id, qrg.concern_id, 1) AS target_concern_id
                 FROM qr_generations qrg
                 LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
                 LEFT JOIN production_purchases pp ON pp.id = ppi.purchase_id
                 LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
                 LEFT JOIN third_party_mapping_bills mb ON mb.id = mi.mapping_bill_id
+                LEFT JOIN production_purchase_items mi_ppi ON mi_ppi.id = mi.purchase_item_id
+                LEFT JOIN production_purchases mi_pp ON mi_pp.id = mi_ppi.purchase_id
                 WHERE qrg.qr_source = 'FABRIC_ROLL' AND qrg.stock_added = 1
-                  AND (ppi.id IS NOT NULL AND (ppi.seller_roll_id IS NULL OR ppi.seller_roll_id = 0))
+                  AND COALESCE(ppi.id, mi_ppi.id) IS NOT NULL
+                  AND (COALESCE(ppi.seller_roll_id, mi_ppi.seller_roll_id) IS NULL OR COALESCE(ppi.seller_roll_id, mi_ppi.seller_roll_id) = 0)
             ");
             foreach ($unlinkedStocked as $un) {
                 $firstCode = Database::fetchOne("SELECT qr_code, sequence_num FROM qr_generation_items WHERE generation_id = ? ORDER BY sequence_num ASC LIMIT 1", [$un['qrg_id']]);
@@ -15051,29 +15070,41 @@ class AllmodulesController {
                 $eCode = (string)($lastCode['qr_code'] ?? '');
                 $qrCodeRange = $sCode ? ($sCode . ($eCode !== $sCode ? '-' . $eCode : '')) : '';
 
-                Database::execute("
-                    INSERT INTO seller_rolls (concern_id, seller_id, roll_number, color, design_name, weight, price, material_type,
-                                             start_seq, end_seq, start_code, end_code, qr_code, hsn_code, quantity, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
-                ", [
-                    $un['target_concern_id'] ?: 1,
-                    $un['seller_id'] ?: 1,
-                    $un['roll_number'] ?: 'ROLL #1',
-                    $un['color_name'] ?? null,
-                    $un['design_name'] ?? null,
-                    (float)($un['weight_kg'] ?? 0),
-                    (float)($un['selling_price'] ?? 0),
-                    $un['item_name'] ?? 'Fabric Roll',
-                    $sSeq,
-                    $eSeq,
-                    $sCode,
-                    $eCode,
-                    $qrCodeRange,
-                    $un['hsn_code'] ?? null,
-                    (int)$un['quantity']
-                ]);
-                $newSrId = (int)Database::lastInsertId();
-                Database::execute("UPDATE production_purchase_items SET seller_roll_id = ? WHERE id = ?", [$newSrId, $un['ppi_id']]);
+                $existingSr = Database::fetchOne(
+                    "SELECT id FROM seller_rolls WHERE qr_code = ? OR (seller_id = ? AND roll_number = ?) LIMIT 1",
+                    [$sCode, $un['seller_id'] ?: 1, $un['roll_number'] ?: 'ROLL #1']
+                );
+                if ($existingSr) {
+                    $newSrId = (int)$existingSr['id'];
+                    Database::execute(
+                        "UPDATE seller_rolls SET concern_id = ?, start_seq = COALESCE(start_seq, ?), end_seq = COALESCE(end_seq, ?), start_code = COALESCE(NULLIF(start_code, ''), ?), end_code = COALESCE(NULLIF(end_code, ''), ?), quantity = GREATEST(COALESCE(quantity, 0), ?) WHERE id = ?",
+                        [$un['target_concern_id'] ?: 1, $sSeq, $eSeq, $sCode, $eCode, (int)$un['quantity'], $newSrId]
+                    );
+                } else {
+                    Database::execute("
+                        INSERT INTO seller_rolls (concern_id, seller_id, roll_number, color, design_name, weight, price, material_type,
+                                                 start_seq, end_seq, start_code, end_code, qr_code, hsn_code, quantity, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                    ", [
+                        $un['target_concern_id'] ?: 1,
+                        $un['seller_id'] ?: 1,
+                        $un['roll_number'] ?: 'ROLL #1',
+                        $un['color_name'] ?? null,
+                        $un['design_name'] ?? null,
+                        (float)($un['weight_kg'] ?? 0),
+                        (float)($un['selling_price'] ?? 0),
+                        $un['item_name'] ?? 'Fabric Roll',
+                        $sSeq,
+                        $eSeq,
+                        $sCode,
+                        $eCode,
+                        $qrCodeRange,
+                        $un['hsn_code'] ?? null,
+                        (int)$un['quantity']
+                    ]);
+                    $newSrId = (int)Database::lastInsertId();
+                }
+                Database::execute("UPDATE production_purchase_items SET seller_roll_id = ?, qr_generation_id = COALESCE(qr_generation_id, ?) WHERE id = ?", [$newSrId, $un['qrg_id'], $un['ppi_id']]);
             }
         } catch (\Throwable $e) {}
 
@@ -15181,16 +15212,51 @@ class AllmodulesController {
 
             // Check if actual QR items exist for this roll in qr_generation_items
             $qrBatchItems = Database::fetchAll(
-                "SELECT qri.qr_code, qri.sequence_num, qri.status
+                "SELECT DISTINCT qri.qr_code, qri.sequence_num, qri.status,
+                        COALESCE(NULLIF(qri.variant_id, 0), NULLIF(qrg.variant_id, 0), NULLIF(ppi.variant_id, 0), NULLIF(mi.variant_id, 0), 0) AS resolved_variant_id
                  FROM qr_generation_items qri
                  JOIN qr_generations qrg ON qrg.id = qri.generation_id
-                 LEFT JOIN production_purchase_items ppi ON ppi.qr_generation_id = qrg.id
-                 WHERE ppi.seller_roll_id = ? OR qrg.source_purchase_item_id IN (
-                     SELECT id FROM production_purchase_items WHERE seller_roll_id = ?
-                 )
+                 LEFT JOIN production_purchase_items ppi ON (ppi.qr_generation_id = qrg.id OR ppi.id = qrg.source_purchase_item_id)
+                 LEFT JOIN third_party_mapping_items mi ON (mi.id = qrg.source_mapping_item_id OR mi.qr_generation_id = qrg.id)
+                 LEFT JOIN production_purchase_items mi_ppi ON mi_ppi.id = mi.purchase_item_id
+                 WHERE ppi.seller_roll_id = ?
+                    OR mi_ppi.seller_roll_id = ?
+                    OR qri.qr_code = ?
                  ORDER BY qri.sequence_num ASC",
-                [$rollId, $rollId]
+                [$rollId, $rollId, $startCode !== '' ? $startCode : trim((string)($roll['qr_code'] ?? ''))]
             );
+
+            $resolvedRollVarId = 0;
+            foreach ($qrBatchItems as $qbi) {
+                if (!empty($qbi['resolved_variant_id'])) {
+                    $resolvedRollVarId = (int)$qbi['resolved_variant_id'];
+                    break;
+                }
+            }
+            if ($resolvedRollVarId <= 0) {
+                $varLookup = Database::fetchOne(
+                    "SELECT COALESCE(NULLIF(ppi.variant_id, 0), NULLIF(qrg.variant_id, 0), NULLIF(mi.variant_id, 0), 0) AS vid
+                     FROM production_purchase_items ppi
+                     LEFT JOIN qr_generations qrg ON qrg.id = ppi.qr_generation_id
+                     LEFT JOIN third_party_mapping_items mi ON mi.purchase_item_id = ppi.id
+                     WHERE ppi.seller_roll_id = ?
+                     ORDER BY ppi.id DESC LIMIT 1",
+                    [$rollId]
+                );
+                $resolvedRollVarId = (int)($varLookup['vid'] ?? 0);
+            }
+            $roll['variant_id'] = $resolvedRollVarId ?: null;
+            $roll['variant_code'] = null;
+            $roll['variant_qr_code'] = null;
+            if ($resolvedRollVarId > 0) {
+                $pvRow = Database::fetchOne("SELECT variant_code, qr_code FROM product_variants WHERE id = ?", [$resolvedRollVarId]);
+                if ($pvRow) {
+                    $roll['variant_code'] = $pvRow['variant_code'] ?: ('V' . str_pad((string)$resolvedRollVarId, 4, '0', STR_PAD_LEFT));
+                    $roll['variant_qr_code'] = $pvRow['qr_code'] ?? null;
+                } else {
+                    $roll['variant_code'] = 'V' . str_pad((string)$resolvedRollVarId, 4, '0', STR_PAD_LEFT);
+                }
+            }
 
             $hasGeneratedQr = !empty($qrBatchItems);
             if ($hasGeneratedQr) {
@@ -15241,6 +15307,9 @@ class AllmodulesController {
             $roll['available_codes'] = $availCodes;
             $roll['range_summary'] = $rangeSummary;
             $roll['available_quantity'] = count($availCodes);
+            if ($hasGeneratedQr) {
+                $roll['quantity'] = max((int)($roll['quantity'] ?? 0), count($pieces));
+            }
         }
         unset($roll);
 
