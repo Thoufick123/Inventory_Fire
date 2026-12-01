@@ -24291,6 +24291,29 @@ class AllmodulesController {
                 }
             } catch (\Throwable $e) {}
 
+            // Load damaged QR codes and variant-level damaged quantities from roll_damages
+            $damagedTagRemaining = [];
+            $damagedVariantRemaining = [];
+            try {
+                $dmgRows = Database::fetchAll(
+                    "SELECT UPPER(TRIM(COALESCE(qr_code, ''))) AS qr_code, variant_id, COALESCE(damaged_quantity, 1) AS damaged_quantity
+                     FROM roll_damages
+                     WHERE status != 'CANCELLED'
+                       AND item_type = 'PRODUCT'"
+                );
+                foreach ($dmgRows as $dr) {
+                    $dQty = max(1, (int)($dr['damaged_quantity'] ?? 1));
+                    $dQr = trim((string)($dr['qr_code'] ?? ''));
+                    $dVid = (int)($dr['variant_id'] ?? 0);
+                    if ($dQr !== '') {
+                        $damagedTagRemaining[$dQr] = ($damagedTagRemaining[$dQr] ?? 0) + $dQty;
+                    }
+                    if ($dVid > 0) {
+                        $damagedVariantRemaining[$dVid] = ($damagedVariantRemaining[$dVid] ?? 0) + $dQty;
+                    }
+                }
+            } catch (\Throwable $e) {}
+
             $batchPieceItems = [];
             $tpVariantIds = [];
             $soldPiecesList = [];
@@ -24412,6 +24435,18 @@ class AllmodulesController {
                             if ($isBilled) {
                                 $totalBilledPieces++;
                             }
+                            $isDamaged = (!$isBilled && (
+                                strtoupper((string)($qri['status'] ?? '')) === 'DAMAGED'
+                                || (!empty($damagedTagRemaining[$qTag]) && $damagedTagRemaining[$qTag] > 0)
+                            ));
+                            if ($isDamaged) {
+                                if (!empty($damagedTagRemaining[$qTag])) {
+                                    $damagedTagRemaining[$qTag]--;
+                                }
+                                if ($pvId > 0 && !empty($damagedVariantRemaining[$pvId])) {
+                                    $damagedVariantRemaining[$pvId]--;
+                                }
+                            }
                             $pieceNo = count($batchPieceItems) + 1;
                             $rowPiece = [
                                 'piece_no'             => $pieceNo,
@@ -24437,6 +24472,7 @@ class AllmodulesController {
                                 'batch_created_at'     => $supplyItem['inwarded_at'] ?: $supplyItem['purchase_date'],
                                 'is_dispatched'        => false,
                                 'is_billed'            => $isBilled,
+                                'is_damaged'           => $isDamaged,
                                 'bill_number'          => $bInfo['bill_number'] ?? null,
                                 'bill_id'              => $bInfo['bill_id'] ?? null,
                                 'buyer_name'           => $bInfo['buyer_name'] ?? null,
@@ -24491,7 +24527,35 @@ class AllmodulesController {
                 $totalPieces = count($batchPieceItems);
             }
 
-            $expectedSold = max(0, $totalPieces - $remainingPieces - $totalOutwardPieces);
+            // Fallback: mark remaining variant-level damaged pieces (e.g. scanned by V0001)
+            for ($bi = count($batchPieceItems) - 1; $bi >= 0; $bi--) {
+                if (!empty($batchPieceItems[$bi]['is_billed']) || !empty($batchPieceItems[$bi]['is_damaged'])) {
+                    continue;
+                }
+                $bVid = (int)($batchPieceItems[$bi]['variant_id'] ?? 0);
+                $bVCode = strtoupper(trim((string)($batchPieceItems[$bi]['variant_code'] ?? '')));
+                $bTag = strtoupper(trim((string)($batchPieceItems[$bi]['tag_code'] ?? '')));
+                if ($bVid > 0 && !empty($damagedVariantRemaining[$bVid]) && $damagedVariantRemaining[$bVid] > 0) {
+                    $batchPieceItems[$bi]['is_damaged'] = true;
+                    $damagedVariantRemaining[$bVid]--;
+                } elseif ($bVCode !== '' && !empty($damagedTagRemaining[$bVCode]) && $damagedTagRemaining[$bVCode] > 0) {
+                    $batchPieceItems[$bi]['is_damaged'] = true;
+                    $damagedTagRemaining[$bVCode]--;
+                } elseif ($bTag !== '' && !empty($damagedTagRemaining[$bTag]) && $damagedTagRemaining[$bTag] > 0) {
+                    $batchPieceItems[$bi]['is_damaged'] = true;
+                    $damagedTagRemaining[$bTag]--;
+                }
+            }
+
+            $totalDamagedPieces = 0;
+            foreach ($batchPieceItems as $bpCheck) {
+                if (!empty($bpCheck['is_damaged'])) {
+                    $totalDamagedPieces++;
+                }
+            }
+            $totalOutwardPieces = max(0, $totalPieces - $remainingPieces - $totalDamagedPieces);
+
+            $expectedSold = max(0, $totalPieces - $remainingPieces - $totalOutwardPieces - $totalDamagedPieces);
             if ($expectedSold > count($soldPiecesList) && !empty($batchPieceItems)) {
                 $needMark = $expectedSold - count($soldPiecesList);
                 for ($bi = count($batchPieceItems) - 1; $bi >= 0 && $needMark > 0; $bi--) {
