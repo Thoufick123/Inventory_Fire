@@ -2421,18 +2421,26 @@ document.addEventListener('DOMContentLoaded', () => {
         handleScanAdd(search.value);
     });
 
-    // Populate initial items (1 editable row per piece)
+    // Populate initial items grouped by variant/item (same as live cart grouping)
     initialItems.forEach(it => {
-        const tags = Array.isArray(it.tags) && it.tags.length ? it.tags : [''];
-        tags.forEach(tag => {
+        const tags = Array.isArray(it.tags) ? it.tags.filter(Boolean) : [];
+        const availTags = Array.isArray(it.available_tags) && it.available_tags.length ? [...it.available_tags] : [...tags];
+        const groupKey = getGroupKey(it);
+        const existing = cart.get(groupKey);
+        if (existing) {
+            if (!Array.isArray(existing.tags)) existing.tags = [];
+            tags.forEach(t => existing.tags.push(t));
+            const mergedAvail = new Set([...(existing.available_tags || []), ...availTags]);
+            existing.available_tags = Array.from(mergedAvail);
+        } else {
             const entry = {
                 ...it,
                 discount_percentage: resolveDiscountPercentage(it),
-                tags: tag ? [tag] : [],
-                available_tags: Array.isArray(it.available_tags) && it.available_tags.length ? [...it.available_tags] : [...tags]
+                tags: [...tags],
+                available_tags: availTags
             };
-            cart.set(getItemKey(entry, tag), entry);
-        });
+            cart.set(groupKey, entry);
+        }
     });
 
     window.__recalcBillingTotals = updateTotals;
