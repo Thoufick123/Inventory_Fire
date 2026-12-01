@@ -1109,13 +1109,20 @@ class QrGenerationService {
                 $fabricCode = 'FAB';
             }
             $qrPrefix = $fabricCode . '-' . date('my') . '-';
-            $seq = self::nextSequence($qrPrefix);
-            $code = $qrPrefix . str_pad((string)$seq, 4, '0', STR_PAD_LEFT);
-            while (Database::fetchOne("SELECT id FROM qr_generation_items WHERE qr_code = ?", [$code])) {
-                $seq++;
+            $itemUnit = strtoupper(trim((string)($item['unit'] ?? '')));
+            $rollQty = in_array($itemUnit, ['KGS', 'KG', 'MTR', 'MTRS', 'METER', 'METERS'], true)
+                ? 1
+                : max(1, min(1000, (int)round((float)($item['quantity'] ?? 1))));
+            $startSeq = self::nextSequence($qrPrefix);
+            for ($i = 0; $i < $rollQty; $i++) {
+                $seq = $startSeq + $i;
                 $code = $qrPrefix . str_pad((string)$seq, 4, '0', STR_PAD_LEFT);
+                while (Database::fetchOne("SELECT id FROM qr_generation_items WHERE qr_code = ?", [$code])) {
+                    $seq++;
+                    $code = $qrPrefix . str_pad((string)$seq, 4, '0', STR_PAD_LEFT);
+                }
+                $codes[] = ['code' => $code, 'sequence' => $seq, 'status' => 'ACTIVE'];
             }
-            $codes[] = ['code' => $code, 'sequence' => $seq, 'status' => 'ACTIVE'];
         }
 
         if (empty($codes)) {
@@ -1228,7 +1235,7 @@ class QrGenerationService {
                         Database::execute(
                             "INSERT INTO seller_rolls 
                                 (concern_id, seller_id, roll_number, color, design_name, weight, price, material_type, qr_code, hsn_code, quantity, created_at)
-                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW())",
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
                             [
                                 $generationConcernId ?: 1,
                                 !empty($item['seller_id']) ? (int)$item['seller_id'] : 1,
@@ -1240,6 +1247,7 @@ class QrGenerationService {
                                 $item['item_name'] ?? null,
                                 $codes[0]['code'] ?? null,
                                 $item['hsn_code'] ?? null,
+                                count($codes),
                             ]
                         );
                     }

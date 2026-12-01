@@ -3905,13 +3905,64 @@ class AllmodulesController {
         if (!empty($qrGenIds)) {
             $inPlaceholders = implode(',', array_fill(0, count($qrGenIds), '?'));
             $qrRows = Database::fetchAll(
-                "SELECT generation_id, qr_code, sequence_num FROM qr_generation_items
+                "SELECT generation_id, qr_code, sequence_num, created_at FROM qr_generation_items
                  WHERE generation_id IN ($inPlaceholders)
                  ORDER BY sequence_num ASC",
                 $qrGenIds
             );
             foreach ($qrRows as $qrRow) {
                 $qrItemMap[(int)$qrRow['generation_id']][] = $qrRow;
+            }
+
+            // Backfill individual roll QR items if a Fabric Roll batch with PCS/ROLL qty > 1 only created 1 QR item
+            foreach ($items as $mItem) {
+                $gid = (int)($mItem['qr_generation_id'] ?? 0);
+                if ($gid <= 0 || strtoupper((string)($mItem['item_type'] ?? '')) !== 'FABRIC_ROLL') {
+                    continue;
+                }
+                $u = strtoupper(trim((string)($mItem['unit'] ?? '')));
+                if (in_array($u, ['KGS', 'KG', 'MTR', 'MTRS', 'METER', 'METERS'], true)) {
+                    continue;
+                }
+                $expectedRollQty = max(1, min(1000, (int)round((float)($mItem['quantity'] ?? 1))));
+                $existingCount = count($qrItemMap[$gid] ?? []);
+                if ($expectedRollQty > 1 && $existingCount === 1 && empty($mItem['stock_added'])) {
+                    $qrgRow = Database::fetchOne("SELECT qr_prefix FROM qr_generations WHERE id = ?", [$gid]);
+                    $qrPrefix = trim((string)($qrgRow['qr_prefix'] ?? ''));
+                    if ($qrPrefix === '') {
+                        $alpha = preg_replace('/[^A-Z]/', '', strtoupper((string)($mItem['item_name'] ?? '')));
+                        $qrPrefix = (substr($alpha, 0, 4) ?: 'FAB') . '-' . date('my') . '-';
+                    }
+                    $maxSeqRow = Database::fetchOne(
+                        "SELECT MAX(qri.sequence_num) AS max_seq FROM qr_generation_items qri JOIN qr_generations qrg ON qrg.id = qri.generation_id WHERE qrg.qr_prefix = ?",
+                        [$qrPrefix]
+                    );
+                    $nextSeq = max((int)($maxSeqRow['max_seq'] ?? 0), (int)($qrItemMap[$gid][0]['sequence_num'] ?? 0)) + 1;
+                    $qrCols = array_column(Database::fetchAll("SHOW COLUMNS FROM qr_generation_items"), 'Field');
+                    $hasItemCode = in_array('item_code', $qrCols, true);
+                    $hasSeqNumber = in_array('sequence_number', $qrCols, true);
+                    for ($rIdx = $existingCount; $rIdx < $expectedRollQty; $rIdx++) {
+                        $seq = $nextSeq++;
+                        $code = $qrPrefix . str_pad((string)$seq, 4, '0', STR_PAD_LEFT);
+                        while (Database::fetchOne("SELECT id FROM qr_generation_items WHERE qr_code = ?", [$code])) {
+                            $seq = $nextSeq++;
+                            $code = $qrPrefix . str_pad((string)$seq, 4, '0', STR_PAD_LEFT);
+                        }
+                        $cols = ['generation_id', 'qr_code', 'sequence_num', 'status', 'color_name', 'design_name', 'size_name'];
+                        $vals = [$gid, $code, $seq, 'ACTIVE', $mItem['color'] ?? null, $mItem['item_name'] ?? null, $mItem['size'] ?? null];
+                        if ($hasItemCode) { $cols[] = 'item_code'; $vals[] = $code; }
+                        if ($hasSeqNumber) { $cols[] = 'sequence_number'; $vals[] = $seq; }
+                        Database::execute(
+                            "INSERT INTO qr_generation_items (`" . implode('`, `', $cols) . "`) VALUES (" . implode(', ', array_fill(0, count($cols), '?')) . ")",
+                            $vals
+                        );
+                    }
+                    Database::execute("UPDATE qr_generations SET quantity = ? WHERE id = ?", [$expectedRollQty, $gid]);
+                    $qrItemMap[$gid] = Database::fetchAll(
+                        "SELECT generation_id, qr_code, sequence_num, created_at FROM qr_generation_items WHERE generation_id = ? ORDER BY sequence_num ASC",
+                        [$gid]
+                    );
+                }
             }
         }
 
