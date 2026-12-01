@@ -1,7 +1,6 @@
 <div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
     <div>
-        <h2 class="mb-1"><i class="bi bi-patch-check me-2 text-danger"></i>Quality Check</h2>
-        <span class="text-muted">Multi-checkpoint inspection (stitching, fabric, color, size, trims) & finished goods approval</span>
+        <h2 class="mb-0"><i class="bi bi-patch-check me-2 text-danger"></i>Quality Check</h2>
     </div>
     <?php if (hasPermission('qc', 'create')): ?>
     <a href="<?= url('production/qc/create') ?>" class="btn btn-primary">
@@ -30,9 +29,9 @@
                 <input type="text" name="search" id="qcSearchInput" class="form-control form-control-sm" placeholder="QC #, Program #, Product name, Inspector..." value="<?= e($filters['search'] ?? '') ?>" autocomplete="off">
             </div>
             <div class="col-md-2 d-flex align-items-end gap-1">
-                <button type="submit" class="btn btn-primary btn-sm flex-fill fw-semibold shadow-sm" title="Filter"><i class="bi bi-filter me-1"></i> Filter</button>
+                <button type="submit" class="btn btn-primary flex-fill fw-semibold shadow-sm" title="Filter"><i class="bi bi-filter me-1"></i> Filter</button>
                 <?php if (!empty($filters['status']) || !empty($filters['search']) || !empty($filters['program_id'])): ?>
-                    <a href="<?= url('production/qc') ?>" class="btn btn-outline-danger btn-sm" title="Clear Filters"><i class="bi bi-x-lg"></i></a>
+                    <a href="<?= url('production/qc') ?>" class="btn btn-outline-danger" title="Clear Filters"><i class="bi bi-x-lg"></i></a>
                 <?php endif; ?>
             </div>
         </form>
