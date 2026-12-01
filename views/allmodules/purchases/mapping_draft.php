@@ -1908,6 +1908,12 @@ document.addEventListener('DOMContentLoaded', () => {
 <!-- QR Code Modals for Generated Batches (In-Panel View) -->
 <?php if (!empty($items)): foreach ($items as $item): if (!empty($item['qr_generation_id'])): 
     $batchQrItems = $qrItemMap[(int)$item['qr_generation_id']] ?? [];
+    $itemVarId = (int)($item['variant_id'] ?? 0);
+    $itemVarCode = trim((string)($item['variant_code'] ?? ''));
+    if ($itemVarCode === '' && $itemVarId > 0) {
+        $itemVarCode = 'V' . str_pad((string)$itemVarId, 4, '0', STR_PAD_LEFT);
+    }
+    $itemVarBadge = $itemVarCode !== '' ? ($itemVarCode . ' (#' . $itemVarId . ')') : ('#' . $itemVarId);
 ?>
 <div class="modal fade" id="modalQrBatch_<?= (int)$item['qr_generation_id'] ?>" tabindex="-1" aria-labelledby="modalQrBatchLabel_<?= (int)$item['qr_generation_id'] ?>" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable" style="max-width: min(96vw, 1280px);">
@@ -1917,7 +1923,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <h6 class="modal-title mb-0 fw-bold" id="modalQrBatchLabel_<?= (int)$item['qr_generation_id'] ?>">
                         <i class="bi bi-qr-code me-2"></i>QR Labels
                     </h6>
-                    <span class="badge bg-primary"><i class="bi bi-tag-fill me-1"></i>Variant ID: #<?= (int)($item['variant_id'] ?? 0) ?></span>
+                    <span class="badge bg-primary"><i class="bi bi-tag-fill me-1"></i>Variant ID: <?= e($itemVarBadge) ?></span>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -1926,7 +1932,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="mb-2 p-2 bg-light rounded-3 border">
                         <div class="small fw-bold text-muted mb-1 text-uppercase d-flex justify-content-between align-items-center flex-wrap gap-1" style="font-size: 11px;">
                             <span><i class="bi bi-collection me-1 text-primary"></i>Switch Variant QRs (<?= count($items) ?> Total Variants):</span>
-                            <span class="text-primary fw-semibold"><i class="bi bi-eye me-1"></i>Currently viewing: <?= e($item['item_name']) ?> (VID: #<?= (int)($item['variant_id'] ?? 0) ?>)</span>
+                            <span class="text-primary fw-semibold"><i class="bi bi-eye me-1"></i>Currently viewing: <?= e($item['item_name']) ?> (<?= e($itemVarCode !== '' ? $itemVarCode : ('VID: #' . $itemVarId)) ?>)</span>
                         </div>
                         <div class="d-flex flex-wrap gap-1">
                             <?php foreach ($items as $vItem): if (!empty($vItem['qr_generation_id'])): 
@@ -1934,6 +1940,11 @@ document.addEventListener('DOMContentLoaded', () => {
                                 $vCount = count($qrItemMap[(int)$vItem['qr_generation_id']] ?? []);
                                 $vGenId = (int)$vItem['qr_generation_id'];
                                 $vStocked = !empty($vItem['stock_added']);
+                                $vVarId = (int)($vItem['variant_id'] ?? 0);
+                                $vVarCode = trim((string)($vItem['variant_code'] ?? ''));
+                                if ($vVarCode === '' && $vVarId > 0) {
+                                    $vVarCode = 'V' . str_pad((string)$vVarId, 4, '0', STR_PAD_LEFT);
+                                }
                             ?>
                                 <div class="btn-group btn-group-sm align-items-center">
                                     <?php if (!$viewOnly && !$vStocked): ?>
@@ -1950,7 +1961,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                             data-bs-toggle="modal">
                                         <i class="bi bi-box-seam me-1"></i><?= e($vItem['item_name']) ?>
                                         <span class="opacity-75">(<?= e(trim(($vItem['color'] ?? '') . ' ' . ($vItem['size'] ?? ''))) ?>)</span>
-                                        <span class="badge bg-light text-dark ms-1">VID: #<?= (int)($vItem['variant_id'] ?? 0) ?></span>
+                                        <span class="badge bg-light text-dark ms-1"><?= e($vVarCode !== '' ? $vVarCode : ('VID: #' . $vVarId)) ?></span>
                                         <span class="badge <?= $isActiveVariant ? 'bg-dark text-white' : 'bg-secondary text-white' ?> ms-1"><?= $vCount ?> QRs</span>
                                         <?php if ($vStocked): ?>
                                             <span class="badge bg-success ms-1">Stocked</span>
@@ -1973,7 +1984,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <div class="text-muted" style="font-size: 11px;">Variant</div>
                                 <div class="fw-semibold">
                                     <?= e(trim(($item['color'] ?? '') . ' ' . ($item['size'] ?? ''))) ?>
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">VID: #<?= (int)($item['variant_id'] ?? 0) ?></span>
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1"><?= e($itemVarBadge) ?></span>
                                 </div>
                             </div>
                             <div class="col">
@@ -2033,14 +2044,15 @@ document.addEventListener('DOMContentLoaded', () => {
                         $totalBatchLabels = count($batchQrItems);
                         $isFabricRollLabel = strtoupper((string)($item['item_type'] ?? '')) === 'FABRIC_ROLL';
                         foreach ($batchQrItems as $qIdx => $q):
-                            $rollMonthYear = date('M Y', strtotime((string)($q['created_at'] ?? ($bill['invoice_date'] ?? 'now')))); ?>
+                            $rollMonthYear = date('M Y', strtotime((string)($q['created_at'] ?? ($bill['invoice_date'] ?? 'now'))));
+                            $cardQrCode = $itemVarCode !== '' ? $itemVarCode : (string)($q['qr_code'] ?? ''); ?>
                         <div class="col-xl-3 col-lg-4 col-md-6">
                             <div class="card h-100 border border-light-subtle shadow-sm qr-label-card"
                                  style="border-radius: 12px; overflow: hidden; background: #fff;"
                                  data-item-type="<?= e(strtoupper((string)($item['item_type'] ?? ''))) ?>"
                                  data-month-year="<?= e($rollMonthYear) ?>"
-                                 data-qr-code="<?= e($q['qr_code']) ?>"
-                                 data-vid="VID: #<?= (int)($item['variant_id'] ?? 0) ?>"
+                                 data-qr-code="<?= e($cardQrCode) ?>"
+                                 data-vid="<?= e($itemVarCode !== '' ? $itemVarCode : ('VID: #' . $itemVarId)) ?>"
                                  data-concern="<?= e($billConcernName) ?>"
                                  data-brand="<?= e($brandDisplay) ?>"
                                  data-sub-subcategory="<?= e($item['sub_subcategory_name'] ?? '') ?>"
@@ -2068,7 +2080,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                         <div class="d-flex flex-column align-items-center justify-content-center py-2 my-auto">
                                             <div class="panel-qr-canvas p-1 bg-white border rounded" data-code="<?= e($q['qr_code']) ?>" style="width: 96px; height: 96px; display: flex; align-items: center; justify-content: center;"></div>
                                             <div class="font-monospace fw-bold text-dark mt-2 qr-lbl-code" style="font-size: 13px; letter-spacing: 0.5px;"><?= e($rollMonthYear) ?></div>
-                                            <div class="font-monospace fw-semibold text-primary mt-1" style="font-size: 11px;">VID: #<?= (int)($item['variant_id'] ?? 0) ?></div>
+                                            <div class="font-monospace fw-semibold text-primary mt-1" style="font-size: 11px;">VID: #<?= $itemVarId ?></div>
                                         </div>
                                     <?php else: ?>
                                         <div>
@@ -2077,8 +2089,10 @@ document.addEventListener('DOMContentLoaded', () => {
                                             </div>
                                             <div class="d-flex justify-content-center align-items-center gap-3 py-1">
                                                 <div class="d-flex flex-column align-items-center flex-shrink-0">
-                                                    <div class="panel-qr-canvas p-1 bg-white border rounded" data-code="<?= e($q['qr_code']) ?>" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
-                                                    <div class="font-monospace fw-bold text-dark mt-1 qr-lbl-code" style="font-size: 11.5px; letter-spacing: 0.4px;"><?= e($q['qr_code']) ?></div>
+                                                    <div class="panel-qr-canvas p-1 bg-white border rounded" data-code="<?= e($cardQrCode) ?>" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
+                                                    <?php if ($itemVarCode !== ''): ?>
+                                                        <div class="font-monospace fw-bold text-dark mt-1 qr-lbl-code" style="font-size: 11.5px; letter-spacing: 0.4px;"><?= e($itemVarCode) ?></div>
+                                                    <?php endif; ?>
                                                 </div>
                                                 <div class="min-w-0 text-start">
                                                     <?php if ($brandDisplay !== ''): ?>
@@ -2110,7 +2124,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                     <?php endif; ?>
                                     <div class="d-flex align-items-center justify-content-end gap-1 pt-2 mt-2 border-top no-print">
                                         <div class="btn-group btn-group-sm">
-                                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyMappingQrCode('<?= e(addslashes($q['qr_code'])) ?>', this)" title="Copy QR Code">
+                                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyMappingQrCode('<?= e(addslashes($cardQrCode)) ?>', this)" title="Copy QR Code">
                                                 <i class="bi bi-clipboard"></i>
                                             </button>
                                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="printSingleMappingQr(this)" title="Print Label">

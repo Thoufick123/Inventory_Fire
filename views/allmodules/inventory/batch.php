@@ -281,7 +281,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
                         <div class="input-group">
                             <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
                             <input type="text" id="qrInventorySearch" class="form-control border-start-0 ps-1" 
-                                   placeholder="Find product by piece tag code, Variant ID, size, color... (e.g. <?= $pieceItems[0]['tag_code'] ?? 'TAG' ?>)" 
+                                   placeholder="Find product by piece tag code, Variant ID, size, color... (e.g. <?= e($pieceItems[0]['display_qr_code'] ?? ($pieceItems[0]['tag_code'] ?? 'TAG')) ?>)" 
                                    autofocus oninput="filterInventoryPieces()" onkeyup="if(event.key==='Enter') filterInventoryPieces()">
                             <button type="button" class="btn btn-outline-secondary border-start-0" onclick="clearInventorySearch()" title="Clear">
                                 <i class="bi bi-x-lg"></i>
@@ -503,7 +503,7 @@ document.addEventListener('DOMContentLoaded', function() {
     buildInventoryPieceCards();
     buildPieceLabelCards();
     buildInventoryPieceList();
-    switchView('card');
+    switchView((window.inventoryPieceItems && window.inventoryPieceItems.length > 0) ? 'pieces' : 'card');
 });
 
 function formatLabelAttributes(sizeName, colorName) {
@@ -656,10 +656,7 @@ function buildInventoryPieceCards() {
         card.dataset.product = (vData.productName || '').toUpperCase();
 
         const attrText = formatLabelAttributes(vData.sizeName, vData.colorName);
-        const qrDisplayCode = (vData.tagCodes.length === 1) ? vData.tagCodes[0] : vData.variantCode;
-        const tagRangeHint = (vData.tagCodes.length > 1 && vData.tagCodes[0] !== vData.variantCode)
-            ? `<div class="text-muted font-monospace text-truncate mt-0.5" style="font-size: 9.5px;" title="${escapeHtml(vData.tagCodes[0])} – ${escapeHtml(vData.tagCodes[vData.tagCodes.length - 1])}">${escapeHtml(vData.tagCodes[0])} … ${escapeHtml(vData.tagCodes[vData.tagCodes.length - 1].slice(-4))}</div>`
-            : '';
+        const qrDisplayCode = vData.variantCode;
 
         const mrpHtml = (vData.basePrice > vData.discountPrice && vData.basePrice > 0)
             ? `<div class="text-muted text-decoration-line-through mb-0.5" style="font-size: 12px;">MRP: ${formatCurrency(vData.basePrice)}</div>`
@@ -687,7 +684,6 @@ function buildInventoryPieceCards() {
                             <div class="d-flex flex-column align-items-center flex-shrink-0">
                                 <div class="piece-qr-target p-1 bg-white border rounded shadow-xs" id="card_variant_qr_${vIndex}" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
                                 <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 11.5px; letter-spacing: 0.4px;">${escapeHtml(qrDisplayCode)}</div>
-                                ${tagRangeHint}
                             </div>
                             <div class="min-w-0 text-start">
                                 <div class="fw-bolder text-truncate text-uppercase" style="font-size: 13.5px; letter-spacing: 0.3px; color: #881337;">
@@ -751,7 +747,7 @@ function buildPieceLabelCards() {
 
     pieces.forEach((p, idx) => {
         const variantDisplayCode = p.variant_code || (p.variant_id ? ('V' + String(p.variant_id).padStart(4, '0')) : 'V0001');
-        const labelCode = p.tag_code || variantDisplayCode;
+        const labelCode = p.display_qr_code || p.tag_code || variantDisplayCode;
         const basePrice = parseFloat(p.base_price || 0);
         const discPrice = parseFloat(p.discount_price || p.base_price || 0);
         const attrText = formatLabelAttributes(p.size_name, p.color_name);
@@ -773,7 +769,7 @@ function buildPieceLabelCards() {
         card.className = 'col inventory-piece-label-card';
         card.dataset.pieceNo = p.piece_no;
         card.dataset.variantCode = String(variantDisplayCode || '').toUpperCase();
-        card.dataset.tag = String(labelCode || '').toUpperCase();
+        card.dataset.tag = String(p.tag_code || labelCode || '').toUpperCase();
         card.dataset.sku = String(p.variant_sku || p.product_sku || '').toUpperCase();
         card.dataset.size = String(p.size_name || '').toUpperCase();
         card.dataset.color = String(p.color_name || '').toUpperCase();
@@ -1032,7 +1028,7 @@ function renderStickersToModal(pieces) {
 
     pieces.forEach((p, idx) => {
         const variantDisplayCode = p.variant_code || (p.variant_id ? ('V' + String(p.variant_id).padStart(4, '0')) : (p.tag_code ? p.tag_code.split('-')[0] : 'V0001'));
-        const stickerCode = p.tag_code || variantDisplayCode;
+        const stickerCode = p.display_qr_code || p.tag_code || variantDisplayCode;
         const basePrice = parseFloat(p.base_price || 0);
         const discPrice = parseFloat(p.discount_price || p.base_price || 0);
         const attrText = formatLabelAttributes(p.size_name, p.color_name);

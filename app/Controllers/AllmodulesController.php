@@ -3842,12 +3842,15 @@ class AllmodulesController {
         }
 
         $items = Database::fetchAll(
-            "SELECT mi.*, pv.sku AS variant_sku, pv.variant_code, qg.batch_code,
-                    qg.stock_added, c.name AS category_name, sc.name AS subcategory_name,
-                    ssc.name AS sub_subcategory_name
+            "SELECT mi.*,
+                    COALESCE(NULLIF(mi.variant_id, 0), NULLIF(ppi.variant_id, 0), NULLIF(qg.variant_id, 0), 0) AS variant_id,
+                    pv.sku AS variant_sku, pv.variant_code, pv.qr_code AS variant_qr_code,
+                    qg.batch_code, qg.stock_added,
+                    c.name AS category_name, sc.name AS subcategory_name, ssc.name AS sub_subcategory_name
              FROM third_party_mapping_items mi
-             LEFT JOIN product_variants pv ON pv.id = mi.variant_id
+             LEFT JOIN production_purchase_items ppi ON ppi.id = mi.purchase_item_id
              LEFT JOIN qr_generations qg ON qg.id = mi.qr_generation_id
+             LEFT JOIN product_variants pv ON pv.id = COALESCE(NULLIF(mi.variant_id, 0), NULLIF(ppi.variant_id, 0), NULLIF(qg.variant_id, 0))
              LEFT JOIN third_party_categories c ON c.id = mi.category_id
              LEFT JOIN third_party_subcategories sc ON sc.id = mi.subcategory_id
              LEFT JOIN third_party_sub_subcategories ssc ON ssc.id = mi.sub_subcategory_id
@@ -3855,6 +3858,33 @@ class AllmodulesController {
              ORDER BY mi.id ASC",
             [$mappingBillId]
         );
+        foreach ($items as &$mItem) {
+            if ((int)($mItem['variant_id'] ?? 0) <= 0 && !empty($mItem['product_id'])) {
+                $pvMatch = Database::fetchOne(
+                    "SELECT pv.id, pv.variant_code, pv.sku, pv.qr_code
+                     FROM product_variants pv
+                     LEFT JOIN sizes sz ON sz.id = pv.size_id
+                     LEFT JOIN colors col ON col.id = pv.color_id
+                     WHERE pv.product_id = ?
+                       AND (COALESCE(TRIM(?), '') = '' OR UPPER(TRIM(COALESCE(sz.name, ''))) = UPPER(TRIM(?)))
+                       AND (COALESCE(TRIM(?), '') = '' OR UPPER(TRIM(COALESCE(col.name, ''))) = UPPER(TRIM(?)))
+                     ORDER BY pv.id ASC
+                     LIMIT 1",
+                    [
+                        (int)$mItem['product_id'],
+                        (string)($mItem['size'] ?? ''), (string)($mItem['size'] ?? ''),
+                        (string)($mItem['color'] ?? ''), (string)($mItem['color'] ?? ''),
+                    ]
+                );
+                if ($pvMatch) {
+                    $mItem['variant_id'] = (int)$pvMatch['id'];
+                    $mItem['variant_code'] = $pvMatch['variant_code'] ?? null;
+                    $mItem['variant_sku'] = $pvMatch['sku'] ?? null;
+                    $mItem['variant_qr_code'] = $pvMatch['qr_code'] ?? null;
+                }
+            }
+        }
+        unset($mItem);
         $candidateScope = $cid !== null
             ? ($cid === 1 ? ' AND (pp.concern_id = ? OR pp.concern_id IS NULL)' : ' AND pp.concern_id = ?')
             : '';
@@ -24345,9 +24375,10 @@ class AllmodulesController {
                             $batchPieceItems[] = [
                                 'piece_no'             => $pieceNo,
                                 'tag_code'             => $qTag,
+                                'display_qr_code'      => $vCode ?: $qTag,
                                 'variant_id'           => $pvId ?: null,
                                 'variant_code'         => $vCode ?: $qTag,
-                                'qr_payload'           => $qTag,
+                                'qr_payload'           => $vCode ?: $qTag,
                                 'brand_name'           => $resolvedBrand,
                                 'product_name'         => $itemName,
                                 'sku'                  => $sku,
@@ -24385,9 +24416,10 @@ class AllmodulesController {
                             $rowPiece = [
                                 'piece_no'             => $pieceNo,
                                 'tag_code'             => $qTag,
+                                'display_qr_code'      => $vCode ?: $qTag,
                                 'variant_id'           => $pvId ?: null,
                                 'variant_code'         => $vCode ?: $qTag,
-                                'qr_payload'           => $qTag,
+                                'qr_payload'           => $vCode ?: $qTag,
                                 'brand_name'           => $resolvedBrand,
                                 'product_name'         => $itemName,
                                 'sku'                  => $sku,
@@ -24424,9 +24456,10 @@ class AllmodulesController {
                         $batchPieceItems[] = [
                             'piece_no'             => $pieceNo,
                             'tag_code'             => $fallbackTag,
+                            'display_qr_code'      => $vCode ?: $fallbackTag,
                             'variant_id'           => $pvId ?: null,
                             'variant_code'         => $vCode ?: $fallbackTag,
-                            'qr_payload'           => $fallbackTag,
+                            'qr_payload'           => $vCode ?: $fallbackTag,
                             'brand_name'           => $resolvedBrand,
                             'product_name'         => $itemName,
                             'sku'                  => $sku,
@@ -24456,6 +24489,19 @@ class AllmodulesController {
                 $batchPieceItems = $pieceItems;
             } else {
                 $totalPieces = count($batchPieceItems);
+            }
+
+            $expectedSold = max(0, $totalPieces - $remainingPieces - $totalOutwardPieces);
+            if ($expectedSold > count($soldPiecesList) && !empty($batchPieceItems)) {
+                $needMark = $expectedSold - count($soldPiecesList);
+                for ($bi = count($batchPieceItems) - 1; $bi >= 0 && $needMark > 0; $bi--) {
+                    if (empty($batchPieceItems[$bi]['is_billed']) && empty($batchPieceItems[$bi]['is_damaged'])) {
+                        $batchPieceItems[$bi]['is_billed'] = true;
+                        $soldPiecesList[] = $batchPieceItems[$bi];
+                        $totalBilledPieces++;
+                        $needMark--;
+                    }
+                }
             }
 
             if (!empty($tpVariantIds)) {
