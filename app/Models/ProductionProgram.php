@@ -90,11 +90,7 @@ class ProductionProgram {
 
         $cid = !empty($filters['concern_id']) ? (int)$filters['concern_id'] : currentConcernId();
         if ($cid) {
-            if ($cid === 1) {
-                $sql .= " AND (pp.concern_id = ? OR pp.concern_id IS NULL)";
-            } else {
-                $sql .= " AND pp.concern_id = ?";
-            }
+            $sql .= " AND pp.concern_id = ?";
             $params[] = $cid;
         }
 

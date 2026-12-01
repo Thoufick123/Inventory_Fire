@@ -837,8 +837,10 @@ class ConcernController {
         }
 
         $redirectUrl = $_SERVER['HTTP_REFERER'] ?? url('admin/dashboard');
-        // Prevent redirect loop if referer was switch URL itself
+        // Prevent redirect loop or staying on global admin pages when switching into a concern
         if (str_contains($redirectUrl, 'switch')) {
+            $redirectUrl = url('admin/dashboard');
+        } elseif ($concernId > 0 && !str_contains($redirectUrl, 'admin/dashboard') && (str_contains($redirectUrl, '/admin/') || str_contains($redirectUrl, '/system/'))) {
             $redirectUrl = url('admin/dashboard');
         } elseif (str_contains($redirectUrl, 'concern_id=')) {
             $parts = parse_url($redirectUrl);

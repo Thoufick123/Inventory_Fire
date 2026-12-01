@@ -70,11 +70,7 @@ class QCBatch {
 
         $cid = !empty($filters['concern_id']) ? (int)$filters['concern_id'] : (function_exists('currentConcernId') ? currentConcernId() : null);
         if ($cid) {
-            if ($cid === 1) {
-                $sql .= " AND (qb.concern_id = ? OR qb.concern_id IS NULL)";
-            } else {
-                $sql .= " AND qb.concern_id = ?";
-            }
+            $sql .= " AND qb.concern_id = ?";
             $params[] = $cid;
         }
 

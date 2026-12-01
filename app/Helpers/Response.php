@@ -442,6 +442,57 @@ function concernModuleForPermission(string $module): ?string {
 }
 
 /**
+ * Get the union of effective permission keys for active non-super-admin staff
+ * assigned to a concern. Returns null if no staff are assigned to that concern.
+ */
+function getConcernStaffPermissions(int $concernId): ?array {
+    static $cache = [];
+    if (array_key_exists($concernId, $cache)) {
+        return $cache[$concernId];
+    }
+
+    if (!class_exists('Database')) {
+        $cache[$concernId] = null;
+        return null;
+    }
+
+    $staffRows = Database::fetchAll(
+        "SELECT DISTINCT u.id
+         FROM users u
+         LEFT JOIN user_concerns uc ON uc.user_id = u.id
+         WHERE u.is_active = 1
+           AND u.role_id != 1
+           AND (u.default_concern_id = ? OR uc.concern_id = ?)",
+        [$concernId, $concernId]
+    );
+
+    if (empty($staffRows)) {
+        $cache[$concernId] = null;
+        return null;
+    }
+
+    if (!class_exists('User')) {
+        $userModelPath = (defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 2)) . '/app/Models/User.php';
+        if (file_exists($userModelPath)) {
+            require_once $userModelPath;
+        }
+    }
+
+    $merged = [];
+    if (class_exists('User')) {
+        foreach ($staffRows as $row) {
+            $perms = User::getPermissions((int)$row['id']);
+            if (!empty($perms)) {
+                $merged = array_merge($merged, $perms);
+            }
+        }
+    }
+
+    $cache[$concernId] = array_values(array_unique($merged));
+    return $cache[$concernId];
+}
+
+/**
  * Check if current user has a specific permission.
  * Supports both hasPermission('module.action') and hasPermission('module', 'action')
  */
@@ -459,32 +510,43 @@ function hasPermission(string $module, ?string $action = null): bool {
         return false;
     }
 
-    $roleSlug = strtolower($user['role_slug'] ?? '');
-    $roleId = (int)($user['role_id'] ?? 0);
-    if ($roleId === 1 || $roleSlug === 'super_admin') {
-        return true;
-    }
-
     $concernModule = concernModuleForPermission($module);
     if ($concernModule !== null && !hasConcernModule($concernModule)) {
         return false;
     }
 
-    // Cache permissions for the current request to ensure instant updates from DB
-    static $cachedUserId = null;
-    static $userPermissions = null;
+    $roleSlug = strtolower($user['role_slug'] ?? '');
+    $roleId = (int)($user['role_id'] ?? 0);
+    $userPermissions = null;
 
-    $currentUserId = (int)($user['id'] ?? 0);
-    if ($cachedUserId !== $currentUserId || $userPermissions === null) {
-        $cachedUserId = $currentUserId;
-        if (!class_exists('User')) {
-            $userModelPath = (defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 2)) . '/app/Models/User.php';
-            if (file_exists($userModelPath)) {
-                require_once $userModelPath;
-            }
+    if ($roleId === 1 || $roleSlug === 'super_admin') {
+        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
+        if ($activeCid === null) {
+            return true;
         }
-        $userPermissions = class_exists('User') ? User::getPermissions($currentUserId) : (Session::get('permissions') ?? []);
-        Session::set('permissions', $userPermissions);
+        $concernStaffPerms = getConcernStaffPermissions($activeCid);
+        if ($concernStaffPerms === null) {
+            return true;
+        }
+        $userPermissions = $concernStaffPerms;
+    } else {
+        // Cache permissions for the current request to ensure instant updates from DB
+        static $cachedUserId = null;
+        static $cachedUserPerms = null;
+
+        $currentUserId = (int)($user['id'] ?? 0);
+        if ($cachedUserId !== $currentUserId || $cachedUserPerms === null) {
+            $cachedUserId = $currentUserId;
+            if (!class_exists('User')) {
+                $userModelPath = (defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 2)) . '/app/Models/User.php';
+                if (file_exists($userModelPath)) {
+                    require_once $userModelPath;
+                }
+            }
+            $cachedUserPerms = class_exists('User') ? User::getPermissions($currentUserId) : (Session::get('permissions') ?? []);
+            Session::set('permissions', $cachedUserPerms);
+        }
+        $userPermissions = $cachedUserPerms;
     }
 
     if (empty($userPermissions)) {
@@ -1072,7 +1134,7 @@ function hasConcernModule(string $moduleKey): bool {
         [$concernId, $moduleKey]
     );
 
-    if ($module !== null) {
+    if (is_array($module)) {
         return !empty($module['is_enabled']);
     }
 
