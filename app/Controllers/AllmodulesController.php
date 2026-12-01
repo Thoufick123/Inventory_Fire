@@ -23075,11 +23075,14 @@ class AllmodulesController {
                        ssc_qi.code as qi_subsub_code,
                        u.full_name as inspector_name,
                        pv.variant_code,
-                       pv.sku as variant_sku
+                       pv.sku as variant_sku,
+                       COALESCE(NULLIF(qrg.brand_name, ''), NULLIF(b.name, ''), 'GRM') as brand_name
                 FROM qc_items qi
                 JOIN qc_batches qb ON qi.qc_batch_id = qb.id
                 JOIN production_programs pp ON qb.program_id = pp.id
+                LEFT JOIN qr_generations qrg ON qrg.id = qb.qr_generation_id
                 LEFT JOIN products p ON pp.product_id = p.id
+                LEFT JOIN brands b ON p.brand_id = b.id
                 LEFT JOIN product_variants pv ON pv.id = qi.variant_id
                 LEFT JOIN categories c ON p.category_id = c.id
                 LEFT JOIN categories c_pp ON pp.category_id = c_pp.id
@@ -23384,6 +23387,7 @@ class AllmodulesController {
                     'size_name'       => $it['size_name'] ?? 'Std',
                     'color_name'      => $it['color_name'] ?? 'Std',
                     'tag_code'        => $pieceTagCode,
+                    'display_qr_code' => $resolvedVariantCode ?: $pieceTagCode,
                     'base_price'      => (float)($it['base_price'] ?? 0),
                     'discount_price'  => (float)($it['discount_price'] ?? 0),
                     'program_id'      => $it['program_id'] ?? null,
@@ -23538,11 +23542,16 @@ class AllmodulesController {
                     pv.sku AS variant_sku, pv.variant_code, pv.mrp AS variant_mrp, pv.selling_price AS variant_selling_price,
                     pv.production_cost, pv.purchase_price,
                     p.id AS product_id, p.name AS product_name, p.code AS product_sku, p.image_url AS product_image,
+                    COALESCE(NULLIF(qrg.brand_name, ''), NULLIF(b.name, ''), 'GRM') AS brand_name,
                     cat.name AS category_name, sc.name AS subcategory_name, ssc.name AS sub_subcategory_name,
                     s.name AS size_name, c.name AS color_name
              FROM production_batch_items pbi
+             LEFT JOIN production_batches pb_cur ON pbi.production_batch_id = pb_cur.id
+             LEFT JOIN qc_batches qb_cur ON qb_cur.id = pb_cur.qc_batch_id
+             LEFT JOIN qr_generations qrg ON qrg.id = qb_cur.qr_generation_id
              LEFT JOIN product_variants pv ON pbi.variant_id = pv.id
              LEFT JOIN products p ON pv.product_id = p.id
+             LEFT JOIN brands b ON p.brand_id = b.id
              LEFT JOIN categories cat ON p.category_id = cat.id
              LEFT JOIN subcategories sc ON p.subcategory_id = sc.id
              LEFT JOIN sub_subcategories ssc ON p.sub_subcategory_id = ssc.id
@@ -23811,6 +23820,7 @@ class AllmodulesController {
                     'size_name'       => $it['size_name'] ?? 'Std',
                     'color_name'      => $it['color_name'] ?? 'Std',
                     'tag_code'        => $tagCode,
+                    'display_qr_code' => $it['variant_code'] ?: $tagCode,
                     'base_price'      => $mrp,
                     'discount_price'  => $price,
                     'program_id'      => $batch['program_id'] ?? null,

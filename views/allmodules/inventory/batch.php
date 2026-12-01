@@ -477,7 +477,7 @@ window.inventoryRawItems = <?= json_encode($rawItems ?? []) ?>;
 <?php
     $activeConcernRow = function_exists('currentConcern') ? currentConcern() : null;
     $activeConcernTitle = strtoupper((string)(!empty($activeConcernRow['name']) && stripos((string)$activeConcernRow['name'], 'Global Admin') === false ? $activeConcernRow['name'] : 'GRM APPARELS'));
-    $activeBrandCode = strtoupper((string)(!empty($activeConcernRow['code']) && strtoupper((string)$activeConcernRow['code']) !== 'ADMIN' ? $activeConcernRow['code'] : 'GRM'));
+    $activeBrandCode = 'GRM';
 ?>
 const COMPANY_TITLE = <?= json_encode($activeConcernTitle) ?>;
 const BRAND_CODE = <?= json_encode($activeBrandCode) ?>;
