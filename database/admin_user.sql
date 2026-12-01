@@ -1,9 +1,10 @@
 -- Run only after schema.sql. This creates no sample data.
--- Replace both placeholders before running:
+-- Default credentials: admin / admin@grm.com / admin123
+-- To use a custom password before importing:
 --   1) Generate a bcrypt hash using PHP:
 --      php -r "echo password_hash('YOUR-STRONG-PASSWORD', PASSWORD_DEFAULT), PHP_EOL;"
---   2) Replace the hash literal below with that output.
--- The account is forced to change its password on first login.
+--   2) Replace the hash literal below with that 60-character output.
+-- The account is flagged to change its password on first login.
 -- Existing users/roles are not modified; this is safe to rerun.
 
 INSERT INTO `roles`
@@ -21,8 +22,8 @@ INSERT INTO `users`
 SELECT
   'admin',
   'EMP-001',
-  'admin@gamil.com',
-  '$2y$10$zK0b8fSdl2BQdR2OiqMtTOlsMR.5LixCWXv4Xk6MDr99vnOH0miV',
+  'admin@grm.com',
+  '$2y$10$WXeV9abEWzjWySfggVzhTOp4j7pzF7UuFNUJ1lrLbWe9NDL7Cz7UC',
   'System Administrator',
   r.`id`,
   'ADMINISTRATION',
@@ -39,5 +40,5 @@ WHERE r.`id` = 1
     SELECT 1
     FROM `users` u
     WHERE u.`username` = 'admin'
-       OR u.`email` = 'admin@gamil.com'
+       OR u.`email` = 'admin@grm.com'
   );
