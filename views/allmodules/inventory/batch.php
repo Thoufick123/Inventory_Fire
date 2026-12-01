@@ -305,17 +305,23 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
         <!-- View Mode Switch -->
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
             <span class="text-muted small">
-                Showing <strong id="visiblePieceCount"><?= count($rawItems ?? []) ?></strong> variant card(s) &middot; <strong class="text-success"><?= $inStockPcs ?> available pcs</strong>
+                Showing <strong id="visiblePieceCount"><?= count($rawItems ?? []) ?></strong> <span id="visiblePieceLabelType">variant card(s)</span> &middot; <strong class="text-success"><?= $inStockPcs ?> available pcs</strong>
             </span>
             <div class="btn-group btn-group-sm" role="group">
                 <button type="button" class="btn btn-primary active fw-semibold" id="btnCardView" onclick="switchView('card')">
                     <i class="bi bi-grid-3x3-gap me-1"></i> Variant Cards (<?= count($rawItems ?? []) ?>)
+                </button>
+                <button type="button" class="btn btn-outline-secondary fw-semibold" id="btnPieceLabelsView" onclick="switchView('pieces')">
+                    <i class="bi bi-upc-scan me-1"></i> Piece Labels (<?= $totalPcs ?>)
                 </button>
             </div>
         </div>
 
         <!-- Cards Container (Default Grid matching Image 8) -->
         <div class="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-3 mb-4" id="pieceCardsContainer" style="display: flex;"></div>
+
+        <!-- Individual Piece QR Labels Container -->
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-3 mb-4" id="pieceLabelsContainer" style="display: none;"></div>
 
         <!-- List Container -->
         <div class="list-group list-group-flush gap-2 mb-4" id="pieceListContainer" style="display: none;"></div>
@@ -495,10 +501,20 @@ const inventoryPieceCardsByNo = new Map();
 
 document.addEventListener('DOMContentLoaded', function() {
     buildInventoryPieceCards();
+    buildPieceLabelCards();
     buildInventoryPieceList();
-    filterInventoryPieces();
     switchView('card');
 });
+
+function formatLabelAttributes(sizeName, colorName) {
+    const s = String(sizeName || '').trim();
+    const c = String(colorName || '').trim();
+    const parts = [];
+    if (s && s.toLowerCase() !== 'std') parts.push(s);
+    if (c && c.toLowerCase() !== 'std' && c.toLowerCase() !== 'standard') parts.push(c);
+    if (parts.length > 0) return parts.join(' / ');
+    return s || c || 'Std';
+}
 
 function openPrintSettingsModal() {
     const el = document.getElementById('printerSettingsModal');
@@ -509,28 +525,34 @@ function openPrintSettingsModal() {
 
 function switchView(mode) {
     const cardsContainer = document.getElementById('pieceCardsContainer');
+    const pieceLabelsContainer = document.getElementById('pieceLabelsContainer');
     const listContainer = document.getElementById('pieceListContainer');
     const groupContainer = document.getElementById('groupViewContainer');
     const paginationFooter = document.getElementById('piecePaginationFooter');
     const btnCard = document.getElementById('btnCardView');
+    const btnPieceLabels = document.getElementById('btnPieceLabelsView');
     const btnPiece = document.getElementById('btnPieceView');
     const btnGroup = document.getElementById('btnGroupView');
+    const typeLabel = document.getElementById('visiblePieceLabelType');
     currentInventoryView = mode;
 
     if (cardsContainer) cardsContainer.style.display = mode === 'card' ? 'flex' : 'none';
+    if (pieceLabelsContainer) pieceLabelsContainer.style.display = mode === 'pieces' ? 'flex' : 'none';
     if (listContainer) listContainer.style.display = mode === 'list' ? 'flex' : 'none';
     if (groupContainer) groupContainer.style.display = mode === 'group' ? 'block' : 'none';
     if (paginationFooter) paginationFooter.style.display = mode === 'group' ? 'none' : 'flex';
+    if (typeLabel) typeLabel.textContent = mode === 'pieces' ? 'piece label(s)' : 'variant card(s)';
 
-    [btnCard, btnPiece, btnGroup].forEach(b => {
+    [btnCard, btnPieceLabels, btnPiece, btnGroup].forEach(b => {
         if (!b) return;
         const active = (mode === 'card' && b === btnCard)
+            || (mode === 'pieces' && b === btnPieceLabels)
             || (mode === 'list' && b === btnPiece)
             || (mode === 'group' && b === btnGroup);
         b.className = `btn ${active ? 'btn-primary active' : 'btn-outline-secondary'} fw-semibold`;
     });
 
-    if (mode !== 'group') renderInventoryPagination();
+    filterInventoryPieces();
 }
 
 function escapeHtml(text) {
@@ -564,24 +586,29 @@ function buildInventoryPieceCards() {
                 productName: p.product_name || 'Finished Product',
                 categoryName: p.category_name || 'Apparel',
                 sizeName: p.size_name || 'Std',
-                colorName: p.color_name || 'Std',
+                colorName: p.color_name || '',
                 basePrice: parseFloat(p.base_price || 0),
                 discountPrice: parseFloat(p.discount_price || p.base_price || 0),
                 totalQty: 0,
                 availableQty: 0,
                 soldQty: 0,
                 damagedQty: 0,
+                tagCodes: [],
                 pieces: []
             });
         }
         const vData = variantMap.get(vKey);
-        vData.totalQty++;
+        const qtyUnit = Math.max(1, parseInt(p.qty_sum || 1, 10) || 1);
+        vData.totalQty += qtyUnit;
         if (p.is_billed) {
-            vData.soldQty++;
+            vData.soldQty += qtyUnit;
         } else if (p.is_damaged) {
-            vData.damagedQty++;
+            vData.damagedQty += qtyUnit;
         } else {
-            vData.availableQty++;
+            vData.availableQty += qtyUnit;
+        }
+        if (p.tag_code && !vData.tagCodes.includes(String(p.tag_code))) {
+            vData.tagCodes.push(String(p.tag_code));
         }
         vData.pieces.push(p);
     });
@@ -591,7 +618,7 @@ function buildInventoryPieceCards() {
         window.inventoryRawItems.forEach(it => {
             const vKey = String(it.variant_id || it.variant_code || 'V0001');
             const vCode = it.variant_code || (it.variant_id ? ('V' + String(it.variant_id).padStart(4, '0')) : 'V0001');
-            const qty = parseInt(it.received_qty || it.dispatched_qty || it.quantity || 0, 10);
+            const qty = parseInt(it.passed_qty || it.received_qty || it.dispatched_qty || it.allocated_qty || it.quantity || 0, 10);
             variantMap.set(vKey, {
                 variantKey: vKey,
                 variantCode: vCode,
@@ -601,13 +628,14 @@ function buildInventoryPieceCards() {
                 productName: it.product_name || 'Finished Product',
                 categoryName: it.category_name || 'Apparel',
                 sizeName: it.size_name || 'Std',
-                colorName: it.color_name || 'Std',
+                colorName: it.color_name || '',
                 basePrice: parseFloat(it.variant_mrp || it.base_price || 0),
                 discountPrice: parseFloat(it.variant_selling_price || it.discount_price || it.base_price || 0),
                 totalQty: qty,
                 availableQty: qty,
                 soldQty: 0,
                 damagedQty: 0,
+                tagCodes: [],
                 pieces: []
             });
         });
@@ -621,10 +649,17 @@ function buildInventoryPieceCards() {
         card.className = 'col inventory-piece-card';
         card.dataset.variantKey = vKey;
         card.dataset.variantCode = (vData.variantCode || '').toUpperCase();
+        card.dataset.tag = (vData.tagCodes || []).join(' ').toUpperCase();
         card.dataset.sku = (vData.variantSku || '').toUpperCase();
         card.dataset.size = (vData.sizeName || '').toUpperCase();
         card.dataset.color = (vData.colorName || '').toUpperCase();
         card.dataset.product = (vData.productName || '').toUpperCase();
+
+        const attrText = formatLabelAttributes(vData.sizeName, vData.colorName);
+        const qrDisplayCode = (vData.tagCodes.length === 1) ? vData.tagCodes[0] : vData.variantCode;
+        const tagRangeHint = (vData.tagCodes.length > 1 && vData.tagCodes[0] !== vData.variantCode)
+            ? `<div class="text-muted font-monospace text-truncate mt-0.5" style="font-size: 9.5px;" title="${escapeHtml(vData.tagCodes[0])} – ${escapeHtml(vData.tagCodes[vData.tagCodes.length - 1])}">${escapeHtml(vData.tagCodes[0])} … ${escapeHtml(vData.tagCodes[vData.tagCodes.length - 1].slice(-4))}</div>`
+            : '';
 
         const mrpHtml = (vData.basePrice > vData.discountPrice && vData.basePrice > 0)
             ? `<div class="text-muted text-decoration-line-through mb-0.5" style="font-size: 12px;">MRP: ${formatCurrency(vData.basePrice)}</div>`
@@ -651,7 +686,8 @@ function buildInventoryPieceCards() {
                         <div class="d-flex justify-content-center align-items-center gap-3 py-1">
                             <div class="d-flex flex-column align-items-center flex-shrink-0">
                                 <div class="piece-qr-target p-1 bg-white border rounded shadow-xs" id="card_variant_qr_${vIndex}" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
-                                <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 11.5px; letter-spacing: 0.4px;">${escapeHtml(vData.variantCode)}</div>
+                                <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 11.5px; letter-spacing: 0.4px;">${escapeHtml(qrDisplayCode)}</div>
+                                ${tagRangeHint}
                             </div>
                             <div class="min-w-0 text-start">
                                 <div class="fw-bolder text-truncate text-uppercase" style="font-size: 13.5px; letter-spacing: 0.3px; color: #881337;">
@@ -661,7 +697,7 @@ function buildInventoryPieceCards() {
                                     ${escapeHtml(vData.subSubcategoryName || vData.productName)}
                                 </div>
                                 <div class="fw-semibold text-dark mb-1" style="font-size: 12.5px;">
-                                    ${escapeHtml(vData.sizeName)} / ${escapeHtml(vData.colorName)}
+                                    ${escapeHtml(attrText)}
                                 </div>
                                 ${mrpHtml}
                                 ${priceHtml}
@@ -670,7 +706,7 @@ function buildInventoryPieceCards() {
                     </div>
                     <div class="d-flex align-items-center justify-content-end gap-1 pt-2 mt-2 border-top no-print">
                         <div class="btn-group btn-group-sm">
-                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyTagCode('${escapeHtml(vData.variantCode)}', this)" title="Copy Variant QR Code">
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyTagCode('${escapeHtml(qrDisplayCode)}', this)" title="Copy Variant QR Code">
                                 <i class="bi bi-clipboard"></i>
                             </button>
                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="printVariantGroupLabels('${escapeHtml(vData.sizeName)}', '${escapeHtml(vData.colorName)}')" title="Print Labels">
@@ -689,7 +725,7 @@ function buildInventoryPieceCards() {
         if (qrBox && typeof QRCode !== 'undefined') {
             qrBox.innerHTML = '';
             new QRCode(qrBox, {
-                text: String(vData.variantCode),
+                text: String(qrDisplayCode),
                 width: 76,
                 height: 76,
                 colorDark: "#111827",
@@ -702,6 +738,108 @@ function buildInventoryPieceCards() {
         }
 
         vIndex++;
+    });
+}
+
+function buildPieceLabelCards() {
+    const grid = document.getElementById('pieceLabelsContainer');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    const pieces = window.inventoryPieceItems || [];
+    const totalLabels = pieces.length;
+
+    pieces.forEach((p, idx) => {
+        const variantDisplayCode = p.variant_code || (p.variant_id ? ('V' + String(p.variant_id).padStart(4, '0')) : 'V0001');
+        const labelCode = p.tag_code || variantDisplayCode;
+        const basePrice = parseFloat(p.base_price || 0);
+        const discPrice = parseFloat(p.discount_price || p.base_price || 0);
+        const attrText = formatLabelAttributes(p.size_name, p.color_name);
+
+        const mrpHtml = (basePrice > discPrice && basePrice > 0)
+            ? `<div class="text-muted text-decoration-line-through mb-0.5" style="font-size: 12px;">MRP: ${formatCurrency(basePrice)}</div>`
+            : '';
+        const priceHtml = discPrice > 0
+            ? `<div class="fw-bold" style="font-size: 13.5px; color: #15803d;">Disc: ${formatCurrency(discPrice)}</div>`
+            : '';
+
+        const statusBadge = p.is_billed
+            ? `<span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-2 py-1"><i class="bi bi-bag-check me-1"></i>Sold</span>`
+            : (p.is_damaged
+                ? `<span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1">Damaged</span>`
+                : `<span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2.5 py-1 fw-bold"><i class="bi bi-check-circle-fill me-1"></i>Available</span>`);
+
+        const card = document.createElement('article');
+        card.className = 'col inventory-piece-label-card';
+        card.dataset.pieceNo = p.piece_no;
+        card.dataset.variantCode = String(variantDisplayCode || '').toUpperCase();
+        card.dataset.tag = String(labelCode || '').toUpperCase();
+        card.dataset.sku = String(p.variant_sku || p.product_sku || '').toUpperCase();
+        card.dataset.size = String(p.size_name || '').toUpperCase();
+        card.dataset.color = String(p.color_name || '').toUpperCase();
+        card.dataset.product = String(p.product_name || '').toUpperCase();
+
+        card.innerHTML = `
+            <div class="card h-100 border border-light-subtle shadow-sm" style="border-radius: 12px; overflow: hidden; background: #fff;">
+                <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                    <span class="small fw-bold text-secondary">Label #${idx + 1} of ${totalLabels}</span>
+                    ${statusBadge}
+                </div>
+                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="text-center fw-bold text-secondary text-uppercase text-truncate mb-2 pb-1 border-bottom" style="font-size: 11.5px; letter-spacing: 0.5px;">
+                            ${escapeHtml(COMPANY_TITLE)}
+                        </div>
+                        <div class="d-flex justify-content-center align-items-center gap-3 py-1">
+                            <div class="d-flex flex-column align-items-center flex-shrink-0">
+                                <div class="piece-qr-target p-1 bg-white border rounded shadow-xs" id="card_piece_qr_${idx}" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
+                                <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 11px; letter-spacing: 0.3px;">${escapeHtml(labelCode)}</div>
+                            </div>
+                            <div class="min-w-0 text-start">
+                                <div class="fw-bolder text-truncate text-uppercase" style="font-size: 13.5px; letter-spacing: 0.3px; color: #881337;">
+                                    ${escapeHtml(p.brand_name || BRAND_CODE)}
+                                </div>
+                                <div class="fw-semibold text-dark text-truncate mb-1" style="font-size: 11.5px;">
+                                    ${escapeHtml(p.sub_subcategory_name || p.product_name || 'PRODUCT')}
+                                </div>
+                                <div class="fw-semibold text-dark mb-1" style="font-size: 12.5px;">
+                                    ${escapeHtml(attrText)}
+                                </div>
+                                ${mrpHtml}
+                                ${priceHtml}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center justify-content-end gap-1 pt-2 mt-2 border-top no-print">
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyTagCode('${escapeHtml(labelCode)}', this)" title="Copy QR Code">
+                                <i class="bi bi-clipboard"></i>
+                            </button>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="printSinglePieceLabel(${p.piece_no})" title="Print Label">
+                                <i class="bi bi-printer"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        grid.appendChild(card);
+
+        const qrBox = card.querySelector('#card_piece_qr_' + idx);
+        if (qrBox && typeof QRCode !== 'undefined') {
+            qrBox.innerHTML = '';
+            new QRCode(qrBox, {
+                text: String(labelCode),
+                width: 76,
+                height: 76,
+                colorDark: "#111827",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.M
+            });
+            const imgs = qrBox.querySelectorAll('img');
+            imgs.forEach(im => im.style.setProperty('display', 'none', 'important'));
+        }
     });
 }
 
@@ -752,7 +890,8 @@ function buildInventoryPieceList() {
 function filterInventoryPieces() {
     const input = document.getElementById('qrInventorySearch');
     const rawVal = input ? input.value.trim().toUpperCase() : '';
-    const cards = Array.from(document.querySelectorAll('.inventory-piece-card'));
+    const selector = currentInventoryView === 'pieces' ? '.inventory-piece-label-card' : '.inventory-piece-card';
+    const cards = Array.from(document.querySelectorAll(selector));
     matchingPieceElements = [];
 
     cards.forEach(card => {
@@ -766,7 +905,7 @@ function filterInventoryPieces() {
         const matched = !rawVal || vcode.includes(rawVal) || tag.includes(rawVal) || sku.includes(rawVal) || prod.includes(rawVal) || (size.includes(rawVal) && color.includes(rawVal));
         if (matched) {
             matchingPieceElements.push(card);
-            card.classList.toggle('inventory-search-highlight', Boolean(rawVal) && (tag === rawVal || vcode === rawVal));
+            card.classList.toggle('inventory-search-highlight', Boolean(rawVal) && (tag === rawVal || vcode === rawVal || tag.split(' ').includes(rawVal)));
         }
     });
 
@@ -804,7 +943,8 @@ function renderInventoryPagination() {
     const startIndex = isAll ? 0 : (currentInventoryPage - 1) * effectivePageSize;
     const endIndex = isAll ? totalMatching : Math.min(startIndex + effectivePageSize, totalMatching);
 
-    const allCards = document.querySelectorAll('.inventory-piece-card');
+    const selector = currentInventoryView === 'pieces' ? '.inventory-piece-label-card' : '.inventory-piece-card';
+    const allCards = document.querySelectorAll(selector);
     allCards.forEach(c => c.style.display = 'none');
 
     matchingPieceElements.forEach((card, idx) => {
@@ -892,9 +1032,11 @@ function renderStickersToModal(pieces) {
 
     pieces.forEach((p, idx) => {
         const variantDisplayCode = p.variant_code || (p.variant_id ? ('V' + String(p.variant_id).padStart(4, '0')) : (p.tag_code ? p.tag_code.split('-')[0] : 'V0001'));
+        const stickerCode = p.tag_code || variantDisplayCode;
         const basePrice = parseFloat(p.base_price || 0);
         const discPrice = parseFloat(p.discount_price || p.base_price || 0);
-        const mrpHtml = basePrice > 0
+        const attrText = formatLabelAttributes(p.size_name, p.color_name);
+        const mrpHtml = (basePrice > discPrice && basePrice > 0)
             ? `<div class="text-muted text-decoration-line-through mb-0.5" style="font-size: 11.5px;">MRP: ${formatCurrency(basePrice)}</div>`
             : '';
         const discHtml = discPrice > 0
@@ -910,7 +1052,7 @@ function renderStickersToModal(pieces) {
                 <div class="d-flex justify-content-center align-items-center gap-3 py-1">
                     <div class="d-flex flex-column align-items-center flex-shrink-0">
                         <div class="p-1 bg-white border rounded" id="print_qr_${idx}" style="width: 80px; height: 80px; display: flex; align-items: center; justify-content: center;"></div>
-                        <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 11px; letter-spacing: 0.4px;">${escapeHtml(variantDisplayCode)}</div>
+                        <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 11px; letter-spacing: 0.4px;">${escapeHtml(stickerCode)}</div>
                     </div>
                     <div class="min-w-0 text-start">
                         <div class="fw-bolder text-truncate text-uppercase" style="font-size: 13px; letter-spacing: 0.3px; color: #881337;">
@@ -920,7 +1062,7 @@ function renderStickersToModal(pieces) {
                             ${escapeHtml(p.sub_subcategory_name || p.product_name || 'PRODUCT')}
                         </div>
                         <div class="fw-semibold text-dark mb-1" style="font-size: 12px;">
-                            ${escapeHtml(p.size_name || 'Std')} / ${escapeHtml(p.color_name || 'Std')}
+                            ${escapeHtml(attrText)}
                         </div>
                         ${mrpHtml}
                         ${discHtml}
@@ -934,7 +1076,7 @@ function renderStickersToModal(pieces) {
         if (qrTarget && typeof QRCode !== 'undefined') {
             qrTarget.innerHTML = '';
             new QRCode(qrTarget, {
-                text: String(variantDisplayCode),
+                text: String(stickerCode),
                 width: 74,
                 height: 74,
                 colorDark: "#000000",

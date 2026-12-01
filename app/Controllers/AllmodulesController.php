@@ -5812,11 +5812,20 @@ class AllmodulesController {
         $variantId = (int)$id;
         $variant = Database::fetchOne(
             "SELECT tpv.*, ppi.purchase_id, ppi.product_id, ppi.item_name,
-                    pp.purchase_number, s.name AS seller_name, s.company AS seller_company
+                    pp.purchase_number, s.name AS seller_name, s.company AS seller_company,
+                    b.name AS product_brand_name,
+                    tc.name AS tp_cat_name, tc.code AS tp_cat_code,
+                    tsc.name AS tp_sub_name, tsc.code AS tp_sub_code,
+                    tssc.name AS tp_subsub_name, tssc.code AS tp_subsub_code
              FROM third_party_product_variants tpv
              INNER JOIN production_purchase_items ppi ON ppi.id = tpv.purchase_item_id
              INNER JOIN production_purchases pp ON pp.id = ppi.purchase_id
              LEFT JOIN sellers s ON s.id = pp.seller_id
+             LEFT JOIN products p ON p.id = ppi.product_id
+             LEFT JOIN brands b ON b.id = p.brand_id
+             LEFT JOIN third_party_categories tc ON tc.id = tpv.third_party_category_id
+             LEFT JOIN third_party_subcategories tsc ON tsc.id = tpv.third_party_subcategory_id
+             LEFT JOIN third_party_sub_subcategories tssc ON tssc.id = tpv.third_party_sub_subcategory_id
              WHERE tpv.id = ?",
             [$variantId]
         );
@@ -5853,14 +5862,25 @@ class AllmodulesController {
             }
 
             $qty = max(1, (int)ceil((float)$variant['allocated_qty']));
-            $brandName = trim((string)($variant['seller_company'] ?: ($variant['seller_name'] ?: 'GRM')));
+            $brandName = trim((string)($variant['product_brand_name'] ?: ($variant['seller_company'] ?: ($variant['seller_name'] ?: 'GRM'))));
 
             $result = QrGenerationService::generateCatalogQrs([
-                'product_id' => $prodId,
-                'variant_id' => $pvId,
-                'quantity'   => $qty,
-                'brand_name' => $brandName,
-                'notes'      => "Purchase #{$variant['purchase_number']} - {$variant['item_name']} ({$variant['size']} {$variant['color']})"
+                'product_id'           => $prodId,
+                'variant_id'           => $pvId,
+                'quantity'             => $qty,
+                'brand_name'           => $brandName,
+                'category_name'        => $variant['tp_cat_name'] ?? '',
+                'subcategory_name'     => $variant['tp_sub_name'] ?? '',
+                'sub_subcategory_name' => $variant['tp_subsub_name'] ?? '',
+                'category_code'        => $variant['tp_cat_code'] ?? '',
+                'subcategory_code'     => $variant['tp_sub_code'] ?? '',
+                'sub_subcategory_code' => $variant['tp_subsub_code'] ?? '',
+                'color_name'           => $variant['color'] ?? '',
+                'size_name'            => $variant['size'] ?? '',
+                'design_name'          => $variant['item_name'] ?? '',
+                'mrp'                  => (float)($variant['mrp'] ?? 0),
+                'selling_price'        => (float)($variant['selling_price'] ?? 0),
+                'notes'                => "Purchase #{$variant['purchase_number']} - {$variant['item_name']} ({$variant['size']} {$variant['color']})"
             ]);
 
             Database::execute(
@@ -5963,10 +5983,13 @@ class AllmodulesController {
 
         $itemId = (int)$id;
         $item = Database::fetchOne(
-            "SELECT ppi.*, pp.purchase_number, s.name AS seller_name, s.company AS seller_company
+            "SELECT ppi.*, pp.purchase_number, s.name AS seller_name, s.company AS seller_company,
+                    b.name AS product_brand_name
              FROM production_purchase_items ppi
              INNER JOIN production_purchases pp ON pp.id = ppi.purchase_id
              LEFT JOIN sellers s ON s.id = pp.seller_id
+             LEFT JOIN products p ON p.id = ppi.product_id
+             LEFT JOIN brands b ON b.id = p.brand_id
              WHERE ppi.id = ?",
             [$itemId]
         );
@@ -5978,13 +6001,20 @@ class AllmodulesController {
 
         $purchaseId = (int)$item['purchase_id'];
         $variants = Database::fetchAll(
-            "SELECT * FROM third_party_product_variants
-             WHERE purchase_item_id = ? AND qr_generation_id IS NULL
-             ORDER BY id ASC",
+            "SELECT tpv.*,
+                    tc.name AS tp_cat_name, tc.code AS tp_cat_code,
+                    tsc.name AS tp_sub_name, tsc.code AS tp_sub_code,
+                    tssc.name AS tp_subsub_name, tssc.code AS tp_subsub_code
+             FROM third_party_product_variants tpv
+             LEFT JOIN third_party_categories tc ON tc.id = tpv.third_party_category_id
+             LEFT JOIN third_party_subcategories tsc ON tsc.id = tpv.third_party_subcategory_id
+             LEFT JOIN third_party_sub_subcategories tssc ON tssc.id = tpv.third_party_sub_subcategory_id
+             WHERE tpv.purchase_item_id = ? AND tpv.qr_generation_id IS NULL
+             ORDER BY tpv.id ASC",
             [$itemId]
         );
 
-        $brandName = trim((string)($item['seller_company'] ?: ($item['seller_name'] ?: 'GRM')));
+        $brandName = trim((string)($item['product_brand_name'] ?: ($item['seller_company'] ?: ($item['seller_name'] ?: 'GRM'))));
         $generatedCount = 0;
 
         try {
@@ -6028,11 +6058,22 @@ class AllmodulesController {
                     $qty = max(1, (int)ceil($grp['total_qty']));
 
                     $result = QrGenerationService::generateCatalogQrs([
-                        'product_id' => (int)$item['product_id'],
-                        'variant_id' => $pvId,
-                        'quantity'   => $qty,
-                        'brand_name' => $brandName,
-                        'notes'      => "Purchase #{$item['purchase_number']} - {$item['item_name']} ({$var['size']} {$var['color']})"
+                        'product_id'           => (int)$item['product_id'],
+                        'variant_id'           => $pvId,
+                        'quantity'             => $qty,
+                        'brand_name'           => $brandName,
+                        'category_name'        => $var['tp_cat_name'] ?? '',
+                        'subcategory_name'     => $var['tp_sub_name'] ?? '',
+                        'sub_subcategory_name' => $var['tp_subsub_name'] ?? '',
+                        'category_code'        => $var['tp_cat_code'] ?? '',
+                        'subcategory_code'     => $var['tp_sub_code'] ?? '',
+                        'sub_subcategory_code' => $var['tp_subsub_code'] ?? '',
+                        'color_name'           => $var['color'] ?? '',
+                        'size_name'            => $var['size'] ?? '',
+                        'design_name'          => $item['item_name'] ?? '',
+                        'mrp'                  => (float)($var['mrp'] ?? 0),
+                        'selling_price'        => (float)($var['selling_price'] ?? 0),
+                        'notes'                => "Purchase #{$item['purchase_number']} - {$item['item_name']} ({$var['size']} {$var['color']})"
                     ]);
 
                     Database::execute(
@@ -6086,10 +6127,20 @@ class AllmodulesController {
         try {
             Database::beginTransaction();
             $item = Database::fetchOne(
-                "SELECT mi.*, mb.seller_id, mb.status AS bill_status, mb.purchase_id, s.name AS seller_name, s.company AS seller_company
+                "SELECT mi.*, mb.seller_id, mb.status AS bill_status, mb.purchase_id,
+                        s.name AS seller_name, s.company AS seller_company,
+                        b.name AS product_brand_name,
+                        tc.name AS tp_cat_name, tc.code AS tp_cat_code,
+                        tsc.name AS tp_sub_name, tsc.code AS tp_sub_code,
+                        tssc.name AS tp_subsub_name, tssc.code AS tp_subsub_code
                  FROM third_party_mapping_items mi
                  JOIN third_party_mapping_bills mb ON mb.id = mi.mapping_bill_id
                  JOIN sellers s ON s.id = mb.seller_id
+                 LEFT JOIN products p ON p.id = mi.product_id
+                 LEFT JOIN brands b ON b.id = p.brand_id
+                 LEFT JOIN third_party_categories tc ON tc.id = mi.category_id
+                 LEFT JOIN third_party_subcategories tsc ON tsc.id = mi.subcategory_id
+                 LEFT JOIN third_party_sub_subcategories tssc ON tssc.id = mi.sub_subcategory_id
                  WHERE mi.id = ? {$scope}
                  FOR UPDATE",
                 $params
@@ -6125,12 +6176,77 @@ class AllmodulesController {
                 ];
             }
 
+            $resolvedProductId = (int)($item['product_id'] ?? 0);
+            $resolvedVariantId = (int)($item['variant_id'] ?? 0);
+            if ((int)($item['purchase_item_id'] ?? 0) > 0 && ($resolvedProductId <= 0 || $resolvedVariantId <= 0)) {
+                $piRow = Database::fetchOne(
+                    "SELECT product_id, variant_id FROM production_purchase_items WHERE id = ?",
+                    [(int)$item['purchase_item_id']]
+                );
+                if ($piRow) {
+                    if ($resolvedProductId <= 0 && !empty($piRow['product_id'])) {
+                        $resolvedProductId = (int)$piRow['product_id'];
+                    }
+                    if ($resolvedVariantId <= 0 && !empty($piRow['variant_id'])) {
+                        $resolvedVariantId = (int)$piRow['variant_id'];
+                    }
+                }
+            }
+            if ($resolvedVariantId <= 0 && $resolvedProductId > 0 && class_exists('VariantService')) {
+                $pv = VariantService::findOrCreateVariantForInward($resolvedProductId, [
+                    'color'         => $item['color'] ?? null,
+                    'size'          => $item['size'] ?? null,
+                    'design_name'   => $item['design_name'] ?? ($item['item_name'] ?? null),
+                    'hsn_code'      => $item['hsn_code'] ?: null,
+                    'mrp'           => (float)($item['mrp'] ?? 0),
+                    'selling_price' => (float)($item['selling_price'] ?? 0),
+                    'unit_price'    => (float)($item['unit_price'] ?? 0),
+                ]);
+                $resolvedVariantId = (int)($pv['id'] ?? 0);
+            }
+            if ($resolvedProductId > 0 || $resolvedVariantId > 0) {
+                Database::execute(
+                    "UPDATE third_party_mapping_items
+                     SET product_id = COALESCE(NULLIF(?, 0), product_id),
+                         variant_id = COALESCE(NULLIF(?, 0), variant_id)
+                     WHERE id = ?",
+                    [$resolvedProductId, $resolvedVariantId, $itemId]
+                );
+                if ((int)($item['purchase_item_id'] ?? 0) > 0 && $resolvedVariantId > 0) {
+                    Database::execute(
+                        "UPDATE production_purchase_items
+                         SET variant_id = COALESCE(variant_id, ?)
+                         WHERE id = ?",
+                        [$resolvedVariantId, (int)$item['purchase_item_id']]
+                    );
+                }
+            }
+
+            $resolvedBrand = trim((string)($item['brand_name'] ?? ''));
+            if ($resolvedBrand === '') {
+                $resolvedBrand = trim((string)($item['product_brand_name'] ?? ''));
+            }
+            if ($resolvedBrand === '') {
+                $resolvedBrand = trim((string)($item['seller_company'] ?: $item['seller_name']));
+            }
+
             $result = QrGenerationService::generateCatalogQrs([
-                'product_id' => (int)$item['product_id'],
-                'variant_id' => (int)$item['variant_id'],
-                'quantity' => (int)ceil((float)$item['quantity']),
-                'brand_name' => $item['seller_company'] ?: $item['seller_name'],
-                'notes' => 'Mapping invoice product ' . $item['item_name'],
+                'product_id'           => $resolvedProductId,
+                'variant_id'           => $resolvedVariantId,
+                'quantity'             => (int)ceil((float)$item['quantity']),
+                'brand_name'           => $resolvedBrand,
+                'category_name'        => $item['tp_cat_name'] ?? '',
+                'subcategory_name'     => $item['tp_sub_name'] ?? '',
+                'sub_subcategory_name' => $item['tp_subsub_name'] ?? '',
+                'category_code'        => $item['tp_cat_code'] ?? '',
+                'subcategory_code'     => $item['tp_sub_code'] ?? '',
+                'sub_subcategory_code' => $item['tp_subsub_code'] ?? '',
+                'color_name'           => $item['color'] ?? '',
+                'size_name'            => $item['size'] ?? '',
+                'design_name'          => $item['design_name'] ?? ($item['item_name'] ?? ''),
+                'mrp'                  => (float)($item['mrp'] ?? 0),
+                'selling_price'        => (float)($item['selling_price'] ?? 0),
+                'notes'                => 'Mapping invoice product ' . $item['item_name'],
             ]);
             Database::execute(
                 "UPDATE qr_generations SET source_mapping_item_id = ? WHERE id = ?",
@@ -6566,6 +6682,7 @@ class AllmodulesController {
                 'color' => $item['color'],
                 'vendor_sku' => $item['vendor_sku'],
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $syncedPi = null;
             if (!$isRoll && !$isRaw) {
                 PurchaseMappingFulfillmentService::fulfill($purchaseItemId, [
                     'category_id' => (int)$item['category_id'],
@@ -6577,16 +6694,36 @@ class AllmodulesController {
                     'mrp' => (float)$item['mrp'],
                     'selling_price' => (float)$item['selling_price'],
                 ], $userId);
+                $syncedPi = Database::fetchOne(
+                    "SELECT product_id, variant_id FROM production_purchase_items WHERE id = ?",
+                    [$purchaseItemId]
+                );
+                if ($syncedPi) {
+                    Database::execute(
+                        "UPDATE third_party_mapping_items
+                         SET product_id = COALESCE(?, product_id),
+                             variant_id = COALESCE(?, variant_id)
+                         WHERE id = ?",
+                        [$syncedPi['product_id'] ?: null, $syncedPi['variant_id'] ?: null, (int)$item['id']]
+                    );
+                }
             }
 
             if (!empty($item['qr_generation_id'])) {
-                $qr = Database::fetchOne("SELECT batch_code, stock_added FROM qr_generations WHERE id = ?", [(int)$item['qr_generation_id']]);
+                $qr = Database::fetchOne("SELECT batch_code, stock_added, variant_id FROM qr_generations WHERE id = ?", [(int)$item['qr_generation_id']]);
                 Database::execute(
                     "UPDATE qr_generations
-                     SET source_purchase_id = ?, source_purchase_item_id = ?
+                     SET source_purchase_id = ?, source_purchase_item_id = ?,
+                         variant_id = COALESCE(variant_id, ?)
                      WHERE id = ? AND source_mapping_item_id = ?",
-                    [(int)$purchase['id'], $purchaseItemId, (int)$item['qr_generation_id'], (int)$item['id']]
+                    [(int)$purchase['id'], $purchaseItemId, $syncedPi['variant_id'] ?? null, (int)$item['qr_generation_id'], (int)$item['id']]
                 );
+                if (!empty($syncedPi['variant_id'])) {
+                    Database::execute(
+                        "UPDATE qr_generation_items SET variant_id = COALESCE(variant_id, ?) WHERE generation_id = ?",
+                        [(int)$syncedPi['variant_id'], (int)$item['qr_generation_id']]
+                    );
+                }
                 Database::execute(
                     "UPDATE production_purchase_items
                      SET qr_generation_id = ?, qr_batch_code = ?,
@@ -23665,12 +23802,14 @@ class AllmodulesController {
                     s.name AS supplier_name, s.company AS supplier_company, s.phone AS supplier_phone, s.email AS supplier_email,
                     s.address AS supplier_address, s.gst_number AS supplier_gst,
                     p.id AS catalog_product_id, p.name AS catalog_product_name, p.code AS product_sku, p.image_url AS product_image,
+                    b.name AS product_brand_name,
                     c.name AS category_name,
                     u.full_name AS inwarded_by_name
              FROM production_purchase_items ppi
              JOIN production_purchases pp ON ppi.purchase_id = pp.id
              LEFT JOIN sellers s ON pp.seller_id = s.id
              LEFT JOIN products p ON ppi.product_id = p.id
+             LEFT JOIN brands b ON p.brand_id = b.id
              LEFT JOIN categories c ON p.category_id = c.id
              LEFT JOIN users u ON ppi.inwarded_by = u.id
              WHERE ppi.id = ?",
@@ -23933,59 +24072,376 @@ class AllmodulesController {
         if (strtoupper((string)($supplyItem['item_type'] ?? '')) === 'THIRD_PARTY') {
             $tpVariants = Database::fetchAll(
                 "SELECT tpv.*, pv.variant_code, pv.qr_code AS pv_qr_code, pv.sku AS pv_sku,
-                        tc.name AS tp_cat_name, tsc.name AS tp_sub_name, tssc.name AS tp_subsub_name
+                        pv.mrp AS pv_mrp, pv.selling_price AS pv_selling_price,
+                        sz.name AS pv_size_name, col.name AS pv_color_name,
+                        tc.name AS tp_cat_name, tsc.name AS tp_sub_name, tssc.name AS tp_subsub_name,
+                        qrg.brand_name AS qrg_brand_name
                  FROM third_party_product_variants tpv
                  LEFT JOIN product_variants pv ON pv.id = tpv.product_variant_id
+                 LEFT JOIN sizes sz ON sz.id = pv.size_id
+                 LEFT JOIN colors col ON col.id = pv.color_id
                  LEFT JOIN third_party_categories tc ON tc.id = tpv.third_party_category_id
                  LEFT JOIN third_party_subcategories tsc ON tsc.id = tpv.third_party_subcategory_id
                  LEFT JOIN third_party_sub_subcategories tssc ON tssc.id = tpv.third_party_sub_subcategory_id
+                 LEFT JOIN qr_generations qrg ON qrg.id = tpv.qr_generation_id
                  WHERE tpv.purchase_item_id = ?
                  ORDER BY tpv.id ASC",
                 [$supplyItemId]
             );
-            $batchPieceItems = [];
-            $tpVariantIds = [];
-            $seenPv = [];
-            foreach ($tpVariants as $tv) {
-                $pvId = (int)($tv['product_variant_id'] ?? 0);
-                if ($pvId > 0) $tpVariantIds[] = $pvId;
-                $vCode = strtoupper(trim((string)($tv['pv_qr_code'] ?: ($tv['variant_code'] ?? ''))));
-                $sku = $tv['pv_sku'] ?: ($tv['sku'] ?: ($supplyItem['product_sku'] ?? 'TP-' . $supplyItemId));
-                $qty = max(1, (int)round((float)($tv['allocated_qty'] ?? 1)));
-                if ($pvId > 0 && isset($seenPv[$pvId])) {
-                    $batchPieceItems[$seenPv[$pvId]]['qty_sum'] += $qty;
-                    continue;
+
+            $mappingItems = Database::fetchAll(
+                "SELECT mi.*, pv.variant_code, pv.qr_code AS pv_qr_code, pv.sku AS pv_sku,
+                        pv.mrp AS pv_mrp, pv.selling_price AS pv_selling_price,
+                        sz.name AS pv_size_name, col.name AS pv_color_name,
+                        tc.name AS tp_cat_name, tsc.name AS tp_sub_name, tssc.name AS tp_subsub_name,
+                        qrg.brand_name AS qrg_brand_name
+                 FROM third_party_mapping_items mi
+                 LEFT JOIN product_variants pv ON pv.id = mi.variant_id
+                 LEFT JOIN sizes sz ON sz.id = pv.size_id
+                 LEFT JOIN colors col ON col.id = pv.color_id
+                 LEFT JOIN third_party_categories tc ON tc.id = mi.category_id
+                 LEFT JOIN third_party_subcategories tsc ON tsc.id = mi.subcategory_id
+                 LEFT JOIN third_party_sub_subcategories tssc ON tssc.id = mi.sub_subcategory_id
+                 LEFT JOIN qr_generations qrg ON qrg.id = mi.qr_generation_id
+                 WHERE mi.purchase_item_id = ?
+                    OR (? > 0 AND mi.qr_generation_id = ?)
+                 ORDER BY mi.id ASC",
+                [$supplyItemId, (int)($supplyItem['qr_generation_id'] ?? 0), (int)($supplyItem['qr_generation_id'] ?? 0)]
+            );
+
+            // Linked QR generation batches & individual QR codes
+            $candidateGenIds = [];
+            if (!empty($supplyItem['qr_generation_id'])) {
+                $candidateGenIds[] = (int)$supplyItem['qr_generation_id'];
+            }
+            foreach ($tpVariants as $tvRow) {
+                if (!empty($tvRow['qr_generation_id'])) $candidateGenIds[] = (int)$tvRow['qr_generation_id'];
+            }
+            foreach ($mappingItems as $miRow) {
+                if (!empty($miRow['qr_generation_id'])) $candidateGenIds[] = (int)$miRow['qr_generation_id'];
+            }
+            $linkedGens = Database::fetchAll(
+                "SELECT * FROM qr_generations WHERE source_purchase_item_id = ? ORDER BY id ASC",
+                [$supplyItemId]
+            );
+            foreach ($linkedGens as $lg) {
+                $candidateGenIds[] = (int)$lg['id'];
+            }
+            $candidateGenIds = array_values(array_unique(array_filter($candidateGenIds, static fn($g) => $g > 0)));
+
+            $qrGenById = [];
+            $qrItemsByGen = [];
+            if (!empty($candidateGenIds)) {
+                $gIn = implode(',', array_fill(0, count($candidateGenIds), '?'));
+                $allGens = Database::fetchAll("SELECT * FROM qr_generations WHERE id IN ({$gIn})", $candidateGenIds);
+                foreach ($allGens as $gRow) {
+                    $qrGenById[(int)$gRow['id']] = $gRow;
                 }
-                $idx = count($batchPieceItems);
-                if ($pvId > 0) $seenPv[$pvId] = $idx;
-                $batchPieceItems[] = [
-                    'piece_no'         => $idx + 1,
-                    'tag_code'         => $vCode ?: $sku,
-                    'variant_code'     => $vCode ?: $sku,
-                    'qr_payload'       => $vCode ?: $sku,
-                    'product_name'     => $itemName,
-                    'sku'              => $sku,
-                    'product_sku'      => $sku,
-                    'category_name'    => $tv['tp_cat_name'] ?: ($supplyItem['category_name'] ?: 'Third-Party Products'),
-                    'subcategory_name' => $tv['tp_sub_name'] ?: '',
-                    'sub_subcategory_name' => $tv['tp_subsub_name'] ?: '',
-                    'size_name'        => $tv['size'] ?: 'Std',
-                    'color_name'       => $tv['color'] ?: 'Std',
-                    'base_price'       => (float)($tv['mrp'] ?: $supplyItem['mrp'] ?? $unitPrice),
-                    'discount_price'   => (float)($tv['selling_price'] ?: $supplyItem['selling_price'] ?? $unitPrice),
-                    'unit_price'       => (float)($tv['purchase_rate'] ?: $unitPrice),
-                    'hsn_code'         => $tv['hsn_code'] ?: $hsnCode,
-                    'program_number'   => $supplyItem['purchase_number'],
-                    'batch_created_at' => $supplyItem['inwarded_at'] ?: $supplyItem['purchase_date'],
-                    'is_dispatched'    => false,
-                    'is_billed'        => false,
-                    'qty_sum'          => $qty,
-                    'unit'             => $unit,
+                $allQrItems = Database::fetchAll(
+                    "SELECT * FROM qr_generation_items WHERE generation_id IN ({$gIn}) ORDER BY generation_id ASC, sequence_num ASC, id ASC",
+                    $candidateGenIds
+                );
+                foreach ($allQrItems as $qri) {
+                    $qrItemsByGen[(int)$qri['generation_id']][] = $qri;
+                }
+            }
+
+            if (empty($tpVariants) && !empty($mappingItems)) {
+                foreach ($mappingItems as $mi) {
+                    $tpVariants[] = [
+                        'product_variant_id'             => (int)($mi['variant_id'] ?? ($supplyItem['variant_id'] ?? 0)),
+                        'variant_id'                     => (int)($mi['variant_id'] ?? ($supplyItem['variant_id'] ?? 0)),
+                        'variant_code'                   => $mi['variant_code'] ?? '',
+                        'pv_qr_code'                     => $mi['pv_qr_code'] ?? '',
+                        'pv_sku'                         => $mi['pv_sku'] ?? '',
+                        'sku'                            => $mi['pv_sku'] ?? ($supplyItem['product_sku'] ?? ''),
+                        'size'                           => $mi['size'] ?? ($mi['pv_size_name'] ?? ($supplyItem['size'] ?? '')),
+                        'color'                          => $mi['color'] ?? ($mi['pv_color_name'] ?? ($supplyItem['color'] ?? '')),
+                        'pv_size_name'                   => $mi['pv_size_name'] ?? '',
+                        'pv_color_name'                  => $mi['pv_color_name'] ?? '',
+                        'mrp'                            => (float)($mi['mrp'] ?: ($mi['pv_mrp'] ?: ($supplyItem['mrp'] ?? 0))),
+                        'selling_price'                  => (float)($mi['selling_price'] ?: ($mi['pv_selling_price'] ?: ($supplyItem['selling_price'] ?? 0))),
+                        'purchase_rate'                  => (float)($mi['unit_price'] ?: $unitPrice),
+                        'allocated_qty'                  => (float)($mi['quantity'] ?: $totalPieces),
+                        'hsn_code'                       => $mi['hsn_code'] ?? $hsnCode,
+                        'brand_name'                     => $mi['brand_name'] ?? ($mi['qrg_brand_name'] ?? ($supplyItem['product_brand_name'] ?? '')),
+                        'qrg_brand_name'                 => $mi['qrg_brand_name'] ?? '',
+                        'tp_cat_name'                    => $mi['tp_cat_name'] ?? ($supplyItem['category_name'] ?? ''),
+                        'tp_sub_name'                    => $mi['tp_sub_name'] ?? '',
+                        'tp_subsub_name'                 => $mi['tp_subsub_name'] ?? '',
+                        'qr_generation_id'               => (int)($mi['qr_generation_id'] ?? ($supplyItem['qr_generation_id'] ?? 0)),
+                    ];
+                }
+            }
+
+            if (empty($tpVariants)) {
+                $pvFallback = null;
+                if (!empty($supplyItem['variant_id'])) {
+                    $pvFallback = Database::fetchOne(
+                        "SELECT pv.*, sz.name AS pv_size_name, col.name AS pv_color_name
+                         FROM product_variants pv
+                         LEFT JOIN sizes sz ON sz.id = pv.size_id
+                         LEFT JOIN colors col ON col.id = pv.color_id
+                         WHERE pv.id = ? LIMIT 1",
+                        [(int)$supplyItem['variant_id']]
+                    );
+                }
+                $firstGenId = !empty($supplyItem['qr_generation_id'])
+                    ? (int)$supplyItem['qr_generation_id']
+                    : ($candidateGenIds[0] ?? 0);
+                $firstGen = $firstGenId > 0 ? ($qrGenById[$firstGenId] ?? null) : null;
+                $mappedCatRow = !empty($supplyItem['mapped_third_party_category_id'])
+                    ? Database::fetchOne(
+                        "SELECT tc.name AS tp_cat_name, tsc.name AS tp_sub_name, tssc.name AS tp_subsub_name
+                         FROM third_party_categories tc
+                         LEFT JOIN third_party_subcategories tsc ON tsc.id = ?
+                         LEFT JOIN third_party_sub_subcategories tssc ON tssc.id = ?
+                         WHERE tc.id = ?",
+                        [
+                            !empty($supplyItem['mapped_third_party_subcategory_id']) ? (int)$supplyItem['mapped_third_party_subcategory_id'] : null,
+                            !empty($supplyItem['mapped_third_party_sub_subcategory_id']) ? (int)$supplyItem['mapped_third_party_sub_subcategory_id'] : null,
+                            (int)$supplyItem['mapped_third_party_category_id']
+                        ]
+                    )
+                    : null;
+                $tpVariants[] = [
+                    'product_variant_id' => (int)($supplyItem['variant_id'] ?? 0),
+                    'variant_id'         => (int)($supplyItem['variant_id'] ?? 0),
+                    'variant_code'       => $pvFallback['variant_code'] ?? '',
+                    'pv_qr_code'         => $pvFallback['qr_code'] ?? '',
+                    'pv_sku'             => $pvFallback['sku'] ?? '',
+                    'sku'                => $pvFallback['sku'] ?? ($supplyItem['product_sku'] ?? ('TP-' . $supplyItemId)),
+                    'size'               => ($supplyItem['size'] ?? '') ?: ($pvFallback['pv_size_name'] ?? ($firstGen['size_name'] ?? '')),
+                    'color'              => ($supplyItem['color'] ?? '') ?: ($pvFallback['pv_color_name'] ?? ($firstGen['color_name'] ?? '')),
+                    'pv_size_name'       => $pvFallback['pv_size_name'] ?? '',
+                    'pv_color_name'      => $pvFallback['pv_color_name'] ?? '',
+                    'mrp'                => (float)(($supplyItem['mrp'] ?? 0) ?: (($pvFallback['mrp'] ?? 0) ?: ($firstGen['mrp'] ?? 0))),
+                    'selling_price'      => (float)(($supplyItem['selling_price'] ?? 0) ?: (($pvFallback['selling_price'] ?? 0) ?: ($firstGen['selling_price'] ?? 0))),
+                    'purchase_rate'      => $unitPrice,
+                    'allocated_qty'      => $totalPieces,
+                    'hsn_code'           => $hsnCode,
+                    'brand_name'         => ($supplyItem['product_brand_name'] ?? '') ?: (($supplyItem['brand_name'] ?? '') ?: ($firstGen['brand_name'] ?? '')),
+                    'qrg_brand_name'     => $firstGen['brand_name'] ?? '',
+                    'tp_cat_name'        => $mappedCatRow['tp_cat_name'] ?? ($firstGen['category_name'] ?? ($supplyItem['category_name'] ?? '')),
+                    'tp_sub_name'        => $mappedCatRow['tp_sub_name'] ?? ($firstGen['subcategory_name'] ?? ''),
+                    'tp_subsub_name'     => $mappedCatRow['tp_subsub_name'] ?? ($firstGen['sub_subcategory_name'] ?? ''),
+                    'qr_generation_id'   => $firstGenId,
                 ];
             }
+
+            $billedTagsMap = [];
+            try {
+                $billedTagRows = Database::fetchAll(
+                    "SELECT pbit.tag_code, pb.bill_number, pb.id AS bill_id, pb.bill_date,
+                            COALESCE(NULLIF(pb.customer_name, ''), pb.company_name, 'Customer') AS buyer_name
+                     FROM production_bill_item_tags pbit
+                     JOIN production_bills pb ON pbit.bill_id = pb.id"
+                );
+                foreach ($billedTagRows as $btr) {
+                    $tCode = strtoupper(trim((string)($btr['tag_code'] ?? '')));
+                    if ($tCode !== '') {
+                        $billedTagsMap[$tCode] = $btr;
+                    }
+                }
+            } catch (\Throwable $e) {}
+
+            $batchPieceItems = [];
+            $tpVariantIds = [];
+            $soldPiecesList = [];
+            $totalBilledPieces = 0;
+
+            foreach ($tpVariants as &$tv) {
+                $pvId = (int)($tv['product_variant_id'] ?? ($tv['variant_id'] ?? 0));
+                if ($pvId > 0) $tpVariantIds[] = $pvId;
+
+                $genId = (int)($tv['qr_generation_id'] ?? 0);
+                if ($genId <= 0 && !empty($candidateGenIds)) {
+                    $genId = $candidateGenIds[0];
+                }
+                $qrg = $genId > 0 ? ($qrGenById[$genId] ?? null) : null;
+                $genItems = $genId > 0 ? ($qrItemsByGen[$genId] ?? []) : [];
+
+                $vCode = strtoupper(trim((string)($tv['variant_code'] ?? '')));
+                if ($vCode === '' && $pvId > 0) {
+                    $vCode = 'V' . str_pad((string)$pvId, 4, '0', STR_PAD_LEFT);
+                }
+                $sku = ($tv['pv_sku'] ?? '') ?: (($tv['sku'] ?? '') ?: ($supplyItem['product_sku'] ?? 'TP-' . $supplyItemId));
+                $qty = max(1, (int)round((float)($tv['allocated_qty'] ?? $totalPieces)));
+
+                $resolvedBrand = trim((string)(
+                    ($tv['brand_name'] ?? '')
+                    ?: (($supplyItem['product_brand_name'] ?? '')
+                    ?: (($supplyItem['brand_name'] ?? '')
+                    ?: (($tv['qrg_brand_name'] ?? '')
+                    ?: ($qrg['brand_name'] ?? ''))))
+                ));
+                $resolvedSize = trim((string)(
+                    ($tv['size'] ?? '')
+                    ?: (($tv['pv_size_name'] ?? '')
+                    ?: (($qrg['size_name'] ?? '')
+                    ?: (($supplyItem['size'] ?? '') ?: 'Std')))
+                ));
+                $resolvedColor = trim((string)(
+                    ($tv['color'] ?? '')
+                    ?: (($tv['pv_color_name'] ?? '')
+                    ?: (($qrg['color_name'] ?? '')
+                    ?: ($supplyItem['color'] ?? '')))
+                ));
+                $resolvedMrp = (float)(
+                    ($tv['mrp'] ?? 0)
+                    ?: (($tv['pv_mrp'] ?? 0)
+                    ?: (($qrg['mrp'] ?? 0)
+                    ?: (($supplyItem['mrp'] ?? 0) ?: $unitPrice)))
+                );
+                $resolvedSelling = (float)(
+                    ($tv['selling_price'] ?? 0)
+                    ?: (($tv['pv_selling_price'] ?? 0)
+                    ?: (($qrg['selling_price'] ?? 0)
+                    ?: (($supplyItem['selling_price'] ?? 0) ?: ($resolvedMrp ?: $unitPrice))))
+                );
+                $catName = ($tv['tp_cat_name'] ?? '') ?: ($qrg['category_name'] ?? ($supplyItem['category_name'] ?: 'Third-Party Products'));
+                $subName = ($tv['tp_sub_name'] ?? '') ?: ($qrg['subcategory_name'] ?? '');
+                $subSubName = ($tv['tp_subsub_name'] ?? '') ?: ($qrg['sub_subcategory_name'] ?? '');
+
+                // Hydrate normalized fields onto $rawItems ($tpVariants) for Variant Cards & Group View table
+                $tv['variant_id'] = $pvId;
+                $tv['variant_code'] = $vCode ?: $sku;
+                $tv['size_name'] = $resolvedSize;
+                $tv['color_name'] = $resolvedColor;
+                $tv['passed_qty'] = $qty;
+                $tv['quantity'] = $qty;
+                $tv['base_price'] = $resolvedMrp;
+                $tv['discount_price'] = $resolvedSelling;
+                $tv['brand_name'] = $resolvedBrand;
+                $tv['sub_subcategory_name'] = $subSubName;
+
+                if (!empty($genItems)) {
+                    $rowCount = count($genItems);
+                    if ($rowCount === 1 && $qty > 1) {
+                        $singleQri = $genItems[0];
+                        $qTag = strtoupper(trim((string)($singleQri['qr_code'] ?? ($vCode ?: $sku))));
+                        $qSize = trim((string)($singleQri['size_name'] ?? '')) ?: $resolvedSize;
+                        $qColor = trim((string)($singleQri['color_name'] ?? '')) ?: $resolvedColor;
+                        $qMrp = (float)($singleQri['mrp'] ?? 0) ?: $resolvedMrp;
+                        $qSp = (float)($singleQri['selling_price'] ?? 0) ?: $resolvedSelling;
+                        for ($p = 0; $p < $qty; $p++) {
+                            $pieceNo = count($batchPieceItems) + 1;
+                            $batchPieceItems[] = [
+                                'piece_no'             => $pieceNo,
+                                'tag_code'             => $qTag,
+                                'variant_id'           => $pvId ?: null,
+                                'variant_code'         => $vCode ?: $qTag,
+                                'qr_payload'           => $qTag,
+                                'brand_name'           => $resolvedBrand,
+                                'product_name'         => $itemName,
+                                'sku'                  => $sku,
+                                'product_sku'          => $sku,
+                                'category_name'        => $catName,
+                                'subcategory_name'     => $subName,
+                                'sub_subcategory_name' => $subSubName,
+                                'size_name'            => $qSize,
+                                'color_name'           => $qColor,
+                                'base_price'           => $qMrp,
+                                'discount_price'       => $qSp,
+                                'unit_price'           => (float)($tv['purchase_rate'] ?: $unitPrice),
+                                'hsn_code'             => ($tv['hsn_code'] ?? '') ?: $hsnCode,
+                                'program_number'       => $supplyItem['purchase_number'],
+                                'batch_created_at'     => $supplyItem['inwarded_at'] ?: $supplyItem['purchase_date'],
+                                'is_dispatched'        => false,
+                                'is_billed'            => false,
+                                'qty_sum'              => 1,
+                                'unit'                 => $unit,
+                            ];
+                        }
+                    } else {
+                        foreach ($genItems as $qri) {
+                            $qTag = strtoupper(trim((string)($qri['qr_code'] ?? ($vCode ?: $sku))));
+                            $qSize = trim((string)($qri['size_name'] ?? '')) ?: $resolvedSize;
+                            $qColor = trim((string)($qri['color_name'] ?? '')) ?: $resolvedColor;
+                            $qMrp = (float)($qri['mrp'] ?? 0) ?: $resolvedMrp;
+                            $qSp = (float)($qri['selling_price'] ?? 0) ?: $resolvedSelling;
+                            $isBilled = isset($billedTagsMap[$qTag]);
+                            $bInfo = $isBilled ? $billedTagsMap[$qTag] : null;
+                            if ($isBilled) {
+                                $totalBilledPieces++;
+                            }
+                            $pieceNo = count($batchPieceItems) + 1;
+                            $rowPiece = [
+                                'piece_no'             => $pieceNo,
+                                'tag_code'             => $qTag,
+                                'variant_id'           => $pvId ?: null,
+                                'variant_code'         => $vCode ?: $qTag,
+                                'qr_payload'           => $qTag,
+                                'brand_name'           => $resolvedBrand,
+                                'product_name'         => $itemName,
+                                'sku'                  => $sku,
+                                'product_sku'          => $sku,
+                                'category_name'        => $catName,
+                                'subcategory_name'     => $subName,
+                                'sub_subcategory_name' => $subSubName,
+                                'size_name'            => $qSize,
+                                'color_name'           => $qColor,
+                                'base_price'           => $qMrp,
+                                'discount_price'       => $qSp,
+                                'unit_price'           => (float)($tv['purchase_rate'] ?: $unitPrice),
+                                'hsn_code'             => ($tv['hsn_code'] ?? '') ?: $hsnCode,
+                                'program_number'       => $supplyItem['purchase_number'],
+                                'batch_created_at'     => $supplyItem['inwarded_at'] ?: $supplyItem['purchase_date'],
+                                'is_dispatched'        => false,
+                                'is_billed'            => $isBilled,
+                                'bill_number'          => $bInfo['bill_number'] ?? null,
+                                'bill_id'              => $bInfo['bill_id'] ?? null,
+                                'buyer_name'           => $bInfo['buyer_name'] ?? null,
+                                'qty_sum'              => 1,
+                                'unit'                 => $unit,
+                            ];
+                            $batchPieceItems[] = $rowPiece;
+                            if ($isBilled) {
+                                $soldPiecesList[] = $rowPiece;
+                            }
+                        }
+                    }
+                } else {
+                    $fallbackTag = strtoupper(trim((string)(($tv['pv_qr_code'] ?? '') ?: ($vCode ?: $sku))));
+                    for ($p = 0; $p < $qty; $p++) {
+                        $pieceNo = count($batchPieceItems) + 1;
+                        $batchPieceItems[] = [
+                            'piece_no'             => $pieceNo,
+                            'tag_code'             => $fallbackTag,
+                            'variant_id'           => $pvId ?: null,
+                            'variant_code'         => $vCode ?: $fallbackTag,
+                            'qr_payload'           => $fallbackTag,
+                            'brand_name'           => $resolvedBrand,
+                            'product_name'         => $itemName,
+                            'sku'                  => $sku,
+                            'product_sku'          => $sku,
+                            'category_name'        => $catName,
+                            'subcategory_name'     => $subName,
+                            'sub_subcategory_name' => $subSubName,
+                            'size_name'            => $resolvedSize,
+                            'color_name'           => $resolvedColor,
+                            'base_price'           => $resolvedMrp,
+                            'discount_price'       => $resolvedSelling,
+                            'unit_price'           => (float)($tv['purchase_rate'] ?: $unitPrice),
+                            'hsn_code'             => ($tv['hsn_code'] ?? '') ?: $hsnCode,
+                            'program_number'       => $supplyItem['purchase_number'],
+                            'batch_created_at'     => $supplyItem['inwarded_at'] ?: $supplyItem['purchase_date'],
+                            'is_dispatched'        => false,
+                            'is_billed'            => false,
+                            'qty_sum'              => 1,
+                            'unit'                 => $unit,
+                        ];
+                    }
+                }
+            }
+            unset($tv);
+
             if (empty($batchPieceItems)) {
                 $batchPieceItems = $pieceItems;
+            } else {
+                $totalPieces = count($batchPieceItems);
             }
+
             if (!empty($tpVariantIds)) {
                 $tpVariantIds = array_values(array_unique($tpVariantIds));
                 $vIn = implode(',', array_fill(0, count($tpVariantIds), '?'));
@@ -24005,14 +24461,52 @@ class AllmodulesController {
                     );
                 } catch (\Throwable $e) {}
             }
-            $locationCards = [[
-                'location_id'   => (int)($supplyItem['concern_id'] ?? 1),
-                'location_name' => $supplierTitle ?: 'Warehouse Stock',
-                'location_code' => $supplyItem['purchase_number'] ?? 'TP',
-                'available_qty' => $remainingPieces,
-                'total_qty'     => $totalPieces,
-                'status'        => 'AVAILABLE',
-            ]];
+
+            // Build real Warehouse Location Cards from stock_balances
+            $locationCards = [];
+            if (!empty($tpVariantIds)) {
+                try {
+                    $vIn = implode(',', array_fill(0, count($tpVariantIds), '?'));
+                    $whRows = Database::fetchAll(
+                        "SELECT w.id AS location_id, w.name AS location_name, w.code AS location_code,
+                                COALESCE(SUM(sb.quantity), 0) AS available_qty
+                         FROM stock_balances sb
+                         JOIN warehouses w ON w.id = sb.location_id
+                         WHERE sb.variant_id IN ({$vIn})
+                           AND sb.location_type = 'WAREHOUSE'
+                           AND sb.stock_state = 'AVAILABLE'
+                         GROUP BY w.id, w.name, w.code
+                         HAVING available_qty > 0
+                         ORDER BY w.id ASC",
+                        $tpVariantIds
+                    );
+                    foreach ($whRows as $idxWh => $wr) {
+                        $locationCards[] = [
+                            'location_id'   => (int)$wr['location_id'],
+                            'name'          => $wr['location_name'],
+                            'location_name' => $wr['location_name'],
+                            'location_code' => $wr['location_code'] ?: 'WH',
+                            'is_active'     => $idxWh === 0,
+                            'available_qty' => (int)round((float)$wr['available_qty']),
+                            'total_qty'     => $totalPieces,
+                            'status'        => 'AVAILABLE',
+                        ];
+                    }
+                } catch (\Throwable $e) {}
+            }
+            if (empty($locationCards)) {
+                $locationCards = [[
+                    'location_id'   => (int)($supplyItem['concern_id'] ?? 1),
+                    'name'          => $supplierTitle ?: 'Warehouse Stock',
+                    'location_name' => $supplierTitle ?: 'Warehouse Stock',
+                    'location_code' => $supplyItem['purchase_number'] ?? 'TP',
+                    'is_active'     => true,
+                    'available_qty' => $remainingPieces,
+                    'total_qty'     => $totalPieces,
+                    'status'        => 'AVAILABLE',
+                ]];
+            }
+
             $priceChangeLogs = self::fetchPriceChangeLogs($tpVariantIds, !empty($supplyItem['catalog_product_id']) ? (int)$supplyItem['catalog_product_id'] : null);
             Response::view('allmodules.inventory.batch', [
                 'pageTitle'           => 'Purchase #TP-' . $supplyItemId . ' — Inventory Detail',
@@ -24034,7 +24528,7 @@ class AllmodulesController {
                 'activeWarehouse'     => $locationCards[0],
                 'combinedTotalPieces' => $remainingPieces,
                 'damagedPiecesList'   => [],
-                'soldPiecesList'      => [],
+                'soldPiecesList'      => $soldPiecesList,
                 'returnPiecesList'    => [],
                 'movementLogs'        => $outwards,
                 'stockHistory'        => $stockHistory,
@@ -24043,7 +24537,7 @@ class AllmodulesController {
                 'totalPieces'         => $totalPieces,
                 'totalValue'          => $totalValue,
                 'totalOutwardPieces'  => $totalOutwardPieces,
-                'totalBilledPieces'   => 0,
+                'totalBilledPieces'   => $totalBilledPieces,
                 'remainingPieces'     => $remainingPieces,
                 'remainingValue'      => $remainingValue,
                 'outwards'            => $outwards,
