@@ -739,25 +739,6 @@ function addProgramRollRow(rollData = null) {
     container.appendChild(rowDiv);
     updateRollIndices();
 
-    // Prevent key/wheel increase on locked scanned roll qty
-    const qtyInpEl = rowDiv.querySelector('.roll-qty-input');
-    if (qtyInpEl) {
-        qtyInpEl.addEventListener('keydown', function(e) {
-            const parentCard = this.closest('.program-roll-card');
-            if (parentCard && parentCard.dataset.isScanned === 'true') {
-                if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', '+', '-'].includes(e.key)) {
-                    e.preventDefault();
-                }
-            }
-        });
-        qtyInpEl.addEventListener('wheel', function(e) {
-            const parentCard = this.closest('.program-roll-card');
-            if (parentCard && parentCard.dataset.isScanned === 'true') {
-                e.preventDefault();
-            }
-        }, { passive: false });
-    }
-
     if (rollData) {
         const sel = rowDiv.querySelector('.roll-select');
         if (sel) sel.dataset.previousRollId = String(sel.value || '');
@@ -809,20 +790,31 @@ function handleRollQtyInput(counterId) {
         return;
     }
     const qtyInput = document.getElementById('roll_qty_' + counterId);
-
-    // Scan Fabric Roll Barcode / QR Tag time: Roll Qty (pcs) CANNOT be increased!
-    if (card.dataset.isScanned === 'true') {
-        if (qtyInput) {
-            qtyInput.value = '1';
-            qtyInput.readOnly = true;
-            qtyInput.max = '1';
-        }
-        return;
-    }
-
-    // Dropdown selection does not lock specific piece codes on client side
     const allocatedCodesInput = document.getElementById('roll_allocated_qrs_' + counterId);
-    if (allocatedCodesInput) {
+    const rollObj = availableSellerRolls.find(r => String(r.id) === String(select.value));
+
+    if (card.dataset.isScanned === 'true' && rollObj && allocatedCodesInput) {
+        const reqQty = Math.max(0, parseInt(qtyInput?.value || '0', 10) || 0);
+        const remainingAvail = getRollRowRemainingStock(counterId, rollObj);
+        const targetCount = Math.min(reqQty, remainingAvail);
+        const otherUsed = getOtherRollPieceCodes(counterId, rollObj.id);
+        const primaryCode = String(card.dataset.primaryScannedCode || getSelectedRollPieceCodes(counterId)[0] || '').trim().toUpperCase();
+        const availPieces = (rollObj.pieces || [])
+            .filter(p => p.status === 'AVAILABLE')
+            .map(p => String(p.code || '').trim().toUpperCase())
+            .filter(c => c && !otherUsed.has(c));
+
+        const chosen = [];
+        if (primaryCode && availPieces.includes(primaryCode) && targetCount > 0) {
+            chosen.push(primaryCode);
+        }
+        for (const c of availPieces) {
+            if (chosen.length >= targetCount) break;
+            if (!chosen.includes(c)) chosen.push(c);
+        }
+        allocatedCodesInput.value = chosen.join(',');
+    } else if (allocatedCodesInput) {
+        // Dropdown selection does not lock specific piece codes on client side
         allocatedCodesInput.value = '';
     }
 
@@ -877,29 +869,15 @@ function renderRollPieces(counterId) {
     const isScanned = card.dataset.isScanned === 'true';
 
     if (quantityInput) {
-        if (isScanned) {
-            // Scan Fabric Roll Barcode / QR Tag time: Roll Qty CANNOT be increased!
-            quantityInput.readOnly = true;
-            quantityInput.value = '1';
-            quantityInput.max = '1';
-            quantityInput.min = '1';
-            quantityInput.classList.add('bg-light');
-            quantityInput.style.cursor = 'not-allowed';
-            quantityInput.title = 'Roll Qty is locked to 1 pc for individual scanned roll QR tag.';
-        } else {
-            // Select Raw Material Roll dropdown option choose time: Roll Qty CAN be increased!
-            quantityInput.readOnly = false;
-            quantityInput.min = '1';
-            if (rollObj) {
-                const totalAvail = (rollObj.available_quantity !== undefined && rollObj.available_quantity !== null)
-                    ? parseInt(rollObj.available_quantity, 10)
-                    : parseInt(rollObj.quantity || 1, 10);
-                quantityInput.max = String(Math.max(1, totalAvail));
-            }
-            quantityInput.classList.remove('bg-light');
-            quantityInput.style.cursor = '';
-            quantityInput.removeAttribute('title');
+        quantityInput.readOnly = false;
+        quantityInput.min = '1';
+        if (rollObj) {
+            const remAvail = getRollRowRemainingStock(counterId, rollObj);
+            quantityInput.max = String(Math.max(1, remAvail));
         }
+        quantityInput.classList.remove('bg-light');
+        quantityInput.style.cursor = '';
+        quantityInput.removeAttribute('title');
     }
 
     const scannedBadge = document.getElementById('roll_scanned_badge_' + counterId);
@@ -909,7 +887,10 @@ function renderRollPieces(counterId) {
 
     // Only display scanned QR badges/banners if this roll card was explicitly scanned!
     if (isScanned && selectedCodes.size > 0) {
-        const codeList = [...selectedCodes].join(', ');
+        const codesArr = [...selectedCodes];
+        const codeList = codesArr.length <= 3
+            ? codesArr.join(', ')
+            : `${codesArr[0]} … ${codesArr[codesArr.length - 1]} (${codesArr.length} pcs)`;
         if (scannedLabel) scannedLabel.textContent = codeList;
         if (scannedBadge) scannedBadge.classList.remove('d-none');
         if (scannedBannerCode) scannedBannerCode.textContent = codeList;
@@ -1882,6 +1863,7 @@ function processScannedRollCode(rawCode) {
 
     // Mark card as scanned explicitly
     targetCard.dataset.isScanned = 'true';
+    targetCard.dataset.primaryScannedCode = targetPieceCode || '';
 
     const allocInput = document.getElementById('roll_allocated_qrs_' + counterId);
     if (allocInput && targetPieceCode) {
@@ -1891,16 +1873,17 @@ function processScannedRollCode(rawCode) {
     select.value = String(matchedRoll.id);
     handleRollRowChange(select, counterId, true, true);
 
-    // Enforce Quantity = 1 for this scanned roll item (CANNOT be increased)
+    // Default to 1 pc on scan, editable up to remaining available inventory stock
     const quantity = document.getElementById('roll_qty_' + counterId);
     if (quantity) {
+        const remStock = Math.max(1, getRollRowRemainingStock(counterId, matchedRoll));
         quantity.value = '1';
-        quantity.readOnly = true;
-        quantity.max = '1';
+        quantity.readOnly = false;
         quantity.min = '1';
-        quantity.classList.add('bg-light');
-        quantity.style.cursor = 'not-allowed';
-        quantity.title = 'Roll Qty is locked to 1 pc for individual scanned roll QR tag.';
+        quantity.max = String(remStock);
+        quantity.classList.remove('bg-light');
+        quantity.style.cursor = '';
+        quantity.removeAttribute('title');
     }
 
     if (allocInput && targetPieceCode) {
