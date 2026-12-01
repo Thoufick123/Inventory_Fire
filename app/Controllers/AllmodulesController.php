@@ -28797,6 +28797,7 @@ class AllmodulesController {
                    COALESCE(qrg.category_name, tpc.name, c.name, mi_c.name) AS category_name,
                    COALESCE(qrg.subcategory_name, tpsc.name, sc.name, mi_sc.name) AS subcategory_name,
                    COALESCE(qrg.sub_subcategory_name, tpssc.name, ssc.name, mi_ssc.name) AS sub_subcategory_name,
+                   c_con.name AS concern_name,
                    u.full_name AS stock_added_by_name,
                    used_prog.program_number AS used_program_number,
                    used_prog.program_name AS used_program_name,
@@ -29131,6 +29132,7 @@ class AllmodulesController {
                    COALESCE(qrg.category_name, tpc.name, c.name, mi_c.name) AS category_name,
                    COALESCE(qrg.subcategory_name, tpsc.name, sc.name, mi_sc.name) AS subcategory_name,
                    COALESCE(qrg.sub_subcategory_name, tpssc.name, ssc.name, mi_ssc.name) AS sub_subcategory_name,
+                   c_con.name AS concern_name,
                    u.full_name AS stock_added_by_name
             FROM qr_generations qrg
             LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)
@@ -29232,6 +29234,7 @@ class AllmodulesController {
                    COALESCE(qrg.category_name, tpc.name, c.name, mi_c.name) AS category_name,
                    COALESCE(qrg.subcategory_name, tpsc.name, sc.name, mi_sc.name) AS subcategory_name,
                    COALESCE(qrg.sub_subcategory_name, tpssc.name, ssc.name, mi_ssc.name) AS sub_subcategory_name,
+                   c_con.name AS concern_name,
                    u.full_name AS stock_added_by_name
             FROM qr_generations qrg
             LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)
@@ -29413,6 +29416,7 @@ class AllmodulesController {
                    COALESCE(qrg.category_name, tpc.name, c.name, mi_c.name) AS category_name,
                    COALESCE(qrg.subcategory_name, tpsc.name, sc.name, mi_sc.name) AS subcategory_name,
                    COALESCE(qrg.sub_subcategory_name, tpssc.name, ssc.name, mi_ssc.name) AS sub_subcategory_name,
+                   c_con.name AS concern_name,
                    u.full_name AS stock_added_by_name
             FROM qr_generations qrg
             LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)

@@ -143,9 +143,86 @@
                 $dateSrc = !empty($stock['purchase_date']) ? $stock['purchase_date'] : $stock['stock_added_at'];
                 $dateLabel = !empty($dateSrc) ? date('m/Y', strtotime($dateSrc)) : '';
                 $brandDisplay = strtoupper((string)($stock['brand_name'] ?: 'GRM GROUP'));
+                $isThirdParty = !in_array(($stock['item_type'] ?? ''), ['FABRIC_ROLL', 'RAW_MATERIAL'], true);
+                $concernTitle = strtoupper((string)($stock['concern_name'] ?: (function_exists('currentConcern') ? (currentConcern()['name'] ?? 'GRM INVENTORY') : 'GRM INVENTORY')));
+                $totalLabels = count($items);
+                $catParts = array_filter([
+                    $stock['category_name'] ?? '',
+                    $stock['subcategory_name'] ?? '',
+                    $stock['sub_subcategory_name'] ?? '',
+                ]);
+                $defaultProductLine = !empty($catParts) ? implode(' - ', $catParts) : ($stock['item_name'] ?? 'PRODUCT');
             ?>
             <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-3" id="qrCardsContainer">
-                <?php foreach ($items as $item): ?>
+                <?php foreach ($items as $idx => $item): ?>
+                    <?php if ($isThirdParty): ?>
+                        <?php
+                            $itemMrp = (float)($item['mrp'] ?? 0) > 0 ? (float)$item['mrp'] : (float)($stock['mrp'] ?? 0);
+                            $itemSell = (float)($item['selling_price'] ?? 0) > 0 ? (float)$item['selling_price'] : (float)($stock['selling_price'] ?? 0);
+                            $itemSize = trim((string)($item['size_name'] ?? '') ?: (string)($stock['size_name'] ?? ''));
+                            $itemColor = trim((string)($item['color_name'] ?? '') ?: (string)($stock['color_name'] ?? ''));
+                            $attrText = implode(' / ', array_filter([$itemSize, $itemColor]));
+                            $labelNo = $idx + 1;
+                        ?>
+                        <div class="col qr-card-item" data-code="<?= strtolower(e($item['qr_code'])) ?>">
+                            <div class="card h-100 border border-light-subtle shadow-sm" style="border-radius: 12px; overflow: hidden; background: #fff;">
+                                <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                                    <span class="small fw-bold text-secondary">Label #<?= $labelNo ?> of <?= $totalLabels ?></span>
+                                    <?php if (!empty($item['is_damaged'])): ?>
+                                        <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 fw-bold" style="font-size: 10.5px;"><i class="bi bi-exclamation-triangle-fill me-1"></i>Damaged</span>
+                                    <?php elseif (!empty($item['is_used_in_program'])): ?>
+                                        <span class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle px-2.5 py-1 fw-bold" style="font-size: 10.5px;"><i class="bi bi-check-circle-fill me-1"></i>Used</span>
+                                    <?php else: ?>
+                                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2.5 py-1 fw-bold" style="font-size: 10.5px;"><i class="bi bi-check-circle-fill me-1"></i>Available</span>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="card-body p-3 d-flex flex-column justify-content-between">
+                                    <div>
+                                        <div class="text-center fw-bold text-secondary text-uppercase text-truncate mb-2 pb-1 border-bottom" style="font-size: 11.5px; letter-spacing: 0.5px;">
+                                            <?= e($concernTitle) ?>
+                                        </div>
+                                        <div class="d-flex justify-content-center align-items-center gap-3 py-1">
+                                            <div class="d-flex flex-column align-items-center flex-shrink-0">
+                                                <div class="qr-canvas-holder p-1 bg-white border rounded shadow-xs" id="qr-canvas-<?= (int)$item['id'] ?>" data-code="<?= e($item['qr_code']) ?>" data-size="76" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
+                                                <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 11px; letter-spacing: 0.3px;"><?= e($item['qr_code']) ?></div>
+                                            </div>
+                                            <div class="min-w-0 text-start">
+                                                <div class="fw-bolder text-truncate text-uppercase" style="font-size: 13.5px; letter-spacing: 0.3px; color: #881337;">
+                                                    <?= e($brandDisplay) ?>
+                                                </div>
+                                                <div class="fw-semibold text-dark text-truncate mb-1" style="font-size: 11.5px;" title="<?= e($defaultProductLine) ?>">
+                                                    <?= e($defaultProductLine) ?>
+                                                </div>
+                                                <?php if ($attrText !== ''): ?>
+                                                    <div class="fw-semibold text-dark mb-1" style="font-size: 12.5px;">
+                                                        <?= e($attrText) ?>
+                                                    </div>
+                                                <?php endif; ?>
+                                                <?php if ($itemMrp > 0 && $itemSell > 0 && $itemMrp > $itemSell): ?>
+                                                    <div class="text-muted text-decoration-line-through" style="font-size: 11px;">MRP: <?= formatCurrency($itemMrp, 0) ?></div>
+                                                    <div class="fw-bold text-success" style="font-size: 12.5px;">Disc: <?= formatCurrency($itemSell, 0) ?></div>
+                                                <?php elseif ($itemSell > 0): ?>
+                                                    <div class="fw-bold text-success" style="font-size: 12.5px;">Price: <?= formatCurrency($itemSell, 0) ?></div>
+                                                <?php elseif ($itemMrp > 0): ?>
+                                                    <div class="fw-bold text-dark" style="font-size: 12px;">MRP: <?= formatCurrency($itemMrp, 0) ?></div>
+                                                <?php endif; ?>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-end gap-1 pt-2 mt-2 border-top no-print">
+                                        <div class="btn-group btn-group-sm">
+                                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyQrCode('<?= e($item['qr_code']) ?>', this)" title="Copy QR Code">
+                                                <i class="bi bi-clipboard"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="printSingleQrCard(this)" title="Print Label">
+                                                <i class="bi bi-printer"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    <?php else: ?>
                     <div class="col qr-card-item" data-code="<?= strtolower(e($item['qr_code'])) ?>">
                         <div class="p-3 border rounded bg-white text-center shadow-xs h-100 d-flex flex-column align-items-center justify-content-between" style="min-height: 200px;">
                             <div class="w-100">
@@ -215,6 +292,7 @@
                             </div>
                         </div>
                     </div>
+                    <?php endif; ?>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
@@ -227,16 +305,52 @@
 document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('.qr-canvas-holder').forEach(function(el) {
         const code = el.getAttribute('data-code');
+        const sz = parseInt(el.getAttribute('data-size') || '112', 10);
         if (code && window.QRCode) {
             new QRCode(el, {
                 text: code,
-                width: 112,
-                height: 112,
+                width: sz,
+                height: sz,
+                colorDark: "#111827",
+                colorLight: "#ffffff",
                 correctLevel: QRCode.CorrectLevel.M
             });
+            const imgs = el.querySelectorAll('img');
+            imgs.forEach(function(im) { im.style.setProperty('display', 'none', 'important'); });
         }
     });
 });
+
+function copyQrCode(code, btn) {
+    if (!code) return;
+    navigator.clipboard.writeText(code).then(function() {
+        const icon = btn.querySelector('i');
+        if (icon) {
+            icon.className = 'bi bi-check2 text-success';
+            setTimeout(function() { icon.className = 'bi bi-clipboard'; }, 1200);
+        }
+    });
+}
+
+function printSingleQrCard(btn) {
+    const card = btn.closest('.qr-card-item');
+    if (!card) return;
+    const canvas = card.querySelector('canvas');
+    const qrDataUrl = canvas ? canvas.toDataURL('image/png') : '';
+    const clone = card.querySelector('.card-body > div:first-child').cloneNode(true);
+    const qrHolder = clone.querySelector('.qr-canvas-holder');
+    if (qrHolder && qrDataUrl) {
+        qrHolder.innerHTML = '<img src="' + qrDataUrl + '" style="width:76px;height:76px;">';
+    }
+    const w = window.open('', '_blank', 'width=420,height=320');
+    if (!w) return;
+    w.document.write('<html><head><title>Print Label</title>' +
+        '<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">' +
+        '<style>body{padding:16px;font-family:Inter,sans-serif;} @media print{body{padding:0;}}</style></head>' +
+        '<body><div class="border rounded p-3" style="max-width:340px;">' + clone.innerHTML + '</div>' +
+        '<script>window.onload=function(){window.print();setTimeout(function(){window.close();},300);};<\/script></body></html>');
+    w.document.close();
+}
 
 function filterQrCards(query) {
     const q = (query || '').toLowerCase().trim();
