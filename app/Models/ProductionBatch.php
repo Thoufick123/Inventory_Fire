@@ -122,11 +122,7 @@ class ProductionBatch {
 
         $cid = !empty($filters['concern_id']) ? (int)$filters['concern_id'] : (function_exists('currentConcernId') ? currentConcernId() : null);
         if ($cid) {
-            if ($cid === 1) {
-                $sql .= " AND (pb.concern_id = ? OR pb.concern_id IS NULL)";
-            } else {
-                $sql .= " AND pb.concern_id = ?";
-            }
+            $sql .= " AND pb.concern_id = ?";
             $params[] = $cid;
         }
 

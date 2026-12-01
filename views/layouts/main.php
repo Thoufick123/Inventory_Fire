@@ -322,10 +322,11 @@ if (!empty($authUser['production_unit_name'])) {
 
                     <!-- Export -->
                     <?php 
+                    $isInConcernContext = (function_exists('currentConcernId') && currentConcernId() !== null);
                     $canViewExport = hasPermission('reports', 'view') 
                         || hasPermission('reports', 'export') 
                         || hasPermission('reports_production', 'export')
-                        || isSuperAdmin();
+                        || (!$isInConcernContext && isSuperAdmin());
                     ?>
                     <?php if ($canViewExport): ?>
                     <li class="nav-item has-submenu">
@@ -343,19 +344,22 @@ if (!empty($authUser['production_unit_name'])) {
 
                     <li class="nav-divider"></li>
 
-                    <!-- Admin & Concerns Module -->
+                    <!-- Admin & Concerns Module (hidden when Super Admin is switched into a specific concern) -->
                     <?php 
-                    $canViewAdmin = isSuperAdmin() 
-                        || hasPermission('settings', 'view') 
-                        || hasPermission('concerns', 'view') 
-                        || hasPermission('staff', 'view') 
-                        || hasPermission('roles', 'view') 
-                        || hasPermission('staff', 'create')
-                        || hasPermission('audit', 'view')
-                        || hasPermission('backup', 'view');
-                    $canViewConcerns = isSuperAdmin() || hasPermission('settings', 'view') || hasPermission('concerns', 'view');
-                    $canViewStaff    = isSuperAdmin() || hasPermission('staff', 'view') || hasPermission('roles', 'view') || hasPermission('staff', 'create');
-                    $canViewSystem   = isSuperAdmin() || hasPermission('settings', 'view') || hasPermission('audit', 'view') || hasPermission('backup', 'view');
+                    $showGlobalAdminMenu = !$isInConcernContext && isSuperAdmin();
+                    $canViewAdmin = $showGlobalAdminMenu
+                        || (!$isInConcernContext && (
+                            hasPermission('settings', 'view') 
+                            || hasPermission('concerns', 'view') 
+                            || hasPermission('staff', 'view') 
+                            || hasPermission('roles', 'view') 
+                            || hasPermission('staff', 'create')
+                            || hasPermission('audit', 'view')
+                            || hasPermission('backup', 'view')
+                        ));
+                    $canViewConcerns = $showGlobalAdminMenu || (!$isInConcernContext && (hasPermission('settings', 'view') || hasPermission('concerns', 'view')));
+                    $canViewStaff    = $showGlobalAdminMenu || (!$isInConcernContext && (hasPermission('staff', 'view') || hasPermission('roles', 'view') || hasPermission('staff', 'create')));
+                    $canViewSystem   = $showGlobalAdminMenu || (!$isInConcernContext && (hasPermission('settings', 'view') || hasPermission('audit', 'view') || hasPermission('backup', 'view')));
                     ?>
                     <?php if ($canViewAdmin): ?>
                     <li class="nav-item has-submenu">

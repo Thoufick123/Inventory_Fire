@@ -12,7 +12,7 @@ class AllmodulesBillingController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v4_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v5_checked'])) {
             $checked = true;
             return;
         }
@@ -65,8 +65,22 @@ class AllmodulesBillingController
             if (!$idx) {
                 Database::execute("ALTER TABLE production_bills ADD INDEX idx_production_bills_direct (is_direct_bill)");
             }
+
+            // Scope QR tag uniqueness per concern so inwarded items can be billed by the receiving concern
+            Database::ensureColumn('production_bill_item_tags', 'concern_id', 'INT(10) UNSIGNED NOT NULL DEFAULT 1 AFTER bill_id');
+            Database::execute(
+                "UPDATE production_bill_item_tags pbit
+                 JOIN production_bills pb ON pb.id = pbit.bill_id
+                 SET pbit.concern_id = COALESCE(pb.concern_id, 1)
+                 WHERE pbit.concern_id <> COALESCE(pb.concern_id, 1)"
+            );
+            $tagIdxRows = Database::fetchAll("SHOW INDEX FROM production_bill_item_tags WHERE Key_name = 'uniq_production_bill_tag'");
+            if (count($tagIdxRows) === 1 && ($tagIdxRows[0]['Column_name'] ?? '') === 'tag_code') {
+                Database::execute("ALTER TABLE production_bill_item_tags DROP INDEX uniq_production_bill_tag, ADD UNIQUE KEY uniq_production_bill_tag (concern_id, tag_code)");
+            }
+
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_billing_schema_v4_checked'] = true;
+                $_SESSION['_allmodules_billing_schema_v5_checked'] = true;
             }
         } catch (\Throwable $e) {}
     }
@@ -1081,6 +1095,7 @@ class AllmodulesBillingController
                         'is_complementary' => $isComp ? 1 : 0,
                         'gst_percentage' => max(0, (float)($variantMatch['gst_rate'] ?? $variantMatch['prod_gst'] ?? 0)),
                         'hsn_code' => (string)($variantMatch['hsn_code'] ?? $variantMatch['prod_hsn'] ?? '6109'),
+                        'available_stock' => $availableQty,
                         'available_tags' => $vTags,
                     ]
                 ];
@@ -1133,14 +1148,16 @@ class AllmodulesBillingController
             );
         }
 
+        $activeCidOut = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
         $outwardedBatchTag = Database::fetchOne(
-            "SELECT po.outward_number, po.dispatch_date, pb.batch_number, w.name as warehouse_name
+            "SELECT po.outward_number, po.dispatch_date, pb.batch_number, w.name as warehouse_name, w.concern_id as dest_concern_id, pb.status as batch_status
              FROM production_batch_items pbi
              JOIN production_batches pb ON pb.id = pbi.production_batch_id
              JOIN production_outwards po ON po.production_batch_id = pb.id
              LEFT JOIN warehouses w ON (w.id = po.warehouse_id OR w.id = pb.destination_warehouse_id)
              WHERE (pbi.piece_tags LIKE ? OR pbi.received_qr_codes LIKE ? OR UPPER(TRIM(pb.batch_number)) = ?)
                AND (po.status IN ('DISPATCHED', 'RECEIVED') OR pb.status IN ('DISPATCHED', 'RECEIVED'))
+               " . ($activeCidOut > 0 ? "AND NOT (COALESCE(w.concern_id, 1) = " . $activeCidOut . " AND pb.status = 'RECEIVED')" : "") . "
              LIMIT 1",
             ['%' . $needle . '%', '%' . $needle . '%', $needle]
         );
@@ -1150,6 +1167,7 @@ class AllmodulesBillingController
              FROM warehouse_qr_codes wq
              LEFT JOIN warehouses w ON w.id = wq.warehouse_id
              WHERE UPPER(TRIM(wq.qr_code)) = ?
+               " . ($activeCidOut > 0 ? "AND COALESCE(w.concern_id, 1) <> " . $activeCidOut : "") . "
              LIMIT 1",
             [$needle]
         );
@@ -1921,7 +1939,13 @@ class AllmodulesBillingController
                 }
             }
         }
-        $whQrRows = Database::fetchAll("SELECT qr_code FROM warehouse_qr_codes");
+        $whQrSql = "SELECT wq.qr_code FROM warehouse_qr_codes wq LEFT JOIN warehouses w ON w.id = wq.warehouse_id";
+        $whQrParams = [];
+        if ($cid) {
+            $whQrSql .= " WHERE COALESCE(w.concern_id, 1) <> ?";
+            $whQrParams[] = (int)$cid;
+        }
+        $whQrRows = Database::fetchAll($whQrSql, $whQrParams);
         foreach ($whQrRows as $wqRow) {
             $t = strtoupper(trim((string)$wqRow['qr_code']));
             if ($t !== '') $outwardedTags[$t] = true;
@@ -2350,14 +2374,16 @@ class AllmodulesBillingController
                 if (!empty($dCR['roll_number'])) $damagedLookup[strtoupper(trim($dCR['roll_number']))] = $dCR;
             }
 
-            // Check against Outward & Dispatch to warehouse
+            // Check against Outward & Dispatch to warehouse (skip batches/QRs received by the active concern itself)
+            $activeCidPersist = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
             $outwardCheckRows = Database::fetchAll(
-                "SELECT po.outward_number, w.name as warehouse_name, pbi.piece_tags
+                "SELECT po.outward_number, w.name as warehouse_name, w.concern_id as dest_concern_id, pb.status as batch_status, pbi.piece_tags
                  FROM production_batch_items pbi
                  JOIN production_batches pb ON pb.id = pbi.production_batch_id
                  JOIN production_outwards po ON po.production_batch_id = pb.id
                  LEFT JOIN warehouses w ON (w.id = po.warehouse_id OR w.id = pb.destination_warehouse_id)
-                 WHERE po.status IN ('DISPATCHED', 'RECEIVED') OR pb.status IN ('DISPATCHED', 'RECEIVED')"
+                 WHERE (po.status IN ('DISPATCHED', 'RECEIVED') OR pb.status IN ('DISPATCHED', 'RECEIVED'))"
+                . ($activeCidPersist > 0 ? " AND NOT (COALESCE(w.concern_id, 1) = " . $activeCidPersist . " AND pb.status = 'RECEIVED')" : "")
             );
             $outwardLookup = [];
             foreach ($outwardCheckRows as $oCR) {
@@ -2370,7 +2396,12 @@ class AllmodulesBillingController
                     }
                 }
             }
-            $whQrCheck = Database::fetchAll("SELECT wq.qr_code, w.name as warehouse_name FROM warehouse_qr_codes wq LEFT JOIN warehouses w ON w.id = wq.warehouse_id");
+            $whQrCheck = Database::fetchAll(
+                "SELECT wq.qr_code, w.name as warehouse_name
+                 FROM warehouse_qr_codes wq
+                 LEFT JOIN warehouses w ON w.id = wq.warehouse_id"
+                . ($activeCidPersist > 0 ? " WHERE COALESCE(w.concern_id, 1) <> " . $activeCidPersist : "")
+            );
             foreach ($whQrCheck as $wQC) {
                 $tClean = strtoupper(trim((string)$wQC['qr_code']));
                 if ($tClean !== '') $outwardLookup[$tClean] = ['outward_number' => 'WAREHOUSE_STOCK', 'warehouse_name' => $wQC['warehouse_name']];
@@ -2895,6 +2926,7 @@ class AllmodulesBillingController
                     ]
                 );
                 $billItemId = (int)Database::lastInsertId();
+                $billTagCid = (int)(resolveSubmittedConcernId() ?: (currentConcernId() ?: 1));
                 $isSharedVariantTag = ((int)($stock['qc_item_id'] ?? 0) === 0 && (int)$item['quantity'] > count($item['tags']));
                 if (!$isSharedVariantTag) {
                     foreach ($item['tags'] as $tag) {
@@ -2902,8 +2934,8 @@ class AllmodulesBillingController
                             continue;
                         }
                         Database::execute(
-                            "INSERT INTO production_bill_item_tags (bill_id, bill_item_id, qc_item_id, tag_code) VALUES (?, ?, ?, ?)",
-                            [$billId, $billItemId, $stock['qc_item_id'], $tag]
+                            "INSERT INTO production_bill_item_tags (bill_id, concern_id, bill_item_id, qc_item_id, tag_code) VALUES (?, ?, ?, ?, ?)",
+                            [$billId, $billTagCid, $billItemId, $stock['qc_item_id'], $tag]
                         );
                     }
                 }

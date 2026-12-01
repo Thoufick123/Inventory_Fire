@@ -36,7 +36,7 @@ class CashFlowController {
         $scope = '';
         $params = [];
         if ($cid) {
-            $scope = ($cid === 1) ? 'WHERE (c.concern_id = ? OR c.concern_id IS NULL)' : 'WHERE c.concern_id = ?';
+            $scope = 'WHERE c.concern_id = ?';
             $params[] = $cid;
         }
 
@@ -76,7 +76,7 @@ class CashFlowController {
         $shiftScope = '';
         $shiftParams = [];
         if ($cid) {
-            $shiftScope = ($cid === 1) ? 'WHERE (s.concern_id = ? OR s.concern_id IS NULL)' : 'WHERE s.concern_id = ?';
+            $shiftScope = 'WHERE s.concern_id = ?';
             $shiftParams[] = $cid;
         }
         $shiftLogs = Database::fetchAll(
@@ -107,7 +107,7 @@ class CashFlowController {
         $bdScope = '';
         $bdParams = [];
         if ($cid) {
-            $bdScope = ($cid === 1) ? 'WHERE (b.concern_id = ? OR b.concern_id IS NULL)' : 'WHERE b.concern_id = ?';
+            $bdScope = 'WHERE b.concern_id = ?';
             $bdParams[] = $cid;
         }
         $bankDeposits = Database::fetchAll(
@@ -321,7 +321,7 @@ class CashFlowController {
         $scope = '';
         $params = [];
         if ($cid) {
-            $scope = ($cid === 1) ? 'WHERE (c.concern_id = ? OR c.concern_id IS NULL)' : 'WHERE c.concern_id = ?';
+            $scope = 'WHERE c.concern_id = ?';
             $params[] = $cid;
         }
         $transactions = Database::fetchAll(

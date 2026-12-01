@@ -2253,7 +2253,17 @@ document.addEventListener('DOMContentLoaded', () => {
     function addResult(item, selectedTag) {
         const availableTags = Array.isArray(item.available_tags) ? item.available_tags : [];
         const pool = poolTagsForGroup({ ...item, available_tags: availableTags });
-        const unassigned = selectableTags({ ...item, available_tags: pool });
+        let unassigned = selectableTags({ ...item, available_tags: pool });
+
+        if (!unassigned.length && Number(item.variant_id || 0) > 0 && Number(item.available_stock || 0) > 0) {
+            const fallbackTag = item.variant_code || ('V' + String(item.variant_id).padStart(4, '0'));
+            const alreadyAssignedCount = Array.from(cart.values())
+                .filter(e => Number(e.variant_id || 0) === Number(item.variant_id || 0))
+                .reduce((acc, e) => acc + (Array.isArray(e.tags) ? e.tags.length : 0), 0);
+            if (alreadyAssignedCount < Number(item.available_stock || 0)) {
+                unassigned = [fallbackTag];
+            }
+        }
 
         if (!unassigned.length) {
             showInventoryLimit(

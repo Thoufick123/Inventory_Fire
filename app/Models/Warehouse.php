@@ -77,7 +77,7 @@ class Warehouse {
         if (empty($filters['ignore_concern']) && function_exists('currentConcernId')) {
             $cid = currentConcernId();
             if ($cid !== null) {
-                $sql .= " AND (w.concern_id = ? OR w.concern_id IS NULL)";
+                $sql .= " AND w.concern_id = ?";
                 $params[] = $cid;
             }
         }

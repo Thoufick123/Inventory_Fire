@@ -118,7 +118,7 @@ class ProductionUnit {
         if (empty($filters['ignore_concern']) && function_exists('currentConcernId')) {
             $cid = currentConcernId();
             if ($cid !== null) {
-                $sql .= " AND (pu.concern_id = ? OR pu.concern_id IS NULL)";
+                $sql .= " AND pu.concern_id = ?";
                 $params[] = $cid;
             }
         }
