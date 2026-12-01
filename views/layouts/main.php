@@ -318,8 +318,6 @@ if (!empty($authUser['production_unit_name'])) {
                     </li>
                     <?php endif; ?>
 
-                    <li class="nav-divider"></li>
-
                     <!-- Export -->
                     <?php 
                     $isInConcernContext = (function_exists('currentConcernId') && currentConcernId() !== null);
@@ -329,6 +327,7 @@ if (!empty($authUser['production_unit_name'])) {
                         || (!$isInConcernContext && isSuperAdmin());
                     ?>
                     <?php if ($canViewExport): ?>
+                    <li class="nav-divider"></li>
                     <li class="nav-item has-submenu">
                         <a href="#" class="nav-link <?= ($activeModule ?? '') === 'export' ? 'active' : '' ?>">
                             <i class="bi bi-file-earmark-arrow-down"></i>
@@ -341,8 +340,6 @@ if (!empty($authUser['production_unit_name'])) {
                         </ul>
                     </li>
                     <?php endif; ?>
-
-                    <li class="nav-divider"></li>
 
                     <!-- Admin & Concerns Module (hidden when Super Admin is switched into a specific concern) -->
                     <?php 
@@ -362,6 +359,7 @@ if (!empty($authUser['production_unit_name'])) {
                     $canViewSystem   = $showGlobalAdminMenu || (!$isInConcernContext && (hasPermission('settings', 'view') || hasPermission('audit', 'view') || hasPermission('backup', 'view')));
                     ?>
                     <?php if ($canViewAdmin): ?>
+                    <li class="nav-divider"></li>
                     <li class="nav-item has-submenu">
                         <a href="#" class="nav-link <?= in_array(($activeModule ?? ''), ['admin', 'concerns', 'staff', 'system']) ? 'active' : '' ?>">
                             <i class="bi bi-shield-lock"></i>
