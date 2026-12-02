@@ -123,7 +123,8 @@ foreach ($hierarchicalModules as $m) {
                                            placeholder="e.g. EMP0001"
                                            maxlength="50"
                                            autocomplete="off"
-                                           value="<?= e($staff['emp_id'] ?? (!$isEdit ? ($suggestedEmpId ?? '') : '')) ?>">
+                                           required
+                                           value="<?= e(!empty($staff['emp_id']) ? $staff['emp_id'] : ($suggestedEmpId ?? '')) ?>">
                                     <button type="button"
                                             class="btn btn-outline-secondary"
                                             title="Fill next available Employee ID"
@@ -170,23 +171,27 @@ foreach ($hierarchicalModules as $m) {
                             <!-- System Role -->
                             <div class="col-12 col-md-6">
                                 <label for="role_id" class="form-label fw-semibold">Assign System Role <span class="text-danger">*</span></label>
+                                <input type="hidden" name="role_id" id="resolvedRoleIdInput" value="<?= e($staff['role_id'] ?? '') ?>">
+                                <input type="hidden" name="role_assignment_mode" id="roleAssignmentModeInput" value="<?= !empty($isMultiConcernMode) ? 'MULTI_CONCERN' : 'SINGLE' ?>">
                                 <div class="input-group">
                                     <span class="input-group-text bg-light"><i class="bi bi-shield-check"></i></span>
-                                    <select id="role_id" name="role_id" class="form-select" required>
+                                    <select id="role_id" name="role_selection" class="form-select fw-semibold" required>
                                         <option value="">-- Select Role --</option>
+                                        <option value="MULTI_CONCERN"
+                                                data-primary-dept="ALL"
+                                                data-departments='[]'
+                                                data-concern-scope="MULTI"
+                                                data-applicable-concerns='[]'
+                                                data-name="Multi-Concerns"
+                                                <?= !empty($isMultiConcernMode) ? 'selected' : '' ?>>
+                                            Multi-Concerns (Choose Concerns &amp; Roles Below)
+                                        </option>
                                         <?php foreach ($roles as $r): ?>
                                             <?php
                                              $rDept = $r['primary_department'] ?? 'ALL';
                                              $rDepts = $r['departments'] ?? [];
                                              $rDeptsJson = htmlspecialchars(json_encode($rDepts), ENT_QUOTES, 'UTF-8');
-                                             $badgeLabel = match($rDept) {
-                                                 'PRODUCTION' => '🏭 Production',
-                                                 'WAREHOUSE'  => '🏢 Warehouse',
-                                                 'WHATSAPP'   => '💬 WhatsApp',
-                                                 'WEBSITE'    => '🌐 Website',
-                                                 'SHOP'       => '🛍️ Shop',
-                                                 default      => '🌐 All Modules'
-                                             };
+                                             $isSingleRoleSelected = empty($isMultiConcernMode) && (string)($staff['role_id'] ?? '') === (string)$r['id'];
                                              ?>
                                             <option value="<?= $r['id'] ?>" 
                                                     data-primary-dept="<?= e($rDept) ?>"
@@ -194,11 +199,19 @@ foreach ($hierarchicalModules as $m) {
                                                     data-concern-scope="<?= e($r['concern_scope'] ?? 'ALL') ?>"
                                                     data-applicable-concerns='<?= e($r['applicable_concerns'] ?? '[]') ?>'
                                                     data-name="<?= e($r['name']) ?>"
-                                                    <?= (string)($staff['role_id'] ?? '') === (string)$r['id'] ? 'selected' : '' ?>>
+                                                    <?= $isSingleRoleSelected ? 'selected' : '' ?>>
                                                 <?= e($r['name']) ?>
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
+                                </div>
+                                <div id="singleRoleConcernNotice" class="d-none mt-2 px-3 py-2 rounded-3 border bg-primary-subtle bg-opacity-50 small d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                                    <span class="text-dark">
+                                        <i class="bi bi-building-check text-primary me-1"></i>Scoped Concern: <strong id="singleRoleConcernLabel">Auto</strong>
+                                    </span>
+                                    <button type="button" class="btn btn-link btn-sm p-0 fw-semibold text-decoration-none" onclick="switchToMultiConcernMode()">
+                                        <i class="bi bi-diagram-3 me-1"></i>Switch to Multi-Concerns
+                                    </button>
                                 </div>
                                 <!-- Real-time Department Validation Alert -->
                                 <div id="role_mismatch_warning" class="alert alert-warning d-none py-2 px-3 mt-2 small d-flex align-items-center gap-2 mb-0 rounded-3 shadow-xs">
@@ -245,15 +258,15 @@ foreach ($hierarchicalModules as $m) {
                 <!-- ========================================================================= -->
                 <!-- 2. BUSINESS CONCERN ASSIGNMENT & ACCESS RESTRICTIONS -->
                 <!-- ========================================================================= -->
-                <div class="card border-0 shadow-sm mb-4">
+                <div class="card border-0 shadow-sm mb-4 <?= empty($isMultiConcernMode) ? 'd-none' : '' ?>" id="businessConcernAssignmentCard">
                     <div class="card-header bg-white py-3 border-0">
                         <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                             <div>
                                 <h5 class="card-title mb-1 fw-bold d-flex align-items-center gap-2">
                                     <i class="bi bi-buildings-fill text-primary"></i>
-                                    Business Concern Assignment &amp; Access Restrictions
+                                    Business Concern Assignment &amp; Role Allocation
                                 </h5>
-                                <p class="text-muted small mb-0">Authorize the business entities/sister concerns this staff member is permitted to operate. Staff access is strictly partitioned to checked concerns.</p>
+                                <p class="text-muted small mb-0">Check all business concerns this staff member can access, then assign a role for each selected concern below.</p>
                             </div>
                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1.5 rounded-pill">
                                 <i class="bi bi-shield-check me-1"></i>Multi-Entity Scoped
@@ -294,6 +307,21 @@ foreach ($hierarchicalModules as $m) {
                                     </div>
                                 </div>
                             <?php endforeach; ?>
+                        </div>
+
+                        <!-- Dynamic Role Assignment Below Selected Concerns -->
+                        <div id="multiConcernRoleAssignSection" class="mb-3 p-3 rounded-3 border bg-light bg-opacity-75">
+                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                <div class="fw-bold text-dark small d-flex align-items-center gap-2">
+                                    <i class="bi bi-person-badge-fill text-primary"></i>
+                                    Choose Role Assignment for Checked Concerns <span class="text-danger">*</span>
+                                </div>
+                                <span class="text-muted small">Selecting a role automatically loads that concern's permissions below.</span>
+                            </div>
+                            <div class="row g-2" id="multiConcernRoleRows"></div>
+                            <div id="multiConcernRoleEmptyHint" class="small text-warning fw-semibold d-none mt-1">
+                                <i class="bi bi-exclamation-circle me-1"></i>Check at least one concern card above to assign its role.
+                            </div>
                         </div>
 
                         <input type="hidden" name="default_concern_id" id="default_concern_id" value="<?= (int)($defaultConcernId ?? 0) ?>">
@@ -871,18 +899,37 @@ document.addEventListener('DOMContentLoaded', function () {
         return opt ? (opt.getAttribute('data-name') || opt.textContent.trim()) : '';
     }
 
+    const resolvedRoleIdInput = document.getElementById('resolvedRoleIdInput');
+    const roleAssignmentModeInput = document.getElementById('roleAssignmentModeInput');
+    const businessConcernCard = document.getElementById('businessConcernAssignmentCard');
+    const singleRoleConcernNotice = document.getElementById('singleRoleConcernNotice');
+    const singleRoleConcernLabel = document.getElementById('singleRoleConcernLabel');
+    const multiConcernRoleRows = document.getElementById('multiConcernRoleRows');
+    const multiConcernRoleEmptyHint = document.getElementById('multiConcernRoleEmptyHint');
+    const rolesCatalog = <?= json_encode(array_map(static fn(array $r): array => [
+        'id' => (string)$r['id'],
+        'name' => (string)$r['name'],
+    ], $roles), JSON_UNESCAPED_UNICODE) ?>;
+
+    function isNumericRoleId(val) {
+        return /^\d+$/.test(String(val || '').trim());
+    }
+
     function ensureConcernRoleInitialized(cid) {
         const key = String(cid);
         if (!concernRolesMap[key]) {
-            concernRolesMap[key] = roleSelect && roleSelect.value ? String(roleSelect.value) : '';
+            const topVal = roleSelect ? String(roleSelect.value || '') : '';
+            concernRolesMap[key] = isNumericRoleId(topVal) ? topVal : '';
         }
         return concernRolesMap[key];
     }
 
     function getDefaultSeedPermsForNewConcern(cid) {
-        const rid = ensureConcernRoleInitialized(cid) || (roleSelect ? roleSelect.value : '');
-        if (rid && rolePermissionsMap[rid]) {
-            return (rolePermissionsMap[rid] || []).map(Number);
+        const rid = ensureConcernRoleInitialized(cid);
+        const topVal = roleSelect ? String(roleSelect.value || '') : '';
+        const effectiveRid = isNumericRoleId(rid) ? rid : (isNumericRoleId(topVal) ? topVal : '');
+        if (effectiveRid && rolePermissionsMap[effectiveRid]) {
+            return (rolePermissionsMap[effectiveRid] || []).map(Number);
         }
         return Array.isArray(initialStaffPerms) ? initialStaffPerms.map(Number) : [];
     }
@@ -900,6 +947,33 @@ document.addEventListener('DOMContentLoaded', function () {
         return concernPermsMap[key];
     }
 
+    function syncResolvedPrimaryRole() {
+        const topVal = roleSelect ? String(roleSelect.value || '') : '';
+        const isMulti = topVal === 'MULTI_CONCERN';
+        if (roleAssignmentModeInput) {
+            roleAssignmentModeInput.value = isMulti ? 'MULTI_CONCERN' : 'SINGLE';
+        }
+        if (!resolvedRoleIdInput) return;
+
+        if (!isMulti) {
+            resolvedRoleIdInput.value = isNumericRoleId(topVal) ? topVal : '';
+            return;
+        }
+
+        const checked = getCheckedPermissionConcerns();
+        const defCid = String(document.getElementById('default_concern_id')?.value || '');
+        let primaryRid = defCid && isNumericRoleId(concernRolesMap[defCid]) ? String(concernRolesMap[defCid]) : '';
+        if (!primaryRid) {
+            for (const c of checked) {
+                if (isNumericRoleId(concernRolesMap[c.id])) {
+                    primaryRid = String(concernRolesMap[c.id]);
+                    break;
+                }
+            }
+        }
+        resolvedRoleIdInput.value = primaryRid || 'MULTI_CONCERN';
+    }
+
     function serializeConcernRolesMap() {
         if (!concernRolesJsonInput) return;
         const checked = getCheckedPermissionConcerns();
@@ -909,6 +983,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (rid > 0) payload[c.id] = rid;
         });
         concernRolesJsonInput.value = JSON.stringify(payload);
+        syncResolvedPrimaryRole();
     }
 
     function serializeConcernPermsMap() {
@@ -1054,23 +1129,146 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     };
 
-    permConcernRoleSelect?.addEventListener('change', function () {
-        if (!activePermConcernId) return;
-        const chosenRid = String(this.value || (roleSelect ? roleSelect.value : '') || '');
-        concernRolesMap[String(activePermConcernId)] = chosenRid;
-        const allowedPids = (chosenRid && rolePermissionsMap[chosenRid]) ? rolePermissionsMap[chosenRid].map(Number) : [];
-        concernPermsMap[String(activePermConcernId)] = allowedPids.slice();
-        loadConcernPermsIntoCheckboxes(activePermConcernId);
+    function assignRoleToConcern(cid, chosenRid) {
+        const key = String(cid);
+        const cleanRid = isNumericRoleId(chosenRid) ? String(chosenRid) : '';
+        concernRolesMap[key] = cleanRid;
+        const allowedPids = (cleanRid && rolePermissionsMap[cleanRid]) ? rolePermissionsMap[cleanRid].map(Number) : [];
+        concernPermsMap[key] = allowedPids.slice();
+
+        activePermConcernId = key;
+        loadConcernPermsIntoCheckboxes(key);
         updatePermConcernTabBadges();
         serializeConcernPermsMap();
-        const roleName = getRoleNameById(chosenRid) || 'Custom';
+        renderMultiConcernRoleRows();
+
+        const roleName = getRoleNameById(cleanRid) || 'Not Assigned';
         if (permSyncBadge) {
-            permSyncBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1';
-            permSyncBadge.innerHTML = `<i class="bi bi-shield-check me-1"></i>Concern Role: <strong>${roleName}</strong> (${allowedPids.length} active)`;
+            if (cleanRid) {
+                permSyncBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1';
+                permSyncBadge.innerHTML = `<i class="bi bi-shield-check me-1"></i>Concern Role: <strong>${roleName}</strong> (${allowedPids.length} active)`;
+            } else {
+                permSyncBadge.className = 'badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2.5 py-1';
+                permSyncBadge.innerHTML = 'Role Sync: <span id="syncRoleName">Choose a Role</span>';
+            }
         }
         if (typeof window.refreshSidebarOrderUI === 'function') {
             window.refreshSidebarOrderUI();
         }
+    }
+
+    function renderMultiConcernRoleRows() {
+        if (!multiConcernRoleRows) return;
+        const checked = getCheckedPermissionConcerns();
+        multiConcernRoleRows.innerHTML = '';
+
+        if (checked.length === 0) {
+            if (multiConcernRoleEmptyHint) multiConcernRoleEmptyHint.classList.remove('d-none');
+            return;
+        }
+        if (multiConcernRoleEmptyHint) multiConcernRoleEmptyHint.classList.add('d-none');
+
+        checked.forEach((c, idx) => {
+            const currentRid = ensureConcernRoleInitialized(c.id) || '';
+            const permCount = Array.isArray(concernPermsMap[c.id]) ? concernPermsMap[c.id].length : 0;
+
+            const col = document.createElement('div');
+            col.className = 'col-12 col-md-6 col-lg-4';
+
+            const box = document.createElement('div');
+            box.className = 'bg-white border rounded-3 p-2.5 shadow-xs h-100 ' + (!currentRid ? 'border-warning' : 'border-primary-subtle');
+
+            const head = document.createElement('div');
+            head.className = 'd-flex align-items-center justify-content-between gap-2 mb-2';
+
+            const titleWrap = document.createElement('div');
+            titleWrap.className = 'd-flex align-items-center gap-1.5 text-truncate';
+            const codeBadge = document.createElement('span');
+            codeBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle';
+            codeBadge.textContent = c.code || ('#' + c.id);
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'fw-semibold text-dark small text-truncate';
+            nameSpan.textContent = c.name;
+            titleWrap.append(codeBadge, nameSpan);
+
+            const countSpan = document.createElement('span');
+            countSpan.className = 'badge rounded-pill ' + (currentRid ? 'bg-success-subtle text-success' : 'bg-light text-muted border');
+            countSpan.style.fontSize = '10.5px';
+            countSpan.textContent = currentRid ? `${permCount} perms` : (idx === 0 ? 'Default · Pick Role' : 'Pick Role');
+
+            head.append(titleWrap, countSpan);
+
+            const select = document.createElement('select');
+            select.className = 'form-select form-select-sm fw-semibold multi-concern-role-select';
+            select.setAttribute('data-cid', c.id);
+
+            const emptyOpt = document.createElement('option');
+            emptyOpt.value = '';
+            emptyOpt.textContent = '-- Choose Role --';
+            select.appendChild(emptyOpt);
+
+            rolesCatalog.forEach(r => {
+                const opt = document.createElement('option');
+                opt.value = r.id;
+                opt.textContent = r.name;
+                if (String(r.id) === String(currentRid)) {
+                    opt.selected = true;
+                }
+                select.appendChild(opt);
+            });
+
+            select.addEventListener('change', function () {
+                assignRoleToConcern(c.id, this.value);
+                window.refreshPermissionConcernTabs();
+            });
+
+            box.append(head, select);
+            col.appendChild(box);
+            multiConcernRoleRows.appendChild(col);
+        });
+    }
+
+    function updateRoleAndConcernModeUI() {
+        const topVal = roleSelect ? String(roleSelect.value || '') : '';
+        const isMulti = topVal === 'MULTI_CONCERN';
+        const hasSingleRole = isNumericRoleId(topVal);
+
+        if (businessConcernCard) {
+            businessConcernCard.classList.toggle('d-none', !isMulti);
+        }
+
+        if (singleRoleConcernNotice) {
+            if (hasSingleRole) {
+                const checkedLabels = getCheckedPermissionConcerns().map(c => c.code ? `${c.code} - ${c.name}` : c.name);
+                if (singleRoleConcernLabel) {
+                    singleRoleConcernLabel.textContent = checkedLabels.length > 0 ? checkedLabels.join(', ') : 'Assigned by role';
+                }
+                singleRoleConcernNotice.classList.remove('d-none');
+            } else {
+                singleRoleConcernNotice.classList.add('d-none');
+            }
+        }
+
+        if (isMulti) {
+            renderMultiConcernRoleRows();
+        }
+        syncResolvedPrimaryRole();
+    }
+
+    window.switchToMultiConcernMode = function () {
+        if (!roleSelect) return;
+        roleSelect.value = 'MULTI_CONCERN';
+        roleSelect.dispatchEvent(new Event('change'));
+        if (businessConcernCard) {
+            businessConcernCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    };
+
+    permConcernRoleSelect?.addEventListener('change', function () {
+        if (!activePermConcernId) return;
+        const fallbackRid = (roleSelect && isNumericRoleId(roleSelect.value)) ? String(roleSelect.value) : '';
+        const chosenRid = String(this.value || fallbackRid || '');
+        assignRoleToConcern(activePermConcernId, chosenRid);
     });
 
     btnCopyPermsToAllConcerns?.addEventListener('click', function () {
@@ -1085,6 +1283,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         serializeConcernPermsMap();
         updatePermConcernTabBadges();
+        renderMultiConcernRoleRows();
         if (typeof window.refreshSidebarOrderUI === 'function') {
             window.refreshSidebarOrderUI();
         }
@@ -1162,20 +1361,40 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // When role changes -> auto sync department, auto load role's concerns, AND auto load role's permissions!
+    // When role changes -> toggle Multi-Concerns box vs Single Role scoped concerns & permissions
     roleSelect?.addEventListener('change', function () {
         syncRoleAndDepartment(true);
         const selectedRoleId = this.value;
         const roleOption = this.options[this.selectedIndex];
+
+        if (selectedRoleId === 'MULTI_CONCERN') {
+            updateRoleAndConcernModeUI();
+            if (typeof window.refreshPermissionConcernTabs === 'function') {
+                window.refreshPermissionConcernTabs();
+            }
+            if (activePermConcernId) {
+                loadConcernPermsIntoCheckboxes(activePermConcernId);
+            } else {
+                updateActiveCounterAndSwitches();
+            }
+            if (permSyncBadge) {
+                permSyncBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1';
+                permSyncBadge.innerHTML = '<i class="bi bi-diagram-3 me-1"></i>Multi-Concerns: <strong>Assign Role Per Concern</strong>';
+            }
+            return;
+        }
+
         applyRoleConcerns(roleOption);
         applyRolePermissions(selectedRoleId, false);
+        updateRoleAndConcernModeUI();
     });
 
     // Reset to role defaults button (resets active concern tab to its assigned concern/primary role)
     btnResetToRole?.addEventListener('click', function () {
-        const tabRoleId = (activePermConcernId && concernRolesMap[String(activePermConcernId)])
+        const fallbackRid = (roleSelect && isNumericRoleId(roleSelect.value)) ? roleSelect.value : '';
+        const tabRoleId = (activePermConcernId && isNumericRoleId(concernRolesMap[String(activePermConcernId)]))
             ? concernRolesMap[String(activePermConcernId)]
-            : (roleSelect ? roleSelect.value : '');
+            : fallbackRid;
         if (!tabRoleId) {
             return;
         }
@@ -1317,11 +1536,33 @@ document.addEventListener('DOMContentLoaded', function () {
         const checkedConcerns = document.querySelectorAll('.concern-checkbox:checked');
         if (checkedConcerns.length === 0) {
             e.preventDefault();
+            if (businessConcernCard) businessConcernCard.classList.remove('d-none');
             alert('⚠️ Concern Assignment Required:\n\nPlease select at least one authorized Business Concern for this staff member.');
             return false;
         }
+
+        if (roleSelect && roleSelect.value === 'MULTI_CONCERN') {
+            const missingRoleRow = Array.from(checkedConcerns).find(cb => {
+                const rVal = parseInt(concernRolesMap[String(cb.value)] || '0', 10);
+                return rVal <= 0;
+            });
+            if (missingRoleRow) {
+                e.preventDefault();
+                updateRoleAndConcernModeUI();
+                const sel = multiConcernRoleRows?.querySelector(`.multi-concern-role-select[data-cid="${missingRoleRow.value}"]`);
+                if (sel) {
+                    sel.classList.add('is-invalid');
+                    sel.focus();
+                    sel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                alert('⚠️ Role Assignment Required:\n\nPlease choose a Role for each selected Business Concern.');
+                return false;
+            }
+        }
+
         captureCurrentPermCheckboxesToMap();
         serializeConcernPermsMap();
+        syncResolvedPrimaryRole();
     });
 
     // =========================================================================
@@ -1371,6 +1612,12 @@ document.addEventListener('DOMContentLoaded', function () {
         if (typeof window.refreshSidebarConcernTabs === 'function') {
             window.refreshSidebarConcernTabs();
         }
+        if (typeof renderMultiConcernRoleRows === 'function') {
+            renderMultiConcernRoleRows();
+        }
+        if (typeof syncResolvedPrimaryRole === 'function') {
+            syncResolvedPrimaryRole();
+        }
     };
 
     // Initialize concern hidden default value
@@ -1391,26 +1638,47 @@ document.addEventListener('DOMContentLoaded', function () {
         } else {
             updateActiveCounterAndSwitches();
         }
+        updateRoleAndConcernModeUI();
         const roleOption = roleSelect ? roleSelect.options[roleSelect.selectedIndex] : null;
         const roleName = roleOption && roleOption.value ? roleOption.getAttribute('data-name') : 'Assigned Role';
         const roleId = roleSelect ? roleSelect.value : '';
-        const rolePerms = (rolePermissionsMap[roleId] || []).map(Number).sort();
-        const staffPerms = (initialStaffPerms || []).map(Number).sort();
-        const isCustom = rolePerms.length !== staffPerms.length || !rolePerms.every((v, i) => v === staffPerms[i]);
-        if (permSyncBadge) {
-            if (isCustom) {
-                permSyncBadge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1';
-                permSyncBadge.innerHTML = `<i class="bi bi-pencil-square me-1"></i>Custom Permissions: <strong>${roleName}</strong> (Modified)`;
-            } else {
+        if (roleId === 'MULTI_CONCERN') {
+            if (permSyncBadge) {
                 permSyncBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1';
-                permSyncBadge.innerHTML = `<i class="bi bi-shield-check me-1"></i>Role Defaults: <strong>${roleName}</strong>`;
+                permSyncBadge.innerHTML = '<i class="bi bi-diagram-3 me-1"></i>Multi-Concerns Mode Active';
+            }
+        } else {
+            const rolePerms = (rolePermissionsMap[roleId] || []).map(Number).sort();
+            const staffPerms = (initialStaffPerms || []).map(Number).sort();
+            const isCustom = rolePerms.length !== staffPerms.length || !rolePerms.every((v, i) => v === staffPerms[i]);
+            if (permSyncBadge) {
+                if (isCustom) {
+                    permSyncBadge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1';
+                    permSyncBadge.innerHTML = `<i class="bi bi-pencil-square me-1"></i>Custom Permissions: <strong>${roleName}</strong> (Modified)`;
+                } else {
+                    permSyncBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1';
+                    permSyncBadge.innerHTML = `<i class="bi bi-shield-check me-1"></i>Role Defaults: <strong>${roleName}</strong>`;
+                }
             }
         }
     } else {
-        // In create mode: if role already selected (e.g. from old input), sync permissions
-        if (roleSelect && roleSelect.value) {
+        // In create mode: Multi-Concerns is selected by default -> reveal Concerns & Role Allocation box
+        if (roleSelect && roleSelect.value === 'MULTI_CONCERN') {
+            updateRoleAndConcernModeUI();
+            if (typeof window.refreshPermissionConcernTabs === 'function') {
+                window.refreshPermissionConcernTabs();
+            }
+            updateActiveCounterAndSwitches();
+            if (permSyncBadge) {
+                permSyncBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1';
+                permSyncBadge.innerHTML = '<i class="bi bi-diagram-3 me-1"></i>Multi-Concerns: <strong>Assign Role Per Concern</strong>';
+            }
+        } else if (roleSelect && roleSelect.value) {
+            applyRoleConcerns(roleSelect.options[roleSelect.selectedIndex]);
             applyRolePermissions(roleSelect.value, false);
+            updateRoleAndConcernModeUI();
         } else {
+            updateRoleAndConcernModeUI();
             updateActiveCounterAndSwitches();
         }
     }

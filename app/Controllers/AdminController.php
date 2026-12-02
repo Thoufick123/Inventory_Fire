@@ -813,6 +813,7 @@ class AdminController {
             'concerns'            => $concerns,
             'staffConcerns'       => [$curConcernId],
             'defaultConcernId'    => $curConcernId,
+            'isMultiConcernMode'  => true,
             'hierarchicalModules'      => Role::getHierarchicalPermissions(),
             'rolePermissionsMap'       => Role::getAllRolePermissionsMap(),
             'staffPermissions'         => [],
@@ -839,6 +840,8 @@ class AdminController {
             Response::back('error', 'Invalid form submission.');
         }
 
+        $this->resolveMultiConcernRoleInput();
+
         $validator = Validator::make($_POST)
             ->required('username')
             ->required('full_name')
@@ -852,9 +855,10 @@ class AdminController {
         }
 
         $_POST['emp_id'] = strtoupper(trim((string)($_POST['emp_id'] ?? '')));
-        if ($_POST['emp_id'] !== '') {
-            $validator->unique('emp_id', 'users', 'emp_id', null, 'Employee ID');
+        if ($_POST['emp_id'] === '') {
+            $_POST['emp_id'] = User::generateNextEmpId();
         }
+        $validator->unique('emp_id', 'users', 'emp_id', null, 'Employee ID');
 
         if (!empty($_POST['phone'])) {
             $cleanPhone = preg_replace('/^(\+91|91)\s*/', '', trim((string)$_POST['phone']));
@@ -971,6 +975,54 @@ class AdminController {
     }
 
     /**
+     * Resolve numeric primary role_id when Multi-Concerns mode is selected.
+     */
+    private function resolveMultiConcernRoleInput(): void {
+        $rawRole = trim((string)($_POST['role_id'] ?? ''));
+        $mode    = strtoupper(trim((string)($_POST['role_assignment_mode'] ?? '')));
+        if ($rawRole !== 'MULTI_CONCERN' && $mode !== 'MULTI_CONCERN') {
+            return;
+        }
+
+        $assignedConcerns = isset($_POST['concerns']) && is_array($_POST['concerns'])
+            ? array_values(array_filter(array_map('intval', $_POST['concerns'])))
+            : [];
+        $defaultCid = (int)($_POST['default_concern_id'] ?? ($assignedConcerns[0] ?? 0));
+
+        $decodedRoles = [];
+        if (!empty($_POST['concern_roles_json'])) {
+            $tmp = json_decode((string)$_POST['concern_roles_json'], true);
+            if (is_array($tmp)) {
+                $decodedRoles = $tmp;
+            }
+        }
+
+        $resolvedRoleId = 0;
+        if ($defaultCid > 0) {
+            $resolvedRoleId = (int)($decodedRoles[(string)$defaultCid] ?? $decodedRoles[$defaultCid] ?? 0);
+        }
+        if ($resolvedRoleId <= 0) {
+            foreach ($assignedConcerns as $cidVal) {
+                $rVal = (int)($decodedRoles[(string)$cidVal] ?? $decodedRoles[$cidVal] ?? 0);
+                if ($rVal > 0) {
+                    $resolvedRoleId = $rVal;
+                    break;
+                }
+            }
+        }
+        if ($resolvedRoleId <= 0) {
+            foreach ($decodedRoles as $rVal) {
+                if ((int)$rVal > 0) {
+                    $resolvedRoleId = (int)$rVal;
+                    break;
+                }
+            }
+        }
+
+        $_POST['role_id'] = $resolvedRoleId > 0 ? (string)$resolvedRoleId : '';
+    }
+
+    /**
      * Helper to prepare human-readable staff attribute snapshots for audit logging.
      */
     private function prepareStaffSnapshot(array $data, ?array $userRecord = null): array {
@@ -1081,6 +1133,10 @@ class AdminController {
             $defaultConcernId = $staffConcerns[0];
         }
 
+        $staffRolesByConcern = User::getRoleMapByConcern($staffId);
+        $distinctConcernRoles = array_unique(array_filter(array_map('intval', $staffRolesByConcern)));
+        $isMultiConcernMode = count($staffConcerns) > 1 || count($distinctConcernRoles) > 1;
+
         Response::view('admin.staff_form', [
             'pageTitle'           => 'Edit Staff',
             'activeModule'        => 'staff',
@@ -1094,11 +1150,12 @@ class AdminController {
             'concerns'            => $concerns,
             'staffConcerns'       => $staffConcerns,
             'defaultConcernId'    => $defaultConcernId,
+            'isMultiConcernMode'  => $isMultiConcernMode,
             'hierarchicalModules'      => Role::getHierarchicalPermissions(),
             'rolePermissionsMap'       => Role::getAllRolePermissionsMap(),
             'staffPermissions'         => User::getPermissionIds($staffId),
             'staffPermissionsByConcern'=> User::getPermissionMapByConcern($staffId),
-            'staffRolesByConcern'      => User::getRoleMapByConcern($staffId),
+            'staffRolesByConcern'      => $staffRolesByConcern,
             'suggestedEmpId'           => User::generateNextEmpId(),
             'sidebarItems'             => SidebarMenu::allModuleItems(),
             'savedSidebarOrder'   => SidebarMenu::getOrderForUser($staffId),
@@ -1132,6 +1189,8 @@ class AdminController {
             return;
         }
 
+        $this->resolveMultiConcernRoleInput();
+
         $validator = Validator::make($_POST)
             ->required('full_name')
             ->required('role_id');
@@ -1141,9 +1200,12 @@ class AdminController {
         }
 
         $_POST['emp_id'] = strtoupper(trim((string)($_POST['emp_id'] ?? '')));
-        if ($_POST['emp_id'] !== '') {
-            $validator->unique('emp_id', 'users', 'emp_id', $staffId, 'Employee ID');
+        if ($_POST['emp_id'] === '') {
+            $_POST['emp_id'] = !empty($oldStaff['emp_id'])
+                ? strtoupper(trim((string)$oldStaff['emp_id']))
+                : User::generateNextEmpId();
         }
+        $validator->unique('emp_id', 'users', 'emp_id', $staffId, 'Employee ID');
 
         if (!empty($_POST['phone'])) {
             $cleanPhone = preg_replace('/^(\+91|91)\s*/', '', trim((string)$_POST['phone']));
