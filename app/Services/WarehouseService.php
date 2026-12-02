@@ -269,6 +269,22 @@ class WarehouseService {
     }
 
     /**
+     * Check whether roll_damages has warehouse_damage_id column.
+     */
+    private static function hasRollDamageLinkColumn(): bool {
+        static $hasCol = null;
+        if ($hasCol !== null) {
+            return $hasCol;
+        }
+        try {
+            $hasCol = (bool)Database::fetchOne("SHOW COLUMNS FROM roll_damages LIKE 'warehouse_damage_id'");
+        } catch (\Throwable $e) {
+            $hasCol = false;
+        }
+        return $hasCol;
+    }
+
+    /**
      * Insert an inward-scanned damaged item directly into the Damages module (roll_damages).
      */
     private static function createRollDamageEntry(
@@ -288,31 +304,58 @@ class WarehouseService {
     ): int {
         $tmpNumber = 'TMP-PRD-' . bin2hex(random_bytes(16));
         $now = date('Y-m-d H:i:s');
-        Database::execute(
-            "INSERT INTO roll_damages (
-                concern_id, damage_number, item_type, seller_id, seller_roll_id, product_id, variant_id,
-                product_name, variant_info, qr_code, damaged_quantity, damaged_weight, loss_amount,
-                damage_reason, defect_notes, photo_url, status, resolution_type, reported_by, warehouse_damage_id, created_at, updated_at
-            ) VALUES (?, ?, 'PRODUCT', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'LOGGED', 'NONE', ?, ?, ?, ?)",
-            [
-                $concernId,
-                $tmpNumber,
-                $productId ?: null,
-                $variantId ?: null,
-                $productName,
-                $variantInfo !== '' ? $variantInfo : null,
-                mb_substr($qrCode, 0, 64),
-                $quantity,
-                round($weight, 2),
-                round($lossAmount, 2),
-                $damageReason,
-                $defectNotes !== '' ? $defectNotes : null,
-                $userId ?: null,
-                $warehouseDamageId ?: null,
-                $now,
-                $now,
-            ]
-        );
+        if (self::hasRollDamageLinkColumn()) {
+            Database::execute(
+                "INSERT INTO roll_damages (
+                    concern_id, damage_number, item_type, seller_id, seller_roll_id, product_id, variant_id,
+                    product_name, variant_info, qr_code, damaged_quantity, damaged_weight, loss_amount,
+                    damage_reason, defect_notes, photo_url, status, resolution_type, reported_by, warehouse_damage_id, created_at, updated_at
+                ) VALUES (?, ?, 'PRODUCT', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'LOGGED', 'NONE', ?, ?, ?, ?)",
+                [
+                    $concernId,
+                    $tmpNumber,
+                    $productId ?: null,
+                    $variantId ?: null,
+                    $productName,
+                    $variantInfo !== '' ? $variantInfo : null,
+                    mb_substr($qrCode, 0, 64),
+                    $quantity,
+                    round($weight, 2),
+                    round($lossAmount, 2),
+                    $damageReason,
+                    $defectNotes !== '' ? $defectNotes : null,
+                    $userId ?: null,
+                    $warehouseDamageId ?: null,
+                    $now,
+                    $now,
+                ]
+            );
+        } else {
+            Database::execute(
+                "INSERT INTO roll_damages (
+                    concern_id, damage_number, item_type, seller_id, seller_roll_id, product_id, variant_id,
+                    product_name, variant_info, qr_code, damaged_quantity, damaged_weight, loss_amount,
+                    damage_reason, defect_notes, photo_url, status, resolution_type, reported_by, created_at, updated_at
+                ) VALUES (?, ?, 'PRODUCT', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'LOGGED', 'NONE', ?, ?, ?)",
+                [
+                    $concernId,
+                    $tmpNumber,
+                    $productId ?: null,
+                    $variantId ?: null,
+                    $productName,
+                    $variantInfo !== '' ? $variantInfo : null,
+                    mb_substr($qrCode, 0, 64),
+                    $quantity,
+                    round($weight, 2),
+                    round($lossAmount, 2),
+                    $damageReason,
+                    $defectNotes !== '' ? $defectNotes : null,
+                    $userId ?: null,
+                    $now,
+                    $now,
+                ]
+            );
+        }
         $rollDamageId = (int)Database::lastInsertId();
         $damageNumber = 'DMG-PRD-' . date('Y') . '-' . sprintf('%06d', $rollDamageId) . '-ID' . $rollDamageId;
         Database::execute("UPDATE roll_damages SET damage_number = ? WHERE id = ?", [$damageNumber, $rollDamageId]);
@@ -354,7 +397,8 @@ class WarehouseService {
                 throw new Exception("Destination warehouse #$warehouseId not found.");
             }
 
-            $cid = !empty($warehouse['concern_id']) ? (int)$warehouse['concern_id'] : (function_exists('currentConcernId') ? currentConcernId() : ($batch['concern_id'] ?? null));
+            $activeSessionCid = function_exists('currentConcernId') ? currentConcernId() : null;
+            $cid = $activeSessionCid ?: (!empty($warehouse['concern_id']) ? (int)$warehouse['concern_id'] : (!empty($batch['concern_id']) ? (int)$batch['concern_id'] : 1));
 
             $totalAccepted = 0;
             $totalDamaged = 0;

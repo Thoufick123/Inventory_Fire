@@ -23625,6 +23625,8 @@ class AllmodulesController {
         $damagedTagsMap = [];
         $damagedPiecesList = [];
         $variantDamagedQtyMap = [];
+        $postInwardDamagedTagsMap = [];
+        $postInwardVariantDmgMap = [];
 
         // 1. Check roll_damages table for any damages recorded for these variants, products, or tags
         if (!empty($variantIds) || !empty($productIds) || !empty($allTags)) {
@@ -23648,7 +23650,7 @@ class AllmodulesController {
             $rdSql = "SELECT rd.*, u.full_name as reported_by_name
                       FROM roll_damages rd
                       LEFT JOIN users u ON rd.reported_by = u.id
-                      WHERE (" . implode(' OR ', $rdWhere) . ")";
+                      WHERE rd.status != 'CANCELLED' AND (" . implode(' OR ', $rdWhere) . ")";
             if ($cid) {
                 $rdSql .= " AND (rd.concern_id = ? OR rd.concern_id IS NULL)";
                 $rdParams[] = $cid;
@@ -23659,12 +23661,20 @@ class AllmodulesController {
             foreach ($dbDamages as $rd) {
                 $rdCode = strtoupper(trim((string)$rd['qr_code']));
                 $rdQty = max(1, (int)($rd['damaged_quantity'] ?? 1));
+                $isInwardOrigin = !empty($rd['warehouse_damage_id'])
+                    || stripos((string)($rd['defect_notes'] ?? ''), 'Quarantined during Inward GRN') !== false;
                 if ($rdCode !== '') {
                     $damagedTagsMap[$rdCode] = true;
+                    if (!$isInwardOrigin) {
+                        $postInwardDamagedTagsMap[$rdCode] = true;
+                    }
                 }
                 $vId = (int)($rd['variant_id'] ?? 0);
                 if ($vId > 0) {
                     $variantDamagedQtyMap[$vId] = ($variantDamagedQtyMap[$vId] ?? 0) + $rdQty;
+                    if (!$isInwardOrigin) {
+                        $postInwardVariantDmgMap[$vId] = ($postInwardVariantDmgMap[$vId] ?? 0) + $rdQty;
+                    }
                 }
                 for ($d = 0; $d < $rdQty; $d++) {
                     $damagedPiecesList[] = [
@@ -23683,7 +23693,8 @@ class AllmodulesController {
             }
         }
 
-        // 2. Also check damaged_qr_codes & damaged_qty from production_batch_items
+        // 2. Also check damaged_qr_codes & damaged_qty from production_batch_items (for inward-quarantined display only;
+        //    received_qty already excludes inward-time damages, so do NOT subtract them again from received_qty).
         foreach ($items as $it) {
             $vId = (int)($it['variant_id'] ?? 0);
             $dmgTags = [];
@@ -23691,7 +23702,6 @@ class AllmodulesController {
                 $decoded = json_decode($it['damaged_qr_codes'], true);
                 $dmgTags = is_array($decoded) ? $decoded : array_filter(array_map('trim', explode(',', $it['damaged_qr_codes'])));
             }
-            $rawDmgQty = (int)($it['damaged_qty'] ?? 0);
             foreach ($dmgTags as $dt) {
                 $uDt = strtoupper(trim((string)$dt));
                 if ($uDt !== '') {
@@ -23713,9 +23723,6 @@ class AllmodulesController {
                     }
                 }
             }
-            if ($rawDmgQty > 0 && ($variantDamagedQtyMap[$vId] ?? 0) < $rawDmgQty) {
-                $variantDamagedQtyMap[$vId] = $rawDmgQty;
-            }
         }
 
         // Build pieceItems
@@ -23728,9 +23735,13 @@ class AllmodulesController {
         foreach ($items as $it) {
             $vId = (int)$it['variant_id'];
             $vPrefix = 'V' . str_pad($vId, 4, '0', STR_PAD_LEFT);
-            $totalDmgForVar = (int)($variantDamagedQtyMap[$vId] ?? 0);
+            $totalDmgForVar = (int)($postInwardVariantDmgMap[$vId] ?? 0);
 
-            $recQty = (int)($it['received_qty'] > 0 ? $it['received_qty'] : $it['dispatched_qty']);
+            if ($batch['status'] === 'RECEIVED' && ((int)$it['received_qty'] > 0 || (int)$it['damaged_qty'] > 0 || (int)$it['missing_qty'] > 0)) {
+                $recQty = (int)$it['received_qty'];
+            } else {
+                $recQty = (int)($it['received_qty'] > 0 ? $it['received_qty'] : $it['dispatched_qty']);
+            }
             $mrp = (float)(($it['variant_mrp'] ?? 0) > 0 ? $it['variant_mrp'] : 0);
             $price = (float)(($it['variant_selling_price'] ?? 0) > 0 ? $it['variant_selling_price'] : $mrp);
 
@@ -23750,7 +23761,7 @@ class AllmodulesController {
                 $tagCode = $k < $tagCount ? $tags[$k] : ($vPrefix . '-' . str_pad($pieceIndex, 4, '0', STR_PAD_LEFT));
                 $uTag = strtoupper($tagCode);
                 $isBilled = isset($billedTagsMap[$uTag]);
-                $isExplicitDamaged = isset($damagedTagsMap[$uTag]);
+                $isExplicitDamaged = isset($postInwardDamagedTagsMap[$uTag]);
                 if ($isExplicitDamaged && !$isBilled) {
                     $varDmgAssigned++;
                 }
@@ -23843,11 +23854,9 @@ class AllmodulesController {
             }
         }
 
-        $totalDamagedPieces = count(array_filter($pieceItems, fn($p) => !empty($p['is_damaged'])));
-        if ($totalDamagedPieces <= 0) {
-            $totalDamagedPieces = count($damagedPiecesList);
-        }
-        $remainingPieces = max(0, $totalPieces - $totalBilledPieces - $totalDamagedPieces);
+        $damagedInPieceItems = count(array_filter($pieceItems, fn($p) => !empty($p['is_damaged'])));
+        $totalDamagedPieces = max($damagedInPieceItems, count($damagedPiecesList));
+        $remainingPieces = max(0, $totalPieces - $totalBilledPieces - $damagedInPieceItems);
         $remainingValue = $totalPieces > 0 ? ($remainingPieces * ($totalValue / $totalPieces)) : 0.0;
 
         // Warehouse location cards
