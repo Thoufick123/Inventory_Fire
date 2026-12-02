@@ -45,6 +45,12 @@
                 </div>
 
                 <div class="col-md-4">
+                    <label class="form-label fw-semibold">Show in POS From Bill Amount (₹)</label>
+                    <input type="text" inputmode="decimal" autocomplete="off" name="show_near_amount" id="showNearInput" class="form-control font-monospace" value="<?= e(number_format((float)($coupon['show_near_amount'] ?? 0), 2, '.', '')) ?>">
+                    <div class="form-text">0.00 = Auto-show when bill is within 80% / ₹50 of Min Bill. Set equal to Min Bill to show only after reached.</div>
+                </div>
+
+                <div class="col-md-4">
                     <label class="form-label fw-semibold">Max Uses Limit</label>
                     <input type="number" min="0" name="max_uses" class="form-control font-monospace" value="<?= (int)($coupon['max_uses'] ?? 0) ?>">
                     <div class="form-text">Used so far: <strong><?= (int)($coupon['used_count'] ?? 0) ?></strong>. (0 = Unlimited)</div>
@@ -81,10 +87,11 @@
 
     const discountInput = document.getElementById('discountValueInput');
     const minInput = document.getElementById('minRedemptionInput');
+    const showNearInput = document.getElementById('showNearInput');
     const typeSelect = document.getElementById('discountTypeSelect');
     const form = document.getElementById('couponEditForm');
 
-    [discountInput, minInput].forEach(el => {
+    [discountInput, minInput, showNearInput].forEach(el => {
         if (!el) return;
         el.addEventListener('input', () => {
             const clean = sanitizeDecimal(el.value);
@@ -94,11 +101,11 @@
         el.addEventListener('blur', () => {
             const clean = sanitizeDecimal(el.value).trim();
             if (clean === '' || clean === '.') {
-                el.value = el === minInput ? '0.00' : '';
+                el.value = (el === minInput || el === showNearInput) ? '0.00' : '';
                 return;
             }
             const num = parseFloat(clean);
-            el.value = Number.isFinite(num) ? num.toFixed(2) : (el === minInput ? '0.00' : '');
+            el.value = Number.isFinite(num) ? num.toFixed(2) : ((el === minInput || el === showNearInput) ? '0.00' : '');
         });
     });
 

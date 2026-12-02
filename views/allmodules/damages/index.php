@@ -1132,15 +1132,15 @@ function renderDamageScannedLabels() {
         const photoColumn = document.createElement('div');
         photoColumn.className = 'col-md-6';
         const photoLabel = document.createElement('label');
-        photoLabel.className = 'form-label small fw-semibold text-muted mb-1';
+        photoLabel.className = 'form-label small fw-semibold text-dark mb-1';
         photoLabel.htmlFor = `damagePhoto_${index}`;
-        photoLabel.textContent = 'Defect Photo / Evidence (Optional)';
+        photoLabel.innerHTML = 'Defect Photo / Evidence <span class="text-danger">*</span>';
         if (!item.photoInput) {
             item.photoInput = document.createElement('input');
             item.photoInput.type = 'file';
-            item.photoInput.accept = 'image/*,application/pdf';
+            item.photoInput.accept = 'image/*';
             item.photoInput.className = 'form-control form-control-sm';
-            item.photoInput.required = false;
+            item.photoInput.required = true;
             item.photoInput.addEventListener('change', () => {
                 if (item.photoPreviewUrl) {
                     URL.revokeObjectURL(item.photoPreviewUrl);
@@ -2256,6 +2256,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     e.preventDefault();
                     return false;
                 }
+                if (!item.photoInput || !item.photoInput.files || item.photoInput.files.length === 0) {
+                    alert(`Defect Photo / Evidence image is required for QR label ${item.code}.`);
+                    item.photoInput?.focus();
+                    e.preventDefault();
+                    return false;
+                }
             }
         });
     }
@@ -2721,6 +2727,7 @@ function confirmDeleteDamage(actionUrl, damageNumber) {
                     <th>Damage Items</th>
                     <th class="text-center">Count</th>
                     <th>Vehicle / Driver</th>
+                    <th>Image</th>
                     <th>Notes</th>
                 </tr>
             </thead>
@@ -2733,6 +2740,15 @@ function confirmDeleteDamage(actionUrl, damageNumber) {
                         <td class="font-monospace text-muted"><?= e($do['damage_numbers_csv'] ?? '') ?></td>
                         <td class="text-center fw-bold"><?= (int)$do['total_items'] ?></td>
                         <td><?= e(trim(($do['vehicle_number'] ?? '') . ' ' . ($do['driver_name'] ?? '')) ?: '—') ?></td>
+                        <td>
+                            <?php if (!empty($do['photo_url'])): ?>
+                                <a href="<?= e($do['photo_url']) ?>" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size: 11px;">
+                                    <i class="bi bi-image me-1"></i>View
+                                </a>
+                            <?php else: ?>
+                                <span class="text-muted">—</span>
+                            <?php endif; ?>
+                        </td>
                         <td><?= e($do['notes'] ?: '—') ?></td>
                     </tr>
                 <?php endforeach; ?>
@@ -2751,7 +2767,7 @@ function confirmDeleteDamage(actionUrl, damageNumber) {
                 <h5 class="modal-title fw-bold mb-0"><i class="bi bi-truck me-2"></i>Damage Outward to Other Concern</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form method="POST" action="<?= url('allmodules/damages/outward/store') ?>" id="damageOutwardForm">
+            <form method="POST" action="<?= url('allmodules/damages/outward/store') ?>" id="damageOutwardForm" enctype="multipart/form-data">
                 <?= CSRF::field() ?>
                 <div class="modal-body p-4">
                     <div class="row g-3 mb-3">
@@ -2765,7 +2781,7 @@ function confirmDeleteDamage(actionUrl, damageNumber) {
                             </select>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label fw-semibold">Vehicle / Carrier</label>
+                            <label class="form-label fw-semibold">Vehicle / Carrier <small class="text-muted fw-normal">(Optional)</small></label>
                             <input type="text" name="vehicle_number" class="form-control" placeholder="e.g. TN39...">
                         </div>
                         <div class="col-md-3">
@@ -2803,9 +2819,20 @@ function confirmDeleteDamage(actionUrl, damageNumber) {
                         </table>
                     </div>
 
-                    <div>
-                        <label class="form-label fw-semibold">Notes</label>
-                        <textarea name="notes" class="form-control" rows="2" placeholder="Outward remarks..."></textarea>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" for="damageOutwardImage">
+                                Outward Photo / Image Proof <span class="text-danger">*</span>
+                            </label>
+                            <input type="file" name="outward_image" id="damageOutwardImage" class="form-control" accept="image/*" required onchange="previewDamageOutwardImage(this)">
+                            <div id="damageOutwardImagePreviewWrap" class="mt-2 d-none">
+                                <img id="damageOutwardImagePreview" src="" alt="Damage Outward Preview" class="rounded border bg-white p-1" style="max-height: 110px; max-width: 100%; object-fit: contain;">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Notes</label>
+                            <textarea name="notes" class="form-control" rows="2" placeholder="Outward remarks..."></textarea>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer bg-light py-2 px-4">
@@ -2818,6 +2845,19 @@ function confirmDeleteDamage(actionUrl, damageNumber) {
 </div>
 
 <script>
+function previewDamageOutwardImage(input) {
+    const wrap = document.getElementById('damageOutwardImagePreviewWrap');
+    const img = document.getElementById('damageOutwardImagePreview');
+    if (!wrap || !img) return;
+    const file = input?.files && input.files[0];
+    if (!file || !file.type.startsWith('image/')) {
+        img.removeAttribute('src');
+        wrap.classList.add('d-none');
+        return;
+    }
+    img.src = URL.createObjectURL(file);
+    wrap.classList.remove('d-none');
+}
 const damageOutwardMap = new Map();
 
 function scanDamageForOutward() {
@@ -2889,6 +2929,13 @@ document.getElementById('damageOutwardForm')?.addEventListener('submit', (e) => 
     if (!damageOutwardMap.size) {
         e.preventDefault();
         alert('Please scan at least one damaged product from the Damage module.');
+        return;
+    }
+    const imgInput = document.getElementById('damageOutwardImage');
+    if (!imgInput || !imgInput.files || imgInput.files.length === 0) {
+        e.preventDefault();
+        alert('Please upload an Outward Photo / Image Proof before submitting.');
+        imgInput?.focus();
     }
 });
 </script>

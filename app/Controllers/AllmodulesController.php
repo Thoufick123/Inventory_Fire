@@ -11671,6 +11671,7 @@ class AllmodulesController {
         try {
             Database::ensureColumn('roll_damages', 'damage_outward_id', 'INT(10) UNSIGNED DEFAULT NULL');
             Database::ensureColumn('roll_damages', 'outward_concern_id', 'INT(10) UNSIGNED DEFAULT NULL');
+            Database::ensureColumn('damage_outwards', 'photo_url', 'VARCHAR(500) DEFAULT NULL');
             $stCol = Database::fetchOne("SHOW COLUMNS FROM roll_damages LIKE 'status'");
             if ($stCol && stripos((string)($stCol['Type'] ?? ''), "'OUTWARDED'") === false) {
                 Database::execute("ALTER TABLE roll_damages MODIFY COLUMN status ENUM('LOGGED','INVESTIGATING','CLAIMED','SETTLED','REJECTED','CLOSED','CANCELLED','REPLACEMENT_RECEIVED','RETURN_INITIATED','RETURNED_TO_SELLER','REFUND_RECEIVED','OUTWARDED') NOT NULL DEFAULT 'LOGGED'");
@@ -11719,7 +11720,7 @@ class AllmodulesController {
         self::ensureDamageOutwardSchema();
         $q = strtoupper(trim((string)($_GET['q'] ?? '')));
         if ($q === '') {
-            Response::jsonError('Please scan or enter a damaged product QR or Damage #.', 422);
+            Response::jsonError('Please scan or enter a damaged product QR or Damage #.', [], 422);
             return;
         }
 
@@ -11741,26 +11742,28 @@ class AllmodulesController {
                     COALESCE(NULLIF(rd.qr_code, ''), NULLIF(sr.qr_code, ''), sr.roll_number, rd.damage_number) AS display_qr
              FROM roll_damages rd
              LEFT JOIN seller_rolls sr ON sr.id = rd.seller_roll_id
+             LEFT JOIN product_variants pv ON pv.id = rd.variant_id
              WHERE (UPPER(TRIM(COALESCE(rd.qr_code, ''))) = ?
                     OR UPPER(TRIM(COALESCE(rd.damage_number, ''))) = ?
                     OR UPPER(TRIM(COALESCE(sr.qr_code, ''))) = ?
-                    OR UPPER(TRIM(COALESCE(sr.roll_number, ''))) = ?){$cidSql}
+                    OR UPPER(TRIM(COALESCE(sr.roll_number, ''))) = ?
+                    OR UPPER(TRIM(COALESCE(pv.variant_code, ''))) = ?){$cidSql}
              ORDER BY rd.id DESC
              LIMIT 1",
-            array_merge([$q, $q, $q, $q], $cidParams)
+            array_merge([$q, $q, $q, $q, $q], $cidParams)
         );
 
         if (!$row) {
-            Response::jsonError("'{$q}' was not found in Damage records for this concern. Only products scanned/logged in the Damage module can be outwarded.", 404);
+            Response::jsonError("'{$q}' was not found in Damage records for this concern. Only products scanned/logged in the Damage module can be outwarded.", [], 404);
             return;
         }
         $st = strtoupper((string)($row['status'] ?? ''));
         if ($st === 'OUTWARDED' || !empty($row['damage_outward_id'])) {
-            Response::jsonError("Damage item '{$row['damage_number']}' has already been outwarded.", 422);
+            Response::jsonError("Damage item '{$row['damage_number']}' has already been outwarded.", [], 422);
             return;
         }
         if (in_array($st, ['CANCELLED', 'REJECTED'], true)) {
-            Response::jsonError("Damage item '{$row['damage_number']}' is {$st} and cannot be outwarded.", 422);
+            Response::jsonError("Damage item '{$row['damage_number']}' is {$st} and cannot be outwarded.", [], 422);
             return;
         }
 
@@ -11803,14 +11806,36 @@ class AllmodulesController {
             return;
         }
 
+        $outwardImage = $_FILES['outward_image'] ?? null;
+        if (
+            !is_array($outwardImage)
+            || empty($outwardImage['name'])
+            || empty($outwardImage['tmp_name'])
+            || (int)($outwardImage['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
+        ) {
+            Response::redirect('allmodules/damages', 'error', 'Please upload a Damage Outward image before submitting.');
+            return;
+        }
+
+        $outwardPhotoUrl = null;
+        try {
+            $outwardPhotoUrl = CloudinaryService::upload($outwardImage, 'grm_inventory/damage_outwards', 'image');
+        } catch (\Throwable $uploadErr) {
+            error_log('Damage outward image upload error: ' . $uploadErr->getMessage());
+        }
+        if (empty($outwardPhotoUrl)) {
+            Response::redirect('allmodules/damages', 'error', 'Damage Outward image upload failed. Please upload a valid image file.');
+            return;
+        }
+
         Database::beginTransaction();
         try {
             $outwardNum = 'DMG-OUT-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(2)));
             Database::execute(
                 "INSERT INTO damage_outwards
-                 (outward_number, concern_id, destination_concern_id, vehicle_number, driver_name, notes, total_items, outward_date, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [$outwardNum, $activeCid, $destConcernId, $vehicleNumber ?: null, $driverName ?: null, $notes ?: null, count($damageIds), date('Y-m-d'), (int)(Auth::id() ?? 0) ?: null]
+                 (outward_number, concern_id, destination_concern_id, vehicle_number, driver_name, notes, photo_url, total_items, outward_date, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [$outwardNum, $activeCid, $destConcernId, $vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardPhotoUrl, count($damageIds), date('Y-m-d'), (int)(Auth::id() ?? 0) ?: null]
             );
             $outwardId = (int)Database::lastInsertId();
 
@@ -11945,30 +11970,43 @@ class AllmodulesController {
             return;
         }
 
-        // Optional photo uploads
+        // Required photo uploads for every damaged item
         $submittedPhotoFiles = $_FILES['damage_photos'] ?? [];
         $hasPerItemPhotos = isset($submittedPhotoFiles['name']) && is_array($submittedPhotoFiles['name']);
         $photoUrls = [];
-        if ($hasPerItemPhotos) {
-            foreach ($qrEntries as $entry) {
-                $sIdx = $entry['scan_index'];
-                $pName = $submittedPhotoFiles['name'][$sIdx] ?? '';
-                $pErr = (int)($submittedPhotoFiles['error'][$sIdx] ?? UPLOAD_ERR_NO_FILE);
-                $pTmp = $submittedPhotoFiles['tmp_name'][$sIdx] ?? '';
-                if ($pName !== '' && $pErr === UPLOAD_ERR_OK && $pTmp !== '') {
-                    try {
-                        $up = CloudinaryService::upload([
-                            'name'     => $pName,
-                            'type'     => $submittedPhotoFiles['type'][$sIdx] ?? '',
-                            'tmp_name' => $pTmp,
-                            'error'    => $pErr,
-                            'size'     => $submittedPhotoFiles['size'][$sIdx] ?? 0
-                        ], 'grm_inventory/damages', 'image');
-                        if ($up) $photoUrls[$sIdx] = $up;
-                    } catch (\Throwable $uploadErr) {
-                        error_log('Damage photo upload error: ' . $uploadErr->getMessage());
-                    }
+        if (!$hasPerItemPhotos) {
+            Session::flash('error', 'Defect Photo / Evidence image is required for every damaged item.');
+            Response::back();
+            return;
+        }
+        foreach ($qrEntries as $entry) {
+            $sIdx = $entry['scan_index'];
+            $pName = $submittedPhotoFiles['name'][$sIdx] ?? '';
+            $pErr = (int)($submittedPhotoFiles['error'][$sIdx] ?? UPLOAD_ERR_NO_FILE);
+            $pTmp = $submittedPhotoFiles['tmp_name'][$sIdx] ?? '';
+            if ($pName === '' || $pErr !== UPLOAD_ERR_OK || $pTmp === '') {
+                Session::flash('error', "Defect Photo / Evidence image is required for QR label '{$entry['code']}'.");
+                Response::back();
+                return;
+            }
+            try {
+                $up = CloudinaryService::upload([
+                    'name'     => $pName,
+                    'type'     => $submittedPhotoFiles['type'][$sIdx] ?? '',
+                    'tmp_name' => $pTmp,
+                    'error'    => $pErr,
+                    'size'     => $submittedPhotoFiles['size'][$sIdx] ?? 0
+                ], 'grm_inventory/damages', 'image');
+                if ($up) {
+                    $photoUrls[$sIdx] = $up;
                 }
+            } catch (\Throwable $uploadErr) {
+                error_log('Damage photo upload error: ' . $uploadErr->getMessage());
+            }
+            if (empty($photoUrls[$sIdx])) {
+                Session::flash('error', "Failed to upload Defect Photo / Evidence image for QR label '{$entry['code']}'. Please try again.");
+                Response::back();
+                return;
             }
         }
 
@@ -16246,7 +16284,7 @@ class AllmodulesController {
         self::ensureCuttingOutwardSchema();
         $q = strtoupper(trim((string)($_GET['q'] ?? '')));
         if ($q === '') {
-            Response::jsonError('Please scan or enter a Cutting Batch # or Name.', 422);
+            Response::jsonError('Please scan or enter a Cutting Batch # or Name.', [], 422);
             return;
         }
 
@@ -16278,16 +16316,16 @@ class AllmodulesController {
         );
 
         if (!$row) {
-            Response::jsonError("'{$q}' was not found in Cutting Batches for this concern.", 404);
+            Response::jsonError("'{$q}' was not found in Cutting Batches for this concern.", [], 404);
             return;
         }
         $st = strtoupper((string)($row['status'] ?? ''));
         if ($st === 'OUTWARDED' || !empty($row['cutting_outward_id'])) {
-            Response::jsonError("Cutting Batch '{$row['batch_number']}' has already been outwarded.", 422);
+            Response::jsonError("Cutting Batch '{$row['batch_number']}' has already been outwarded.", [], 422);
             return;
         }
         if ($st === 'CANCELLED') {
-            Response::jsonError("Cutting Batch '{$row['batch_number']}' is CANCELLED and cannot be outwarded.", 422);
+            Response::jsonError("Cutting Batch '{$row['batch_number']}' is CANCELLED and cannot be outwarded.", [], 422);
             return;
         }
         $stitched = Database::fetchOne(
@@ -16295,7 +16333,7 @@ class AllmodulesController {
             [(int)$row['id']]
         );
         if ($stitched) {
-            Response::jsonError("Cutting Batch '{$row['batch_number']}' is already assigned to Stitching Batch '{$stitched['batch_number']}' and cannot be outwarded.", 422);
+            Response::jsonError("Cutting Batch '{$row['batch_number']}' is already assigned to Stitching Batch '{$stitched['batch_number']}' and cannot be outwarded.", [], 422);
             return;
         }
 
@@ -18987,10 +19025,28 @@ class AllmodulesController {
 
         $newSellingPrice = (float)($input['selling_price'] ?? 0);
         $newMrp = (float)($input['mrp'] ?? 0);
+        $newCostPrice = (isset($input['cost_price']) && trim((string)$input['cost_price']) !== '')
+            ? max(0.0, (float)$input['cost_price'])
+            : null;
+        $newProductName = trim((string)($input['product_name'] ?? ''));
+        $allowProductRename = !empty($input['allow_product_rename']) && $input['allow_product_rename'] !== '0';
         $notes = trim($input['revision_notes'] ?? '');
         $dontAffectOldQr = !empty($input['dont_affect_old_qr']) && $input['dont_affect_old_qr'] !== '0' && $input['dont_affect_old_qr'] !== 'false';
         $reduceStockQty = max(0.0, (float)($input['reduce_stock_qty'] ?? 0));
         $reduceStockReason = trim($input['reduce_stock_reason'] ?? 'Price revision stock reduction');
+        $stockAction = strtolower(trim((string)($input['stock_action'] ?? '')));
+        $stockAdjustQty = max(0.0, (float)($input['stock_adjust_qty'] ?? 0));
+        $stockAdjustReason = trim((string)($input['stock_adjust_reason'] ?? ''));
+        if ($stockAction === '' && $reduceStockQty > 0) {
+            $stockAction = 'reduce';
+            $stockAdjustQty = $reduceStockQty;
+            $stockAdjustReason = $reduceStockReason;
+        }
+        if ($stockAdjustReason === '') {
+            $stockAdjustReason = $stockAction === 'add' ? 'Manual stock addition in Inventory' : 'Manual stock reduction in Inventory';
+        }
+        $sourceType = strtolower(trim((string)($input['source_type'] ?? '')));
+        $sourceId = (int)($input['source_id'] ?? 0);
 
         if (empty($variantIds)) {
             echo json_encode(['success' => false, 'message' => 'Please select at least one product variant to edit price.']);
@@ -19056,15 +19112,25 @@ class AllmodulesController {
                 (!empty($variant['production_cost']) && (float)$variant['production_cost'] > 0) ? $variant['production_cost'] :
                 ((!empty($variant['purchase_price']) && (float)$variant['purchase_price'] > 0) ? $variant['purchase_price'] : 0.0)
             );
+            if ($newCostPrice !== null) {
+                $costPrice = $newCostPrice;
+            }
 
             $markupPercentage = $costPrice > 0 ? (($newSellingPrice - $costPrice) / $costPrice) * 100 : null;
             $discountPercentage = $newMrp > 0 ? (($newMrp - $newSellingPrice) / $newMrp) * 100 : 0.0;
 
-            // 1. Update product_variants
-            Database::execute(
-                "UPDATE product_variants SET selling_price = ?, mrp = ?, updated_at = NOW() WHERE id = ?",
-                [$newSellingPrice, $newMrp, $vId]
-            );
+            // 1. Update product_variants prices (and cost price when submitted)
+            if ($newCostPrice !== null) {
+                Database::execute(
+                    "UPDATE product_variants SET selling_price = ?, mrp = ?, production_cost = ?, purchase_price = ?, updated_at = NOW() WHERE id = ?",
+                    [$newSellingPrice, $newMrp, $newCostPrice, $newCostPrice, $vId]
+                );
+            } else {
+                Database::execute(
+                    "UPDATE product_variants SET selling_price = ?, mrp = ?, updated_at = NOW() WHERE id = ?",
+                    [$newSellingPrice, $newMrp, $vId]
+                );
+            }
 
             // 2. Update qc_items (when base_price/discount_price columns exist)
             try {
@@ -19106,58 +19172,186 @@ class AllmodulesController {
                 } catch (\Throwable $e) {}
             }
 
-            // 5. Handle stock reduction if specified
-            if ($reduceStockQty > 0) {
-                try {
-                    $sbRows = Database::fetchAll(
-                        "SELECT id, location_type, location_id, quantity FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE' AND quantity > 0",
-                        [$vId]
-                    );
-                    $remReduce = $reduceStockQty;
-                    foreach ($sbRows as $sb) {
-                        if ($remReduce <= 0) break;
-                        $deduct = min((float)$sb['quantity'], $remReduce);
-                        StockService::decrease(
-                            $vId,
-                            $sb['location_type'],
-                            (int)$sb['location_id'],
-                            'AVAILABLE',
-                            $deduct,
-                            'ADJUSTMENT',
-                            'PRICE_EDIT_REDUCTION',
-                            null,
-                            $userId,
-                            $reduceStockReason ?: 'Stock reduced during price edit'
-                        );
-                        $remReduce -= $deduct;
-                    }
-                } catch (\Throwable $e) {
-                    error_log("Error reducing stock balance for variant {$vId}: " . $e->getMessage());
-                }
+            // 5. Handle stock addition / reduction if specified (logged to Stock Ledger via StockService)
+            $activeAdjustDelta = 0.0;
+            if ($stockAdjustQty > 0 && in_array($stockAction, ['add', 'reduce'], true)) {
+                require_once BASE_PATH . '/app/Services/StockService.php';
+                $adjCid = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
 
-                try {
-                    $qcItem = Database::fetchOne(
-                        "SELECT id, passed_qty FROM qc_items WHERE variant_id = ? AND passed_qty > 0 ORDER BY id DESC LIMIT 1",
-                        [$vId]
-                    );
-                    if ($qcItem) {
-                        $deductQc = min((int)$qcItem['passed_qty'], (int)$reduceStockQty);
-                        $newPassed = max(0, (int)$qcItem['passed_qty'] - $deductQc);
-                        Database::execute("UPDATE qc_items SET passed_qty = ? WHERE id = ?", [$newPassed, (int)$qcItem['id']]);
+                if ($stockAction === 'add') {
+                    $targetLocType = 'WAREHOUSE';
+                    $targetLocId = 0;
+                    $refType = 'inventory_adjustment';
+                    $refId = $sourceId > 0 ? $sourceId : null;
+
+                    if ($sourceType === 'inward' && $sourceId > 0) {
+                        $inwBatch = Database::fetchOne("SELECT destination_warehouse_id FROM production_batches WHERE id = ?", [$sourceId]);
+                        if ($inwBatch && !empty($inwBatch['destination_warehouse_id'])) {
+                            $targetLocType = 'WAREHOUSE';
+                            $targetLocId = (int)$inwBatch['destination_warehouse_id'];
+                            $refType = 'production_batches';
+                        }
+                    } elseif ($sourceType === 'supply' && $sourceId > 0) {
+                        $refType = 'production_purchases';
+                        $supRow = Database::fetchOne("SELECT purchase_id FROM production_purchase_items WHERE id = ?", [$sourceId]);
+                        if ($supRow && !empty($supRow['purchase_id'])) {
+                            $refId = (int)$supRow['purchase_id'];
+                        }
+                    } elseif ($sourceType === 'qc' && $sourceId > 0) {
+                        $refType = 'qc_batches';
                     }
-                } catch (\Throwable $e) {
-                    error_log("Error adjusting qc_items for variant {$vId}: " . $e->getMessage());
+
+                    if ($targetLocId <= 0) {
+                        $existingSb = Database::fetchOne(
+                            "SELECT sb.location_type, sb.location_id
+                             FROM stock_balances sb
+                             WHERE sb.variant_id = ? AND sb.stock_state = 'AVAILABLE'
+                             ORDER BY sb.quantity DESC, sb.id ASC LIMIT 1",
+                            [$vId]
+                        );
+                        if ($existingSb && !empty($existingSb['location_id'])) {
+                            $targetLocType = (string)$existingSb['location_type'];
+                            $targetLocId = (int)$existingSb['location_id'];
+                        } elseif ($sourceType === 'qc') {
+                            $puRow = Database::fetchOne(
+                                "SELECT id FROM production_units WHERE is_active = 1" . ($adjCid > 0 ? " AND COALESCE(concern_id, 1) = " . $adjCid : "") . " ORDER BY id ASC LIMIT 1"
+                            );
+                            if ($puRow) {
+                                $targetLocType = 'PRODUCTION_UNIT';
+                                $targetLocId = (int)$puRow['id'];
+                            }
+                        }
+                        if ($targetLocId <= 0) {
+                            $whRow = Database::fetchOne(
+                                "SELECT id FROM warehouses WHERE is_active = 1" . ($adjCid > 0 ? " AND COALESCE(concern_id, 1) = " . $adjCid : "") . " ORDER BY id ASC LIMIT 1"
+                            );
+                            if (!$whRow) {
+                                $whRow = Database::fetchOne("SELECT id FROM warehouses WHERE is_active = 1 ORDER BY id ASC LIMIT 1");
+                            }
+                            $targetLocType = 'WAREHOUSE';
+                            $targetLocId = (int)($whRow['id'] ?? 1);
+                        }
+                    }
+
+                    try {
+                        StockService::increase(
+                            $vId,
+                            $targetLocType,
+                            $targetLocId,
+                            'AVAILABLE',
+                            $stockAdjustQty,
+                            'STOCK_ADJUSTMENT',
+                            $refType,
+                            $refId,
+                            $userId,
+                            "Inventory Add Stock (+{$stockAdjustQty} pcs): {$stockAdjustReason}"
+                        );
+                        $activeAdjustDelta = $stockAdjustQty;
+
+                        // Keep source batch/QC/supply counts in sync with Inventory display
+                        if ($sourceType === 'inward' && $sourceId > 0) {
+                            Database::execute(
+                                "UPDATE production_batch_items SET received_qty = received_qty + ? WHERE production_batch_id = ? AND variant_id = ?",
+                                [(int)round($stockAdjustQty), $sourceId, $vId]
+                            );
+                            Database::execute(
+                                "UPDATE production_batches SET total_qty = total_qty + ?, updated_at = NOW() WHERE id = ?",
+                                [(int)round($stockAdjustQty), $sourceId]
+                            );
+                        } elseif ($sourceType === 'supply' && $sourceId > 0) {
+                            Database::execute(
+                                "UPDATE production_purchase_items SET inwarded_qty = inwarded_qty + ?, is_inwarded = 1 WHERE id = ?",
+                                [$stockAdjustQty, $sourceId]
+                            );
+                        } else {
+                            $qcCond = ($sourceType === 'qc' && $sourceId > 0) ? " AND qc_batch_id = ?" : "";
+                            $qcRow = Database::fetchOne(
+                                "SELECT id FROM qc_items WHERE variant_id = ?{$qcCond} ORDER BY id DESC LIMIT 1",
+                                ($sourceType === 'qc' && $sourceId > 0) ? [$vId, $sourceId] : [$vId]
+                            );
+                            if ($qcRow) {
+                                Database::execute(
+                                    "UPDATE qc_items SET passed_qty = passed_qty + ? WHERE id = ?",
+                                    [(int)round($stockAdjustQty), (int)$qcRow['id']]
+                                );
+                            }
+                        }
+                    } catch (\Throwable $e) {
+                        error_log("Error increasing stock for variant {$vId}: " . $e->getMessage());
+                    }
+                } else {
+                    try {
+                        $sbRows = Database::fetchAll(
+                            "SELECT id, location_type, location_id, quantity FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE' AND quantity > 0 ORDER BY quantity DESC",
+                            [$vId]
+                        );
+                        $remReduce = $stockAdjustQty;
+                        foreach ($sbRows as $sb) {
+                            if ($remReduce <= 0) break;
+                            $deduct = min((float)$sb['quantity'], $remReduce);
+                            StockService::decrease(
+                                $vId,
+                                $sb['location_type'],
+                                (int)$sb['location_id'],
+                                'AVAILABLE',
+                                $deduct,
+                                'STOCK_ADJUSTMENT',
+                                ($sourceType === 'inward' && $sourceId > 0) ? 'production_batches' : (($sourceType === 'qc' && $sourceId > 0) ? 'qc_batches' : 'PRICE_EDIT_REDUCTION'),
+                                $sourceId > 0 ? $sourceId : null,
+                                $userId,
+                                "Inventory Reduce Stock (-{$deduct} pcs): {$stockAdjustReason}"
+                            );
+                            $remReduce -= $deduct;
+                        }
+                        $activeAdjustDelta = -$stockAdjustQty;
+                    } catch (\Throwable $e) {
+                        error_log("Error reducing stock balance for variant {$vId}: " . $e->getMessage());
+                    }
+
+                    if ($sourceType === 'inward' && $sourceId > 0) {
+                        Database::execute(
+                            "UPDATE production_batch_items SET received_qty = GREATEST(0, received_qty - ?) WHERE production_batch_id = ? AND variant_id = ?",
+                            [(int)round($stockAdjustQty), $sourceId, $vId]
+                        );
+                    } elseif ($sourceType === 'supply' && $sourceId > 0) {
+                        Database::execute(
+                            "UPDATE production_purchase_items SET inwarded_qty = GREATEST(0, inwarded_qty - ?) WHERE id = ?",
+                            [$stockAdjustQty, $sourceId]
+                        );
+                    } else {
+                        try {
+                            $qcItem = Database::fetchOne(
+                                "SELECT id, passed_qty FROM qc_items WHERE variant_id = ? AND passed_qty > 0"
+                                . (($sourceType === 'qc' && $sourceId > 0) ? " AND qc_batch_id = " . (int)$sourceId : "")
+                                . " ORDER BY id DESC LIMIT 1",
+                                [$vId]
+                            );
+                            if ($qcItem) {
+                                $deductQc = min((int)$qcItem['passed_qty'], (int)round($stockAdjustQty));
+                                $newPassed = max(0, (int)$qcItem['passed_qty'] - $deductQc);
+                                Database::execute("UPDATE qc_items SET passed_qty = ? WHERE id = ?", [$newPassed, (int)$qcItem['id']]);
+                            }
+                        } catch (\Throwable $e) {
+                            error_log("Error adjusting qc_items for variant {$vId}: " . $e->getMessage());
+                        }
+                    }
                 }
             }
 
             // 6. Log price adjustment
-            $logNotes = $notes ?: 'Price adjustment via Inventory';
+            $logNotes = $notes ?: 'Product / price update via Inventory';
             if ($dontAffectOldQr) {
                 $logNotes .= ' [Protected Old QR Tags]';
             }
-            if ($reduceStockQty > 0) {
-                $logNotes .= " [Stock Reduced: {$reduceStockQty} pcs ({$reduceStockReason})]";
+            if ($activeAdjustDelta > 0) {
+                $logNotes .= " [Stock Added: +{$activeAdjustDelta} pcs ({$stockAdjustReason})]";
+            } elseif ($activeAdjustDelta < 0) {
+                $absDed = abs($activeAdjustDelta);
+                $logNotes .= " [Stock Reduced: -{$absDed} pcs ({$stockAdjustReason})]";
             }
+
+            $loggedReduceQty = $activeAdjustDelta < 0 ? abs($activeAdjustDelta) : 0.0;
+            $loggedReduceReason = $activeAdjustDelta != 0 ? $stockAdjustReason : $reduceStockReason;
 
             try {
                 Database::execute(
@@ -19177,8 +19371,8 @@ class AllmodulesController {
                         $discountPercentage,
                         $logNotes,
                         $dontAffectOldQr ? 1 : 0,
-                        $reduceStockQty,
-                        $reduceStockReason,
+                        $loggedReduceQty,
+                        $loggedReduceReason,
                         $userId,
                         $userName
                     ]
@@ -19191,7 +19385,7 @@ class AllmodulesController {
             $updatedVariants[] = [
                 'variant_id'              => $vId,
                 'variant_code'            => $variant['variant_code'] ?? '',
-                'product_name'            => $variant['product_name'],
+                'product_name'            => ($allowProductRename && $newProductName !== '') ? $newProductName : $variant['product_name'],
                 'new_selling_price'       => $newSellingPrice,
                 'new_mrp'                 => $newMrp,
                 'old_selling_price'       => $oldSellingPrice,
@@ -19200,14 +19394,20 @@ class AllmodulesController {
                 'formatted_selling_price' => formatCurrency((float)($newSellingPrice)),
                 'formatted_mrp'           => formatCurrency((float)($newMrp)),
                 'discount_percentage'     => round($discountPercentage, 1),
-                'stock_reduced'           => $reduceStockQty,
+                'stock_reduced'           => $activeAdjustDelta < 0 ? abs($activeAdjustDelta) : 0,
+                'stock_added'             => $activeAdjustDelta > 0 ? $activeAdjustDelta : 0,
             ];
         }
 
-        // Update base_price on parent products when column exists
+        // Update product name (when explicitly edited without changing category/subcategory) and base_price on parent products
+        $productIdsList = array_keys($affectedProductIds);
+        if ($allowProductRename && $newProductName !== '' && count($productIdsList) === 1) {
+            $renamePid = (int)$productIdsList[0];
+            Database::execute("UPDATE products SET name = ?, updated_at = NOW() WHERE id = ?", [$newProductName, $renamePid]);
+        }
         try {
             if (Database::fetchOne("SHOW COLUMNS FROM products LIKE 'base_price'")) {
-                foreach (array_keys($affectedProductIds) as $pid) {
+                foreach ($productIdsList as $pid) {
                     Database::execute("UPDATE products SET base_price = ?, updated_at = NOW() WHERE id = ?", [$newSellingPrice, $pid]);
                 }
             }
@@ -19216,13 +19416,14 @@ class AllmodulesController {
         $cnt = count($updatedVariants);
         echo json_encode([
             'success'          => true,
-            'message'          => $cnt > 1 ? "Price updated successfully for {$cnt} items." : "Price updated successfully.",
+            'message'          => $cnt > 1 ? "Updated {$cnt} inventory items successfully." : "Product, stock, and prices updated successfully.",
             'count'            => $cnt,
             'updated_variants' => $updatedVariants,
             'new_selling_price'=> $newSellingPrice,
             'new_mrp'          => $newMrp,
             'dont_affect_old_qr' => $dontAffectOldQr,
-            'stock_reduced'    => $reduceStockQty,
+            'stock_reduced'    => ($stockAction === 'reduce' ? $stockAdjustQty : 0),
+            'stock_added'      => ($stockAction === 'add' ? $stockAdjustQty : 0),
         ]);
         exit;
     }
@@ -20487,6 +20688,24 @@ class AllmodulesController {
             );
         } catch (\Throwable $e) {}
 
+        $staffUsers = [];
+        try {
+            if ($cid) {
+                $staffUsers = Database::fetchAll(
+                    "SELECT DISTINCT u.id, u.full_name, u.username, u.department, u.staff_role
+                     FROM users u
+                     LEFT JOIN user_concerns uc ON uc.user_id = u.id
+                     WHERE u.is_active = 1 AND (uc.concern_id = ? OR u.concern_id = ? OR u.role_id = 1)
+                     ORDER BY u.full_name ASC",
+                    [(int)$cid, (int)$cid]
+                );
+            } else {
+                $staffUsers = Database::fetchAll("SELECT id, full_name, username, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC");
+            }
+        } catch (\Throwable $e) {
+            $staffUsers = Database::fetchAll("SELECT id, full_name, username, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC");
+        }
+
         Response::view('allmodules.outward.index', [
             'pageTitle'           => 'Production Outward & Dispatch',
             'activeModule'        => 'production',
@@ -20498,6 +20717,8 @@ class AllmodulesController {
             'preselectBillId'     => (int)($_GET['bill_id'] ?? 0),
             'warehouses'          => $warehouses,
             'otherConcerns'       => $otherConcerns,
+            'staffUsers'          => $staffUsers,
+            'currentUserId'       => Auth::id(),
             'search'              => $search,
             'scopedUnitId'        => $scopedUnitId,
             'breadcrumb'          => [
@@ -20507,6 +20728,204 @@ class AllmodulesController {
         ]);
     }
 
+    public function ajaxLookupOutwardProducts(): void {
+        $q = trim((string)($_GET['q'] ?? ''));
+        $needle = strtoupper($q);
+        $cid = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+
+        // Collect sold, damaged, and already-dispatched tags to avoid suggesting unavailable tags
+        $soldRows = Database::fetchAll(
+            "SELECT pbit.tag_code FROM production_bill_item_tags pbit JOIN production_bills pb ON pb.id = pbit.bill_id"
+            . ($cid > 0 ? " WHERE COALESCE(pb.concern_id, 1) = " . $cid : "")
+        );
+        $soldMap = array_fill_keys(array_map(static fn($r) => strtoupper(trim((string)$r['tag_code'])), $soldRows), true);
+
+        $dmgRows = Database::fetchAll("SELECT qr_code FROM roll_damages WHERE qr_code IS NOT NULL AND TRIM(qr_code) <> '' AND status NOT IN ('CANCELLED', 'REJECTED')");
+        $dmgMap = array_fill_keys(array_map(static fn($r) => strtoupper(trim((string)$r['qr_code'])), $dmgRows), true);
+
+        $dispRows = Database::fetchAll(
+            "SELECT pbi.piece_tags FROM production_batch_items pbi
+             JOIN production_batches pb ON pb.id = pbi.production_batch_id
+             WHERE pb.status = 'DISPATCHED'"
+        );
+        $dispMap = [];
+        foreach ($dispRows as $dr) {
+            $dec = json_decode((string)($dr['piece_tags'] ?? ''), true);
+            $list = is_array($dec) ? $dec : array_filter(array_map('trim', explode(',', (string)($dr['piece_tags'] ?? ''))));
+            foreach ($list as $t) {
+                $ut = strtoupper(trim((string)$t));
+                if ($ut !== '') $dispMap[$ut] = true;
+            }
+        }
+
+        // Direct piece QR lookup if query matches a specific QR tag
+        $matchedQrVariantId = 0;
+        $matchedTagCode = '';
+        if ($needle !== '') {
+            $qrExact = Database::fetchOne(
+                "SELECT qri.variant_id, qri.qr_code
+                 FROM qr_generation_items qri
+                 WHERE UPPER(TRIM(qri.qr_code)) = ?
+                   AND COALESCE(qri.status, 'ACTIVE') <> 'DAMAGED'
+                 LIMIT 1",
+                [$needle]
+            );
+            if ($qrExact && !empty($qrExact['variant_id'])) {
+                if (isset($soldMap[$needle]) || isset($dmgMap[$needle]) || isset($dispMap[$needle])) {
+                    Response::jsonSuccess('QR already unavailable.', ['items' => [], 'message' => "QR '{$q}' is already billed, damaged, or in an active dispatch."]);
+                    return;
+                }
+                $matchedQrVariantId = (int)$qrExact['variant_id'];
+                $matchedTagCode = trim((string)$qrExact['qr_code']);
+            }
+        }
+
+        // 1. Available stock_balances in active concern
+        $sbConcernSql = '';
+        $sbParams = [];
+        if ($cid > 0) {
+            $sbConcernSql = " AND (
+                (sb.location_type = 'PRODUCTION_UNIT' AND EXISTS (
+                    SELECT 1 FROM production_units pu_cf WHERE pu_cf.id = sb.location_id AND COALESCE(pu_cf.concern_id, 1) = ?
+                ))
+                OR (sb.location_type = 'WAREHOUSE' AND EXISTS (
+                    SELECT 1 FROM warehouses w_cf WHERE w_cf.id = sb.location_id AND COALESCE(w_cf.concern_id, 1) = ?
+                ))
+                OR (sb.location_type NOT IN ('WAREHOUSE', 'PRODUCTION_UNIT') AND ? = 1)
+            )";
+            $sbParams = [$cid, $cid, $cid];
+        }
+
+        $searchSql = '';
+        $searchParams = [];
+        if ($matchedQrVariantId > 0) {
+            $searchSql = " AND pv.id = ?";
+            $searchParams[] = $matchedQrVariantId;
+        } elseif ($q !== '') {
+            $like = '%' . $q . '%';
+            $cleanVId = preg_match('/^#?V?0*([0-9]+)$/i', $needle, $vm) ? (int)$vm[1] : 0;
+            $searchSql = " AND (
+                p.name LIKE ? OR p.code LIKE ? OR pv.sku LIKE ? OR pv.variant_code LIKE ? OR pv.qr_code LIKE ?
+                OR sz.name LIKE ? OR col.name LIKE ?"
+                . ($cleanVId > 0 ? " OR pv.id = ?" : "") . "
+            )";
+            $searchParams = [$like, $like, $like, $like, $like, $like, $like];
+            if ($cleanVId > 0) $searchParams[] = $cleanVId;
+        }
+
+        $sbVariants = Database::fetchAll(
+            "SELECT pv.id AS variant_id,
+                    COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                    pv.sku, pv.mrp, pv.selling_price,
+                    p.name AS product_name, p.code AS product_code,
+                    COALESCE(sz.name, 'STD') AS size_name,
+                    COALESCE(col.name, 'STD') AS color_name,
+                    COALESCE(SUM(sb.quantity), 0) AS available_qty
+             FROM stock_balances sb
+             JOIN product_variants pv ON pv.id = sb.variant_id
+             JOIN products p ON p.id = pv.product_id
+             LEFT JOIN sizes sz ON sz.id = pv.size_id
+             LEFT JOIN colors col ON col.id = pv.color_id
+             WHERE sb.stock_state = 'AVAILABLE' AND sb.quantity > 0{$sbConcernSql}{$searchSql}
+             GROUP BY pv.id
+             HAVING available_qty > 0
+             ORDER BY p.name ASC, pv.id ASC
+             LIMIT 25",
+            array_merge($sbParams, $searchParams)
+        );
+
+        $results = [];
+        $seenVarIds = [];
+        foreach ($sbVariants as $sv) {
+            $vId = (int)$sv['variant_id'];
+            $availQty = (int)floor((float)$sv['available_qty']);
+            if ($availQty <= 0) continue;
+            $seenVarIds[$vId] = true;
+
+            $qrRows = Database::fetchAll(
+                "SELECT qr_code FROM qr_generation_items
+                 WHERE variant_id = ? AND COALESCE(status, 'ACTIVE') <> 'DAMAGED'
+                 ORDER BY sequence_num ASC, id ASC",
+                [$vId]
+            );
+            $tags = [];
+            if ($matchedTagCode !== '' && $matchedQrVariantId === $vId) {
+                $tags[] = $matchedTagCode;
+            }
+            foreach ($qrRows as $qr) {
+                $cTag = trim((string)($qr['qr_code'] ?? ''));
+                $uTag = strtoupper($cTag);
+                if ($cTag !== '' && !isset($soldMap[$uTag]) && !isset($dmgMap[$uTag]) && !isset($dispMap[$uTag]) && !in_array($cTag, $tags, true)) {
+                    $tags[] = $cTag;
+                    if (count($tags) >= $availQty) break;
+                }
+            }
+
+            $results[] = [
+                'variant_id'    => $vId,
+                'qc_item_id'    => 0,
+                'variant_code'  => (string)$sv['variant_code'],
+                'product_name'  => (string)$sv['product_name'],
+                'sku'           => (string)($sv['sku'] ?: $sv['product_code']),
+                'size_name'     => (string)$sv['size_name'],
+                'color_name'    => (string)$sv['color_name'],
+                'available_qty' => $availQty,
+                'matched_tag'   => ($matchedQrVariantId === $vId ? $matchedTagCode : ''),
+                'available_tags'=> $tags,
+            ];
+        }
+
+        // 2. Also include passed QC items belonging to active concern if not already in stock_balances
+        $qcConcernSql = '';
+        $qcParams = [];
+        if ($cid > 0) {
+            $qcConcernSql = ($cid === 1)
+                ? " AND COALESCE(qb.concern_id, pp.concern_id, 1) = 1"
+                : " AND (qb.concern_id = ? OR (qb.concern_id IS NULL AND pp.concern_id = ?))";
+            if ($cid !== 1) {
+                $qcParams = [$cid, $cid];
+            }
+        }
+        $qcRows = Database::fetchAll(
+            "SELECT qi.id AS qc_item_id, qi.variant_id, qi.passed_qty,
+                    COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                    pv.sku, COALESCE(p.name, pp.name, 'Finished Product') AS product_name,
+                    p.code AS product_code,
+                    COALESCE(sz.name, qi.size_name, 'STD') AS size_name,
+                    COALESCE(col.name, qi.color_name, 'STD') AS color_name
+             FROM qc_items qi
+             JOIN qc_batches qb ON qb.id = qi.qc_batch_id
+             LEFT JOIN production_programs pp ON pp.id = qb.program_id
+             LEFT JOIN products p ON p.id = pp.product_id
+             JOIN product_variants pv ON pv.id = qi.variant_id
+             LEFT JOIN sizes sz ON sz.id = pv.size_id
+             LEFT JOIN colors col ON col.id = pv.color_id
+             WHERE qi.passed_qty > 0 AND qi.variant_id > 0{$qcConcernSql}{$searchSql}
+             ORDER BY qb.id DESC, qi.id DESC
+             LIMIT 25",
+            array_merge($qcParams, $searchParams)
+        );
+        foreach ($qcRows as $qr) {
+            $vId = (int)$qr['variant_id'];
+            if (isset($seenVarIds[$vId])) continue;
+            $seenVarIds[$vId] = true;
+            $results[] = [
+                'variant_id'    => $vId,
+                'qc_item_id'    => (int)$qr['qc_item_id'],
+                'variant_code'  => (string)$qr['variant_code'],
+                'product_name'  => (string)$qr['product_name'],
+                'sku'           => (string)($qr['sku'] ?: $qr['product_code']),
+                'size_name'     => (string)$qr['size_name'],
+                'color_name'    => (string)$qr['color_name'],
+                'available_qty' => (int)$qr['passed_qty'],
+                'matched_tag'   => ($matchedQrVariantId === $vId ? $matchedTagCode : ''),
+                'available_tags'=> ($matchedQrVariantId === $vId && $matchedTagCode !== '') ? [$matchedTagCode] : [],
+            ];
+        }
+
+        Response::jsonSuccess('Outward products loaded.', ['items' => array_slice($results, 0, 25)]);
+    }
+
     public function storeOutward(): void {
         if (!CSRF::validateRequest()) {
             Session::flash('error', 'Invalid security token. Please try again.');
@@ -20514,56 +20933,71 @@ class AllmodulesController {
             return;
         }
 
-        $billId = (int)($_POST['production_bill_id'] ?? 0);
-        if ($billId > 0) {
-            $rawDest = trim((string)($_POST['destination_warehouse_id'] ?? $_POST['warehouse_id'] ?? ''));
-            $warehouseId = 0;
-            if (str_starts_with($rawDest, 'CONCERN:')) {
-                $destCid = (int)substr($rawDest, 8);
-                if ($destCid > 0) {
-                    $whRow = Database::fetchOne("SELECT id FROM warehouses WHERE concern_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1", [$destCid]);
-                    if ($whRow) {
-                        $warehouseId = (int)$whRow['id'];
-                    } else {
-                        $cRow = Database::fetchOne("SELECT id, name, code FROM concerns WHERE id = ? AND is_active = 1", [$destCid]);
-                        if ($cRow) {
-                            $whCode = ($cRow['code'] ?: 'WH') . '-' . $destCid;
-                            Database::execute(
-                                "INSERT INTO warehouses (concern_id, name, code, is_active, created_at) VALUES (?, ?, ?, 1, NOW())",
-                                [$destCid, $cRow['name'] . ' Warehouse', $whCode]
-                            );
-                            $warehouseId = (int)Database::lastInsertId();
-                        }
+        $rawDest = trim((string)($_POST['destination_warehouse_id'] ?? $_POST['warehouse_id'] ?? ''));
+        $warehouseId = 0;
+        if (str_starts_with($rawDest, 'CONCERN:')) {
+            $destCid = (int)substr($rawDest, 8);
+            if ($destCid > 0) {
+                $whRow = Database::fetchOne("SELECT id FROM warehouses WHERE concern_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1", [$destCid]);
+                if ($whRow) {
+                    $warehouseId = (int)$whRow['id'];
+                } else {
+                    $cRow = Database::fetchOne("SELECT id, name, code FROM concerns WHERE id = ? AND is_active = 1", [$destCid]);
+                    if ($cRow) {
+                        $whCode = ($cRow['code'] ?: 'WH') . '-' . $destCid;
+                        Database::execute(
+                            "INSERT INTO warehouses (concern_id, name, code, is_active, created_at) VALUES (?, ?, ?, 1, NOW())",
+                            [$destCid, $cRow['name'] . ' Warehouse', $whCode]
+                        );
+                        $warehouseId = (int)Database::lastInsertId();
                     }
                 }
-            } else {
-                $warehouseId = (int)$rawDest;
             }
-            $vehicleNumber = trim($_POST['vehicle_number'] ?? '');
-            if ($warehouseId <= 0) {
-                Session::flash('error', 'Please select a Destination Warehouse / Concern before dispatching.');
-                Response::back();
-                return;
+        } else {
+            $warehouseId = (int)$rawDest;
+        }
+
+        $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
+        if ($warehouseId <= 0) {
+            Session::flash('error', 'Please select a Destination Warehouse / Concern before dispatching.');
+            Response::back();
+            return;
+        }
+
+        $userId = (int)(Session::userId() ?? Auth::id() ?? 0);
+        $staffId = !empty($_POST['staff_id']) ? (int)$_POST['staff_id'] : $userId;
+        $staffName = '';
+        if ($staffId > 0) {
+            $stRow = Database::fetchOne("SELECT full_name FROM users WHERE id = ?", [$staffId]);
+            if ($stRow && !empty($stRow['full_name'])) {
+                $staffName = trim((string)$stRow['full_name']);
             }
-            if ($vehicleNumber === '') {
-                Session::flash('error', 'Please enter Vehicle / Transport Number or Courier reference before dispatching.');
-                Response::back();
-                return;
-            }
+        }
+        if ($staffName === '' && !empty(Auth::user()['full_name'])) {
+            $staffName = trim((string)Auth::user()['full_name']);
+        }
+
+        $outwardMeta = [
+            'concern_id'       => resolveSubmittedConcernId(),
+            'warehouse_id'     => $warehouseId,
+            'dispatch_date'    => !empty($_POST['dispatch_date']) ? $_POST['dispatch_date'] : date('Y-m-d H:i:s'),
+            'vehicle_number'   => $vehicleNumber,
+            'driver_name'      => trim((string)($_POST['driver_name'] ?? '')),
+            'driver_contact'   => trim((string)($_POST['driver_contact'] ?? '')),
+            'transporter_name' => trim((string)($_POST['transporter_name'] ?? '')),
+            'lr_number'        => trim((string)($_POST['lr_number'] ?? '')),
+            'total_boxes'      => max(1, (int)($_POST['total_boxes'] ?? 1)),
+            'notes'            => trim((string)($_POST['notes'] ?? '')),
+            'staff_id'         => $staffId ?: null,
+            'staff_name'       => $staffName ?: null,
+        ];
+
+        $outwardMode = strtolower(trim((string)($_POST['outward_mode'] ?? '')));
+        $billId = (int)($_POST['production_bill_id'] ?? 0);
+
+        if ($outwardMode !== 'direct' && $billId > 0) {
             try {
-                $userId = (int)(Session::userId() ?? Auth::id() ?? 0);
-                $outwardId = ProductionService::createOutwardFromBill($billId, [
-                    'concern_id'       => resolveSubmittedConcernId(),
-                    'warehouse_id'     => $warehouseId,
-                    'dispatch_date'    => !empty($_POST['dispatch_date']) ? $_POST['dispatch_date'] : date('Y-m-d H:i:s'),
-                    'vehicle_number'   => $vehicleNumber,
-                    'driver_name'      => trim($_POST['driver_name'] ?? ''),
-                    'driver_contact'   => trim($_POST['driver_contact'] ?? ''),
-                    'transporter_name' => trim($_POST['transporter_name'] ?? ''),
-                    'lr_number'        => trim($_POST['lr_number'] ?? ''),
-                    'total_boxes'      => max(1, (int)($_POST['total_boxes'] ?? 1)),
-                    'notes'            => trim($_POST['notes'] ?? ''),
-                ], $userId);
+                $outwardId = ProductionService::createOutwardFromBill($billId, $outwardMeta, $userId);
                 Session::flash('success', "Outward & Dispatch #{$outwardId} created successfully.");
                 Response::redirect(url('production/outward'));
             } catch (Exception $e) {
@@ -20573,8 +21007,21 @@ class AllmodulesController {
             return;
         }
 
-        Session::flash('error', 'Please select a Company Bill to outward.');
-        Response::back();
+        $submittedItems = !empty($_POST['items']) && is_array($_POST['items']) ? $_POST['items'] : [];
+        if (empty($submittedItems)) {
+            Session::flash('error', $outwardMode === 'bill' ? 'Please select a Company Bill to outward.' : 'Please add at least one product to outward.');
+            Response::back();
+            return;
+        }
+
+        try {
+            $outwardId = ProductionService::createDirectOutward($submittedItems, $outwardMeta, $userId);
+            Session::flash('success', "Direct Product Outward & Dispatch #{$outwardId} created successfully.");
+            Response::redirect(url('production/outward'));
+        } catch (Exception $e) {
+            Session::flash('error', $e->getMessage());
+            Response::back();
+        }
     }
 
     public function dispatchOutward(string $id): void {
@@ -20878,6 +21325,14 @@ class AllmodulesController {
         $totalBoxes = isset($_POST['total_boxes']) ? (int)$_POST['total_boxes'] : (int)($outward['total_boxes'] ?? 0);
         $notes = trim($_POST['notes'] ?? '');
         $dispatchDate = !empty($_POST['dispatch_date']) ? date('Y-m-d H:i:s', strtotime($_POST['dispatch_date'])) : ($outward['dispatch_date'] ?? date('Y-m-d H:i:s'));
+        $editStaffId = !empty($_POST['staff_id']) ? (int)$_POST['staff_id'] : (int)($outward['staff_id'] ?? 0);
+        $editStaffName = $outward['staff_name'] ?? null;
+        if ($editStaffId > 0) {
+            $editStaffRow = Database::fetchOne("SELECT full_name FROM users WHERE id = ?", [$editStaffId]);
+            if ($editStaffRow && !empty($editStaffRow['full_name'])) {
+                $editStaffName = trim((string)$editStaffRow['full_name']);
+            }
+        }
 
         $updateData = [
             'vehicle_number'   => $vehicleNumber ?: null,
@@ -20888,6 +21343,8 @@ class AllmodulesController {
             'total_boxes'      => max(1, $totalBoxes),
             'notes'            => $notes ?: null,
             'dispatch_date'    => $dispatchDate,
+            'staff_id'         => $editStaffId ?: null,
+            'staff_name'       => $editStaffName ?: null,
         ];
 
         if ($warehouseId > 0) {
@@ -20933,19 +21390,64 @@ class AllmodulesController {
                 $bIds[] = (int)$outward['production_batch_id'];
             }
 
+            if (!empty($bIds)) {
+                $chkPh = implode(',', array_fill(0, count($bIds), '?'));
+                $receivedBatch = Database::fetchOne("SELECT batch_number FROM production_batches WHERE id IN ($chkPh) AND status = 'RECEIVED' LIMIT 1", $bIds);
+                if ($receivedBatch) {
+                    Database::rollback();
+                    Session::flash('error', "Cannot delete Outward & Dispatch because batch {$receivedBatch['batch_number']} has already been received in Inward.");
+                    Response::redirect('production/outward');
+                    return;
+                }
+            }
+
+            // Restore any stock deducted directly by this outward dispatch
+            $deductedTxRows = Database::fetchAll(
+                "SELECT variant_id, location_type, location_id, ABS(quantity) AS qty
+                 FROM stock_transactions
+                 WHERE reference_type = 'production_outwards' AND reference_id = ? AND quantity < 0",
+                [$outwardId]
+            );
+            if (!empty($deductedTxRows)) {
+                require_once BASE_PATH . '/app/Services/StockService.php';
+                $delUid = (int)(Session::userId() ?? Auth::id() ?? 0) ?: null;
+                foreach ($deductedTxRows as $dtx) {
+                    $rQty = (float)($dtx['qty'] ?? 0);
+                    if ($rQty > 0 && !empty($dtx['variant_id'])) {
+                        StockService::increase(
+                            (int)$dtx['variant_id'],
+                            (string)$dtx['location_type'],
+                            (int)$dtx['location_id'],
+                            'AVAILABLE',
+                            $rQty,
+                            'OUTWARD_CANCEL',
+                            'production_outwards',
+                            $outwardId,
+                            $delUid,
+                            "Restored on delete of Direct Outward " . ($outward['outward_number'] ?? ('#' . $outwardId))
+                        );
+                    }
+                }
+            }
+
             // Clean up production_outward_batches
             Database::execute("DELETE FROM production_outward_batches WHERE production_outward_id = ?", [$outwardId]);
 
             // Delete outward record
             Database::execute("DELETE FROM production_outwards WHERE id = ?", [$outwardId]);
 
-            // If batches were internal bill-linked records, remove them so the bill can be re-outwarded
+            // Remove internal bill-linked or direct-outward batch records cleanly
             if (!empty($bIds)) {
                 $placeholders = implode(',', array_fill(0, count($bIds), '?'));
-                $billLinkedBatches = Database::fetchAll("SELECT id FROM production_batches WHERE id IN ($placeholders) AND production_bill_id IS NOT NULL", $bIds);
-                foreach ($billLinkedBatches as $blb) {
-                    Database::execute("DELETE FROM production_batch_items WHERE production_batch_id = ?", [(int)$blb['id']]);
-                    Database::execute("DELETE FROM production_batches WHERE id = ?", [(int)$blb['id']]);
+                $internalBatches = Database::fetchAll(
+                    "SELECT id FROM production_batches
+                     WHERE id IN ($placeholders)
+                       AND (production_bill_id IS NOT NULL OR notes LIKE 'Direct product outward%')",
+                    $bIds
+                );
+                foreach ($internalBatches as $ib) {
+                    Database::execute("DELETE FROM production_batch_items WHERE production_batch_id = ?", [(int)$ib['id']]);
+                    Database::execute("DELETE FROM production_batches WHERE id = ?", [(int)$ib['id']]);
                 }
             }
 
@@ -22202,6 +22704,22 @@ class AllmodulesController {
             GROUP BY COALESCE(qi.qc_batch_id, 0), COALESCE(pbi.variant_id, qi.variant_id, 0)
         ";
         $allBilledCounts = Database::fetchAll($billedCountsSql, $billedParams);
+        $unlinkedCountsSql = "
+            SELECT COALESCE(qi.qc_batch_id, 0) as qc_batch_id,
+                   COALESCE(pbi.variant_id, qi.variant_id, 0) as variant_id,
+                   COALESCE(SUM(GREATEST(0, pbi.quantity - COALESCE(pbt.tag_cnt, 0))), 0) as unlinked_qty
+            FROM production_bill_items pbi
+            JOIN production_bills pb ON pbi.bill_id = pb.id
+            LEFT JOIN qc_items qi ON pbi.qc_item_id = qi.id
+            LEFT JOIN (
+                SELECT bill_item_id, COUNT(*) AS tag_cnt
+                FROM production_bill_item_tags
+                GROUP BY bill_item_id
+            ) pbt ON pbt.bill_item_id = pbi.id
+            WHERE 1=1{$billedConcernSql}
+            GROUP BY COALESCE(qi.qc_batch_id, 0), COALESCE(pbi.variant_id, qi.variant_id, 0)
+        ";
+        $allUnlinkedCounts = Database::fetchAll($unlinkedCountsSql, $billedParams);
         $billedByQC = [];
         $billedByVariant = [];
         $billedByVariantUnlinked = [];
@@ -22211,8 +22729,6 @@ class AllmodulesController {
             $bQty = (int)$bbc['billed_qty'];
             if ($qbId > 0) {
                 $billedByQC[$qbId] = ($billedByQC[$qbId] ?? 0) + $bQty;
-            } elseif ($vId > 0) {
-                $billedByVariantUnlinked[$vId] = ($billedByVariantUnlinked[$vId] ?? 0) + $bQty;
             }
             if ($vId > 0) {
                 $billedByVariant[$vId] = ($billedByVariant[$vId] ?? 0) + $bQty;
@@ -22822,6 +23338,35 @@ class AllmodulesController {
             $inwardBatchSql .= " ORDER BY pb.updated_at DESC, pb.id DESC";
             $inwardRows = Database::fetchAll($inwardBatchSql, $inwardParams);
 
+            foreach ($allUnlinkedCounts as $ulc) {
+                $ulQbId = (int)$ulc['qc_batch_id'];
+                $ulVarId = (int)$ulc['variant_id'];
+                $ulQty = (int)$ulc['unlinked_qty'];
+                if ($ulQty > 0 && $ulVarId > 0 && ($ulQbId === 0 || !isset($batches[$ulQbId]))) {
+                    $billedByVariantUnlinked[$ulVarId] = ($billedByVariantUnlinked[$ulVarId] ?? 0) + $ulQty;
+                }
+            }
+
+            $whStockMap = [];
+            $inwardWhIds = array_values(array_unique(array_filter(array_map(
+                static fn($r) => (int)($r['destination_warehouse_id'] ?? 0),
+                $inwardRows
+            ))));
+            if (!empty($inwardWhIds)) {
+                $whPh = implode(',', array_fill(0, count($inwardWhIds), '?'));
+                $whBalRows = Database::fetchAll(
+                    "SELECT location_id, variant_id, COALESCE(SUM(quantity), 0) AS qty
+                     FROM stock_balances
+                     WHERE location_type = 'WAREHOUSE' AND stock_state = 'AVAILABLE'
+                       AND location_id IN ($whPh)
+                     GROUP BY location_id, variant_id",
+                    $inwardWhIds
+                );
+                foreach ($whBalRows as $wbr) {
+                    $whStockMap[((int)$wbr['location_id']) . '_' . ((int)$wbr['variant_id'])] = max(0, (int)round((float)$wbr['qty']));
+                }
+            }
+
             foreach ($inwardRows as $row) {
                 $pbId = (int)$row['production_batch_id'];
                 $bKey = 'inward_' . $pbId;
@@ -22894,8 +23439,8 @@ class AllmodulesController {
                                        JOIN production_bills pb ON pbit.bill_id = pb.id
                                        WHERE pbit.tag_code IN ($inPlaceholders)";
                     if ($cid) {
-                        $billedCheckSql .= " AND pb.concern_id = ?";
-                        $billedParams[] = $cid;
+                        $billedCheckSql .= " AND COALESCE(pb.concern_id, 1) = ?";
+                        $billedParams[] = (int)$cid;
                     }
                     $bRow = Database::fetchOne($billedCheckSql, $billedParams);
                     $itemBilledQty = (int)($bRow['cnt'] ?? 0);
@@ -22906,6 +23451,15 @@ class AllmodulesController {
                     $billedByVariantUnlinked[$vId] -= $takeUnlinked;
                 }
                 $itemRemainingQty = max(0, $recQty - $itemBilledQty);
+                $whVarKey = ((int)($row['destination_warehouse_id'] ?? 0)) . '_' . $vId;
+                if ($vId > 0 && array_key_exists($whVarKey, $whStockMap)) {
+                    $whCap = (int)$whStockMap[$whVarKey];
+                    if ($itemRemainingQty > $whCap) {
+                        $itemRemainingQty = $whCap;
+                        $itemBilledQty = max($itemBilledQty, $recQty - $itemRemainingQty);
+                    }
+                    $whStockMap[$whVarKey] = max(0, $whCap - $itemRemainingQty);
+                }
 
                 $batches[$bKey]['total_passed_pieces'] += $recQty;
                 $batches[$bKey]['total_pieces']        += $recQty;
@@ -22952,13 +23506,40 @@ class AllmodulesController {
             error_log('Error loading inwarded batch inventory: ' . $e->getMessage());
         }
 
-        // Tab Navigation: 'all', 'stitching', 'third_party', 'inward'
+        // Tab Navigation: 'all', 'stitching', 'third_party', 'inward', 'ledger'
         $activeTab = strtolower(trim($_GET['tab'] ?? ($_GET['type'] ?? 'all')));
-        if (!in_array($activeTab, ['all', 'stitching', 'third_party', 'inward'], true)) {
+        if (!in_array($activeTab, ['all', 'stitching', 'third_party', 'inward', 'ledger'], true)) {
             $activeTab = 'all';
         }
 
         $stockState = strtoupper(trim($_GET['stock_state'] ?? ''));
+        $ledgerFlow = strtoupper(trim($_GET['tx_flow'] ?? '')); // '', 'IN', 'OUT'
+        $ledgerType = strtoupper(trim($_GET['tx_type'] ?? ''));
+        $ledgerVariantId = max(0, (int)($_GET['variant_id'] ?? 0));
+        $ledgerFromDate = trim((string)($_GET['from_date'] ?? ''));
+        $ledgerToDate = trim((string)($_GET['to_date'] ?? ''));
+        if ($ledgerFromDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $ledgerFromDate)) {
+            $ledgerFromDate = '';
+        }
+        if ($ledgerToDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $ledgerToDate)) {
+            $ledgerToDate = '';
+        }
+
+        $ledgerData = $this->fetchStockLedgerData($cid ? (int)$cid : null, [
+            'load_rows'   => ($activeTab === 'ledger'),
+            'tx_flow'     => $ledgerFlow,
+            'tx_type'     => $ledgerType,
+            'variant_id'  => $ledgerVariantId,
+            'category_id' => $categoryFilter ?: 0,
+            'from_date'   => $ledgerFromDate,
+            'to_date'     => $ledgerToDate,
+            'search'      => $search,
+        ]);
+        $ledgerTotalCount     = $ledgerData['total_count'];
+        $ledgerEntries        = $ledgerData['entries'];
+        $ledgerSummary        = $ledgerData['summary'];
+        $ledgerVariantOptions = $ledgerData['variant_options'];
+        $ledgerTypeOptions    = $ledgerData['type_options'];
 
         // Pre-filter stats across all finished goods (no fabric rolls)
         $allBatches = $batches;
@@ -23014,31 +23595,828 @@ class AllmodulesController {
         // Fetch production units for facility filter
         $productionUnits = Database::fetchAll("SELECT id, name, code FROM production_units WHERE is_active = 1 ORDER BY name ASC");
 
+        // Fetch product + variant options for Monthly Stock-In & Bill Export modal
+        // Include products owned by the concern PLUS any product variants inwarded, stocked, transacted, or billed in this concern.
+        $exportProductOptions = [];
+        try {
+            $concernVariantIds = [];
+            foreach ($batches as $bRow) {
+                foreach (($bRow['variants'] ?? []) as $bv) {
+                    $bVid = (int)($bv['variant_id'] ?? 0);
+                    if ($bVid > 0) $concernVariantIds[$bVid] = $bVid;
+                }
+            }
+            if ($cid) {
+                $extraVarSql = "
+                    SELECT DISTINCT st.variant_id FROM stock_transactions st
+                    WHERE (
+                        (st.location_type = 'WAREHOUSE' AND EXISTS (SELECT 1 FROM warehouses w_v WHERE w_v.id = st.location_id AND COALESCE(w_v.concern_id, 1) = ?))
+                        OR (st.location_type = 'PRODUCTION_UNIT' AND EXISTS (SELECT 1 FROM production_units pu_v WHERE pu_v.id = st.location_id AND COALESCE(pu_v.concern_id, 1) = ?))
+                    )
+                    UNION
+                    SELECT DISTINCT sb.variant_id FROM stock_balances sb
+                    WHERE (
+                        (sb.location_type = 'WAREHOUSE' AND EXISTS (SELECT 1 FROM warehouses w_b WHERE w_b.id = sb.location_id AND COALESCE(w_b.concern_id, 1) = ?))
+                        OR (sb.location_type = 'PRODUCTION_UNIT' AND EXISTS (SELECT 1 FROM production_units pu_b WHERE pu_b.id = sb.location_id AND COALESCE(pu_b.concern_id, 1) = ?))
+                    )
+                    UNION
+                    SELECT DISTINCT pbi.variant_id FROM production_bill_items pbi
+                    JOIN production_bills pb ON pb.id = pbi.bill_id
+                    WHERE pbi.variant_id > 0 AND COALESCE(pb.concern_id, 1) = ?
+                ";
+                $extraVarRows = Database::fetchAll($extraVarSql, [(int)$cid, (int)$cid, (int)$cid, (int)$cid, (int)$cid]) ?: [];
+                foreach ($extraVarRows as $ev) {
+                    $eVid = (int)($ev['variant_id'] ?? 0);
+                    if ($eVid > 0) $concernVariantIds[$eVid] = $eVid;
+                }
+            }
+
+            $epSql = "SELECT p.id AS product_id,
+                             p.name AS product_name,
+                             p.code AS product_code,
+                             COALESCE(c.name, 'General') AS category_name,
+                             pv.id AS variant_id,
+                             COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                             pv.sku AS variant_sku,
+                             COALESCE(sz.name, 'STD') AS size_name,
+                             COALESCE(col.name, 'STD') AS color_name
+                      FROM products p
+                      JOIN product_variants pv ON pv.product_id = p.id
+                      LEFT JOIN categories c ON c.id = p.category_id
+                      LEFT JOIN sizes sz ON sz.id = pv.size_id
+                      LEFT JOIN colors col ON col.id = pv.color_id
+                      WHERE 1=1";
+            $epParams = [];
+            if ($cid) {
+                if (!empty($concernVariantIds)) {
+                    $cvPh = implode(',', array_fill(0, count($concernVariantIds), '?'));
+                    $epSql .= " AND ((p.is_active = 1 AND (p.concern_id = ? OR p.concern_id IS NULL)) OR pv.id IN ({$cvPh}))";
+                    $epParams[] = (int)$cid;
+                    $epParams = array_merge($epParams, array_values($concernVariantIds));
+                } else {
+                    $epSql .= " AND p.is_active = 1 AND (p.concern_id = ? OR p.concern_id IS NULL)";
+                    $epParams[] = (int)$cid;
+                }
+            } else {
+                $epSql .= " AND p.is_active = 1";
+            }
+            $epSql .= " ORDER BY p.name ASC, pv.id ASC";
+            $epRows = Database::fetchAll($epSql, $epParams) ?: [];
+            foreach ($epRows as $epRow) {
+                $pid = (int)$epRow['product_id'];
+                if (!isset($exportProductOptions[$pid])) {
+                    $exportProductOptions[$pid] = [
+                        'product_id'    => $pid,
+                        'product_name'  => (string)$epRow['product_name'],
+                        'product_code'  => (string)($epRow['product_code'] ?? ''),
+                        'category_name' => (string)($epRow['category_name'] ?? 'General'),
+                        'variants'      => [],
+                    ];
+                }
+                $exportProductOptions[$pid]['variants'][] = [
+                    'variant_id'   => (int)$epRow['variant_id'],
+                    'variant_code' => (string)$epRow['variant_code'],
+                    'variant_sku'  => (string)($epRow['variant_sku'] ?? ''),
+                    'size_name'    => (string)$epRow['size_name'],
+                    'color_name'   => (string)$epRow['color_name'],
+                ];
+            }
+            $exportProductOptions = array_values($exportProductOptions);
+        } catch (\Throwable $e) {
+            $exportProductOptions = [];
+        }
+
         Response::view('allmodules.inventory.index', [
-            'pageTitle'        => 'Production Inventory & QC Outcomes',
-            'activeModule'     => 'production',
-            'activeMenu'       => 'prod-inventory',
-            'batches'          => array_values($batches),
-            'stats'            => $stats,
-            'categories'       => $categories,
-            'productionUnits'  => $productionUnits,
-            'search'           => $search,
-            'categoryFilter'   => $categoryFilter,
-            'activeTab'        => $activeTab,
-            'stockState'       => $stockState,
-            'activeModule'   => 'production',
-            'activeMenu'     => 'prod-inventory',
-            'batches'        => array_values($batches),
-            'stats'          => $stats,
-            'categories'     => $categories,
-            'search'         => $search,
-            'categoryFilter' => $categoryFilter,
-            'breadcrumb'     => [
+            'pageTitle'            => 'Production Inventory & QC Outcomes',
+            'activeModule'         => 'production',
+            'activeMenu'           => 'prod-inventory',
+            'batches'              => array_values($batches),
+            'stats'                => $stats,
+            'categories'           => $categories,
+            'productionUnits'      => $productionUnits,
+            'exportProductOptions' => $exportProductOptions,
+            'search'               => $search,
+            'categoryFilter'       => $categoryFilter,
+            'activeTab'            => $activeTab,
+            'stockState'           => $stockState,
+            'ledgerTotalCount'     => $ledgerTotalCount,
+            'ledgerEntries'        => $ledgerEntries,
+            'ledgerSummary'        => $ledgerSummary,
+            'ledgerVariantOptions' => $ledgerVariantOptions,
+            'ledgerTypeOptions'    => $ledgerTypeOptions,
+            'ledgerFlow'           => $ledgerFlow,
+            'ledgerType'           => $ledgerType,
+            'ledgerVariantId'      => $ledgerVariantId,
+            'ledgerFromDate'       => $ledgerFromDate,
+            'ledgerToDate'         => $ledgerToDate,
+            'breadcrumb'           => [
                 ['label' => 'All Modules', 'url' => url('purchases')],
                 ['label' => 'Quality Check', 'url' => url('production/qc')],
                 ['label' => 'Inventory'],
             ],
         ]);
+    }
+
+    public function ajaxProductMonthlyExportData(): void {
+        $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $productId = max(0, (int)($_GET['product_id'] ?? 0));
+        $variantId = max(0, (int)($_GET['variant_id'] ?? 0));
+        $month     = max(1, min(12, (int)($_GET['month'] ?? date('n'))));
+        $year      = max(2020, min(2035, (int)($_GET['year'] ?? date('Y'))));
+
+        if ($productId <= 0 && $variantId <= 0) {
+            Response::jsonError('Please select a product or variant.', 400);
+            return;
+        }
+
+        $report = $this->fetchProductMonthlyReportData($cid ? (int)$cid : null, $productId, $variantId, $month, $year);
+        Response::jsonSuccess('Product monthly report loaded.', $report);
+    }
+
+    public function productMonthlyExport(): void {
+        $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $productId = max(0, (int)($_GET['product_id'] ?? 0));
+        $variantId = max(0, (int)($_GET['variant_id'] ?? 0));
+        $month     = max(1, min(12, (int)($_GET['month'] ?? date('n'))));
+        $year      = max(2020, min(2035, (int)($_GET['year'] ?? date('Y'))));
+        $format    = strtoupper(trim((string)($_GET['format'] ?? 'PRINT')));
+        $isPreview = !empty($_GET['preview']);
+
+        $report = $this->fetchProductMonthlyReportData($cid ? (int)$cid : null, $productId, $variantId, $month, $year);
+        $activeFacility = class_exists('ProductionUnit') ? ProductionUnit::getActiveFacility() : null;
+        $activeConcern  = function_exists('currentConcern') ? currentConcern() : null;
+
+        if ($format === 'CSV') {
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            $prodSlug = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string)($report['product']['name'] ?? 'product'));
+            $filename = sprintf('inventory_%s_%04d_%02d.csv', trim((string)$prodSlug, '_') ?: 'product', $year, $month);
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+
+            $out = fopen('php://output', 'w');
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
+            $summary = $report['summary'];
+            fputcsv($out, ['PRODUCT MONTHLY STOCK IN & BILL DETAILS REPORT']);
+            fputcsv($out, ['Product Name', $report['product']['name'] ?? '-']);
+            fputcsv($out, ['Product Code / Variant Scope', ($report['product']['code'] ?? '-') . ' | ' . ($report['variant_scope_label'] ?? 'All Variants')]);
+            fputcsv($out, ['Category', $report['product']['category_name'] ?? '-']);
+            fputcsv($out, ['Month Period', $report['period_label'] . ' (' . $report['start_date'] . ' to ' . $report['end_date'] . ')']);
+            fputcsv($out, []);
+
+            fputcsv($out, ['EXECUTIVE SUMMARY']);
+            fputcsv($out, ['Total Stock In (Month)', number_format((float)$summary['stock_in_qty'], 2, '.', ''), 'Entries: ' . (int)$summary['stock_in_count']]);
+            fputcsv($out, ['Total Stock Out / Reduced (Month)', number_format((float)$summary['stock_out_qty'], 2, '.', ''), '']);
+            fputcsv($out, ['Total Billed Qty (Month)', (int)$summary['billed_qty'], 'Bills: ' . (int)$summary['billed_count']]);
+            fputcsv($out, ['Total Billed Amount (INR)', number_format((float)$summary['billed_amount'], 2, '.', ''), '']);
+            fputcsv($out, ['Current Available Stock', number_format((float)$summary['current_stock'], 2, '.', ''), 'As of export time']);
+            fputcsv($out, []);
+
+            fputcsv($out, ['SECTION 1: MONTHLY STOCK IN MOVEMENTS']);
+            fputcsv($out, ['Date & Time', 'Variant Code', 'Size', 'Color', 'Location', 'Transaction Type', 'Stock In Qty', 'Balance After', 'Reference Type', 'Reference ID', 'Notes', 'Updated By']);
+            foreach ($report['stock_in_entries'] as $inRow) {
+                fputcsv($out, [
+                    !empty($inRow['created_at']) ? date('d M Y H:i', strtotime((string)$inRow['created_at'])) : '-',
+                    $inRow['variant_code'] ?? '-',
+                    $inRow['size_name'] ?? 'STD',
+                    $inRow['color_name'] ?? 'STD',
+                    $inRow['location_name'] ?? '-',
+                    $inRow['transaction_type'] ?? '-',
+                    number_format((float)($inRow['quantity'] ?? 0), 2, '.', ''),
+                    number_format((float)($inRow['balance_after'] ?? 0), 2, '.', ''),
+                    $inRow['reference_type'] ?? '-',
+                    !empty($inRow['reference_id']) ? (string)$inRow['reference_id'] : '-',
+                    $inRow['notes'] ?? '',
+                    $inRow['user_name'] ?? 'System',
+                ]);
+            }
+            fputcsv($out, []);
+
+            fputcsv($out, ['SECTION 2: MONTHLY BILL DETAILS']);
+            fputcsv($out, ['Bill #', 'Bill Date', 'Bill Type', 'Customer / Company', 'Phone', 'Variant Code', 'Size / Color', 'Billed Qty', 'MRP', 'Unit Price', 'Discount', 'Taxable', 'GST', 'Total Amount', 'Payment Method', 'Status']);
+            foreach ($report['bill_items'] as $bRow) {
+                $isDirect = !empty($bRow['is_direct_bill']);
+                fputcsv($out, [
+                    $bRow['bill_number'] ?? '-',
+                    !empty($bRow['bill_date']) ? date('d M Y', strtotime((string)$bRow['bill_date'])) : '-',
+                    $isDirect ? 'Direct Bill' : 'POS Bill',
+                    $bRow['customer_name'] ?? '-',
+                    $bRow['customer_phone'] ?? '-',
+                    $bRow['variant_code'] ?? '-',
+                    trim(($bRow['size_name'] ?? '') . ' / ' . ($bRow['color_name'] ?? ''), ' /'),
+                    (int)($bRow['quantity'] ?? 0),
+                    number_format((float)($bRow['mrp'] ?? 0), 2, '.', ''),
+                    number_format((float)($bRow['unit_price'] ?? 0), 2, '.', ''),
+                    number_format((float)($bRow['discount_amount'] ?? 0), 2, '.', ''),
+                    number_format((float)($bRow['taxable_amount'] ?? 0), 2, '.', ''),
+                    number_format((float)($bRow['tax_amount'] ?? 0), 2, '.', ''),
+                    number_format((float)($bRow['total_amount'] ?? 0), 2, '.', ''),
+                    $bRow['payment_method'] ?? '-',
+                    $bRow['payment_status'] ?? '-',
+                ]);
+            }
+            fclose($out);
+            exit;
+        }
+
+        Response::viewOnly('allmodules.inventory.product_monthly_print', [
+            'report'        => $report,
+            'prodUnit'      => $activeFacility,
+            'activeConcern' => $activeConcern,
+            'isPreview'     => $isPreview,
+        ]);
+    }
+
+    private function fetchProductMonthlyReportData(?int $cid, int $productId, int $variantId, int $month, int $year): array {
+        $startDate   = sprintf('%04d-%02d-01', $year, $month);
+        $endDate     = date('Y-m-t', strtotime($startDate));
+        $periodLabel = date('F Y', strtotime($startDate));
+
+        if ($variantId > 0 && $productId <= 0) {
+            $vLookup = Database::fetchOne("SELECT product_id FROM product_variants WHERE id = ?", [$variantId]);
+            $productId = (int)($vLookup['product_id'] ?? 0);
+        }
+
+        $product = null;
+        if ($productId > 0) {
+            $product = Database::fetchOne(
+                "SELECT p.id, p.name, p.code, p.category_id, COALESCE(c.name, 'General') AS category_name
+                 FROM products p
+                 LEFT JOIN categories c ON c.id = p.category_id
+                 WHERE p.id = ?",
+                [$productId]
+            );
+        }
+
+        $variants = [];
+        if ($productId > 0) {
+            $variants = Database::fetchAll(
+                "SELECT pv.id AS variant_id,
+                        COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                        pv.sku AS variant_sku,
+                        COALESCE(sz.name, 'STD') AS size_name,
+                        COALESCE(col.name, 'STD') AS color_name,
+                        pv.mrp, pv.selling_price
+                 FROM product_variants pv
+                 LEFT JOIN sizes sz ON sz.id = pv.size_id
+                 LEFT JOIN colors col ON col.id = pv.color_id
+                 WHERE pv.product_id = ?
+                 ORDER BY pv.id ASC",
+                [$productId]
+            ) ?: [];
+        }
+
+        $targetVariantIds = [];
+        $variantScopeLabel = 'All Variants';
+        if ($variantId > 0) {
+            $targetVariantIds = [$variantId];
+            foreach ($variants as $vr) {
+                if ((int)$vr['variant_id'] === $variantId) {
+                    $variantScopeLabel = $vr['variant_code'] . ' (' . $vr['size_name'] . ' / ' . $vr['color_name'] . ')';
+                    break;
+                }
+            }
+        } elseif (!empty($variants)) {
+            $targetVariantIds = array_values(array_map(static fn($r) => (int)$r['variant_id'], $variants));
+        }
+
+        $stockInEntries = [];
+        $stockOutQty    = 0.0;
+        $stockInQty     = 0.0;
+        $currentStock   = 0.0;
+
+        if (!empty($targetVariantIds)) {
+            $vPh = implode(',', array_fill(0, count($targetVariantIds), '?'));
+            $ledgerConcernWhere = '';
+            $ledgerConcernParams = [];
+            if ($cid) {
+                $ledgerConcernWhere = " AND (
+                    (st.location_type = 'WAREHOUSE' AND EXISTS (
+                        SELECT 1 FROM warehouses w_lc WHERE w_lc.id = st.location_id AND COALESCE(w_lc.concern_id, 1) = ?
+                    ))
+                    OR (st.location_type = 'PRODUCTION_UNIT' AND EXISTS (
+                        SELECT 1 FROM production_units pu_lc WHERE pu_lc.id = st.location_id AND COALESCE(pu_lc.concern_id, 1) = ?
+                    ))
+                    OR (st.location_type NOT IN ('WAREHOUSE', 'PRODUCTION_UNIT') AND ? = 1)
+                )";
+                $ledgerConcernParams = [(int)$cid, (int)$cid, (int)$cid];
+            }
+
+            try {
+                $stockInParams = array_merge($targetVariantIds, [$startDate, $endDate], $ledgerConcernParams);
+                $stockInEntries = Database::fetchAll(
+                    "SELECT st.id, st.variant_id, st.location_type, st.location_id, st.stock_state,
+                            st.transaction_type, st.quantity, st.balance_after, st.reference_type,
+                            st.reference_id, st.notes, st.created_at,
+                            COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                            pv.sku AS variant_sku,
+                            COALESCE(sz.name, 'STD') AS size_name,
+                            COALESCE(col.name, 'STD') AS color_name,
+                            COALESCE(w.name, pu.name, st.location_type) AS location_name,
+                            u.full_name AS user_name
+                     FROM stock_transactions st
+                     JOIN product_variants pv ON pv.id = st.variant_id
+                     LEFT JOIN sizes sz ON sz.id = pv.size_id
+                     LEFT JOIN colors col ON col.id = pv.color_id
+                     LEFT JOIN warehouses w ON st.location_type = 'WAREHOUSE' AND w.id = st.location_id
+                     LEFT JOIN production_units pu ON st.location_type = 'PRODUCTION_UNIT' AND pu.id = st.location_id
+                     LEFT JOIN users u ON u.id = st.user_id
+                     WHERE st.variant_id IN ({$vPh})
+                       AND st.quantity > 0
+                       AND DATE(st.created_at) >= ? AND DATE(st.created_at) <= ?{$ledgerConcernWhere}
+                     ORDER BY st.created_at DESC, st.id DESC",
+                    $stockInParams
+                ) ?: [];
+
+                $flowAgg = Database::fetchOne(
+                    "SELECT COALESCE(SUM(CASE WHEN st.quantity > 0 THEN st.quantity ELSE 0 END), 0) AS qty_in,
+                            COALESCE(SUM(CASE WHEN st.quantity < 0 THEN ABS(st.quantity) ELSE 0 END), 0) AS qty_out
+                     FROM stock_transactions st
+                     WHERE st.variant_id IN ({$vPh})
+                       AND DATE(st.created_at) >= ? AND DATE(st.created_at) <= ?{$ledgerConcernWhere}",
+                    $stockInParams
+                );
+                $stockInQty  = (float)($flowAgg['qty_in'] ?? 0);
+                $stockOutQty = (float)($flowAgg['qty_out'] ?? 0);
+            } catch (\Throwable $e) {
+                error_log('Product monthly stock-in query error: ' . $e->getMessage());
+            }
+
+            try {
+                $balWhere = '';
+                $balParams = $targetVariantIds;
+                if ($cid) {
+                    $balWhere = " AND (
+                        (sb.location_type = 'WAREHOUSE' AND EXISTS (
+                            SELECT 1 FROM warehouses w_sb WHERE w_sb.id = sb.location_id AND COALESCE(w_sb.concern_id, 1) = ?
+                        ))
+                        OR (sb.location_type = 'PRODUCTION_UNIT' AND EXISTS (
+                            SELECT 1 FROM production_units pu_sb WHERE pu_sb.id = sb.location_id AND COALESCE(pu_sb.concern_id, 1) = ?
+                        ))
+                        OR (sb.location_type NOT IN ('WAREHOUSE', 'PRODUCTION_UNIT') AND ? = 1)
+                    )";
+                    $balParams = array_merge($balParams, [(int)$cid, (int)$cid, (int)$cid]);
+                }
+                $balRow = Database::fetchOne(
+                    "SELECT COALESCE(SUM(sb.quantity), 0) AS total_bal
+                     FROM stock_balances sb
+                     WHERE sb.variant_id IN ({$vPh}) AND sb.stock_state = 'AVAILABLE'{$balWhere}",
+                    $balParams
+                );
+                $currentStock = (float)($balRow['total_bal'] ?? 0);
+            } catch (\Throwable $e) {
+                $currentStock = 0.0;
+            }
+        }
+
+        $billItems = [];
+        try {
+            $billMatchSql = '';
+            $billParams = [$startDate, $endDate];
+            if ($variantId > 0) {
+                $billMatchSql = " AND pbi.variant_id = ?";
+                $billParams[] = $variantId;
+            } elseif (!empty($targetVariantIds)) {
+                $bvPh = implode(',', array_fill(0, count($targetVariantIds), '?'));
+                $prodNameExact = (string)($product['name'] ?? '');
+                if ($prodNameExact !== '') {
+                    $billMatchSql = " AND (pbi.variant_id IN ({$bvPh}) OR (pbi.variant_id IS NULL AND pbi.product_name = ?))";
+                    $billParams = array_merge($billParams, $targetVariantIds, [$prodNameExact]);
+                } else {
+                    $billMatchSql = " AND pbi.variant_id IN ({$bvPh})";
+                    $billParams = array_merge($billParams, $targetVariantIds);
+                }
+            } elseif (!empty($product['name'])) {
+                $billMatchSql = " AND pbi.product_name = ?";
+                $billParams[] = (string)$product['name'];
+            } else {
+                $billMatchSql = " AND 1 = 0";
+            }
+
+            if ($cid) {
+                $billMatchSql .= " AND COALESCE(pb.concern_id, 1) = ?";
+                $billParams[] = (int)$cid;
+            }
+
+            $billItems = Database::fetchAll(
+                "SELECT pbi.id AS bill_item_id, pbi.bill_id, pbi.variant_id, pbi.product_name, pbi.sku,
+                        COALESCE(NULLIF(pv.variant_code, ''), pbi.sku, CONCAT('V', LPAD(COALESCE(pbi.variant_id, 0), 4, '0'))) AS variant_code,
+                        COALESCE(NULLIF(pbi.size_name, ''), sz.name, 'STD') AS size_name,
+                        COALESCE(NULLIF(pbi.color_name, ''), col.name, 'STD') AS color_name,
+                        pbi.quantity, pbi.mrp, pbi.unit_price, pbi.discount_amount,
+                        pbi.taxable_amount, pbi.tax_amount, pbi.total_amount, pbi.is_complementary,
+                        pb.bill_number, pb.bill_date, pb.buyer_type, pb.payment_method, pb.payment_status, pb.is_direct_bill,
+                        COALESCE(NULLIF(pb.customer_name, ''), NULLIF(pb.company_name, ''), 'Walk-in Customer') AS customer_name,
+                        COALESCE(NULLIF(pb.customer_phone, ''), pb.company_phone, '') AS customer_phone
+                 FROM production_bill_items pbi
+                 JOIN production_bills pb ON pb.id = pbi.bill_id
+                 LEFT JOIN product_variants pv ON pv.id = pbi.variant_id
+                 LEFT JOIN sizes sz ON sz.id = pv.size_id
+                 LEFT JOIN colors col ON col.id = pv.color_id
+                 WHERE pb.bill_date >= ? AND pb.bill_date <= ?{$billMatchSql}
+                 ORDER BY pb.bill_date DESC, pb.id DESC, pbi.id DESC",
+                $billParams
+            ) ?: [];
+        } catch (\Throwable $e) {
+            error_log('Product monthly bill query error: ' . $e->getMessage());
+        }
+
+        $distinctBills = [];
+        $billedQty     = 0;
+        $billedAmount  = 0.0;
+        foreach ($billItems as $bi) {
+            $distinctBills[(int)$bi['bill_id']] = true;
+            $billedQty    += (int)($bi['quantity'] ?? 0);
+            $billedAmount += (float)($bi['total_amount'] ?? 0);
+        }
+
+        return [
+            'product'             => $product ?: ['id' => $productId, 'name' => 'Selected Product', 'code' => '-', 'category_name' => '-'],
+            'variants'            => $variants,
+            'variant_id'          => $variantId,
+            'variant_scope_label' => $variantScopeLabel,
+            'month'               => $month,
+            'year'                => $year,
+            'start_date'          => $startDate,
+            'end_date'            => $endDate,
+            'period_label'        => $periodLabel,
+            'stock_in_entries'    => $stockInEntries,
+            'bill_items'          => $billItems,
+            'summary'             => [
+                'stock_in_count' => count($stockInEntries),
+                'stock_in_qty'   => $stockInQty,
+                'stock_out_qty'  => $stockOutQty,
+                'billed_count'   => count($distinctBills),
+                'billed_qty'     => $billedQty,
+                'billed_amount'  => $billedAmount,
+                'current_stock'  => $currentStock,
+            ],
+        ];
+    }
+
+    public function ajaxStockLedger(): void {
+        $isOverallAdmin = (!empty($_GET['overall']) && ((function_exists('isSuperAdmin') && isSuperAdmin()) || (function_exists('isAdmin') && isAdmin())));
+        $cid = $isOverallAdmin ? null : (function_exists('currentConcernId') ? currentConcernId() : null);
+        $fromDate = trim((string)($_GET['from_date'] ?? ''));
+        $toDate = trim((string)($_GET['to_date'] ?? ''));
+        if ($fromDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)) {
+            $fromDate = '';
+        }
+        if ($toDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+            $toDate = '';
+        }
+
+        $data = $this->fetchStockLedgerData($cid ? (int)$cid : null, [
+            'load_rows'   => true,
+            'tx_flow'     => strtoupper(trim((string)($_GET['tx_flow'] ?? ''))),
+            'tx_type'     => strtoupper(trim((string)($_GET['tx_type'] ?? ''))),
+            'variant_id'  => max(0, (int)($_GET['variant_id'] ?? 0)),
+            'category_id' => max(0, (int)($_GET['category_id'] ?? 0)),
+            'from_date'   => $fromDate,
+            'to_date'     => $toDate,
+            'search'      => trim((string)($_GET['search'] ?? '')),
+            'limit'       => 500,
+        ]);
+
+        Response::jsonSuccess('Stock ledger loaded.', $data);
+    }
+
+    public function exportStockLedger(): void {
+        if (!hasPermission('inventory', 'view') && !hasPermission('reports', 'view')) {
+            Response::error(403, 'Access denied: You do not have permission to export Stock Ledger.');
+        }
+
+        $format = strtoupper(trim((string)($_GET['format'] ?? 'CSV')));
+        if (!in_array($format, ['CSV', 'PRINT'], true)) {
+            $format = 'CSV';
+        }
+
+        $isOverallAdmin = (!empty($_GET['overall']) && ((function_exists('isSuperAdmin') && isSuperAdmin()) || (function_exists('isAdmin') && isAdmin())));
+        $cid = $isOverallAdmin ? null : (function_exists('currentConcernId') ? currentConcernId() : null);
+
+        $fromDate = trim((string)($_GET['from_date'] ?? ''));
+        $toDate = trim((string)($_GET['to_date'] ?? ''));
+        if ($fromDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)) {
+            $fromDate = '';
+        }
+        if ($toDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+            $toDate = '';
+        }
+
+        $txFlow = strtoupper(trim((string)($_GET['tx_flow'] ?? '')));
+        $txType = strtoupper(trim((string)($_GET['tx_type'] ?? '')));
+        $variantId = max(0, (int)($_GET['variant_id'] ?? 0));
+        $categoryId = max(0, (int)($_GET['category_id'] ?? 0));
+        $search = trim((string)($_GET['search'] ?? ''));
+
+        $data = $this->fetchStockLedgerData($cid ? (int)$cid : null, [
+            'load_rows'   => true,
+            'tx_flow'     => $txFlow,
+            'tx_type'     => $txType,
+            'variant_id'  => $variantId,
+            'category_id' => $categoryId,
+            'from_date'   => $fromDate,
+            'to_date'     => $toDate,
+            'search'      => $search,
+            'limit'       => 0,
+        ]);
+
+        $entries = $data['entries'] ?? [];
+        $summary = $data['summary'] ?? [
+            'total_added'   => 0.0,
+            'total_reduced' => 0.0,
+            'net_change'    => 0.0,
+            'entry_count'   => 0,
+        ];
+        $activeConcern = $isOverallAdmin ? null : (function_exists('currentConcern') ? currentConcern() : null);
+        $scopeLabel = $isOverallAdmin
+            ? 'Overall Consolidated (All Concerns)'
+            : (($activeConcern['name'] ?? 'Active Concern') . (!empty($activeConcern['code']) ? ' (' . $activeConcern['code'] . ')' : ''));
+
+        if ($format === 'PRINT') {
+            $activeFacility = class_exists('ProductionUnit') ? ProductionUnit::getActiveFacility() : null;
+            Response::viewOnly('allmodules.inventory.stock_ledger_print', [
+                'entries'       => $entries,
+                'summary'       => $summary,
+                'scopeLabel'    => $scopeLabel,
+                'isOverall'     => $isOverallAdmin,
+                'filters'       => [
+                    'tx_flow'    => $txFlow,
+                    'tx_type'    => $txType,
+                    'variant_id' => $variantId,
+                    'from_date'  => $fromDate,
+                    'to_date'    => $toDate,
+                    'search'     => $search,
+                ],
+                'prodUnit'      => $activeFacility,
+                'sellerCompany' => class_exists('SettingsService') ? SettingsService::getGroup('company') : [],
+                'autoprint'     => !empty($_GET['autoprint']),
+            ]);
+            return;
+        }
+
+        if (ob_get_level()) {
+            ob_end_clean();
+        }
+        $safeDate = date('Ymd_His');
+        $prefix = $isOverallAdmin ? 'overall_stock_ledger' : 'stock_ledger';
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $prefix . '_' . $safeDate . '.csv"');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, ['STOCK LEDGER EXPORT (ADDED & REDUCED COUNTS)']);
+        fputcsv($out, ['Scope', $scopeLabel, 'Generated At', date('d M Y, h:i A')]);
+        fputcsv($out, [
+            'Total Added (+)',
+            number_format((float)$summary['total_added'], 2, '.', ''),
+            'Total Reduced (-)',
+            number_format((float)$summary['total_reduced'], 2, '.', ''),
+            'Net Movement',
+            number_format((float)$summary['net_change'], 2, '.', ''),
+            'Entries',
+            (int)$summary['entry_count'],
+        ]);
+        fputcsv($out, []);
+        fputcsv($out, [
+            'Date & Time',
+            'Product Name',
+            'Product Code',
+            'Variant Code',
+            'SKU',
+            'Category',
+            'Size',
+            'Color',
+            'Action / Transaction Type',
+            'Location',
+            'Location Type',
+            'Stock State',
+            'Added (+)',
+            'Reduced (-)',
+            'Net Movement',
+            'Balance After',
+            'Reference Type',
+            'Reference ID',
+            'Updated By',
+            'Notes',
+        ]);
+        foreach ($entries as $le) {
+            $q = (float)($le['quantity'] ?? 0);
+            $added = $q > 0 ? $q : 0.0;
+            $reduced = $q < 0 ? abs($q) : 0.0;
+            fputcsv($out, [
+                $le['created_at'] ?? '',
+                $le['product_name'] ?? '',
+                $le['product_code'] ?? '',
+                $le['variant_code'] ?? '',
+                $le['variant_sku'] ?? '',
+                $le['category_name'] ?? '',
+                $le['size_name'] ?? 'STD',
+                $le['color_name'] ?? 'STD',
+                $le['transaction_type'] ?? '',
+                $le['location_name'] ?? ($le['location_type'] ?? ''),
+                $le['location_type'] ?? '',
+                $le['stock_state'] ?? '',
+                number_format($added, 2, '.', ''),
+                number_format($reduced, 2, '.', ''),
+                number_format($q, 2, '.', ''),
+                number_format((float)($le['balance_after'] ?? 0), 2, '.', ''),
+                $le['reference_type'] ?? '',
+                !empty($le['reference_id']) ? (int)$le['reference_id'] : '',
+                $le['user_name'] ?? '',
+                str_replace(["\r\n", "\n", "\r"], ' ', (string)($le['notes'] ?? '')),
+            ]);
+        }
+        fclose($out);
+        exit;
+    }
+
+    private function fetchStockLedgerData(?int $cid, array $filters): array {
+        $ledgerConcernWhere = '';
+        $ledgerConcernParams = [];
+        if ($cid) {
+            $ledgerConcernWhere = " AND (
+                (st.location_type = 'WAREHOUSE' AND EXISTS (
+                    SELECT 1 FROM warehouses w_lc WHERE w_lc.id = st.location_id AND COALESCE(w_lc.concern_id, 1) = ?
+                ))
+                OR (st.location_type = 'PRODUCTION_UNIT' AND EXISTS (
+                    SELECT 1 FROM production_units pu_lc WHERE pu_lc.id = st.location_id AND COALESCE(pu_lc.concern_id, 1) = ?
+                ))
+                OR (st.location_type NOT IN ('WAREHOUSE', 'PRODUCTION_UNIT') AND ? = 1)
+            )";
+            $ledgerConcernParams = [(int)$cid, (int)$cid, (int)$cid];
+        }
+
+        $result = [
+            'total_count'     => 0,
+            'entries'         => [],
+            'summary'         => [
+                'total_added'   => 0.0,
+                'total_reduced' => 0.0,
+                'net_change'    => 0.0,
+                'entry_count'   => 0,
+            ],
+            'variant_options' => [],
+            'type_options'    => [],
+        ];
+
+        try {
+            $cntRow = Database::fetchOne(
+                "SELECT COUNT(*) AS cnt FROM stock_transactions st WHERE 1=1{$ledgerConcernWhere}",
+                $ledgerConcernParams
+            );
+            $result['total_count'] = (int)($cntRow['cnt'] ?? 0);
+
+            if (empty($filters['load_rows'])) {
+                return $result;
+            }
+
+            $result['variant_options'] = Database::fetchAll(
+                "SELECT DISTINCT pv.id AS variant_id,
+                        COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                        p.name AS product_name,
+                        COALESCE(sz.name, 'STD') AS size_name,
+                        COALESCE(col.name, 'STD') AS color_name
+                 FROM stock_transactions st
+                 JOIN product_variants pv ON pv.id = st.variant_id
+                 JOIN products p ON p.id = pv.product_id
+                 LEFT JOIN sizes sz ON sz.id = pv.size_id
+                 LEFT JOIN colors col ON col.id = pv.color_id
+                 WHERE 1=1{$ledgerConcernWhere}
+                 ORDER BY p.name ASC, pv.id ASC",
+                $ledgerConcernParams
+            );
+
+            $typeRows = Database::fetchAll(
+                "SELECT DISTINCT st.transaction_type
+                 FROM stock_transactions st
+                 WHERE 1=1{$ledgerConcernWhere}
+                 ORDER BY st.transaction_type ASC",
+                $ledgerConcernParams
+            );
+            $result['type_options'] = array_values(array_filter(array_map(
+                static fn($r) => (string)($r['transaction_type'] ?? ''),
+                $typeRows
+            )));
+
+            $ledgerFilterSql = $ledgerConcernWhere;
+            $ledgerFilterParams = $ledgerConcernParams;
+
+            $txFlow = strtoupper((string)($filters['tx_flow'] ?? ''));
+            $txType = strtoupper((string)($filters['tx_type'] ?? ''));
+            $variantId = (int)($filters['variant_id'] ?? 0);
+            $categoryId = (int)($filters['category_id'] ?? 0);
+            $fromDate = (string)($filters['from_date'] ?? '');
+            $toDate = (string)($filters['to_date'] ?? '');
+            $search = trim((string)($filters['search'] ?? ''));
+
+            if ($txFlow === 'IN') {
+                $ledgerFilterSql .= " AND st.quantity > 0";
+            } elseif ($txFlow === 'OUT') {
+                $ledgerFilterSql .= " AND st.quantity < 0";
+            }
+            if ($txType !== '') {
+                $ledgerFilterSql .= " AND st.transaction_type = ?";
+                $ledgerFilterParams[] = $txType;
+            }
+            if ($variantId > 0) {
+                $ledgerFilterSql .= " AND st.variant_id = ?";
+                $ledgerFilterParams[] = $variantId;
+            }
+            if ($categoryId > 0) {
+                $ledgerFilterSql .= " AND p.category_id = ?";
+                $ledgerFilterParams[] = $categoryId;
+            }
+            if ($fromDate !== '') {
+                $ledgerFilterSql .= " AND DATE(st.created_at) >= ?";
+                $ledgerFilterParams[] = $fromDate;
+            }
+            if ($toDate !== '') {
+                $ledgerFilterSql .= " AND DATE(st.created_at) <= ?";
+                $ledgerFilterParams[] = $toDate;
+            }
+            if ($search !== '') {
+                $ledgerFilterSql .= " AND (
+                    pv.variant_code LIKE ?
+                    OR pv.sku LIKE ?
+                    OR p.name LIKE ?
+                    OR p.code LIKE ?
+                    OR st.transaction_type LIKE ?
+                    OR st.reference_type LIKE ?
+                    OR st.notes LIKE ?
+                    OR u.full_name LIKE ?
+                    OR w.name LIKE ?
+                    OR pu.name LIKE ?
+                )";
+                $lsp = '%' . $search . '%';
+                $ledgerFilterParams = array_merge($ledgerFilterParams, [$lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp]);
+            }
+
+            $sumRow = Database::fetchOne(
+                "SELECT COUNT(*) AS entry_count,
+                        COALESCE(SUM(CASE WHEN st.quantity > 0 THEN st.quantity ELSE 0 END), 0) AS total_added,
+                        COALESCE(SUM(CASE WHEN st.quantity < 0 THEN ABS(st.quantity) ELSE 0 END), 0) AS total_reduced,
+                        COALESCE(SUM(st.quantity), 0) AS net_change
+                 FROM stock_transactions st
+                 JOIN product_variants pv ON pv.id = st.variant_id
+                 JOIN products p ON p.id = pv.product_id
+                 LEFT JOIN users u ON u.id = st.user_id
+                 LEFT JOIN warehouses w ON st.location_type = 'WAREHOUSE' AND w.id = st.location_id
+                 LEFT JOIN production_units pu ON st.location_type = 'PRODUCTION_UNIT' AND pu.id = st.location_id
+                 WHERE 1=1{$ledgerFilterSql}",
+                $ledgerFilterParams
+            );
+            if ($sumRow) {
+                $result['summary'] = [
+                    'total_added'   => (float)($sumRow['total_added'] ?? 0),
+                    'total_reduced' => (float)($sumRow['total_reduced'] ?? 0),
+                    'net_change'    => (float)($sumRow['net_change'] ?? 0),
+                    'entry_count'   => (int)($sumRow['entry_count'] ?? 0),
+                ];
+            }
+
+            $limitSql = '';
+            $rowLimit = array_key_exists('limit', $filters) ? (int)$filters['limit'] : 500;
+            if ($rowLimit > 0) {
+                $limitSql = ' LIMIT ' . $rowLimit;
+            }
+
+            $result['entries'] = Database::fetchAll(
+                "SELECT st.*,
+                        COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                        pv.sku AS variant_sku,
+                        p.name AS product_name,
+                        p.code AS product_code,
+                        cat.name AS category_name,
+                        COALESCE(sz.name, 'STD') AS size_name,
+                        COALESCE(col.name, 'STD') AS color_name,
+                        COALESCE(w.name, pu.name, st.location_type) AS location_name,
+                        COALESCE(w.code, pu.code, '') AS location_code,
+                        u.full_name AS user_name
+                 FROM stock_transactions st
+                 JOIN product_variants pv ON pv.id = st.variant_id
+                 JOIN products p ON p.id = pv.product_id
+                 LEFT JOIN categories cat ON cat.id = p.category_id
+                 LEFT JOIN sizes sz ON sz.id = pv.size_id
+                 LEFT JOIN colors col ON col.id = pv.color_id
+                 LEFT JOIN warehouses w ON st.location_type = 'WAREHOUSE' AND w.id = st.location_id
+                 LEFT JOIN production_units pu ON st.location_type = 'PRODUCTION_UNIT' AND pu.id = st.location_id
+                 LEFT JOIN users u ON u.id = st.user_id
+                 WHERE 1=1{$ledgerFilterSql}
+                 ORDER BY st.created_at DESC, st.id DESC{$limitSql}",
+                $ledgerFilterParams
+            );
+        } catch (\Throwable $e) {
+            error_log('Stock ledger query error: ' . $e->getMessage());
+        }
+
+        return $result;
     }
 
     /**
@@ -23589,14 +24967,16 @@ class AllmodulesController {
             }
         }
 
-        // Billed tags map scoped to current concern (or all if no concern)
+        // Billed tags map scoped to current concern (or warehouse's concern when viewing all concerns)
+        $billScopeCid = $cid ? (int)$cid : (int)($batch['warehouse_concern_id'] ?? 0);
         $billedTagsMap = [];
         $soldPiecesList = [];
         if (!empty($allTags)) {
             $tagList = array_values($allTags);
             $inPlaceholders = implode(',', array_fill(0, count($tagList), '?'));
             $billedParams = $tagList;
-            $billedSql = "SELECT pbit.tag_code, 
+            $billedSql = "SELECT pbit.tag_code,
+                                 pbit.bill_item_id,
                                  COALESCE(pbi.unit_price, 0) as price, 
                                  COALESCE(pbi.discount_amount, 0) as discount, 
                                  COALESCE(pbi.gst_percentage, 0) as tax_percent, 
@@ -23608,9 +24988,9 @@ class AllmodulesController {
                           JOIN production_bills pb ON pbit.bill_id = pb.id
                           LEFT JOIN production_bill_items pbi ON pbit.bill_item_id = pbi.id
                           WHERE pbit.tag_code IN ($inPlaceholders)";
-            if ($cid) {
-                $billedSql .= " AND pb.concern_id = ?";
-                $billedParams[] = $cid;
+            if ($billScopeCid > 0) {
+                $billedSql .= " AND COALESCE(pb.concern_id, 1) = ?";
+                $billedParams[] = $billScopeCid;
             }
             $billedRows = Database::fetchAll($billedSql, $billedParams);
             foreach ($billedRows as $bRow) {
@@ -23621,12 +25001,133 @@ class AllmodulesController {
         }
 
         // Damaged piece tracking from roll_damages and production_batch_items
-        $variantIds = array_filter(array_unique(array_map(fn($it) => (int)($it['variant_id'] ?? 0), $items)));
-        $productIds = array_filter(array_unique(array_map(fn($it) => (int)($it['product_id'] ?? 0), $items)));
+        $variantIds = array_values(array_filter(array_unique(array_map(fn($it) => (int)($it['variant_id'] ?? 0), $items))));
+        $productIds = array_values(array_filter(array_unique(array_map(fn($it) => (int)($it['product_id'] ?? 0), $items))));
+
+        // Collect unlinked / variant-only POS bill quantities (e.g. Qty > linked tags when billed by Variant ID)
+        $unlinkedBilledByVariant = [];
+        $allVarBillsByVariant = [];
+        $sbAvailByVar = [];
+        $earlierWhAvailableByVar = [];
+        $whId = (int)($batch['destination_warehouse_id'] ?? ($batch['warehouse_id'] ?? 0));
+
+        if (!empty($variantIds)) {
+            $vPlaceholders = implode(',', array_fill(0, count($variantIds), '?'));
+            $varBillParams = $variantIds;
+            $varBillSql = "SELECT pbi.id AS bill_item_id, pbi.variant_id, pbi.quantity,
+                                  COALESCE(pbi.unit_price, 0) AS price,
+                                  COALESCE(pbi.discount_amount, 0) AS discount,
+                                  COALESCE(pbi.gst_percentage, 0) AS tax_percent,
+                                  pbi.created_at AS sale_date,
+                                  pb.id AS bill_id, pb.bill_number, pb.bill_date, pb.payment_status,
+                                  COALESCE(pb.payment_method, 'CASH') AS payment_mode,
+                                  COALESCE(NULLIF(pb.customer_name, ''), pb.company_name, 'Customer') AS buyer_name,
+                                  COALESCE(NULLIF(pb.customer_phone, ''), pb.company_phone, '') AS buyer_phone
+                           FROM production_bill_items pbi
+                           JOIN production_bills pb ON pbi.bill_id = pb.id
+                           WHERE pbi.variant_id IN ($vPlaceholders)";
+            if ($billScopeCid > 0) {
+                $varBillSql .= " AND COALESCE(pb.concern_id, 1) = ?";
+                $varBillParams[] = $billScopeCid;
+            }
+            $varBillSql .= " ORDER BY pb.bill_date ASC, pbi.id ASC";
+            $varBillRows = Database::fetchAll($varBillSql, $varBillParams);
+
+            $linkedTagsByBillItem = [];
+            if (!empty($varBillRows)) {
+                $biIds = array_values(array_unique(array_map(static fn($r) => (int)$r['bill_item_id'], $varBillRows)));
+                $biPh = implode(',', array_fill(0, count($biIds), '?'));
+                $linkedTagRows = Database::fetchAll(
+                    "SELECT bill_item_id, tag_code FROM production_bill_item_tags WHERE bill_item_id IN ($biPh)",
+                    $biIds
+                );
+                foreach ($linkedTagRows as $ltr) {
+                    $biId = (int)$ltr['bill_item_id'];
+                    $linkedTagsByBillItem[$biId][] = strtoupper(trim((string)$ltr['tag_code']));
+                }
+
+                foreach ($varBillRows as $vbRow) {
+                    $biId = (int)$vbRow['bill_item_id'];
+                    $vId = (int)$vbRow['variant_id'];
+                    $bQty = max(0, (int)($vbRow['quantity'] ?? 0));
+                    $linkedList = $linkedTagsByBillItem[$biId] ?? [];
+                    $untaggedCount = max(0, $bQty - count($linkedList));
+                    for ($u = 0; $u < $untaggedCount; $u++) {
+                        $unlinkedBilledByVariant[$vId][] = $vbRow;
+                    }
+                    // Keep non-matched bill entries as candidate metadata for any synthetic tag fallback
+                    $matchedInThisBatch = 0;
+                    foreach ($linkedList as $lt) {
+                        if (isset($billedTagsMap[$lt])) {
+                            $matchedInThisBatch++;
+                        }
+                    }
+                    $unmatchedInThisBatch = max(0, $bQty - $matchedInThisBatch);
+                    for ($u = 0; $u < $unmatchedInThisBatch; $u++) {
+                        $allVarBillsByVariant[$vId][] = $vbRow;
+                    }
+                }
+            }
+
+            if ($whId > 0 && ($batch['status'] ?? '') === 'RECEIVED') {
+                $sbRows = Database::fetchAll(
+                    "SELECT variant_id, COALESCE(SUM(quantity), 0) AS qty
+                     FROM stock_balances
+                     WHERE location_type = 'WAREHOUSE' AND location_id = ? AND stock_state = 'AVAILABLE'
+                       AND variant_id IN ($vPlaceholders)
+                     GROUP BY variant_id",
+                    array_merge([$whId], $variantIds)
+                );
+                foreach ($sbRows as $sbRow) {
+                    $sbAvailByVar[(int)$sbRow['variant_id']] = max(0, (int)round((float)$sbRow['qty']));
+                }
+
+                // Estimate unbilled capacity of earlier received batches in the same warehouse (FIFO offset)
+                $earlierRows = Database::fetchAll(
+                    "SELECT pbi.variant_id, pbi.received_qty, pbi.piece_tags, pbi.received_qr_codes
+                     FROM production_batch_items pbi
+                     JOIN production_batches pb ON pb.id = pbi.production_batch_id
+                     WHERE pb.status = 'RECEIVED' AND pb.destination_warehouse_id = ? AND pb.id < ?
+                       AND pbi.variant_id IN ($vPlaceholders)",
+                    array_merge([$whId, $pbId], $variantIds)
+                );
+                foreach ($earlierRows as $er) {
+                    $evId = (int)$er['variant_id'];
+                    $eQty = max(0, (int)$er['received_qty']);
+                    $eTags = [];
+                    if (!empty($er['received_qr_codes'])) {
+                        $eTags = array_filter(array_map('trim', explode(',', $er['received_qr_codes'])));
+                    } elseif (!empty($er['piece_tags'])) {
+                        $dec = json_decode($er['piece_tags'], true);
+                        $eTags = is_array($dec) ? $dec : array_filter(array_map('trim', explode(',', $er['piece_tags'])));
+                    }
+                    $eTaggedSold = 0;
+                    if (!empty($eTags)) {
+                        $etPh = implode(',', array_fill(0, count($eTags), '?'));
+                        $etSql = "SELECT COUNT(pbit.id) AS cnt FROM production_bill_item_tags pbit JOIN production_bills pb ON pb.id = pbit.bill_id WHERE pbit.tag_code IN ($etPh)";
+                        $etParams = array_values($eTags);
+                        if ($billScopeCid > 0) {
+                            $etSql .= " AND COALESCE(pb.concern_id, 1) = ?";
+                            $etParams[] = $billScopeCid;
+                        }
+                        $etRow = Database::fetchOne($etSql, $etParams);
+                        $eTaggedSold = (int)($etRow['cnt'] ?? 0);
+                    }
+                    $earlierWhAvailableByVar[$evId] = ($earlierWhAvailableByVar[$evId] ?? 0) + max(0, $eQty - $eTaggedSold);
+                }
+                foreach ($earlierWhAvailableByVar as $evId => $eCap) {
+                    if ($eCap > 0 && !empty($unlinkedBilledByVariant[$evId])) {
+                        $unlinkedBilledByVariant[$evId] = array_slice($unlinkedBilledByVariant[$evId], $eCap);
+                    }
+                }
+            }
+        }
 
         $damagedTagsMap = [];
         $damagedPiecesList = [];
         $variantDamagedQtyMap = [];
+        $postInwardDamagedTagsMap = [];
+        $postInwardVariantDmgMap = [];
 
         // 1. Check roll_damages table for any damages recorded for these variants, products, or tags
         if (!empty($variantIds) || !empty($productIds) || !empty($allTags)) {
@@ -23650,7 +25151,7 @@ class AllmodulesController {
             $rdSql = "SELECT rd.*, u.full_name as reported_by_name
                       FROM roll_damages rd
                       LEFT JOIN users u ON rd.reported_by = u.id
-                      WHERE (" . implode(' OR ', $rdWhere) . ")";
+                      WHERE rd.status != 'CANCELLED' AND (" . implode(' OR ', $rdWhere) . ")";
             if ($cid) {
                 $rdSql .= " AND (rd.concern_id = ? OR rd.concern_id IS NULL)";
                 $rdParams[] = $cid;
@@ -23661,12 +25162,20 @@ class AllmodulesController {
             foreach ($dbDamages as $rd) {
                 $rdCode = strtoupper(trim((string)$rd['qr_code']));
                 $rdQty = max(1, (int)($rd['damaged_quantity'] ?? 1));
+                $isInwardOrigin = !empty($rd['warehouse_damage_id'])
+                    || stripos((string)($rd['defect_notes'] ?? ''), 'Quarantined during Inward GRN') !== false;
                 if ($rdCode !== '') {
                     $damagedTagsMap[$rdCode] = true;
+                    if (!$isInwardOrigin) {
+                        $postInwardDamagedTagsMap[$rdCode] = true;
+                    }
                 }
                 $vId = (int)($rd['variant_id'] ?? 0);
                 if ($vId > 0) {
                     $variantDamagedQtyMap[$vId] = ($variantDamagedQtyMap[$vId] ?? 0) + $rdQty;
+                    if (!$isInwardOrigin) {
+                        $postInwardVariantDmgMap[$vId] = ($postInwardVariantDmgMap[$vId] ?? 0) + $rdQty;
+                    }
                 }
                 for ($d = 0; $d < $rdQty; $d++) {
                     $damagedPiecesList[] = [
@@ -23685,7 +25194,8 @@ class AllmodulesController {
             }
         }
 
-        // 2. Also check damaged_qr_codes & damaged_qty from production_batch_items
+        // 2. Also check damaged_qr_codes & damaged_qty from production_batch_items (for inward-quarantined display only;
+        //    received_qty already excludes inward-time damages, so do NOT subtract them again from received_qty).
         foreach ($items as $it) {
             $vId = (int)($it['variant_id'] ?? 0);
             $dmgTags = [];
@@ -23693,7 +25203,6 @@ class AllmodulesController {
                 $decoded = json_decode($it['damaged_qr_codes'], true);
                 $dmgTags = is_array($decoded) ? $decoded : array_filter(array_map('trim', explode(',', $it['damaged_qr_codes'])));
             }
-            $rawDmgQty = (int)($it['damaged_qty'] ?? 0);
             foreach ($dmgTags as $dt) {
                 $uDt = strtoupper(trim((string)$dt));
                 if ($uDt !== '') {
@@ -23715,9 +25224,6 @@ class AllmodulesController {
                     }
                 }
             }
-            if ($rawDmgQty > 0 && ($variantDamagedQtyMap[$vId] ?? 0) < $rawDmgQty) {
-                $variantDamagedQtyMap[$vId] = $rawDmgQty;
-            }
         }
 
         // Build pieceItems
@@ -23730,9 +25236,13 @@ class AllmodulesController {
         foreach ($items as $it) {
             $vId = (int)$it['variant_id'];
             $vPrefix = 'V' . str_pad($vId, 4, '0', STR_PAD_LEFT);
-            $totalDmgForVar = (int)($variantDamagedQtyMap[$vId] ?? 0);
+            $totalDmgForVar = (int)($postInwardVariantDmgMap[$vId] ?? 0);
 
-            $recQty = (int)($it['received_qty'] > 0 ? $it['received_qty'] : $it['dispatched_qty']);
+            if ($batch['status'] === 'RECEIVED' && ((int)$it['received_qty'] > 0 || (int)$it['damaged_qty'] > 0 || (int)$it['missing_qty'] > 0)) {
+                $recQty = (int)$it['received_qty'];
+            } else {
+                $recQty = (int)($it['received_qty'] > 0 ? $it['received_qty'] : $it['dispatched_qty']);
+            }
             $mrp = (float)(($it['variant_mrp'] ?? 0) > 0 ? $it['variant_mrp'] : 0);
             $price = (float)(($it['variant_selling_price'] ?? 0) > 0 ? $it['variant_selling_price'] : $mrp);
 
@@ -23752,7 +25262,7 @@ class AllmodulesController {
                 $tagCode = $k < $tagCount ? $tags[$k] : ($vPrefix . '-' . str_pad($pieceIndex, 4, '0', STR_PAD_LEFT));
                 $uTag = strtoupper($tagCode);
                 $isBilled = isset($billedTagsMap[$uTag]);
-                $isExplicitDamaged = isset($damagedTagsMap[$uTag]);
+                $isExplicitDamaged = isset($postInwardDamagedTagsMap[$uTag]);
                 if ($isExplicitDamaged && !$isBilled) {
                     $varDmgAssigned++;
                 }
@@ -23777,12 +25287,75 @@ class AllmodulesController {
                 }
             }
 
+            // Apply any unlinked POS bill quantities for this variant (e.g. Qty > linked tags when billed by Variant ID)
+            foreach ($piecesForThisItem as &$pItemRef) {
+                if ($pItemRef['isBilled'] || $pItemRef['isDamaged']) {
+                    continue;
+                }
+                if (!empty($unlinkedBilledByVariant[$vId])) {
+                    $vbInfo = array_shift($unlinkedBilledByVariant[$vId]);
+                    if (!empty($allVarBillsByVariant[$vId])) {
+                        array_shift($allVarBillsByVariant[$vId]);
+                    }
+                    $pItemRef['isBilled'] = true;
+                    $pItemRef['billInfo'] = array_merge($vbInfo, ['tag_code' => $pItemRef['tagCode']]);
+                    $soldPiecesList[] = $pItemRef['billInfo'];
+                } else {
+                    break;
+                }
+            }
+            unset($pItemRef);
+
+            // Reconcile against live warehouse AVAILABLE stock_balances (cannot exceed warehouse AVAILABLE qty)
+            if ($whId > 0 && ($batch['status'] ?? '') === 'RECEIVED' && array_key_exists($vId, $sbAvailByVar)) {
+                $curRemForItem = 0;
+                foreach ($piecesForThisItem as $pChk) {
+                    if (!$pChk['isBilled'] && !$pChk['isDamaged']) {
+                        $curRemForItem++;
+                    }
+                }
+                $sbRemCap = (int)$sbAvailByVar[$vId];
+                if ($curRemForItem > $sbRemCap) {
+                    $shortfall = $curRemForItem - $sbRemCap;
+                    foreach ($piecesForThisItem as &$pItemRef) {
+                        if ($shortfall <= 0) {
+                            break;
+                        }
+                        if ($pItemRef['isBilled'] || $pItemRef['isDamaged']) {
+                            continue;
+                        }
+                        $fallbackBillInfo = !empty($allVarBillsByVariant[$vId])
+                            ? array_shift($allVarBillsByVariant[$vId])
+                            : [
+                                'bill_id'        => null,
+                                'bill_number'    => 'POS Sale',
+                                'bill_date'      => $batch['updated_at'] ?? $batch['created_at'],
+                                'sale_date'      => $batch['updated_at'] ?? $batch['created_at'],
+                                'buyer_name'     => 'POS Customer',
+                                'buyer_phone'    => '',
+                                'payment_status' => 'PAID',
+                                'payment_mode'   => 'CASH',
+                                'price'          => $price,
+                                'discount'       => 0,
+                                'tax_percent'    => 0,
+                            ];
+                        $pItemRef['isBilled'] = true;
+                        $pItemRef['billInfo'] = array_merge($fallbackBillInfo, ['tag_code' => $pItemRef['tagCode']]);
+                        $soldPiecesList[] = $pItemRef['billInfo'];
+                        $shortfall--;
+                    }
+                    unset($pItemRef);
+                    $curRemForItem = $sbRemCap;
+                }
+                $sbAvailByVar[$vId] = max(0, $sbRemCap - $curRemForItem);
+            }
+
             foreach ($piecesForThisItem as $pData) {
                 $tagCode = $pData['tagCode'];
                 $uTag = $pData['uTag'];
                 $isBilled = $pData['isBilled'];
                 $isDamaged = $pData['isDamaged'];
-                $bInfo = $isBilled ? ($billedTagsMap[$uTag] ?? null) : null;
+                $bInfo = $pData['billInfo'] ?? ($isBilled ? ($billedTagsMap[$uTag] ?? null) : null);
 
                 if ($isBilled) {
                     $totalBilledPieces++;
@@ -23845,11 +25418,9 @@ class AllmodulesController {
             }
         }
 
-        $totalDamagedPieces = count(array_filter($pieceItems, fn($p) => !empty($p['is_damaged'])));
-        if ($totalDamagedPieces <= 0) {
-            $totalDamagedPieces = count($damagedPiecesList);
-        }
-        $remainingPieces = max(0, $totalPieces - $totalBilledPieces - $totalDamagedPieces);
+        $damagedInPieceItems = count(array_filter($pieceItems, fn($p) => !empty($p['is_damaged'])));
+        $totalDamagedPieces = max($damagedInPieceItems, count($damagedPiecesList));
+        $remainingPieces = max(0, $totalPieces - $totalBilledPieces - $damagedInPieceItems);
         $remainingValue = $totalPieces > 0 ? ($remainingPieces * ($totalValue / $totalPieces)) : 0.0;
 
         // Warehouse location cards

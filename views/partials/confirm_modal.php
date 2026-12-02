@@ -132,6 +132,65 @@
         const okBtn = document.getElementById('modernConfirmOkBtn');
         const modalEl = document.getElementById('globalModernConfirmModal');
 
+        function extractConfirmMsg(attrStr) {
+            if (!attrStr || !attrStr.includes('confirm(')) return '';
+            const match = attrStr.match(/confirm\(\s*(['"`])([\s\S]*?)\1\s*\)/);
+            if (match && match[2]) {
+                return match[2].replace(/\\'/g, "'").replace(/\\"/g, '"');
+            }
+            return '';
+        }
+
+        function stripInlineConfirm(el, attrName) {
+            if (!el) return;
+            const raw = el.getAttribute(attrName) || '';
+            if (!raw || !raw.includes('confirm(')) return;
+            const msg = extractConfirmMsg(raw);
+            if (msg && !el.getAttribute('data-confirm')) {
+                el.setAttribute('data-confirm', msg);
+            }
+            // Replace confirm(...) calls inside inline JS with true, or remove attribute completely if pure confirm
+            const cleaned = raw
+                .replace(/return\s+confirm\(\s*(['"`])[\s\S]*?\1\s*\)\s*;?/g, '')
+                .replace(/confirm\(\s*(['"`])[\s\S]*?\1\s*\)/g, 'true')
+                .trim();
+            if (cleaned === '') {
+                el.removeAttribute(attrName);
+                if (attrName === 'onsubmit') el.onsubmit = null;
+                if (attrName === 'onclick') el.onclick = null;
+            } else {
+                el.setAttribute(attrName, cleaned);
+            }
+        }
+
+        // Convert inline onsubmit/onclick confirm(...) attributes into data-confirm so native browser confirm() never fires twice
+        function upgradeInlineConfirms(root) {
+            const scope = root && root.querySelectorAll ? root : document;
+            scope.querySelectorAll('form[onsubmit*="confirm("]').forEach(f => stripInlineConfirm(f, 'onsubmit'));
+            scope.querySelectorAll('a[onclick*="confirm("], button[onclick*="confirm("]').forEach(el => stripInlineConfirm(el, 'onclick'));
+        }
+        upgradeInlineConfirms(document);
+
+        if (typeof MutationObserver !== 'undefined' && document.body) {
+            const observer = new MutationObserver(mutations => {
+                mutations.forEach(m => {
+                    m.addedNodes.forEach(node => {
+                        if (node.nodeType !== 1) return;
+                        if (node.matches && node.matches('form[onsubmit*="confirm("]')) stripInlineConfirm(node, 'onsubmit');
+                        if (node.matches && node.matches('a[onclick*="confirm("], button[onclick*="confirm("]')) stripInlineConfirm(node, 'onclick');
+                        if (node.querySelectorAll) upgradeInlineConfirms(node);
+                    });
+                });
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+        }
+
+        if (modalEl) {
+            modalEl.addEventListener('hidden.bs.modal', function() {
+                pendingConfirmCallback = null;
+            });
+        }
+
         if (okBtn) {
             okBtn.addEventListener('click', function() {
                 const cb = pendingConfirmCallback;
@@ -144,38 +203,41 @@
             });
         }
 
-        // Global Event Interceptor (Capture Phase) for forms with onsubmit="return confirm(...)" or data-confirm="..."
+        // Global Event Interceptor (Capture Phase) for forms with data-confirm="..." or onsubmit="return confirm(...)"
         document.addEventListener('submit', function(e) {
             const form = e.target;
             if (!form || form._modernConfirmed) return;
 
-            let message = form.getAttribute('data-confirm');
             const onsubmitAttr = form.getAttribute('onsubmit') || '';
-
-            if (!message && onsubmitAttr.includes('confirm(')) {
-                const match = onsubmitAttr.match(/confirm\(\s*(['"`])([\s\S]*?)\1\s*\)/);
-                if (match && match[2]) {
-                    message = match[2].replace(/\\'/g, "'").replace(/\\"/g, '"');
-                }
-            }
+            let message = form.getAttribute('data-confirm') || extractConfirmMsg(onsubmitAttr);
 
             if (message) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
 
-                const isDelete = (form.action && form.action.includes('delete')) || 
-                                 onsubmitAttr.toLowerCase().includes('delete') || 
+                const submitter = e.submitter || null;
+                stripInlineConfirm(form, 'onsubmit');
+                if (submitter) stripInlineConfirm(submitter, 'onclick');
+
+                const actionUrl = (form.getAttribute('action') || form.action || '').toLowerCase();
+                const isDelete = actionUrl.includes('delete') ||
+                                 onsubmitAttr.toLowerCase().includes('delete') ||
                                  message.toLowerCase().includes('delete');
+                const isReceive = actionUrl.includes('receive') || actionUrl.includes('approve') || actionUrl.includes('verify');
 
                 window.showModernConfirm({
                     title: isDelete ? 'Confirm Deletion' : 'Please Confirm',
                     message: message,
                     isDelete: isDelete,
-                    btnText: isDelete ? 'Yes, Delete' : 'Confirm',
+                    isSuccess: !isDelete && isReceive,
+                    btnClass: (!isDelete && isReceive) ? 'btn-success' : '',
+                    iconClass: (!isDelete && isReceive) ? 'bi bi-check2-circle' : '',
+                    btnIconClass: (!isDelete && isReceive) ? 'bi bi-check2-circle' : '',
+                    btnText: isDelete ? 'Yes, Delete' : (isReceive ? 'Confirm Receive' : 'Confirm'),
                     onConfirm: function() {
                         form._modernConfirmed = true;
                         if (typeof form.requestSubmit === 'function') {
-                            form.requestSubmit();
+                            form.requestSubmit(submitter || undefined);
                         } else {
                             form.submit();
                         }
@@ -184,30 +246,26 @@
             }
         }, true);
 
-        // Global Event Interceptor for links & buttons with onclick="return confirm(...)" or data-confirm="..."
+        // Global Event Interceptor for links & buttons with data-confirm="..." or onclick="return confirm(...)"
         document.addEventListener('click', function(e) {
             const clickable = e.target.closest('a, button');
             if (!clickable || clickable._modernConfirmed) return;
 
-            let message = clickable.getAttribute('data-confirm');
             const onclickAttr = clickable.getAttribute('onclick') || '';
-
-            if (!message && onclickAttr.includes('confirm(')) {
-                const match = onclickAttr.match(/confirm\(\s*(['"`])([\s\S]*?)\1\s*\)/);
-                if (match && match[2]) {
-                    message = match[2].replace(/\\'/g, "'").replace(/\\"/g, '"');
-                }
-            }
+            let message = clickable.getAttribute('data-confirm') || extractConfirmMsg(onclickAttr);
 
             if (message) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
 
+                stripInlineConfirm(clickable, 'onclick');
+
                 const isLink = clickable.tagName.toLowerCase() === 'a';
                 const form = clickable.form || clickable.closest('form');
-                const actionUrl = isLink ? (clickable.href || '') : (form ? (form.action || '') : '');
-                const isDelete = actionUrl.includes('delete') || 
-                                 onclickAttr.toLowerCase().includes('delete') || 
+                if (form) stripInlineConfirm(form, 'onsubmit');
+                const actionUrl = (isLink ? (clickable.href || '') : (form ? (form.getAttribute('action') || form.action || '') : '')).toLowerCase();
+                const isDelete = actionUrl.includes('delete') ||
+                                 onclickAttr.toLowerCase().includes('delete') ||
                                  message.toLowerCase().includes('delete');
 
                 window.showModernConfirm({
@@ -225,12 +283,17 @@
                             if (submitMatch && submitMatch[1]) {
                                 const targetForm = document.getElementById(submitMatch[1]);
                                 if (targetForm) {
+                                    targetForm._modernConfirmed = true;
                                     targetForm.submit();
                                     return;
                                 }
                             }
-                            if (form) form.submit();
+                            if (form) {
+                                form._modernConfirmed = true;
+                                form.submit();
+                            }
                         } else if (form) {
+                            form._modernConfirmed = true;
                             if (typeof form.requestSubmit === 'function') {
                                 form.requestSubmit(clickable);
                             } else {

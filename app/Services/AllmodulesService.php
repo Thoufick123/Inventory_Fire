@@ -17,6 +17,7 @@ require_once BASE_PATH . '/app/Models/ProductionBatch.php';
 require_once BASE_PATH . '/app/Models/ProductionBatchItem.php';
 require_once BASE_PATH . '/app/Models/ProductionOutward.php';
 require_once BASE_PATH . '/app/Services/AuditService.php';
+require_once BASE_PATH . '/app/Services/StockService.php';
 
 class AllmodulesService {
 
@@ -1024,9 +1025,6 @@ class AllmodulesService {
             }
 
             $vehicleNumber = trim((string)($outwardData['vehicle_number'] ?? ''));
-            if ($vehicleNumber === '') {
-                throw new Exception("Please enter Vehicle / Transport Number or Courier reference.");
-            }
 
             $billItems = Database::fetchAll(
                 "SELECT pbi.*, qi.qc_batch_id, qb.program_id
@@ -1132,6 +1130,8 @@ class AllmodulesService {
                 'transporter_name'    => trim((string)($outwardData['transporter_name'] ?? '')),
                 'lr_number'           => trim((string)($outwardData['lr_number'] ?? '')),
                 'notes'               => trim((string)($outwardData['notes'] ?? '')),
+                'staff_id'            => !empty($outwardData['staff_id']) ? (int)$outwardData['staff_id'] : ($userId ?: null),
+                'staff_name'          => !empty($outwardData['staff_name']) ? trim((string)$outwardData['staff_name']) : null,
                 'dispatched_by'       => $userId,
                 'created_by'          => $userId,
                 'status'              => 'DISPATCHED',
@@ -1155,6 +1155,259 @@ class AllmodulesService {
                 'bill_number'    => $bill['bill_number'] ?? null,
                 'total_quantity' => $totalQty,
                 'total_boxes'    => $boxCount,
+            ]);
+
+            Database::commit();
+            return $outwardId;
+        } catch (Exception $e) {
+            Database::rollback();
+            throw $e;
+        }
+    }
+
+    /**
+     * Create Outward & Dispatch directly from selected/scanned products without a POS Bill.
+     */
+    public static function createDirectOutward(array $itemsPayload, array $outwardData, int $userId): int {
+        Database::ensureColumn('production_outwards', 'production_bill_id', 'INT NULL DEFAULT NULL');
+        Database::ensureColumn('production_outwards', 'is_direct_outward', 'TINYINT(1) NOT NULL DEFAULT 0');
+        try {
+            Database::execute("ALTER TABLE production_batches MODIFY program_id INT(10) UNSIGNED NULL DEFAULT NULL");
+        } catch (Throwable $e) {
+            try {
+                Database::execute("ALTER TABLE production_batches MODIFY program_id INT NULL DEFAULT NULL");
+            } catch (Throwable $e2) {}
+        }
+
+        Database::beginTransaction();
+        try {
+            $warehouseId = (int)($outwardData['warehouse_id'] ?? 0);
+            if ($warehouseId <= 0) {
+                throw new Exception("Please select a Destination Warehouse / Concern.");
+            }
+            $wh = Database::fetchOne("SELECT id, name, concern_id FROM warehouses WHERE id = ? AND is_active = 1", [$warehouseId]);
+            if (!$wh) {
+                throw new Exception("Selected Destination Warehouse is invalid or inactive.");
+            }
+
+            $vehicleNumber = trim((string)($outwardData['vehicle_number'] ?? ''));
+
+            $cleanItems = [];
+            $totalQty = 0;
+            $firstProgramId = null;
+            $firstQcBatchId = null;
+
+            foreach ($itemsPayload as $rawIt) {
+                $vId = (int)($rawIt['variant_id'] ?? 0);
+                $qcItemId = (int)($rawIt['qc_item_id'] ?? 0);
+                $qty = max(0, (int)($rawIt['quantity'] ?? 0));
+                $rawTags = is_array($rawIt['tags'] ?? null) ? $rawIt['tags'] : [];
+                $tags = array_values(array_unique(array_filter(array_map(
+                    static fn($t): string => trim((string)$t),
+                    $rawTags
+                ))));
+                if ($qty <= 0 && !empty($tags)) {
+                    $qty = count($tags);
+                }
+                if ($vId <= 0 || $qty <= 0) {
+                    continue;
+                }
+                if ($qcItemId > 0 && ($firstProgramId === null || $firstQcBatchId === null)) {
+                    $qcMeta = Database::fetchOne(
+                        "SELECT qi.qc_batch_id, qb.program_id FROM qc_items qi JOIN qc_batches qb ON qb.id = qi.qc_batch_id WHERE qi.id = ?",
+                        [$qcItemId]
+                    );
+                    if ($qcMeta) {
+                        if ($firstQcBatchId === null && !empty($qcMeta['qc_batch_id'])) $firstQcBatchId = (int)$qcMeta['qc_batch_id'];
+                        if ($firstProgramId === null && !empty($qcMeta['program_id'])) $firstProgramId = (int)$qcMeta['program_id'];
+                    }
+                }
+                $cleanItems[] = [
+                    'variant_id' => $vId,
+                    'qc_item_id' => $qcItemId,
+                    'quantity'   => $qty,
+                    'tags'       => $tags,
+                ];
+                $totalQty += $qty;
+            }
+
+            if (empty($cleanItems) || $totalQty <= 0) {
+                throw new Exception("Please add at least one product with quantity greater than 0 to outward.");
+            }
+
+            $concernId = !empty($outwardData['concern_id']) ? (int)$outwardData['concern_id'] : (currentConcernId() ?: 1);
+            $unitRow = Database::fetchOne(
+                "SELECT id FROM production_units WHERE is_active = 1 AND (? <= 0 OR COALESCE(concern_id, 1) = ?) ORDER BY id ASC LIMIT 1",
+                [$concernId, $concernId]
+            );
+            if (!$unitRow) {
+                $unitRow = Database::fetchOne("SELECT id FROM production_units WHERE is_active = 1 ORDER BY id ASC LIMIT 1");
+            }
+            $pUnitId = !empty($unitRow['id']) ? (int)$unitRow['id'] : 1;
+
+            if ($firstProgramId === null) {
+                $progCol = Database::fetchOne("SHOW COLUMNS FROM production_batches LIKE 'program_id'");
+                if ($progCol && strtoupper((string)($progCol['Null'] ?? '')) === 'NO') {
+                    $fallbackProg = Database::fetchOne("SELECT id FROM production_programs ORDER BY id DESC LIMIT 1");
+                    $firstProgramId = !empty($fallbackProg['id']) ? (int)$fallbackProg['id'] : 1;
+                }
+            }
+
+            $boxCount = max(1, (int)($outwardData['total_boxes'] ?? 1));
+            $internalBatchNumber = self::generateSequenceNumber('production_batches', 'batch_number', 'BAT');
+            $userNotes = trim((string)($outwardData['notes'] ?? ''));
+            $batchNotes = 'Direct product outward (No POS Bill)' . ($userNotes !== '' ? ' — ' . $userNotes : '');
+
+            Database::execute(
+                "INSERT INTO production_batches
+                 (concern_id, batch_number, production_bill_id, program_id, qc_batch_id, is_multi_qc, total_qty, box_count, destination_warehouse_id, status, prepared_by, approved_by, approved_at, notes)
+                 VALUES (?, ?, NULL, ?, ?, 0, ?, ?, ?, 'DISPATCHED', ?, ?, NOW(), ?)",
+                [
+                    $concernId,
+                    $internalBatchNumber,
+                    $firstProgramId,
+                    $firstQcBatchId,
+                    $totalQty,
+                    $boxCount,
+                    $warehouseId,
+                    $userId,
+                    $userId,
+                    $batchNotes,
+                ]
+            );
+            $internalBatchId = (int)Database::lastInsertId();
+
+            foreach ($cleanItems as $ci) {
+                ProductionBatchItem::create([
+                    'production_batch_id' => $internalBatchId,
+                    'variant_id'          => $ci['variant_id'],
+                    'quantity'            => $ci['quantity'],
+                    'piece_tags'          => $ci['tags'],
+                ]);
+            }
+
+            $outwardNumber = !empty($outwardData['outward_number'])
+                ? (string)$outwardData['outward_number']
+                : self::generateSequenceNumber('production_outwards', 'outward_number', 'OUT');
+
+            $outwardId = ProductionOutward::create([
+                'concern_id'          => $concernId,
+                'production_bill_id'  => null,
+                'production_batch_id' => $internalBatchId,
+                'batch_ids'           => json_encode([$internalBatchId]),
+                'is_multi_batch'      => 0,
+                'warehouse_id'        => $warehouseId,
+                'production_unit_id'  => $pUnitId,
+                'quantity'            => $totalQty,
+                'total_quantity'      => $totalQty,
+                'total_boxes'         => $boxCount,
+                'outward_number'      => $outwardNumber,
+                'dispatch_date'       => !empty($outwardData['dispatch_date']) ? $outwardData['dispatch_date'] : date('Y-m-d H:i:s'),
+                'vehicle_number'      => $vehicleNumber,
+                'driver_name'         => trim((string)($outwardData['driver_name'] ?? '')),
+                'driver_contact'      => trim((string)($outwardData['driver_contact'] ?? '')),
+                'transporter_name'    => trim((string)($outwardData['transporter_name'] ?? '')),
+                'lr_number'           => trim((string)($outwardData['lr_number'] ?? '')),
+                'notes'               => $userNotes,
+                'staff_id'            => !empty($outwardData['staff_id']) ? (int)$outwardData['staff_id'] : ($userId ?: null),
+                'staff_name'          => !empty($outwardData['staff_name']) ? trim((string)$outwardData['staff_name']) : null,
+                'dispatched_by'       => $userId,
+                'created_by'          => $userId,
+                'status'              => 'DISPATCHED',
+            ]);
+
+            Database::execute("UPDATE production_outwards SET production_bill_id = NULL, is_direct_outward = 1 WHERE id = ?", [$outwardId]);
+            Database::execute(
+                "INSERT INTO production_outward_batches (production_outward_id, production_batch_id, total_qty, box_count) VALUES (?, ?, ?, ?)",
+                [$outwardId, $internalBatchId, $totalQty, $boxCount]
+            );
+            Database::execute(
+                "UPDATE production_batches SET production_outward_id = ?, updated_at = NOW() WHERE id = ?",
+                [$outwardId, $internalBatchId]
+            );
+
+            // Deduct dispatched quantities from sending concern's AVAILABLE stock_balances
+            foreach ($cleanItems as $ci) {
+                $vId = (int)$ci['variant_id'];
+                $remainingToDeduct = (float)$ci['quantity'];
+                $balRows = Database::fetchAll(
+                    "SELECT sb.location_type, sb.location_id, sb.quantity
+                     FROM stock_balances sb
+                     WHERE sb.variant_id = ? AND sb.stock_state = 'AVAILABLE' AND sb.quantity > 0
+                       AND (
+                           (sb.location_type = 'PRODUCTION_UNIT' AND EXISTS (
+                               SELECT 1 FROM production_units pu WHERE pu.id = sb.location_id AND COALESCE(pu.concern_id, 1) = ?
+                           ))
+                           OR (sb.location_type = 'WAREHOUSE' AND sb.location_id <> ? AND EXISTS (
+                               SELECT 1 FROM warehouses w WHERE w.id = sb.location_id AND COALESCE(w.concern_id, 1) = ?
+                           ))
+                           OR (sb.location_type NOT IN ('WAREHOUSE', 'PRODUCTION_UNIT') AND ? = 1)
+                       )
+                     ORDER BY (sb.location_type = 'PRODUCTION_UNIT') DESC, sb.quantity DESC",
+                    [$vId, $concernId, $warehouseId, $concernId, $concernId]
+                );
+
+                foreach ($balRows as $br) {
+                    if ($remainingToDeduct <= 0) break;
+                    $take = min((float)$br['quantity'], $remainingToDeduct);
+                    if ($take > 0) {
+                        StockService::decrease(
+                            $vId,
+                            (string)$br['location_type'],
+                            (int)$br['location_id'],
+                            'AVAILABLE',
+                            $take,
+                            'OUTWARD_DISPATCH',
+                            'production_outwards',
+                            $outwardId,
+                            $userId ?: null,
+                            "Direct Outward #{$outwardNumber}"
+                        );
+                        $remainingToDeduct -= $take;
+                    }
+                }
+
+                // If originating from QC items without initialized stock_balances yet, sync then deduct cleanly
+                if ($remainingToDeduct > 0 && (int)$ci['qc_item_id'] > 0) {
+                    StockService::increase(
+                        $vId,
+                        'PRODUCTION_UNIT',
+                        $pUnitId,
+                        'AVAILABLE',
+                        $remainingToDeduct,
+                        'QC_INSPECTION_PASSED',
+                        'qc_items',
+                        (int)$ci['qc_item_id'],
+                        $userId ?: null,
+                        "Pre-outward sync for QC stock (Outward #{$outwardNumber})"
+                    );
+                    StockService::decrease(
+                        $vId,
+                        'PRODUCTION_UNIT',
+                        $pUnitId,
+                        'AVAILABLE',
+                        $remainingToDeduct,
+                        'OUTWARD_DISPATCH',
+                        'production_outwards',
+                        $outwardId,
+                        $userId ?: null,
+                        "Direct Outward #{$outwardNumber}"
+                    );
+                    $remainingToDeduct = 0;
+                }
+
+                if ($remainingToDeduct > 0.0001) {
+                    $vInfo = Database::fetchOne("SELECT variant_code FROM product_variants WHERE id = ?", [$vId]);
+                    $vLabel = !empty($vInfo['variant_code']) ? $vInfo['variant_code'] : ("Variant #" . $vId);
+                    throw new Exception("Insufficient available stock in active concern for {$vLabel} to outward {$ci['quantity']} pcs.");
+                }
+            }
+
+            AuditService::log('production', 'create', 'production_outward', $outwardId, null, [
+                'outward_number'    => $outwardNumber,
+                'is_direct_outward' => 1,
+                'total_quantity'    => $totalQty,
+                'total_boxes'       => $boxCount,
             ]);
 
             Database::commit();

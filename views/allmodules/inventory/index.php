@@ -13,6 +13,14 @@ $inventoryVariantCount = array_sum(array_map(
         <h2 class="mb-1"><i class="bi bi-box2-heart me-2 text-success"></i>Production Inventory &amp; Finished Goods</h2>
         <span class="text-muted">Production stitching goods, third-party vendor products, and active inventory valuation</span>
     </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <button type="button" class="btn btn-outline-success shadow-sm fw-semibold" onclick="openProductMonthlyExportModal(0, 0)">
+            <i class="bi bi-file-earmark-bar-graph me-1"></i> Product Monthly Export
+        </button>
+        <button type="button" class="btn <?= $activeTab === 'ledger' ? 'btn-primary' : 'btn-outline-primary' ?> shadow-sm fw-semibold" onclick="openFloatingStockLedger(0)">
+            <i class="bi bi-journal-text me-1"></i> Stock Ledger (+/-)
+        </button>
+    </div>
 </div>
 
 <!-- KPI Summary Cards -->
@@ -111,7 +119,262 @@ $inventoryVariantCount = array_sum(array_map(
             <i class="bi bi-box-seam me-1"></i> Third-Party Products (<?= $stats['third_party_count'] ?? 0 ?>)
         </a>
     </li>
+    <li class="nav-item">
+        <a class="nav-link <?= ($activeTab === 'ledger') ? 'active bg-secondary text-white shadow-sm' : 'bg-white text-dark border' ?> fw-semibold px-4 py-2 rounded-pill"
+           href="<?= url('production/inventory?tab=ledger' . (!empty($categoryFilter) ? '&category_id=' . $categoryFilter : '') . (!empty($search) ? '&search=' . urlencode($search) : '')) ?>"
+           onclick="event.preventDefault(); openFloatingStockLedger(0);">
+            <i class="bi bi-journal-text me-1"></i> Stock Ledger (<?= number_format((int)($ledgerTotalCount ?? 0)) ?>)
+        </a>
+    </li>
 </ul>
+
+<?php if ($activeTab === 'ledger'): ?>
+<?php
+    $txLabelMap = [
+        'PRODUCTION_RECEIPT'   => ['Warehouse Inward', 'bg-success-subtle text-success border-success-subtle', 'bi-box-arrow-in-down'],
+        'PRODUCTION_SALE'      => ['POS Bill Sale', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-receipt'],
+        'OUTWARD_DISPATCH'     => ['Outward Dispatch', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-truck'],
+        'OUTWARD_CANCEL'       => ['Outward Cancelled', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-arrow-counterclockwise'],
+        'QC_INSPECTION_PASSED' => ['QC / Stock Added', 'bg-success-subtle text-success border-success-subtle', 'bi-patch-check'],
+        'PURCHASE_RECEIPT'     => ['Purchase / Mapping Added', 'bg-success-subtle text-success border-success-subtle', 'bi-bag-plus'],
+        'RETURN_RESTOCK'       => ['Customer Return Restock', 'bg-success-subtle text-success border-success-subtle', 'bi-arrow-return-left'],
+        'RETURN_DAMAGED'       => ['Return Damaged', 'bg-warning-subtle text-warning-emphasis border-warning-subtle', 'bi-exclamation-triangle'],
+        'DAMAGE_QUARANTINE'    => ['Damage Quarantine', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-exclamation-octagon'],
+        'INWARD_REVERSAL'      => ['Inward Deleted / Reversed', 'bg-warning-subtle text-warning-emphasis border-warning-subtle', 'bi-arrow-counterclockwise'],
+        'BILL_EDIT_REVERSAL'   => ['Bill Edit Restored', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-pencil-square'],
+        'BILL_DELETE_REVERSAL' => ['Bill Deleted Restored', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-trash'],
+        'STOCK_ADJUSTMENT'     => ['Stock Adjustment', 'bg-primary-subtle text-primary border-primary-subtle', 'bi-sliders'],
+    ];
+    $ledgerSum = $ledgerSummary ?? ['total_added' => 0, 'total_reduced' => 0, 'net_change' => 0, 'entry_count' => 0];
+?>
+<!-- Stock Ledger KPI Summary Strip -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3 col-6">
+        <div class="card border-0 border-start border-success border-4 shadow-sm p-3 h-100">
+            <div class="text-uppercase small fw-semibold text-muted">Total Added (+)</div>
+            <div class="fs-4 fw-bold text-success mt-1">+<?= number_format((float)$ledgerSum['total_added'], 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="card border-0 border-start border-danger border-4 shadow-sm p-3 h-100">
+            <div class="text-uppercase small fw-semibold text-muted">Total Reduced (-)</div>
+            <div class="fs-4 fw-bold text-danger mt-1">-<?= number_format((float)$ledgerSum['total_reduced'], 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="card border-0 border-start border-primary border-4 shadow-sm p-3 h-100">
+            <div class="text-uppercase small fw-semibold text-muted">Net Stock Movement</div>
+            <?php $netMov = (float)$ledgerSum['net_change']; ?>
+            <div class="fs-4 fw-bold <?= $netMov >= 0 ? 'text-primary' : 'text-danger' ?> mt-1">
+                <?= $netMov > 0 ? '+' : '' ?><?= number_format($netMov, 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="card border-0 border-start border-secondary border-4 shadow-sm p-3 h-100">
+            <div class="text-uppercase small fw-semibold text-muted">Ledger Entries</div>
+            <div class="fs-4 fw-bold text-dark mt-1"><?= number_format((int)$ledgerSum['entry_count']) ?></div>
+        </div>
+    </div>
+</div>
+
+<!-- Stock Ledger Filter Bar -->
+<div class="card mb-4 shadow-sm border">
+    <div class="card-body p-3">
+        <form method="GET" action="<?= url('production/inventory') ?>" class="row g-2 align-items-end">
+            <input type="hidden" name="tab" value="ledger">
+            <div class="col-lg-2 col-md-4">
+                <label class="form-label small text-muted fw-semibold mb-1">Movement</label>
+                <select name="tx_flow" class="form-select form-select-sm" style="height: 38px;" onchange="this.form.submit()">
+                    <option value="">All (+ / -)</option>
+                    <option value="IN" <?= ($ledgerFlow ?? '') === 'IN' ? 'selected' : '' ?>>Added (+) Only</option>
+                    <option value="OUT" <?= ($ledgerFlow ?? '') === 'OUT' ? 'selected' : '' ?>>Reduced (-) Only</option>
+                </select>
+            </div>
+            <div class="col-lg-3 col-md-4">
+                <label class="form-label small text-muted fw-semibold mb-1">Product / Variant</label>
+                <select name="variant_id" class="form-select form-select-sm" style="height: 38px;" onchange="this.form.submit()">
+                    <option value="">All Variants</option>
+                    <?php foreach ($ledgerVariantOptions ?? [] as $lv): ?>
+                        <option value="<?= (int)$lv['variant_id'] ?>" <?= (int)($ledgerVariantId ?? 0) === (int)$lv['variant_id'] ? 'selected' : '' ?>>
+                            <?= e($lv['variant_code']) ?> — <?= e($lv['product_name']) ?> (<?= e($lv['size_name']) ?>/<?= e($lv['color_name']) ?>)
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-lg-2 col-md-4">
+                <label class="form-label small text-muted fw-semibold mb-1">Action Type</label>
+                <select name="tx_type" class="form-select form-select-sm" style="height: 38px;" onchange="this.form.submit()">
+                    <option value="">All Actions</option>
+                    <?php foreach ($ledgerTypeOptions ?? [] as $lt): ?>
+                        <?php $lbl = $txLabelMap[$lt][0] ?? ucwords(strtolower(str_replace('_', ' ', $lt))); ?>
+                        <option value="<?= e($lt) ?>" <?= ($ledgerType ?? '') === $lt ? 'selected' : '' ?>><?= e($lbl) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-lg-2 col-md-4">
+                <label class="form-label small text-muted fw-semibold mb-1">From Date</label>
+                <input type="date" name="from_date" class="form-control form-control-sm" style="height: 38px;" value="<?= e($ledgerFromDate ?? '') ?>">
+            </div>
+            <div class="col-lg-2 col-md-4">
+                <label class="form-label small text-muted fw-semibold mb-1">To Date</label>
+                <input type="date" name="to_date" class="form-control form-control-sm" style="height: 38px;" value="<?= e($ledgerToDate ?? '') ?>">
+            </div>
+            <div class="col-lg-1 col-md-4 d-flex gap-1">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1 fw-semibold" style="height: 38px;" title="Apply Filter"><i class="bi bi-filter"></i></button>
+                <a href="<?= url('production/inventory?tab=ledger') ?>" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center justify-content-center" style="height: 38px; width: 38px;" title="Reset"><i class="bi bi-arrow-counterclockwise"></i></a>
+            </div>
+            <div class="col-12 mt-2">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" name="search" class="form-control" placeholder="Search Variant ID, SKU, product name, location, reference notes, staff..." value="<?= e($search ?? '') ?>">
+                    <button type="submit" class="btn btn-outline-primary fw-semibold px-3">Search Ledger</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Stock Ledger Table -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-journal-text me-2 text-primary"></i>Stock Movement Ledger (Additions &amp; Reductions)</h5>
+            <span class="badge bg-light text-dark border rounded-pill px-3 py-1"><?= count($ledgerEntries ?? []) ?> Shown</span>
+        </div>
+        <?php
+            $tabLedgerExportParams = [
+                'tx_flow'     => $ledgerFlow ?? '',
+                'variant_id'  => (int)($ledgerVariantId ?? 0),
+                'tx_type'     => $ledgerType ?? '',
+                'category_id' => (int)($categoryFilter ?? 0),
+                'from_date'   => $ledgerFromDate ?? '',
+                'to_date'     => $ledgerToDate ?? '',
+                'search'      => $search ?? '',
+            ];
+            $tabLedgerExportQs = http_build_query(array_filter($tabLedgerExportParams, static fn($v) => $v !== '' && $v !== 0));
+            $tabLedgerExportBase = url('allmodules/inventory/stock-ledger-export');
+            $tabLedgerCsvUrl = $tabLedgerExportBase . '?format=CSV' . ($tabLedgerExportQs ? '&' . $tabLedgerExportQs : '');
+            $tabLedgerPrintUrl = $tabLedgerExportBase . '?format=PRINT' . ($tabLedgerExportQs ? '&' . $tabLedgerExportQs : '');
+        ?>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <small class="text-muted d-none d-md-inline">Latest 500 stock movements</small>
+            <a href="<?= e($tabLedgerCsvUrl) ?>" class="btn btn-sm btn-outline-success fw-semibold">
+                <i class="bi bi-file-earmark-excel me-1"></i>Export CSV
+            </a>
+            <a href="<?= e($tabLedgerPrintUrl) ?>" target="_blank" class="btn btn-sm btn-outline-primary fw-semibold">
+                <i class="bi bi-printer me-1"></i>Print / PDF
+            </a>
+            <?php if ((function_exists('isSuperAdmin') && isSuperAdmin()) || (function_exists('isAdmin') && isAdmin())): ?>
+                <a href="<?= e($tabLedgerCsvUrl . '&overall=1') ?>" class="btn btn-sm btn-outline-dark fw-semibold" title="Admin Overall Stock Ledger across all concerns">
+                    <i class="bi bi-globe me-1"></i>Overall CSV
+                </a>
+            <?php endif; ?>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date &amp; Time</th>
+                        <th>Product &amp; Variant</th>
+                        <th>Action / Reason</th>
+                        <th>Location &amp; State</th>
+                        <th class="text-end text-success">Added (+)</th>
+                        <th class="text-end text-danger">Reduced (-)</th>
+                        <th class="text-end">Balance After</th>
+                        <th>Reference &amp; Staff</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($ledgerEntries)): ?>
+                        <tr>
+                            <td colspan="8" class="text-center py-5 text-muted">
+                                <i class="bi bi-journal-x fs-2 d-block mb-2"></i> No stock ledger transactions match the selected filters.
+                            </td>
+                        </tr>
+                    <?php else: ?>
+                        <?php foreach ($ledgerEntries as $le): ?>
+                            <?php
+                                $qtyVal = (float)($le['quantity'] ?? 0);
+                                $isAddition = $qtyVal > 0;
+                                $absQty = abs($qtyVal);
+                                $tType = strtoupper((string)($le['transaction_type'] ?? ''));
+                                $meta = $txLabelMap[$tType] ?? [ucwords(strtolower(str_replace('_', ' ', $tType))), $isAddition ? 'bg-success-subtle text-success border-success-subtle' : 'bg-danger-subtle text-danger border-danger-subtle', $isAddition ? 'bi-plus-circle' : 'bi-dash-circle'];
+                                $refType = (string)($le['reference_type'] ?? '');
+                                $refId = (int)($le['reference_id'] ?? 0);
+                                $refLink = '';
+                                if ($refType === 'production_bills' && $refId > 0) {
+                                    $refLink = url('allmodules/billing/view/' . $refId);
+                                } elseif ($refType === 'production_batches' && $refId > 0) {
+                                    $refLink = url('allmodules/inwards/view/' . $refId);
+                                } elseif ($refType === 'production_outwards') {
+                                    $refLink = url('allmodules/outward');
+                                } elseif ($refType === 'qc_items' && $refId > 0) {
+                                    $refLink = url('allmodules/inventory');
+                                }
+                            ?>
+                            <tr>
+                                <td class="text-nowrap">
+                                    <div class="fw-semibold text-dark small"><?= date('d M Y', strtotime($le['created_at'])) ?></div>
+                                    <small class="text-muted font-monospace"><?= date('h:i A', strtotime($le['created_at'])) ?></small>
+                                </td>
+                                <td>
+                                    <div class="fw-bold text-dark small"><?= e($le['product_name'] ?? 'Product') ?></div>
+                                    <div class="d-flex align-items-center gap-1 flex-wrap mt-1">
+                                        <a href="<?= url('production/inventory?tab=ledger&variant_id=' . (int)$le['variant_id']) ?>" class="badge bg-primary-subtle text-primary border font-monospace text-decoration-none" title="Filter ledger for <?= e($le['variant_code']) ?>">
+                                            <?= e($le['variant_code']) ?>
+                                        </a>
+                                        <small class="text-muted"><?= e($le['size_name'] ?? 'STD') ?> / <?= e($le['color_name'] ?? 'STD') ?></small>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge <?= $meta[1] ?> border px-2 py-1">
+                                        <i class="bi <?= $meta[2] ?> me-1"></i><?= e($meta[0]) ?>
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="small fw-semibold text-dark"><?= e($le['location_name'] ?? $le['location_type']) ?></div>
+                                    <span class="badge bg-light text-secondary border" style="font-size: 10px;"><?= e($le['location_type']) ?> · <?= e($le['stock_state']) ?></span>
+                                </td>
+                                <td class="text-end font-monospace fw-bold text-success">
+                                    <?= $isAddition ? ('+' . rtrim(rtrim(number_format($absQty, 2), '0'), '.')) : '—' ?>
+                                </td>
+                                <td class="text-end font-monospace fw-bold text-danger">
+                                    <?= !$isAddition ? ('-' . rtrim(rtrim(number_format($absQty, 2), '0'), '.')) : '—' ?>
+                                </td>
+                                <td class="text-end font-monospace fw-bold text-dark">
+                                    <?= rtrim(rtrim(number_format((float)($le['balance_after'] ?? 0), 2), '0'), '.') ?> pcs
+                                </td>
+                                <td>
+                                    <?php if ($refType !== '' || $refId > 0): ?>
+                                        <div class="small">
+                                            <?php if ($refLink !== ''): ?>
+                                                <a href="<?= e($refLink) ?>" class="fw-semibold text-primary text-decoration-none font-monospace">
+                                                    <?= e(ucwords(str_replace('_', ' ', $refType))) ?><?= $refId > 0 ? (' #' . $refId) : '' ?>
+                                                </a>
+                                            <?php else: ?>
+                                                <span class="fw-semibold text-dark font-monospace"><?= e(ucwords(str_replace('_', ' ', $refType))) ?><?= $refId > 0 ? (' #' . $refId) : '' ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                    <?php if (!empty($le['notes'])): ?>
+                                        <div class="small text-muted text-truncate" style="max-width: 240px;" title="<?= e($le['notes']) ?>"><?= e($le['notes']) ?></div>
+                                    <?php endif; ?>
+                                    <?php if (!empty($le['user_name'])): ?>
+                                        <div class="text-muted" style="font-size: 11px;"><i class="bi bi-person me-1"></i><?= e($le['user_name']) ?></div>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<?php else: ?>
 
 <!-- Filters & Search Bar (Image 2 style) -->
 <div class="card mb-4 shadow-sm border">
@@ -459,18 +722,28 @@ $inventoryVariantCount = array_sum(array_map(
                     <td class="text-end">
                         <div class="action-btns-group justify-content-end">
                             <?php if (hasPermission('inventory', 'edit') || (function_exists('isAdmin') && isAdmin())): ?>
+                                <?php
+                                    $rowSourceType = !empty($batch['is_inward']) ? 'inward' : (!empty($batch['is_supply']) ? 'supply' : 'qc');
+                                    $rowSourceId = !empty($batch['is_inward'])
+                                        ? (int)($batch['production_batch_id'] ?? $batch['qc_batch_id'])
+                                        : (!empty($batch['is_supply']) ? (int)$batch['supply_item_id'] : (int)$batch['qc_batch_id']);
+                                ?>
                                 <button type="button" 
                                         class="btn btn-outline-success btn-action-icon" 
-                                        title="Edit Batch / Variant Price"
+                                        title="Edit Product Name, Stock Qty (+/-) &amp; Prices"
                                         onclick='openEditPriceModal(<?= json_encode([
-                                            'variant_id'   => $allVariantIdsStr ?: $primaryVariantId,
-                                            'sku'          => $firstVariantCode,
-                                            'product_name' => (string)$batch['product_name'] . " (Batch #" . $batch['qc_batch_id'] . ")",
-                                            'cost_price'   => $firstCost,
-                                            'selling_price'=> $minPrice,
-                                            'mrp'          => $minMrp,
-                                            'remaining_qty'=> $totalInStock,
-                                            'variants'     => array_values(array_map(static fn($bv) => [
+                                            'variant_id'       => $allVariantIdsStr ?: $primaryVariantId,
+                                            'sku'              => $firstVariantCode,
+                                            'product_name'     => (string)$batch['product_name'] . " (Batch #" . $batch['qc_batch_id'] . ")",
+                                            'raw_product_name' => (string)$batch['product_name'],
+                                            'category_name'    => (string)($batch['category_name'] ?? 'General'),
+                                            'source_type'      => $rowSourceType,
+                                            'source_id'        => $rowSourceId,
+                                            'cost_price'       => $firstCost,
+                                            'selling_price'    => $minPrice,
+                                            'mrp'              => $minMrp,
+                                            'remaining_qty'    => $totalInStock,
+                                            'variants'         => array_values(array_map(static fn($bv) => [
                                                 'variant_id'    => (int)($bv['variant_id'] ?? 0),
                                                 'sku'           => (string)($bv['sku'] ?? ($bv['variant_code'] ?? '')),
                                                 'size_name'     => (string)($bv['size_name'] ?? 'STD'),
@@ -485,6 +758,26 @@ $inventoryVariantCount = array_sum(array_map(
                                 </button>
                             <?php endif; ?>
 
+                            <?php
+                                $rowProductId = (int)($batch['product_id'] ?? ($batchVariants[0]['product_id'] ?? 0));
+                            ?>
+                            <?php if ($rowProductId > 0 || $primaryVariantId > 0): ?>
+                                <button type="button"
+                                        class="btn btn-outline-info btn-action-icon"
+                                        onclick="openProductMonthlyExportModal(<?= $rowProductId ?>, <?= (int)$primaryVariantId ?>)"
+                                        title="Monthly Stock-In &amp; Bill Details Export / Preview">
+                                    <i class="bi bi-file-earmark-bar-graph"></i>
+                                </button>
+                            <?php endif; ?>
+
+                            <?php if ($primaryVariantId > 0): ?>
+                                <button type="button"
+                                        class="btn btn-outline-primary btn-action-icon"
+                                        onclick="openFloatingStockLedger(<?= (int)$primaryVariantId ?>)"
+                                        title="View Stock Ledger (+/- Counts)">
+                                    <i class="bi bi-journal-text"></i>
+                                </button>
+                            <?php endif; ?>
                             <?php if (!empty($batch['is_inward'])): ?>
                                 <a href="<?= url('production/inventory/batch/INW-' . ($batch['production_batch_id'] ?? $batch['qc_batch_id'])) ?>"
                                    class="btn btn-outline-secondary btn-action-icon" title="View Inwarded Batch Stock Ledger & Pieces">
@@ -675,9 +968,10 @@ $inventoryVariantCount = array_sum(array_map(
     </div>
 </div>
 <?php endif; ?>
+<?php endif; ?>
 
 <!-- ========================================== -->
-<!-- MODAL: Edit Product Price (Images 2 & 3)   -->
+<!-- MODAL: Edit Product, Stock & Prices        -->
 <!-- ========================================== -->
 <div class="modal fade" id="editProductPriceModal" tabindex="-1" aria-labelledby="editProductPriceModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -685,24 +979,37 @@ $inventoryVariantCount = array_sum(array_map(
             <div class="modal-header bg-success text-white py-3 px-4 border-0">
                 <div>
                     <h5 class="modal-title fw-bold mb-0" id="editProductPriceModalLabel">
-                        <i class="bi bi-tag-fill me-2"></i>Edit Product Price
+                        <i class="bi bi-pencil-square me-2"></i>Edit Product, Stock &amp; Prices
                     </h5>
                     <small class="opacity-75 font-monospace" id="modalPriceHeaderSku">SKU: —</small>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
-                <!-- Product Summary Box (Image 3) -->
+                <!-- Product Summary Box -->
                 <div class="p-3 bg-light rounded-3 mb-3 border">
                     <h6 class="fw-bold text-dark mb-1" id="modalPriceProductName">—</h6>
                     <div class="d-flex align-items-center gap-2 flex-wrap mt-2">
                         <span class="badge bg-dark font-monospace" id="modalPriceBadgeSku">—</span>
                         <span class="badge bg-light text-dark border font-monospace" id="modalPriceBadgeCost">Cost: ₹0.00</span>
+                        <span class="badge bg-secondary-subtle text-secondary border" id="modalCategoryReadOnlyBadge"><i class="bi bi-lock-fill me-1"></i>Category: —</span>
                     </div>
                 </div>
 
                 <form id="editProductPriceForm" onsubmit="submitProductPriceEdit(event)">
                     <input type="hidden" id="modalVariantIdsInput" name="variant_ids" value="">
+                    <input type="hidden" id="modalSourceTypeInput" name="source_type" value="">
+                    <input type="hidden" id="modalSourceIdInput" name="source_id" value="0">
+                    <input type="hidden" id="modalAllowRenameInput" name="allow_product_rename" value="0">
+
+                    <!-- Editable Product Name (Single product edit only; Category/Subcategory remain locked) -->
+                    <div class="mb-3" id="modalProductNameEditWrap">
+                        <label for="modalProductNameInput" class="form-label small fw-bold text-uppercase text-muted">
+                            PRODUCT NAME <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" class="form-control fw-semibold" id="modalProductNameInput" name="product_name" maxlength="200" placeholder="Enter product name">
+                        <small class="text-muted d-block mt-1" style="font-size: 0.74rem;">Only the Product Name updates — Category &amp; Subcategory remain unchanged.</small>
+                    </div>
 
                     <!-- Attribute / Variant Selector (shown when batch has multiple attributes) -->
                     <div class="mb-3 d-none" id="modalAttributeSelectorWrap">
@@ -711,30 +1018,40 @@ $inventoryVariantCount = array_sum(array_map(
                         </label>
                         <select id="modalVariantAttributeSelect" class="form-select form-select-sm fw-semibold border-primary-subtle" onchange="onModalVariantAttributeChange()">
                         </select>
-                        <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Choose a single attribute (e.g. Size/Color) to set a different price for it, or keep All Attributes.</small>
+                        <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Choose a single attribute (e.g. Size/Color) to adjust its stock Qty or set a specific price.</small>
                     </div>
 
-                    <!-- Price Inputs (Image 3) -->
-                    <div class="row g-3 mb-3">
-                        <div class="col-sm-6">
-                            <label for="modalMrpInput" class="form-label small fw-bold text-uppercase text-muted">
-                                MAXIMUM RETAIL PRICE (MRP ₹) <span class="text-danger">*</span>
+                    <!-- Price Inputs -->
+                    <div class="row g-2 mb-3">
+                        <div class="col-sm-4">
+                            <label for="modalCostPriceInput" class="form-label small fw-bold text-uppercase text-muted">
+                                COST PRICE (₹)
                             </label>
-                            <div class="input-group">
+                            <div class="input-group input-group-sm">
                                 <span class="input-group-text bg-white fw-bold">₹</span>
-                                <input type="number" step="0.01" min="0.01" class="form-control form-control-lg fw-bold" id="modalMrpInput" name="mrp" required oninput="calculatePriceMargins()">
+                                <input type="number" step="0.01" min="0" class="form-control fw-bold" id="modalCostPriceInput" name="cost_price" oninput="calculatePriceMargins()">
                             </div>
-                            <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Printed sticker / catalog MRP</small>
+                            <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">Cost per pc</small>
                         </div>
-                        <div class="col-sm-6">
-                            <label for="modalSellingPriceInput" class="form-label small fw-bold text-uppercase text-muted">
-                                DISCOUNT PRICE (₹) <span class="text-danger">*</span>
+                        <div class="col-sm-4">
+                            <label for="modalMrpInput" class="form-label small fw-bold text-uppercase text-muted">
+                                MRP (₹) <span class="text-danger">*</span>
                             </label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-white fw-bold text-success">₹</span>
-                                <input type="number" step="0.01" min="0.01" class="form-control form-control-lg fw-bold text-success" id="modalSellingPriceInput" name="selling_price" required oninput="calculatePriceMargins()">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-white fw-bold">₹</span>
+                                <input type="number" step="0.01" min="0.01" class="form-control fw-bold" id="modalMrpInput" name="mrp" required oninput="calculatePriceMargins()">
                             </div>
-                            <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Active retail selling rate at POS</small>
+                            <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">Catalog MRP</small>
+                        </div>
+                        <div class="col-sm-4">
+                            <label for="modalSellingPriceInput" class="form-label small fw-bold text-uppercase text-muted">
+                                DISCOUNT / SELL (₹) <span class="text-danger">*</span>
+                            </label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-white fw-bold text-success">₹</span>
+                                <input type="number" step="0.01" min="0.01" class="form-control fw-bold text-success" id="modalSellingPriceInput" name="selling_price" required oninput="calculatePriceMargins()">
+                            </div>
+                            <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">POS selling rate</small>
                         </div>
                     </div>
 
@@ -742,7 +1059,7 @@ $inventoryVariantCount = array_sum(array_map(
                         <i class="bi bi-exclamation-triangle-fill me-1"></i> MRP must be greater than or equal to the Discount selling price.
                     </div>
 
-                    <!-- Price Dynamics & Margin Box (Image 3) -->
+                    <!-- Price Dynamics & Margin Box -->
                     <div class="p-3 bg-light rounded-3 mb-3 border">
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <span class="small fw-bold text-uppercase text-muted" style="letter-spacing: 0.5px;">PRICE DYNAMICS &amp; MARGIN</span>
@@ -754,7 +1071,7 @@ $inventoryVariantCount = array_sum(array_map(
                         </div>
                     </div>
 
-                    <!-- Safeguard Checkbox: Old QR Code Price Protection (Requested Feature) -->
+                    <!-- Safeguard Checkbox: Old QR Code Price Protection -->
                     <div class="card border-warning-subtle bg-warning bg-opacity-10 mb-3">
                         <div class="card-body p-3">
                             <div class="form-check">
@@ -764,34 +1081,45 @@ $inventoryVariantCount = array_sum(array_map(
                                 </label>
                             </div>
                             <small class="text-muted d-block mt-1 ms-4" style="font-size: 0.76rem;">
-                                If enabled, already tagged/printed QR stickers keep their original stamped price. When scanned at POS, they will retain their printed price. If disabled, scanning the old QR automatically bills at the new price.
+                                If enabled, already tagged/printed QR stickers keep their original stamped price. When scanned at POS, they will retain their printed price.
                             </small>
                         </div>
                     </div>
 
-                    <!-- Stock Reduction Option (Requested Feature) -->
-                    <div class="card border-primary-subtle bg-primary bg-opacity-10 mb-3">
+                    <!-- Stock Quantity Adjustment (Add + or Reduce -, logged to Stock Ledger) -->
+                    <div class="card border-primary-subtle bg-primary bg-opacity-10 mb-3" id="modalStockAdjustCard">
                         <div class="card-body p-3">
                             <div class="form-check mb-1">
                                 <input class="form-check-input" type="checkbox" id="modalEnableStockReduction" onchange="toggleStockReductionFields(this.checked)">
                                 <label class="form-check-label fw-bold text-dark small" for="modalEnableStockReduction">
-                                    <i class="bi bi-dash-circle-fill me-1 text-danger"></i> Reduce In-Stock Quantity (Optional Stock Adjustment)
+                                    <i class="bi bi-plus-slash-minus me-1 text-primary"></i> Adjust Stock Quantity (+ Add / - Reduce in Stock Ledger)
                                 </label>
                             </div>
                             <div id="modalStockReductionContainer" style="display: none;" class="mt-2 pt-2 border-top">
+                                <div class="btn-group btn-group-sm w-100 mb-2" role="group">
+                                    <input type="radio" class="btn-check" name="stock_action" id="stockActionAdd" value="add" checked onchange="updateStockAdjustPreview()">
+                                    <label class="btn btn-outline-success fw-semibold" for="stockActionAdd">
+                                        <i class="bi bi-plus-circle me-1"></i>Add Stock (+)
+                                    </label>
+                                    <input type="radio" class="btn-check" name="stock_action" id="stockActionReduce" value="reduce" onchange="updateStockAdjustPreview()">
+                                    <label class="btn btn-outline-danger fw-semibold" for="stockActionReduce">
+                                        <i class="bi bi-dash-circle me-1"></i>Reduce Stock (-)
+                                    </label>
+                                </div>
                                 <div class="row g-2">
                                     <div class="col-sm-5">
-                                        <label for="modalReduceQtyInput" class="form-label small fw-semibold text-muted mb-1">Deduct Qty (Pcs)</label>
-                                        <input type="number" step="1" min="0" class="form-control form-control-sm" id="modalReduceQtyInput" name="reduce_stock_qty" value="0" placeholder="0">
-                                        <small class="text-muted d-block mt-0.5" id="modalCurrentStockNotice" style="font-size: 0.72rem;">Available: 0 pcs</small>
+                                        <label for="modalReduceQtyInput" class="form-label small fw-semibold text-muted mb-1" id="modalStockQtyLabel">Add Qty (Pcs)</label>
+                                        <input type="number" step="1" min="0" class="form-control form-control-sm fw-bold" id="modalReduceQtyInput" name="stock_adjust_qty" value="0" placeholder="0" oninput="updateStockAdjustPreview()">
+                                        <small class="text-muted d-block mt-1" id="modalCurrentStockNotice" style="font-size: 0.72rem;">Available: 0 pcs</small>
                                     </div>
                                     <div class="col-sm-7">
-                                        <label for="modalReduceReasonSelect" class="form-label small fw-semibold text-muted mb-1">Reduction Reason</label>
-                                        <select class="form-select form-select-sm" id="modalReduceReasonSelect" name="reduce_stock_reason">
+                                        <label for="modalReduceReasonSelect" class="form-label small fw-semibold text-muted mb-1">Reason (Logged in Stock Ledger)</label>
+                                        <select class="form-select form-select-sm" id="modalReduceReasonSelect" name="stock_adjust_reason">
+                                            <option value="New Stock / Physical Count Addition">New Stock / Count Addition</option>
+                                            <option value="Opening Stock Adjustment">Opening Stock Adjustment</option>
+                                            <option value="Inventory Audit Count Correction">Inventory Audit Correction</option>
                                             <option value="Damaged / Quarantined during price revision">Damaged / Quarantined</option>
                                             <option value="Promotional Sample / Giveaway">Promotional Sample</option>
-                                            <option value="Inventory Audit Count Correction">Inventory Audit Correction</option>
-                                            <option value="Defective / Discarded">Defective / Discarded</option>
                                             <option value="Manual Quantity Adjustment">Manual Adjustment</option>
                                         </select>
                                     </div>
@@ -803,14 +1131,14 @@ $inventoryVariantCount = array_sum(array_map(
                     <!-- Revision Notes -->
                     <div class="mb-3">
                         <label for="modalRevisionNotesInput" class="form-label small fw-bold text-uppercase text-muted">REVISION NOTES / REASON (OPTIONAL)</label>
-                        <input type="text" class="form-control" id="modalRevisionNotesInput" name="revision_notes" placeholder="e.g. Bulk price revision, seasonal promotion">
+                        <input type="text" class="form-control" id="modalRevisionNotesInput" name="revision_notes" placeholder="e.g. Stock top-up, product rename, price revision">
                     </div>
 
                     <!-- Footer Buttons -->
                     <div class="d-flex justify-content-end gap-2 pt-2 border-top">
                         <button type="button" class="btn btn-light px-4 border" data-bs-dismiss="modal">Cancel</button>
                         <button type="submit" class="btn btn-success px-4 fw-bold shadow-sm" id="btnApplyPriceChanges">
-                            <i class="bi bi-check-circle-fill me-1"></i> Apply Price Changes
+                            <i class="bi bi-check-circle-fill me-1"></i> Save Changes
                         </button>
                     </div>
                 </form>
@@ -955,6 +1283,34 @@ function clearPriceSelection() {
 
 let currentModalVariantsList = [];
 let currentModalBatchAllIds = '';
+let currentModalBaseStock = 0;
+
+function updateStockAdjustPreview() {
+    const noticeEl = document.getElementById('modalCurrentStockNotice');
+    const qtyLabel = document.getElementById('modalStockQtyLabel');
+    const qtyInput = document.getElementById('modalReduceQtyInput');
+    const isReduce = document.getElementById('stockActionReduce')?.checked;
+    const adjQty = Math.max(0, parseInt(qtyInput?.value || '0', 10) || 0);
+
+    if (qtyLabel) {
+        qtyLabel.textContent = isReduce ? 'Deduct Qty (Pcs)' : 'Add Qty (Pcs)';
+    }
+    if (qtyInput) {
+        if (isReduce) {
+            qtyInput.max = Math.max(0, currentModalBaseStock);
+        } else {
+            qtyInput.removeAttribute('max');
+        }
+    }
+    if (noticeEl) {
+        const nextQty = isReduce
+            ? Math.max(0, currentModalBaseStock - adjQty)
+            : (currentModalBaseStock + adjQty);
+        noticeEl.innerHTML = adjQty > 0
+            ? `Available: <strong>${currentModalBaseStock}</strong> &rarr; New: <strong class="${isReduce ? 'text-danger' : 'text-success'}">${nextQty} pcs</strong>`
+            : `Available in stock: <strong>${currentModalBaseStock} pcs</strong>`;
+    }
+}
 
 function onModalVariantAttributeChange() {
     const sel = document.getElementById('modalVariantAttributeSelect');
@@ -967,17 +1323,20 @@ function onModalVariantAttributeChange() {
         document.getElementById('modalPriceBadgeSku').textContent = match.sku || 'SKU';
         currentModalCostPrice = parseFloat(match.cost_price || 0);
         document.getElementById('modalPriceBadgeCost').textContent = 'Cost: ₹' + currentModalCostPrice.toFixed(2);
+        const costInput = document.getElementById('modalCostPriceInput');
+        if (costInput) costInput.value = currentModalCostPrice > 0 ? currentModalCostPrice.toFixed(2) : '0.00';
         document.getElementById('modalMrpInput').value = match.mrp > 0 ? parseFloat(match.mrp).toFixed(2) : '';
         document.getElementById('modalSellingPriceInput').value = match.selling_price > 0 ? parseFloat(match.selling_price).toFixed(2) : '';
-        const noticeEl = document.getElementById('modalCurrentStockNotice');
-        if (noticeEl) noticeEl.textContent = 'Available in stock: ' + (parseInt(match.remaining_qty || 0, 10)) + ' pcs';
-        const reduceInput = document.getElementById('modalReduceQtyInput');
-        if (reduceInput) reduceInput.max = parseInt(match.remaining_qty || 0, 10);
+        currentModalBaseStock = parseInt(match.remaining_qty || 0, 10);
+        updateStockAdjustPreview();
         calculatePriceMargins();
+    } else if (currentModalVariantsList.length > 0) {
+        currentModalBaseStock = currentModalVariantsList.reduce((acc, v) => acc + parseInt(v.remaining_qty || 0, 10), 0);
+        updateStockAdjustPreview();
     }
 }
 
-// Open modal for a single product (Image 3)
+// Open modal for a single product
 function openEditPriceModal(data) {
     if (!data) return;
     const modalEl = document.getElementById('editProductPriceModal');
@@ -1013,12 +1372,32 @@ function openEditPriceModal(data) {
     }
 
     document.getElementById('modalVariantIdsInput').value = data.variant_id || '';
+    document.getElementById('modalSourceTypeInput').value = data.source_type || '';
+    document.getElementById('modalSourceIdInput').value = data.source_id || '0';
+    document.getElementById('modalAllowRenameInput').value = '1';
+
+    const nameWrap = document.getElementById('modalProductNameEditWrap');
+    const nameInput = document.getElementById('modalProductNameInput');
+    if (nameWrap && nameInput) {
+        nameWrap.classList.remove('d-none');
+        nameInput.value = data.raw_product_name || data.product_name || '';
+        nameInput.disabled = false;
+    }
+
+    const catBadge = document.getElementById('modalCategoryReadOnlyBadge');
+    if (catBadge) {
+        catBadge.innerHTML = `<i class="bi bi-lock-fill me-1"></i>Category: ${data.category_name || 'Locked'}`;
+        catBadge.classList.remove('d-none');
+    }
+
     document.getElementById('modalPriceHeaderSku').textContent = 'SKU: ' + (data.sku || '—');
     document.getElementById('modalPriceProductName').textContent = data.product_name || 'Product';
     document.getElementById('modalPriceBadgeSku').textContent = data.sku || 'SKU';
     
     currentModalCostPrice = parseFloat(data.cost_price || 0);
     document.getElementById('modalPriceBadgeCost').textContent = 'Cost: ₹' + currentModalCostPrice.toFixed(2);
+    const costInput = document.getElementById('modalCostPriceInput');
+    if (costInput) costInput.value = currentModalCostPrice > 0 ? currentModalCostPrice.toFixed(2) : '0.00';
 
     const mrp = parseFloat(data.mrp || 0);
     const sellingPrice = parseFloat(data.selling_price || 0);
@@ -1026,13 +1405,12 @@ function openEditPriceModal(data) {
     document.getElementById('modalSellingPriceInput').value = sellingPrice > 0 ? sellingPrice.toFixed(2) : '';
     document.getElementById('modalRevisionNotesInput').value = '';
 
-    // Stock reduction
-    const stockQty = parseInt(data.remaining_qty || 0, 10);
-    const noticeEl = document.getElementById('modalCurrentStockNotice');
-    if (noticeEl) noticeEl.textContent = 'Available in stock: ' + stockQty + ' pcs';
+    // Stock adjustment
+    currentModalBaseStock = parseInt(data.remaining_qty || 0, 10);
+    const addRadio = document.getElementById('stockActionAdd');
+    if (addRadio) addRadio.checked = true;
     const reduceInput = document.getElementById('modalReduceQtyInput');
     if (reduceInput) {
-        reduceInput.max = stockQty;
         reduceInput.value = '0';
     }
     const reduceCheck = document.getElementById('modalEnableStockReduction');
@@ -1040,6 +1418,7 @@ function openEditPriceModal(data) {
         reduceCheck.checked = false;
         toggleStockReductionFields(false);
     }
+    updateStockAdjustPreview();
 
     calculatePriceMargins();
 
@@ -1059,9 +1438,30 @@ function openBulkPriceModal() {
 
     const variantIds = checked.map(c => c.value);
     document.getElementById('modalVariantIdsInput').value = variantIds.join(',');
+    document.getElementById('modalSourceTypeInput').value = '';
+    document.getElementById('modalSourceIdInput').value = '0';
 
     const first = checked[0];
     const count = checked.length;
+    document.getElementById('modalAllowRenameInput').value = count === 1 ? '1' : '0';
+
+    const nameWrap = document.getElementById('modalProductNameEditWrap');
+    const nameInput = document.getElementById('modalProductNameInput');
+    if (nameWrap && nameInput) {
+        if (count === 1) {
+            nameWrap.classList.remove('d-none');
+            nameInput.value = first.getAttribute('data-product-name') || '';
+            nameInput.disabled = false;
+        } else {
+            nameWrap.classList.add('d-none');
+            nameInput.value = '';
+            nameInput.disabled = true;
+        }
+    }
+
+    const catBadge = document.getElementById('modalCategoryReadOnlyBadge');
+    if (catBadge) catBadge.classList.add('d-none');
+
     document.getElementById('modalPriceHeaderSku').textContent = count > 1 
         ? `${count} Products Selected` 
         : ('SKU: ' + (first.getAttribute('data-sku') || '—'));
@@ -1074,6 +1474,8 @@ function openBulkPriceModal() {
 
     currentModalCostPrice = parseFloat(first.getAttribute('data-cost-price') || 0);
     document.getElementById('modalPriceBadgeCost').textContent = 'Cost: ₹' + currentModalCostPrice.toFixed(2);
+    const costInput = document.getElementById('modalCostPriceInput');
+    if (costInput) costInput.value = currentModalCostPrice > 0 ? currentModalCostPrice.toFixed(2) : '0.00';
 
     const mrp = parseFloat(first.getAttribute('data-mrp') || 0);
     const sellingPrice = parseFloat(first.getAttribute('data-selling-price') || 0);
@@ -1081,12 +1483,11 @@ function openBulkPriceModal() {
     document.getElementById('modalSellingPriceInput').value = sellingPrice > 0 ? sellingPrice.toFixed(2) : '';
     document.getElementById('modalRevisionNotesInput').value = '';
 
-    const totalStock = checked.reduce((acc, c) => acc + parseInt(c.getAttribute('data-stock') || 0, 10), 0);
-    const noticeEl = document.getElementById('modalCurrentStockNotice');
-    if (noticeEl) noticeEl.textContent = 'Total selected in stock: ' + totalStock + ' pcs';
+    currentModalBaseStock = checked.reduce((acc, c) => acc + parseInt(c.getAttribute('data-stock') || 0, 10), 0);
+    const addRadio = document.getElementById('stockActionAdd');
+    if (addRadio) addRadio.checked = true;
     const reduceInput = document.getElementById('modalReduceQtyInput');
     if (reduceInput) {
-        reduceInput.max = totalStock;
         reduceInput.value = '0';
     }
     const reduceCheck = document.getElementById('modalEnableStockReduction');
@@ -1094,6 +1495,7 @@ function openBulkPriceModal() {
         reduceCheck.checked = false;
         toggleStockReductionFields(false);
     }
+    updateStockAdjustPreview();
 
     calculatePriceMargins();
 
@@ -1105,18 +1507,26 @@ function openBulkPriceModal() {
 
 function toggleStockReductionFields(checked) {
     const container = document.getElementById('modalStockReductionContainer');
+    const qtyInput = document.getElementById('modalReduceQtyInput');
     if (container) {
         container.style.display = checked ? 'block' : 'none';
     }
+    if (!checked && qtyInput) {
+        qtyInput.value = '0';
+        updateStockAdjustPreview();
+    }
 }
 
-// Live calculation of markup and discount percentage (Image 3)
+// Live calculation of markup and discount percentage
 function calculatePriceMargins() {
+    const costInput = document.getElementById('modalCostPriceInput');
     const mrpInput = document.getElementById('modalMrpInput');
     const sellingInput = document.getElementById('modalSellingPriceInput');
     const mrp = parseFloat(mrpInput.value || 0);
     const selling = parseFloat(sellingInput.value || 0);
-    const cost = currentModalCostPrice;
+    const cost = costInput && costInput.value !== '' ? (parseFloat(costInput.value) || 0) : currentModalCostPrice;
+    const costBadge = document.getElementById('modalPriceBadgeCost');
+    if (costBadge) costBadge.textContent = 'Cost: ₹' + cost.toFixed(2);
 
     const validationMsg = document.getElementById('modalPriceValidationMessage');
     const isInvalid = selling > 0 && mrp > 0 && mrp < selling;
@@ -1163,6 +1573,11 @@ function submitProductPriceEdit(e) {
 
     const form = document.getElementById('editProductPriceForm');
     const formData = new FormData(form);
+    const stockAdjCheck = document.getElementById('modalEnableStockReduction');
+    if (!stockAdjCheck || !stockAdjCheck.checked) {
+        formData.set('stock_adjust_qty', '0');
+        formData.set('stock_action', '');
+    }
 
     fetch('<?= url('production/inventory/update-price') ?>', {
         method: 'POST',
@@ -1175,7 +1590,7 @@ function submitProductPriceEdit(e) {
     .then(data => {
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Apply Price Changes';
+            btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Save Changes';
         }
 
         if (data.success) {
@@ -1228,8 +1643,8 @@ function submitProductPriceEdit(e) {
                 <div class="d-flex align-items-center">
                     <i class="bi bi-check-circle-fill fs-4 me-2 text-success"></i>
                     <div>
-                        <strong>Price Updated!</strong>
-                        <div class="small">${data.message || 'Product prices and stock updated successfully.'}</div>
+                        <strong>Updated!</strong>
+                        <div class="small">${data.message || 'Product name, stock, and prices updated successfully.'}</div>
                         ${data.dont_affect_old_qr ? '<div class="small text-muted mt-1"><i class="bi bi-shield-check me-1"></i>Existing printed QR stickers will retain their original price.</div>' : ''}
                     </div>
                 </div>
@@ -1246,7 +1661,7 @@ function submitProductPriceEdit(e) {
     .catch(err => {
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Apply Price Changes';
+            btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Save Changes';
         }
         alert('An error occurred while saving price changes: ' + err.message);
     });
@@ -1464,5 +1879,857 @@ function confirmDeleteInventoryRow(btn, label) {
     } else if (confirm(msg)) {
         form.submit();
     }
+}
+</script>
+
+<!-- ========================================== -->
+<!-- FLOATING MODAL: Stock Ledger (+/-)         -->
+<!-- ========================================== -->
+<div class="modal fade" id="floatingStockLedgerModal" tabindex="-1" aria-labelledby="floatingStockLedgerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white py-3 px-4 border-0">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="floatingStockLedgerModalLabel">
+                        <i class="bi bi-journal-text me-2 text-info"></i>Stock Ledger (Added &amp; Reduced Counts)
+                    </h5>
+                    <small class="text-white-50">Live audit log of every stock addition (+), sale/outward reduction (-), damage &amp; adjustment</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close" onclick="closeFloatingStockLedger()"></button>
+            </div>
+            <div class="modal-body p-4 bg-light">
+                <!-- Floating Summary Strip -->
+                <div class="row g-2 mb-3">
+                    <div class="col-md-3 col-6">
+                        <div class="card border-0 border-start border-success border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Total Added (+)</div>
+                            <div class="fs-5 fw-bold text-success font-monospace" id="flLedgerAdded">+0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <div class="card border-0 border-start border-danger border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Total Reduced (-)</div>
+                            <div class="fs-5 fw-bold text-danger font-monospace" id="flLedgerReduced">-0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <div class="card border-0 border-start border-primary border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Net Movement</div>
+                            <div class="fs-5 fw-bold text-primary font-monospace" id="flLedgerNet">0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <div class="card border-0 border-start border-secondary border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Entries</div>
+                            <div class="fs-5 fw-bold text-dark font-monospace" id="flLedgerCount">0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Floating Filters -->
+                <div class="card border shadow-xs mb-3">
+                    <div class="card-body p-2 px-3">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-2 col-6">
+                                <label class="form-label small text-muted fw-semibold mb-1">Movement</label>
+                                <select id="flLedgerFlow" class="form-select form-select-sm" onchange="loadFloatingStockLedger()">
+                                    <option value="">All (+ / -)</option>
+                                    <option value="IN">Added (+) Only</option>
+                                    <option value="OUT">Reduced (-) Only</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3 col-6">
+                                <label class="form-label small text-muted fw-semibold mb-1">Product / Variant</label>
+                                <select id="flLedgerVariant" class="form-select form-select-sm" onchange="loadFloatingStockLedger()">
+                                    <option value="0">All Variants</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <label class="form-label small text-muted fw-semibold mb-1">Action Type</label>
+                                <select id="flLedgerType" class="form-select form-select-sm" onchange="loadFloatingStockLedger()">
+                                    <option value="">All Actions</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <label class="form-label small text-muted fw-semibold mb-1">From Date</label>
+                                <input type="date" id="flLedgerFromDate" class="form-control form-control-sm" onchange="loadFloatingStockLedger()">
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <label class="form-label small text-muted fw-semibold mb-1">To Date</label>
+                                <input type="date" id="flLedgerToDate" class="form-control form-control-sm" onchange="loadFloatingStockLedger()">
+                            </div>
+                            <div class="col-md-1 col-6 d-flex gap-1">
+                                <button type="button" class="btn btn-outline-secondary btn-sm w-100" onclick="resetFloatingStockLedgerFilters()" title="Reset Filters">
+                                    <i class="bi bi-arrow-counterclockwise"></i>
+                                </button>
+                            </div>
+                            <div class="col-12 mt-1">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" id="flLedgerSearch" class="form-control" placeholder="Search Variant ID (e.g. V0009), SKU, product name, location, notes, staff..." autocomplete="off">
+                                    <button type="button" class="btn btn-primary fw-semibold px-3" onclick="loadFloatingStockLedger()">Filter</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Floating Ledger Table -->
+                <div class="card border shadow-xs">
+                    <div class="table-responsive" style="max-height: 430px;">
+                        <table class="table table-hover align-middle mb-0 table-sm">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th class="ps-3 py-2">Date &amp; Time</th>
+                                    <th>Product &amp; Variant</th>
+                                    <th>Action / Reason</th>
+                                    <th>Location &amp; State</th>
+                                    <th class="text-end text-success">Added (+)</th>
+                                    <th class="text-end text-danger">Reduced (-)</th>
+                                    <th class="text-end">Balance After</th>
+                                    <th class="pe-3">Reference &amp; Staff</th>
+                                </tr>
+                            </thead>
+                            <tbody id="flLedgerTableBody">
+                                <tr>
+                                    <td colspan="8" class="text-center py-5 text-muted">
+                                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div> Loading stock ledger...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white py-2.5 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    <small class="text-muted" id="flLedgerScopeNote">Showing latest 500 stock movements in active concern</small>
+                    <?php if ((function_exists('isSuperAdmin') && isSuperAdmin()) || (function_exists('isAdmin') && isAdmin())): ?>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input cursor-pointer" type="checkbox" id="flLedgerOverall" onchange="loadFloatingStockLedger()">
+                            <label class="form-check-label small fw-semibold cursor-pointer text-dark" for="flLedgerOverall">Admin Overall (All Concerns)</label>
+                        </div>
+                    <?php endif; ?>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-success fw-semibold" onclick="exportFloatingStockLedger('CSV')">
+                        <i class="bi bi-file-earmark-excel-fill me-1"></i>Export CSV
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" onclick="exportFloatingStockLedger('PRINT')">
+                        <i class="bi bi-printer-fill me-1"></i>Print / Save PDF
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary px-3 fw-semibold" data-bs-dismiss="modal" onclick="closeFloatingStockLedger()">
+                        <i class="bi bi-x-circle me-1"></i>Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let floatingStockLedgerModalInstance = null;
+let floatingLedgerSearchTimer = null;
+
+const FL_TX_LABEL_MAP = {
+    'PRODUCTION_RECEIPT':   ['Warehouse Inward', 'bg-success-subtle text-success border-success-subtle', 'bi-box-arrow-in-down'],
+    'PRODUCTION_SALE':      ['POS Bill Sale', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-receipt'],
+    'OUTWARD_DISPATCH':     ['Outward Dispatch', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-truck'],
+    'OUTWARD_CANCEL':       ['Outward Cancelled', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-arrow-counterclockwise'],
+    'QC_INSPECTION_PASSED': ['QC / Stock Added', 'bg-success-subtle text-success border-success-subtle', 'bi-patch-check'],
+    'PURCHASE_RECEIPT':     ['Purchase / Mapping Added', 'bg-success-subtle text-success border-success-subtle', 'bi-bag-plus'],
+    'PURCHASE_GRN':         ['Purchase GRN Added', 'bg-success-subtle text-success border-success-subtle', 'bi-bag-plus'],
+    'RETURN_RESTOCK':       ['Customer Return Restock', 'bg-success-subtle text-success border-success-subtle', 'bi-arrow-return-left'],
+    'RETURN_DAMAGED':       ['Return Damaged', 'bg-warning-subtle text-warning-emphasis border-warning-subtle', 'bi-exclamation-triangle'],
+    'DAMAGE_QUARANTINE':    ['Damage Quarantine', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-exclamation-octagon'],
+    'INWARD_REVERSAL':      ['Inward Reversed', 'bg-warning-subtle text-warning-emphasis border-warning-subtle', 'bi-arrow-counterclockwise'],
+    'BILL_EDIT_REVERSAL':   ['Bill Edit Restored', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-pencil-square'],
+    'BILL_DELETE_REVERSAL': ['Bill Deleted Restored', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-trash'],
+    'STOCK_ADJUSTMENT':     ['Stock Adjustment', 'bg-primary-subtle text-primary border-primary-subtle', 'bi-sliders'],
+    'INVENTORY_ADJUSTMENT': ['Inventory Adjustment', 'bg-primary-subtle text-primary border-primary-subtle', 'bi-sliders']
+};
+
+function flEscapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function flFormatQty(num) {
+    const val = parseFloat(num || 0);
+    if (!Number.isFinite(val)) return '0';
+    return Number.isInteger(val) ? val.toLocaleString() : parseFloat(val.toFixed(2)).toLocaleString();
+}
+
+function openFloatingStockLedger(variantId = 0) {
+    const modalEl = document.getElementById('floatingStockLedgerModal');
+    if (!modalEl) return;
+
+    const varSel = document.getElementById('flLedgerVariant');
+    if (varSel) {
+        if (variantId > 0) {
+            if (!Array.from(varSel.options).some(o => Number(o.value) === Number(variantId))) {
+                const tmpOpt = document.createElement('option');
+                tmpOpt.value = String(variantId);
+                tmpOpt.textContent = 'Variant #' + variantId;
+                varSel.appendChild(tmpOpt);
+            }
+            varSel.value = String(variantId);
+        } else {
+            varSel.value = '0';
+        }
+    }
+
+    if (!floatingStockLedgerModalInstance && window.bootstrap && window.bootstrap.Modal) {
+        floatingStockLedgerModalInstance = new bootstrap.Modal(modalEl);
+    }
+    if (floatingStockLedgerModalInstance) {
+        floatingStockLedgerModalInstance.show();
+    }
+    loadFloatingStockLedger();
+}
+
+function closeFloatingStockLedger() {
+    if (floatingStockLedgerModalInstance) {
+        floatingStockLedgerModalInstance.hide();
+    }
+}
+
+function resetFloatingStockLedgerFilters() {
+    const flowEl = document.getElementById('flLedgerFlow');
+    const varEl = document.getElementById('flLedgerVariant');
+    const typeEl = document.getElementById('flLedgerType');
+    const fromEl = document.getElementById('flLedgerFromDate');
+    const toEl = document.getElementById('flLedgerToDate');
+    const searchEl = document.getElementById('flLedgerSearch');
+    if (flowEl) flowEl.value = '';
+    if (varEl) varEl.value = '0';
+    if (typeEl) typeEl.value = '';
+    if (fromEl) fromEl.value = '';
+    if (toEl) toEl.value = '';
+    if (searchEl) searchEl.value = '';
+    loadFloatingStockLedger();
+}
+
+function getFloatingStockLedgerFilterParams() {
+    const overallEl = document.getElementById('flLedgerOverall');
+    return new URLSearchParams({
+        tx_flow: document.getElementById('flLedgerFlow')?.value || '',
+        variant_id: document.getElementById('flLedgerVariant')?.value || '0',
+        tx_type: document.getElementById('flLedgerType')?.value || '',
+        from_date: document.getElementById('flLedgerFromDate')?.value || '',
+        to_date: document.getElementById('flLedgerToDate')?.value || '',
+        search: (document.getElementById('flLedgerSearch')?.value || '').trim(),
+        overall: (overallEl && overallEl.checked) ? '1' : '0'
+    });
+}
+
+function exportFloatingStockLedger(format = 'CSV') {
+    const params = getFloatingStockLedgerFilterParams();
+    params.set('format', format === 'PRINT' ? 'PRINT' : 'CSV');
+    const url = `<?= url('allmodules/inventory/stock-ledger-export') ?>?${params.toString()}`;
+    if (format === 'PRINT') {
+        window.open(url, '_blank');
+    } else {
+        window.location.href = url;
+    }
+}
+
+function loadFloatingStockLedger() {
+    const tbody = document.getElementById('flLedgerTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div> Loading stock ledger...</td></tr>`;
+
+    const params = getFloatingStockLedgerFilterParams();
+    const scopeNote = document.getElementById('flLedgerScopeNote');
+    if (scopeNote) {
+        scopeNote.textContent = params.get('overall') === '1'
+            ? 'Showing latest 500 overall movements across ALL concerns (exports include all rows)'
+            : 'Showing latest 500 stock movements in active concern (exports include all rows)';
+    }
+
+    fetch(`<?= url('api/allmodules/inventory/stock-ledger') ?>?${params.toString()}`)
+        .then(r => r.json())
+        .then(res => {
+            const payload = (res && res.data) ? res.data : {};
+            const summary = payload.summary || {};
+            const entries = Array.isArray(payload.entries) ? payload.entries : [];
+            const variantOpts = Array.isArray(payload.variant_options) ? payload.variant_options : [];
+            const typeOpts = Array.isArray(payload.type_options) ? payload.type_options : [];
+
+            // Populate dropdowns preserving current selection
+            const varSel = document.getElementById('flLedgerVariant');
+            if (varSel && variantOpts.length > 0) {
+                const curVar = varSel.value || '0';
+                varSel.innerHTML = '<option value="0">All Variants</option>';
+                variantOpts.forEach(vo => {
+                    const opt = document.createElement('option');
+                    opt.value = String(vo.variant_id);
+                    opt.textContent = `${vo.variant_code} — ${vo.product_name} (${vo.size_name}/${vo.color_name})`;
+                    varSel.appendChild(opt);
+                });
+                varSel.value = curVar;
+            }
+
+            const typeSel = document.getElementById('flLedgerType');
+            if (typeSel && typeOpts.length > 0) {
+                const curType = typeSel.value || '';
+                typeSel.innerHTML = '<option value="">All Actions</option>';
+                typeOpts.forEach(lt => {
+                    const meta = FL_TX_LABEL_MAP[String(lt).toUpperCase()];
+                    const opt = document.createElement('option');
+                    opt.value = lt;
+                    opt.textContent = meta ? meta[0] : String(lt).replace(/_/g, ' ');
+                    typeSel.appendChild(opt);
+                });
+                typeSel.value = curType;
+            }
+
+            // Update KPI strip
+            const added = parseFloat(summary.total_added || 0);
+            const reduced = parseFloat(summary.total_reduced || 0);
+            const net = parseFloat(summary.net_change || 0);
+            document.getElementById('flLedgerAdded').textContent = '+' + flFormatQty(added) + ' pcs';
+            document.getElementById('flLedgerReduced').textContent = '-' + flFormatQty(reduced) + ' pcs';
+            const netEl = document.getElementById('flLedgerNet');
+            netEl.textContent = (net > 0 ? '+' : '') + flFormatQty(net) + ' pcs';
+            netEl.className = 'fs-5 fw-bold font-monospace ' + (net >= 0 ? 'text-primary' : 'text-danger');
+            document.getElementById('flLedgerCount').textContent = parseInt(summary.entry_count || 0, 10).toLocaleString();
+
+            if (!entries.length) {
+                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-5 text-muted"><i class="bi bi-journal-x fs-2 d-block mb-2"></i> No stock ledger transactions match the selected filters.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = entries.map(le => {
+                const q = parseFloat(le.quantity || 0);
+                const isAdd = q > 0;
+                const absQ = Math.abs(q);
+                const tKey = String(le.transaction_type || '').toUpperCase();
+                const meta = FL_TX_LABEL_MAP[tKey] || [
+                    tKey.replace(/_/g, ' '),
+                    isAdd ? 'bg-success-subtle text-success border-success-subtle' : 'bg-danger-subtle text-danger border-danger-subtle',
+                    isAdd ? 'bi-plus-circle' : 'bi-dash-circle'
+                ];
+                const refType = String(le.reference_type || '');
+                const refId = parseInt(le.reference_id || 0, 10);
+                let refUrl = '';
+                if (refType === 'production_bills' && refId > 0) refUrl = `<?= url('allmodules/billing/view/') ?>${refId}`;
+                else if (refType === 'production_batches' && refId > 0) refUrl = `<?= url('allmodules/inwards/view/') ?>${refId}`;
+                else if (refType === 'production_outwards') refUrl = `<?= url('allmodules/outward') ?>`;
+
+                const refLabel = (refType ? refType.replace(/_/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase()) : '') + (refId > 0 ? ` #${refId}` : '');
+                const dt = le.created_at ? new Date(String(le.created_at).replace(' ', 'T')) : null;
+                const dateStr = dt && !isNaN(dt) ? dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : flEscapeHtml(le.created_at || '');
+                const timeStr = dt && !isNaN(dt) ? dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+
+                return `
+                    <tr>
+                        <td class="ps-3 text-nowrap">
+                            <div class="fw-semibold text-dark small">${dateStr}</div>
+                            <small class="text-muted font-monospace">${timeStr}</small>
+                        </td>
+                        <td>
+                            <div class="fw-bold text-dark small">${flEscapeHtml(le.product_name || 'Product')}</div>
+                            <div class="d-flex align-items-center gap-1 flex-wrap mt-0.5">
+                                <button type="button" class="badge bg-primary-subtle text-primary border font-monospace" onclick="openFloatingStockLedger(${parseInt(le.variant_id || 0, 10)})" title="Filter for ${flEscapeHtml(le.variant_code)}">${flEscapeHtml(le.variant_code)}</button>
+                                <small class="text-muted">${flEscapeHtml(le.size_name || 'STD')} / ${flEscapeHtml(le.color_name || 'STD')}</small>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge ${meta[1]} border px-2 py-1"><i class="bi ${meta[2]} me-1"></i>${flEscapeHtml(meta[0])}</span>
+                        </td>
+                        <td>
+                            <div class="small fw-semibold text-dark">${flEscapeHtml(le.location_name || le.location_type || '')}</div>
+                            <span class="badge bg-light text-secondary border" style="font-size: 10px;">${flEscapeHtml(le.location_type || '')} · ${flEscapeHtml(le.stock_state || '')}</span>
+                        </td>
+                        <td class="text-end font-monospace fw-bold text-success">${isAdd ? '+' + flFormatQty(absQ) : '—'}</td>
+                        <td class="text-end font-monospace fw-bold text-danger">${!isAdd ? '-' + flFormatQty(absQ) : '—'}</td>
+                        <td class="text-end font-monospace fw-bold text-dark">${flFormatQty(le.balance_after || 0)} pcs</td>
+                        <td class="pe-3">
+                            ${refLabel ? `<div class="small">${refUrl ? `<a href="${refUrl}" class="fw-semibold text-primary text-decoration-none font-monospace">${flEscapeHtml(refLabel)}</a>` : `<span class="fw-semibold text-dark font-monospace">${flEscapeHtml(refLabel)}</span>`}</div>` : ''}
+                            ${le.notes ? `<div class="small text-muted text-truncate" style="max-width: 220px;" title="${flEscapeHtml(le.notes)}">${flEscapeHtml(le.notes)}</div>` : ''}
+                            ${le.user_name ? `<div class="text-muted" style="font-size: 11px;"><i class="bi bi-person me-1"></i>${flEscapeHtml(le.user_name)}</div>` : ''}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        })
+        .catch(() => {
+            tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-danger small">Failed to load stock ledger entries. Please try again.</td></tr>`;
+        });
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    const flSearch = document.getElementById('flLedgerSearch');
+    if (flSearch) {
+        flSearch.addEventListener('input', () => {
+            if (floatingLedgerSearchTimer) clearTimeout(floatingLedgerSearchTimer);
+            floatingLedgerSearchTimer = setTimeout(() => loadFloatingStockLedger(), 250);
+        });
+        flSearch.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                loadFloatingStockLedger();
+            }
+        });
+    }
+});
+</script>
+
+<!-- Floating Product Monthly Stock-In & Bill Details Export + Preview Modal -->
+<?php
+$pmeCurMonth = (int)date('n');
+$pmeCurYear  = (int)date('Y');
+$pmeOptions  = $exportProductOptions ?? [];
+?>
+<div class="modal fade" id="productMonthlyExportModal" tabindex="-1" aria-labelledby="productMonthlyExportModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: min(94vw, 1280px);">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-white border-bottom py-3 px-4">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="p-2 rounded-3 bg-success bg-opacity-10 text-success d-inline-flex align-items-center justify-content-center">
+                        <i class="bi bi-file-earmark-bar-graph-fill fs-5"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="productMonthlyExportModalLabel">Product Monthly Export — Stock In &amp; Bill Details</h5>
+                        <div class="small text-muted" id="pmeScopeSubtitle">Select a product and month to preview exact PDF report or download CSV.</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="closeProductMonthlyExportModal()"></button>
+            </div>
+
+            <div class="modal-body p-0 d-flex flex-column" style="background: #f8fafc;">
+                <!-- Controls / Filters Bar -->
+                <div class="p-3 bg-white border-bottom">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-dark mb-1">Particular Product</label>
+                            <select id="pmeProductSelect" class="d-none" onchange="onPmeProductChange(0)">
+                                <?php if (empty($pmeOptions)): ?>
+                                    <option value="">No products available</option>
+                                <?php else: ?>
+                                    <?php foreach ($pmeOptions as $po): ?>
+                                        <option value="<?= (int)$po['product_id'] ?>">
+                                            <?= e($po['product_name']) ?><?= !empty($po['product_code']) ? ' (' . e($po['product_code']) . ')' : '' ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </select>
+                            <div class="dropdown position-relative pme-searchable-dropdown" id="pmeProductDropdown">
+                                <button type="button" id="pmeProductDropdownBtn" class="form-select form-select-sm fw-semibold text-start text-truncate" onclick="togglePmeDropdown('pmeProductDropdown', event)" aria-expanded="false">
+                                    <?= empty($pmeOptions) ? 'No products available' : e($pmeOptions[0]['product_name'] . (!empty($pmeOptions[0]['product_code']) ? ' (' . $pmeOptions[0]['product_code'] . ')' : '')) ?>
+                                </button>
+                                <div class="dropdown-menu shadow-lg p-2 w-100 pme-dd-menu" style="position: absolute; top: 100%; left: 0; z-index: 2600; margin-top: 2px; min-width: 280px;">
+                                    <div class="input-group input-group-sm mb-2">
+                                        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                        <input type="text" class="form-control border-start-0 pme-dd-search" id="pmeProductSearchInput" placeholder="Search product name, code, or variant ID..." autocomplete="off" oninput="filterPmeDropdownOptions('pmeProductDropdown', this.value)">
+                                    </div>
+                                    <div class="list-group list-group-flush pme-dd-options" id="pmeProductOptionsList" style="max-height: 240px; overflow-y: auto;">
+                                        <?php if (empty($pmeOptions)): ?>
+                                            <div class="text-center text-muted small py-2">No products available</div>
+                                        <?php else: ?>
+                                            <?php foreach ($pmeOptions as $pIdx => $po):
+                                                $pLabel = $po['product_name'] . (!empty($po['product_code']) ? ' (' . $po['product_code'] . ')' : '');
+                                                $varSearchParts = array_map(static fn($v) => ($v['variant_code'] ?? '') . ' ' . ($v['size_name'] ?? '') . ' ' . ($v['color_name'] ?? ''), $po['variants'] ?? []);
+                                                $pSearch = strtolower($pLabel . ' ' . implode(' ', $varSearchParts));
+                                            ?>
+                                                <button type="button"
+                                                        class="list-group-item list-group-item-action py-1.5 px-2 small pme-dd-opt <?= $pIdx === 0 ? 'active fw-semibold' : '' ?>"
+                                                        data-value="<?= (int)$po['product_id'] ?>"
+                                                        data-label="<?= e($pLabel) ?>"
+                                                        data-search="<?= e($pSearch) ?>"
+                                                        onclick='selectPmeProductOption(<?= (int)$po['product_id'] ?>, <?= json_encode($pLabel, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                                    <div class="text-truncate"><?= e($po['product_name']) ?></div>
+                                                    <?php if (!empty($po['product_code'])): ?>
+                                                        <small class="opacity-75 font-monospace"><?= e($po['product_code']) ?></small>
+                                                    <?php endif; ?>
+                                                </button>
+                                            <?php endforeach; ?>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-dark mb-1">Variant (Size / Color)</label>
+                            <select id="pmeVariantSelect" class="d-none">
+                                <option value="0">All Variants of Product</option>
+                            </select>
+                            <div class="dropdown position-relative pme-searchable-dropdown" id="pmeVariantDropdown">
+                                <button type="button" id="pmeVariantDropdownBtn" class="form-select form-select-sm text-start text-truncate" onclick="togglePmeDropdown('pmeVariantDropdown', event)" aria-expanded="false">
+                                    All Variants of Product
+                                </button>
+                                <div class="dropdown-menu shadow-lg p-2 w-100 pme-dd-menu" style="position: absolute; top: 100%; left: 0; z-index: 2600; margin-top: 2px; min-width: 240px;">
+                                    <div class="input-group input-group-sm mb-2">
+                                        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                        <input type="text" class="form-control border-start-0 pme-dd-search" id="pmeVariantSearchInput" placeholder="Search variant ID, size, or color..." autocomplete="off" oninput="filterPmeDropdownOptions('pmeVariantDropdown', this.value)">
+                                    </div>
+                                    <div class="list-group list-group-flush pme-dd-options" id="pmeVariantOptionsList" style="max-height: 220px; overflow-y: auto;"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold text-dark mb-1">Month</label>
+                            <select id="pmeMonthSelect" class="form-select form-select-sm fw-semibold">
+                                <?php for ($m = 1; $m <= 12; $m++): ?>
+                                    <option value="<?= $m ?>" <?= ($m === $pmeCurMonth) ? 'selected' : '' ?>>
+                                        <?= date('F', mktime(0, 0, 0, $m, 1)) ?>
+                                    </option>
+                                <?php endfor; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label small fw-bold text-dark mb-1">Year</label>
+                            <select id="pmeYearSelect" class="form-select form-select-sm fw-semibold">
+                                <?php for ($y = $pmeCurYear - 3; $y <= $pmeCurYear + 2; $y++): ?>
+                                    <option value="<?= $y ?>" <?= ($y === $pmeCurYear) ? 'selected' : '' ?>><?= $y ?></option>
+                                <?php endfor; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-2 d-flex gap-1">
+                            <button type="button" class="btn btn-primary btn-sm fw-semibold flex-grow-1" onclick="loadProductMonthlyPreview()" title="Preview exact Stock-In and Bill Details for selected product & month">
+                                <i class="bi bi-eye-fill me-1"></i> Preview
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Exact PDF Preview Iframe Stage -->
+                <div class="position-relative flex-grow-1" style="min-height: 62vh;">
+                    <div id="pmePreviewLoading" class="position-absolute top-0 start-0 w-100 h-100 d-none flex-column align-items-center justify-content-center bg-white bg-opacity-75" style="z-index: 5;">
+                        <div class="spinner-border text-primary mb-2" role="status"></div>
+                        <div class="small fw-semibold text-dark">Loading monthly stock-in &amp; bill details preview...</div>
+                    </div>
+                    <iframe id="pmePreviewFrame" title="Product Monthly Export Preview" style="width: 100%; height: 64vh; min-height: 520px; border: 0; display: block; background: #f8fafc;"></iframe>
+                </div>
+            </div>
+
+            <div class="modal-footer bg-white border-top py-2.5 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="small text-muted">
+                    <i class="bi bi-info-circle text-primary me-1"></i>Shows Stock-In quantities, ledger entries, and all POS/Direct bills for the selected product and month.
+                </span>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-success fw-semibold" onclick="downloadProductMonthlyCsv()">
+                        <i class="bi bi-file-earmark-excel-fill me-1"></i> Export CSV
+                    </button>
+                    <a href="#" target="_blank" class="btn btn-sm btn-outline-dark fw-semibold" id="pmeOpenTabLink">
+                        <i class="bi bi-box-arrow-up-right me-1"></i> Full Tab
+                    </a>
+                    <button type="button" class="btn btn-sm btn-primary fw-semibold" onclick="printProductMonthlyPreview()">
+                        <i class="bi bi-printer-fill me-1"></i> Print / Save PDF
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary fw-semibold" data-bs-dismiss="modal" onclick="closeProductMonthlyExportModal()">
+                        <i class="bi bi-x-circle me-1"></i> Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const PME_PRODUCT_CATALOG = <?= json_encode(array_values($pmeOptions), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+let pmeModalInstance = null;
+
+function getPmeModal() {
+    const el = document.getElementById('productMonthlyExportModal');
+    if (!el || typeof bootstrap === 'undefined' || !bootstrap.Modal) return null;
+    if (!pmeModalInstance) {
+        pmeModalInstance = bootstrap.Modal.getOrCreateInstance(el);
+        el.addEventListener('hidden.bs.modal', () => {
+            const frame = document.getElementById('pmePreviewFrame');
+            if (frame) frame.removeAttribute('src');
+        });
+    }
+    return pmeModalInstance;
+}
+
+function pmeEscapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+}
+
+function findProductByVariantId(variantId) {
+    const vNum = parseInt(variantId || 0, 10);
+    if (!vNum) return null;
+    for (const p of PME_PRODUCT_CATALOG) {
+        if ((p.variants || []).some(v => parseInt(v.variant_id || 0, 10) === vNum)) {
+            return p;
+        }
+    }
+    return null;
+}
+
+function closeAllPmeDropdowns(exceptId = '') {
+    document.querySelectorAll('.pme-searchable-dropdown').forEach(dd => {
+        if (exceptId && dd.id === exceptId) return;
+        const menu = dd.querySelector('.pme-dd-menu');
+        const btn = dd.querySelector('button[aria-expanded]');
+        if (menu) menu.classList.remove('show');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    });
+}
+
+function togglePmeDropdown(dropdownId, evt) {
+    if (evt) evt.stopPropagation();
+    const dd = document.getElementById(dropdownId);
+    if (!dd) return;
+    const menu = dd.querySelector('.pme-dd-menu');
+    const btn = dd.querySelector('button[aria-expanded]');
+    const willOpen = menu ? !menu.classList.contains('show') : false;
+    closeAllPmeDropdowns(willOpen ? dropdownId : '');
+    if (menu) menu.classList.toggle('show', willOpen);
+    if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    if (willOpen) {
+        const searchInput = dd.querySelector('.pme-dd-search');
+        if (searchInput) {
+            searchInput.value = '';
+            filterPmeDropdownOptions(dropdownId, '');
+            setTimeout(() => searchInput.focus(), 20);
+        }
+    }
+}
+
+function filterPmeDropdownOptions(dropdownId, query) {
+    const dd = document.getElementById(dropdownId);
+    if (!dd) return;
+    const q = String(query || '').trim().toLowerCase();
+    dd.querySelectorAll('.pme-dd-opt').forEach(opt => {
+        const hay = (opt.getAttribute('data-search') || opt.textContent || '').toLowerCase();
+        opt.classList.toggle('d-none', q !== '' && !hay.includes(q));
+    });
+}
+
+function syncPmeProductDropdownUI(productId) {
+    const prodSel = document.getElementById('pmeProductSelect');
+    const ddBtn = document.getElementById('pmeProductDropdownBtn');
+    const list = document.getElementById('pmeProductOptionsList');
+    if (!prodSel) return;
+    const targetVal = String(productId || prodSel.value || '');
+    let chosenLabel = prodSel.options[prodSel.selectedIndex]?.text?.trim() || 'No products available';
+    if (list) {
+        list.querySelectorAll('.pme-dd-opt').forEach(opt => {
+            const match = opt.getAttribute('data-value') === targetVal;
+            opt.classList.toggle('active', match);
+            opt.classList.toggle('fw-semibold', match);
+            if (match && opt.getAttribute('data-label')) {
+                chosenLabel = opt.getAttribute('data-label');
+            }
+        });
+    }
+    if (ddBtn) ddBtn.textContent = chosenLabel;
+}
+
+function selectPmeProductOption(productId, label) {
+    const prodSel = document.getElementById('pmeProductSelect');
+    if (prodSel) {
+        prodSel.value = String(productId);
+    }
+    syncPmeProductDropdownUI(productId);
+    closeAllPmeDropdowns();
+    onPmeProductChange(0);
+    loadProductMonthlyPreview();
+}
+
+function selectPmeVariantOption(variantId, label) {
+    const varSel = document.getElementById('pmeVariantSelect');
+    const ddBtn = document.getElementById('pmeVariantDropdownBtn');
+    const list = document.getElementById('pmeVariantOptionsList');
+    const valStr = String(variantId || 0);
+    if (varSel) varSel.value = valStr;
+    if (ddBtn) ddBtn.textContent = label || 'All Variants of Product';
+    if (list) {
+        list.querySelectorAll('.pme-dd-opt').forEach(opt => {
+            const match = opt.getAttribute('data-value') === valStr;
+            opt.classList.toggle('active', match);
+            opt.classList.toggle('fw-semibold', match);
+        });
+    }
+    closeAllPmeDropdowns();
+    loadProductMonthlyPreview();
+}
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.pme-searchable-dropdown')) {
+        closeAllPmeDropdowns();
+    }
+});
+
+function onPmeProductChange(selectedVariantId = 0) {
+    const prodSel = document.getElementById('pmeProductSelect');
+    const varSel = document.getElementById('pmeVariantSelect');
+    const varList = document.getElementById('pmeVariantOptionsList');
+    const varBtn = document.getElementById('pmeVariantDropdownBtn');
+    if (!prodSel || !varSel) return;
+
+    const pid = parseInt(prodSel.value || 0, 10);
+    syncPmeProductDropdownUI(pid);
+    const prodObj = PME_PRODUCT_CATALOG.find(p => parseInt(p.product_id || 0, 10) === pid);
+    const variants = prodObj ? (prodObj.variants || []) : [];
+
+    const allLabel = `All Variants of Product (${variants.length})`;
+    let html = `<option value="0">${allLabel}</option>`;
+    let activeVarLabel = allLabel;
+    const targetVid = parseInt(selectedVariantId || 0, 10);
+
+    variants.forEach(v => {
+        const vid = parseInt(v.variant_id || 0, 10);
+        const vText = `${v.variant_code} · ${v.size_name} / ${v.color_name}`;
+        const sel = vid > 0 && vid === targetVid ? 'selected' : '';
+        if (sel) activeVarLabel = vText;
+        html += `<option value="${vid}" ${sel}>${pmeEscapeHtml(vText)}</option>`;
+    });
+    varSel.innerHTML = html;
+
+    if (varList) {
+        varList.innerHTML = '';
+        const makeOptBtn = (val, text, isActive) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `list-group-item list-group-item-action py-1.5 px-2 small pme-dd-opt ${isActive ? 'active fw-semibold' : ''}`;
+            btn.setAttribute('data-value', String(val));
+            btn.setAttribute('data-search', text.toLowerCase());
+            btn.textContent = text;
+            btn.addEventListener('click', () => selectPmeVariantOption(val, text));
+            return btn;
+        };
+        varList.appendChild(makeOptBtn(0, allLabel, targetVid === 0));
+        variants.forEach(v => {
+            const vid = parseInt(v.variant_id || 0, 10);
+            const vText = `${v.variant_code} · ${v.size_name} / ${v.color_name}`;
+            varList.appendChild(makeOptBtn(vid, vText, vid > 0 && vid === targetVid));
+        });
+    }
+    if (varBtn) {
+        varBtn.textContent = activeVarLabel;
+    }
+}
+
+function openProductMonthlyExportModal(productId = 0, variantId = 0) {
+    const prodSel = document.getElementById('pmeProductSelect');
+    let targetProdId = parseInt(productId || 0, 10);
+    const targetVarId = parseInt(variantId || 0, 10);
+
+    if (!targetProdId && targetVarId > 0) {
+        const matched = findProductByVariantId(targetVarId);
+        if (matched) targetProdId = parseInt(matched.product_id || 0, 10);
+    }
+
+    if (prodSel && targetProdId > 0) {
+        const hasOption = Array.from(prodSel.options).some(opt => parseInt(opt.value || 0, 10) === targetProdId);
+        if (hasOption) {
+            prodSel.value = String(targetProdId);
+        }
+    }
+
+    onPmeProductChange(0);
+
+    const modal = getPmeModal();
+    if (modal) modal.show();
+    loadProductMonthlyPreview();
+}
+
+function closeProductMonthlyExportModal() {
+    const modal = getPmeModal();
+    if (modal) modal.hide();
+    const frame = document.getElementById('pmePreviewFrame');
+    if (frame) {
+        frame.removeAttribute('src');
+        frame.removeAttribute('srcdoc');
+    }
+}
+
+function buildPmeQueryParams(format, isPreview) {
+    const params = new URLSearchParams();
+    params.set('product_id', document.getElementById('pmeProductSelect')?.value || '0');
+    params.set('variant_id', document.getElementById('pmeVariantSelect')?.value || '0');
+    params.set('month', document.getElementById('pmeMonthSelect')?.value || '<?= $pmeCurMonth ?>');
+    params.set('year', document.getElementById('pmeYearSelect')?.value || '<?= $pmeCurYear ?>');
+    params.set('format', format);
+    if (isPreview) params.set('preview', '1');
+    return params;
+}
+
+function loadProductMonthlyPreview() {
+    const prodSel = document.getElementById('pmeProductSelect');
+    const varSel  = document.getElementById('pmeVariantSelect');
+    const monthEl = document.getElementById('pmeMonthSelect');
+    const yearEl  = document.getElementById('pmeYearSelect');
+    const frame   = document.getElementById('pmePreviewFrame');
+    const loading = document.getElementById('pmePreviewLoading');
+    const sub     = document.getElementById('pmeScopeSubtitle');
+    const tabLink = document.getElementById('pmeOpenTabLink');
+
+    const pid = parseInt(prodSel?.value || 0, 10);
+    const vid = parseInt(varSel?.value || 0, 10);
+    if (!pid && !vid) {
+        if (sub) sub.textContent = 'No product selected.';
+        if (loading) {
+            loading.classList.add('d-none');
+            loading.classList.remove('d-flex');
+        }
+        if (frame) {
+            frame.removeAttribute('src');
+            frame.srcdoc = '<!doctype html><html><body style="font-family:Segoe UI,Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:420px;margin:0;background:#f8fafc;color:#64748b;"><div style="text-align:center;padding:24px;"><div style="font-size:15px;font-weight:700;color:#334155;margin-bottom:6px;">No Product Selected</div><div style="font-size:13px;">Select a product above and click Preview to inspect monthly stock-in &amp; bill details.</div></div></body></html>';
+        }
+        return;
+    }
+    if (frame && frame.hasAttribute('srcdoc')) {
+        frame.removeAttribute('srcdoc');
+    }
+
+    const prodName  = prodSel?.options[prodSel.selectedIndex]?.text?.trim() || 'Product';
+    const monthName = monthEl?.options[monthEl.selectedIndex]?.text?.trim() || '';
+    const yearVal   = yearEl?.value || '';
+    if (sub) {
+        sub.textContent = `${prodName} · ${monthName} ${yearVal}`;
+    }
+
+    const baseExportUrl = `<?= url('allmodules/inventory/product-monthly-export') ?>`;
+    const fullParams = buildPmeQueryParams('PRINT', false);
+    if (tabLink) {
+        tabLink.href = `${baseExportUrl}?${fullParams.toString()}`;
+    }
+
+    const previewParams = buildPmeQueryParams('PRINT', true);
+    previewParams.set('_ts', String(Date.now()));
+    if (loading) {
+        loading.classList.remove('d-none');
+        loading.classList.add('d-flex');
+    }
+    if (frame) {
+        frame.onload = () => {
+            if (loading) {
+                loading.classList.add('d-none');
+                loading.classList.remove('d-flex');
+            }
+        };
+        frame.src = `${baseExportUrl}?${previewParams.toString()}`;
+    }
+}
+
+function printProductMonthlyPreview() {
+    const frame = document.getElementById('pmePreviewFrame');
+    if (frame && frame.contentWindow) {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+    }
+}
+
+function downloadProductMonthlyCsv() {
+    const pid = parseInt(document.getElementById('pmeProductSelect')?.value || 0, 10);
+    const vid = parseInt(document.getElementById('pmeVariantSelect')?.value || 0, 10);
+    if (!pid && !vid) {
+        alert('Please select a product to export.');
+        return;
+    }
+    const baseExportUrl = `<?= url('allmodules/inventory/product-monthly-export') ?>`;
+    const csvParams = buildPmeQueryParams('CSV', false);
+    window.location.href = `${baseExportUrl}?${csvParams.toString()}`;
 }
 </script>

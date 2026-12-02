@@ -241,7 +241,7 @@ if (!empty($authUser['production_unit_name'])) {
                     $canViewProduction = (
                         ($modPurchases && (hasPermission('sellers', 'view') || hasPermission('production_purchases', 'view') || hasPermission('production_purchase_mapping', 'view') || hasPermission('purchases', 'view')))
                         || ($modProduction && (hasPermission('production', 'view') || hasPermission('damages', 'view') || hasPermission('catalog', 'view') || hasPermission('variants', 'view') || hasPermission('programs', 'view') || hasPermission('cutting', 'view') || hasPermission('wastage', 'view') || hasPermission('stitching', 'view') || hasPermission('stitching_wastage', 'view') || hasPermission('qc', 'view') || hasPermission('cash_flow', 'view') || hasPermission('shop_cash', 'view') || hasPermission('production_hsn', 'view') || hasPermission('hsn_config', 'view')))
-                        || ($modWarehouse && (hasPermission('inventory', 'view') || hasPermission('inward', 'view') || hasPermission('batches', 'view') || hasPermission('outward', 'view') || hasPermission('production_stock_requests', 'view')))
+                        || ($modWarehouse && (hasPermission('inventory', 'view') || hasPermission('inward', 'view') || hasPermission('batches', 'view') || hasPermission('outward', 'view') || hasPermission('outward', 'create') || hasPermission('production_stock_requests', 'view')))
                         || ($modExpenses && hasPermission('production_expenses', 'view'))
                         || ($modRetailPos && hasPermission('production_billing', 'view'))
                         || ($modReturns && hasPermission('production_returns', 'view'))
@@ -272,7 +272,7 @@ if (!empty($authUser['production_unit_name'])) {
                                 }
                                 $canSeeItem = false;
                                 foreach ($navItem['permissions'] as $permKey) {
-                                    if (hasPermission($permKey, 'view')) {
+                                    if (hasPermission($permKey, 'view') || ($permKey === 'outward' && hasPermission('outward', 'create'))) {
                                         $canSeeItem = true;
                                         break;
                                     }
@@ -564,5 +564,7 @@ if (!empty($authUser['production_unit_name'])) {
     <?php require BASE_PATH . '/views/partials/qr_status_finder_modal.php'; ?>
     <!-- Global Modern Confirmation Modal -->
     <?php require BASE_PATH . '/views/partials/confirm_modal.php'; ?>
+    <!-- Global Filter-Aware Module Export & PDF Preview Modal -->
+    <?php require BASE_PATH . '/views/partials/module_export_modal.php'; ?>
 </body>
 </html>

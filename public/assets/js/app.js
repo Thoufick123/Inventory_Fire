@@ -138,6 +138,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     const rowText = (rowSearchData + ' ' + (row.textContent || '')).toLowerCase();
                     const match = (!query || rowText.includes(query));
 
+                    row.dataset.liveSearchHidden = match ? '0' : '1';
                     row.style.display = match ? '' : 'none';
                     if (match) visibleCount++;
                 });
@@ -171,10 +172,11 @@ document.addEventListener('DOMContentLoaded', function() {
     initGlobalLiveTableSearch();
 
     // ============================================
-    // CONFIRM DIALOGS
+    // CONFIRM DIALOGS (Fallback only when modern confirm modal is absent)
     // ============================================
     document.querySelectorAll('[data-confirm]').forEach(el => {
         el.addEventListener('click', function(e) {
+            if (typeof window.showModernConfirm === 'function') return;
             const message = this.getAttribute('data-confirm') || 'Are you sure?';
             if (!confirm(message)) {
                 e.preventDefault();
@@ -424,10 +426,16 @@ window.initClientPagination = function(options) {
         const startIdx = isAll ? 0 : (currentPage - 1) * effectiveSize;
         const endIdx = isAll ? totalMatching : Math.min(startIdx + effectiveSize, totalMatching);
 
-        // Hide all rows, display matching slice
-        allItems.forEach(el => el.style.display = 'none');
+        // Hide all rows, display matching slice and tag filter vs pagination state
+        const matchingSet = new Set(matchingItems);
+        allItems.forEach(el => {
+            el.dataset.tpFilteredOut = matchingSet.has(el) ? '0' : '1';
+            el.dataset.tpPageHidden = matchingSet.has(el) ? '1' : '0';
+            el.style.display = 'none';
+        });
         for (let i = startIdx; i < endIdx; i++) {
             if (matchingItems[i]) {
+                matchingItems[i].dataset.tpPageHidden = '0';
                 matchingItems[i].style.display = '';
             }
         }
@@ -578,6 +586,7 @@ window.initClientPagination = function(options) {
             isFiltered = false;
             render();
         },
+        getMatchingItems: () => [...matchingItems],
         getMatchingCount: () => matchingItems.length,
         getTotalCount: () => allItems.length
     };

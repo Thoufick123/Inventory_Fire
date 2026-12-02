@@ -83,7 +83,11 @@ class Response {
     /**
      * JSON error response.
      */
-    public static function jsonError(string $message, array $errors = [], int $statusCode = 400): void {
+    public static function jsonError(string $message, array|int $errors = [], int $statusCode = 400): void {
+        if (is_int($errors)) {
+            $statusCode = $errors;
+            $errors = [];
+        }
         self::json([
             'success' => false,
             'message' => $message,

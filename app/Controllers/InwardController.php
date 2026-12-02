@@ -248,6 +248,7 @@ class InwardController {
         }
 
         try {
+            Database::ensureColumn('damage_outwards', 'photo_url', 'VARCHAR(500) DEFAULT NULL');
             $doWhere = $cid !== null ? "WHERE do.destination_concern_id = ?" : "WHERE 1=1";
             $doParams = $cid !== null ? [(int)$cid] : [];
             $incomingDamageOutwards = Database::fetchAll(
@@ -268,7 +269,11 @@ class InwardController {
                 $doIds = array_column($incomingDamageOutwards, 'id');
                 $ph = implode(',', array_fill(0, count($doIds), '?'));
                 $doItems = Database::fetchAll(
-                    "SELECT * FROM damage_outward_items WHERE damage_outward_id IN ($ph) ORDER BY id ASC",
+                    "SELECT doi.*, rd.photo_url AS item_photo_url
+                     FROM damage_outward_items doi
+                     LEFT JOIN roll_damages rd ON rd.id = doi.roll_damage_id
+                     WHERE doi.damage_outward_id IN ($ph)
+                     ORDER BY doi.id ASC",
                     $doIds
                 );
                 $doItemMap = [];
@@ -276,7 +281,26 @@ class InwardController {
                     $doItemMap[(int)$di['damage_outward_id']][] = $di;
                 }
                 foreach ($incomingDamageOutwards as &$doRow) {
-                    $doRow['items'] = $doItemMap[(int)$doRow['id']] ?? [];
+                    $itemsList = $doItemMap[(int)$doRow['id']] ?? [];
+                    $doRow['items'] = $itemsList;
+                    $itemPhotos = [];
+                    $summaryParts = [];
+                    foreach ($itemsList as $it) {
+                        $qtyLabel = ((int)($it['damaged_quantity'] ?? 0) > 0)
+                            ? ((int)$it['damaged_quantity'] . ' pcs')
+                            : (number_format((float)($it['damaged_weight'] ?? 0), 2) . ' kg');
+                        $summaryParts[] = trim((string)($it['damage_number'] ?? '')) . ' • ' . trim((string)($it['product_name'] ?? '')) . ' (' . $qtyLabel . ')';
+                        $itPhoto = trim((string)($it['item_photo_url'] ?? ''));
+                        if ($itPhoto !== '') {
+                            $itemPhotos[] = [
+                                'damage_number' => (string)($it['damage_number'] ?? ''),
+                                'product_name'  => (string)($it['product_name'] ?? ''),
+                                'photo_url'     => $itPhoto,
+                            ];
+                        }
+                    }
+                    $doRow['item_photos'] = $itemPhotos;
+                    $doRow['items_summary'] = !empty($summaryParts) ? implode(', ', $summaryParts) : '';
                     if (($doRow['inward_status'] ?? 'PENDING') === 'PENDING') {
                         $pendingDamageOutwardsCount++;
                     }
@@ -328,6 +352,9 @@ class InwardController {
                 Database::ensureColumn('cutting_outwards', 'inward_status', "ENUM('PENDING','RECEIVED') NOT NULL DEFAULT 'PENDING'");
                 Database::ensureColumn('cutting_outwards', 'inwarded_by', 'INT(10) UNSIGNED DEFAULT NULL');
                 Database::ensureColumn('cutting_outwards', 'inwarded_at', 'DATETIME DEFAULT NULL');
+            }
+            if (Database::fetchOne("SHOW TABLES LIKE 'roll_damages'")) {
+                Database::ensureColumn('roll_damages', 'warehouse_damage_id', 'INT(10) UNSIGNED DEFAULT NULL');
             }
         } catch (\Throwable $e) {
             error_log('ensureOutwardInwardSchema error: ' . $e->getMessage());
@@ -514,7 +541,7 @@ class InwardController {
                         (float)($srcDmg['loss_amount'] ?? 0),
                         $srcDmg['damage_reason'] ?? 'Inward Damage Transfer',
                         $fullNotes,
-                        $srcDmg['photo_url'] ?? null,
+                        !empty($srcDmg['photo_url']) ? $srcDmg['photo_url'] : ($row['photo_url'] ?? null),
                         $userId,
                     ]
                 );
@@ -734,6 +761,44 @@ class InwardController {
         return false;
     }
 
+    private function getDamageReasonOptions(): array {
+        $legacyReasons = [
+            'Transit / Inward Verification Damage',
+            'Fabric Stain / Oil Dirt',
+            'Weaving / Knitting Defect',
+            'Color Bleed / Shade Variation',
+            'Torn / Hole / Cut Fabric',
+            'Moisture / Water Damage',
+            'Needle / Machinery Tear',
+            'Shortage / Misprint Defect',
+            'Other Fabric Damage',
+        ];
+        $savedReasons = [];
+        try {
+            if (Database::fetchOne("SHOW TABLES LIKE 'roll_damage_reasons'")) {
+                $savedReasons = Database::fetchAll(
+                    "SELECT reason AS damage_reason FROM roll_damage_reasons
+                     UNION
+                     SELECT DISTINCT TRIM(damage_reason) AS damage_reason
+                     FROM roll_damages
+                     WHERE damage_reason IS NOT NULL AND TRIM(damage_reason) <> ''
+                     ORDER BY damage_reason ASC"
+                );
+            }
+        } catch (\Throwable $e) {}
+
+        $byKey = [];
+        foreach (array_merge($legacyReasons, array_column($savedReasons, 'damage_reason')) as $reason) {
+            $reason = trim((string)$reason);
+            if ($reason !== '') {
+                $byKey[mb_strtolower($reason)] = $reason;
+            }
+        }
+        $reasons = array_values($byKey);
+        natcasesort($reasons);
+        return array_values($reasons);
+    }
+
     public function view(string $id): void {
         if (!hasPermission('inward', 'view')) {
             Session::flash('error', 'Access denied: You do not have permission to view inward shipments.');
@@ -806,6 +871,7 @@ class InwardController {
             'items'         => $items,
             'lifecycle'     => $lifecycle,
             'damages'       => $damages,
+            'damageReasons' => $this->getDamageReasonOptions(),
             'totalExpected' => $totalExpected,
             'totalReceived' => $totalReceived,
             'totalDamaged'  => $totalDamaged,
@@ -845,14 +911,19 @@ class InwardController {
         }
 
         $notes = trim($_POST['notes'] ?? '');
+        $damageReason = trim($_POST['damage_reason'] ?? '');
+        $damageNotes = trim($_POST['damage_defect_notes'] ?? '');
 
         $receivedItems = null;
+        $submittedDamagedQty = 0;
         if (!empty($_POST['items']) && is_array($_POST['items'])) {
             $receivedItems = [];
             foreach ($_POST['items'] as $varId => $data) {
+                $dmgQty = (float)($data['damaged_qty'] ?? 0);
+                $submittedDamagedQty += (int)$dmgQty;
                 $receivedItems[(int)$varId] = [
                     'received_qty'  => (float)($data['received_qty'] ?? 0),
-                    'damaged_qty'   => (float)($data['damaged_qty'] ?? 0),
+                    'damaged_qty'   => $dmgQty,
                     'received_tags' => trim($data['received_tags'] ?? ''),
                     'damaged_tags'  => trim($data['damaged_tags'] ?? ''),
                     'notes'         => trim($data['notes'] ?? ''),
@@ -861,11 +932,17 @@ class InwardController {
         }
 
         try {
+            $prevDamagedTotal = (int)($batch['damaged_qty'] ?? 0);
             $userId = Session::userId() ?? 1;
-            WarehouseService::receiveProductionBatch($batchId, $userId, $notes, $receivedItems);
+            WarehouseService::receiveProductionBatch($batchId, $userId, $notes, $receivedItems, $damageReason, $damageNotes);
 
             $batchNum = $batch['batch_number'] ?? "#$batchId";
-            Response::redirect(url('production/inwards/view/' . $batchId), 'success', "Batch $batchNum successfully verified and credited to warehouse inventory!");
+            $newDamagedCount = max(0, $submittedDamagedQty - $prevDamagedTotal);
+            $msg = "Batch $batchNum successfully verified and credited to warehouse inventory!";
+            if ($newDamagedCount > 0) {
+                $msg = "Batch $batchNum verified! Intact stock credited to warehouse inventory and {$newDamagedCount} damaged piece(s) sent directly to the Damages module.";
+            }
+            Response::redirect(url('production/inwards/view/' . $batchId), 'success', $msg);
         } catch (Exception $e) {
             Response::redirect(url('production/inwards/view/' . $batchId), 'error', "Inward verification failed: " . $e->getMessage());
         }
@@ -959,6 +1036,29 @@ class InwardController {
             }
 
             foreach ($damageRows as $damage) {
+                $whDmgId = (int)$damage['id'];
+                if (Database::fetchOne("SHOW TABLES LIKE 'roll_damages'")) {
+                    $linkedRollDamages = Database::fetchAll(
+                        "SELECT id, status, damage_outward_id, qr_code FROM roll_damages WHERE warehouse_damage_id = ? FOR UPDATE",
+                        [$whDmgId]
+                    );
+                    foreach ($linkedRollDamages as $lrd) {
+                        if (strtoupper((string)$lrd['status']) !== 'LOGGED' || !empty($lrd['damage_outward_id'])) {
+                            throw new RuntimeException('An inward damage case has already been processed or outwarded in the Damages module and cannot be reversed.');
+                        }
+                    }
+                    foreach ($linkedRollDamages as $lrd) {
+                        $lrdQr = strtoupper(trim((string)($lrd['qr_code'] ?? '')));
+                        if ($lrdQr !== '') {
+                            Database::execute(
+                                "UPDATE qr_generation_items SET status = 'ACTIVE' WHERE UPPER(TRIM(qr_code)) = ? AND status = 'DAMAGED'",
+                                [$lrdQr]
+                            );
+                        }
+                        Database::execute("DELETE FROM roll_damages WHERE id = ?", [(int)$lrd['id']]);
+                    }
+                }
+
                 StockService::decrease(
                     (int)$damage['variant_id'],
                     'WAREHOUSE',
@@ -967,13 +1067,13 @@ class InwardController {
                     (int)$damage['quantity'],
                     'PRODUCTION_GRN_REVERSAL',
                     'warehouse_damage',
-                    (int)$damage['id'],
+                    $whDmgId,
                     $userId,
                     'Inward damage reversal for Batch #' . $batch['batch_number']
                 );
                 Database::execute(
                     "UPDATE warehouse_damages SET status = 'CANCELLED', deleted_at = NOW(), deleted_by = ? WHERE id = ?",
-                    [$userId, (int)$damage['id']]
+                    [$userId, $whDmgId]
                 );
             }
 

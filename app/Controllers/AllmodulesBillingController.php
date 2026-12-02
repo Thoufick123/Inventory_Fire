@@ -12,7 +12,7 @@ class AllmodulesBillingController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v6_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v7_checked'])) {
             $checked = true;
             return;
         }
@@ -62,7 +62,8 @@ class AllmodulesBillingController
             );
 
             Database::ensureColumn('pos_coupons', 'title', 'VARCHAR(150) DEFAULT NULL AFTER `coupon_code`');
-            Database::ensureColumn('pos_coupons', 'max_uses', 'INT(11) NOT NULL DEFAULT 0 AFTER `min_redemption_amount`');
+            Database::ensureColumn('pos_coupons', 'show_near_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `min_redemption_amount`');
+            Database::ensureColumn('pos_coupons', 'max_uses', 'INT(11) NOT NULL DEFAULT 0 AFTER `show_near_amount`');
             Database::ensureColumn('pos_coupons', 'used_count', 'INT(11) NOT NULL DEFAULT 0 AFTER `max_uses`');
 
             $idx = Database::fetchOne("SHOW INDEX FROM production_bills WHERE Key_name = 'idx_production_bills_direct'");
@@ -84,7 +85,7 @@ class AllmodulesBillingController
             }
 
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_billing_schema_v6_checked'] = true;
+                $_SESSION['_allmodules_billing_schema_v7_checked'] = true;
             }
         } catch (\Throwable $e) {}
     }
@@ -1063,15 +1064,27 @@ class AllmodulesBillingController
                     $soldBalRows
                 ), true);
 
+                $damagedBalRows = Database::fetchAll(
+                    "SELECT DISTINCT qr_code FROM roll_damages
+                     WHERE qr_code IS NOT NULL AND TRIM(qr_code) <> ''
+                       AND status NOT IN ('CANCELLED', 'REJECTED')"
+                );
+                $damagedBalMap = array_fill_keys(array_map(
+                    static fn(array $r): string => strtoupper(trim((string)$r['qr_code'])),
+                    $damagedBalRows
+                ), true);
+
                 $qrBalRows = Database::fetchAll(
-                    "SELECT qr_code FROM qr_generation_items WHERE variant_id = ? ORDER BY sequence_num ASC, id ASC",
+                    "SELECT qr_code FROM qr_generation_items
+                     WHERE variant_id = ? AND COALESCE(status, 'ACTIVE') <> 'DAMAGED'
+                     ORDER BY sequence_num ASC, id ASC",
                     [$varId]
                 );
                 $vCode = $variantMatch['variant_code'] ?: ('V' . str_pad((string)$varId, 4, '0', STR_PAD_LEFT));
                 $vTags = [];
                 foreach ($qrBalRows as $qbRow) {
                     $cand = trim((string)($qbRow['qr_code'] ?? ''));
-                    if ($cand !== '' && !isset($soldBalMap[strtoupper($cand)])) {
+                    if ($cand !== '' && !isset($soldBalMap[strtoupper($cand)]) && !isset($damagedBalMap[strtoupper($cand)])) {
                         $vTags[] = $cand;
                         if (count($vTags) >= (int)$availableQty) {
                             break;
@@ -1080,7 +1093,7 @@ class AllmodulesBillingController
                 }
                 for ($t = 1; count($vTags) < (int)$availableQty && $t <= ((int)$availableQty * 2 + 20); $t++) {
                     $cand = $vCode . '-' . sprintf('%03d', $t);
-                    if (!isset($soldBalMap[strtoupper($cand)]) && !in_array($cand, $vTags, true)) {
+                    if (!isset($soldBalMap[strtoupper($cand)]) && !isset($damagedBalMap[strtoupper($cand)]) && !in_array($cand, $vTags, true)) {
                         $vTags[] = $cand;
                     }
                 }
@@ -1416,6 +1429,18 @@ class AllmodulesBillingController
         }
     }
 
+    private function canEditBillingPrice(): bool
+    {
+        if (class_exists('Role') && method_exists('Role', 'ensureRequiredPermissions')) {
+            static $ensured = false;
+            if (!$ensured) {
+                Role::ensureRequiredPermissions();
+                $ensured = true;
+            }
+        }
+        return function_exists('hasPermission') ? hasPermission('production_billing', 'price_edit') : true;
+    }
+
     private function renderForm(?array $bill, array $preloadedItems = [], ?int $overrideUnitId = null): void
     {
         $billItems = $bill ? $this->loadBillItems((int)$bill['id']) : $preloadedItems;
@@ -1525,6 +1550,7 @@ class AllmodulesBillingController
             'availablePackingBatches' => $availablePackingBatches,
             'availableCoupons'        => $availableCoupons,
             'currentUserId'           => Auth::id(),
+            'canEditPrice'            => $this->canEditBillingPrice(),
         ]);
     }
 
@@ -1722,9 +1748,11 @@ class AllmodulesBillingController
     {
         $items = Database::fetchAll(
             "SELECT pbi.*,
+                    COALESCE(NULLIF(TRIM(pbi.hsn_code), ''), NULLIF(TRIM(pv.hsn_code), ''), NULLIF(TRIM(p.hsn_code), ''), '') AS hsn_code,
                     COALESCE(NULLIF(pv.variant_code, ''), IF(pbi.variant_id > 0, CONCAT('V', LPAD(pbi.variant_id, 4, '0')), '')) AS variant_code
              FROM production_bill_items pbi
              LEFT JOIN product_variants pv ON pv.id = pbi.variant_id
+             LEFT JOIN products p ON p.id = pv.product_id
              WHERE pbi.bill_id = ?
              ORDER BY pbi.id",
             [$billId]
@@ -1746,9 +1774,19 @@ class AllmodulesBillingController
         foreach ($items as &$item) {
             $item['tags'] = $tagsByItem[(int)$item['id']] ?? [];
             $item['is_complementary'] = (int)($item['is_complementary'] ?? 0);
-            if (empty($item['variant_code']) && !empty($item['tags'][0]) && preg_match('/^([A-Z0-9]+)-\d+$/i', (string)$item['tags'][0], $m)) {
+            if (empty($item['variant_code']) && !empty($item['tags'][0]) && preg_match('/^([A-Z0-9-]+?)-\d+$/i', (string)$item['tags'][0], $m)) {
                 $item['variant_code'] = strtoupper($m[1]);
             }
+            $baseVariant = trim((string)($item['variant_code'] ?? ''));
+            if ($baseVariant === '' && !empty($item['tags'])) {
+                $firstTag = trim((string)$item['tags'][0]);
+                $baseVariant = preg_replace('/-\d+$/', '', $firstTag) ?? $firstTag;
+            }
+            if ($baseVariant === '' && !empty($item['sku'])) {
+                $rawSku = trim((string)$item['sku']);
+                $baseVariant = preg_replace('/-\d+$/', '', $rawSku) ?? $rawSku;
+            }
+            $item['display_variant_id'] = $baseVariant;
         }
         unset($item);
         return $items;
@@ -1910,6 +1948,48 @@ class AllmodulesBillingController
             $soldRows
         ), true);
 
+        // Track billed quantities that have fewer linked piece tags than quantity (concern-scoped)
+        $unlinkedBillSql = "
+            SELECT COALESCE(pbi.qc_item_id, 0) AS qc_item_id,
+                   COALESCE(pbi.variant_id, 0) AS variant_id,
+                   SUM(GREATEST(0, pbi.quantity - COALESCE(pbt.tag_cnt, 0))) AS unlinked_qty
+            FROM production_bill_items pbi
+            JOIN production_bills pb ON pb.id = pbi.bill_id
+            LEFT JOIN (
+                SELECT bill_item_id, COUNT(*) AS tag_cnt
+                FROM production_bill_item_tags
+                GROUP BY bill_item_id
+            ) pbt ON pbt.bill_item_id = pbi.id
+            WHERE 1=1
+        ";
+        $unlinkedBillParams = [];
+        if ($excludeBillId > 0) {
+            $unlinkedBillSql .= " AND pbi.bill_id <> ?";
+            $unlinkedBillParams[] = $excludeBillId;
+        }
+        if ($cid) {
+            $unlinkedBillSql .= ((int)$cid === 1)
+                ? " AND (pb.concern_id = 1 OR pb.concern_id IS NULL)"
+                : " AND pb.concern_id = ?";
+            if ((int)$cid !== 1) {
+                $unlinkedBillParams[] = (int)$cid;
+            }
+        }
+        $unlinkedBillSql .= " GROUP BY COALESCE(pbi.qc_item_id, 0), COALESCE(pbi.variant_id, 0) HAVING unlinked_qty > 0";
+        $unlinkedBillRows = Database::fetchAll($unlinkedBillSql, $unlinkedBillParams);
+        $unlinkedByQcItem = [];
+        $unlinkedByVariantQc0 = [];
+        foreach ($unlinkedBillRows as $ubRow) {
+            $ubQcItem = (int)$ubRow['qc_item_id'];
+            $ubVarId = (int)$ubRow['variant_id'];
+            $ubQty = (int)$ubRow['unlinked_qty'];
+            if ($ubQcItem > 0) {
+                $unlinkedByQcItem[$ubQcItem] = ($unlinkedByQcItem[$ubQcItem] ?? 0) + $ubQty;
+            } elseif ($ubVarId > 0) {
+                $unlinkedByVariantQc0[$ubVarId] = ($unlinkedByVariantQc0[$ubVarId] ?? 0) + $ubQty;
+            }
+        }
+
         $damagedRows = Database::fetchAll(
             "SELECT DISTINCT qr_code FROM roll_damages 
              WHERE qr_code IS NOT NULL AND TRIM(qr_code) <> '' 
@@ -2001,12 +2081,29 @@ class AllmodulesBillingController
                 }
             }
 
-            if (!$tags) {
-                continue;
-            }
             $tags = array_values(array_unique($tags));
             natcasesort($tags);
             $tags = array_values($tags);
+
+            if (!empty($unlinkedByQcItem[$qcItemId]) && !empty($tags)) {
+                $trimCount = min(count($tags), (int)$unlinkedByQcItem[$qcItemId]);
+                if ($trimCount > 0) {
+                    $tags = array_slice($tags, $trimCount);
+                    $unlinkedByQcItem[$qcItemId] -= $trimCount;
+                }
+            }
+            $rowVarId = (int)($row['variant_id'] ?? 0);
+            if ($rowVarId > 0 && !empty($unlinkedByVariantQc0[$rowVarId]) && !empty($tags)) {
+                $trimCount = min(count($tags), (int)$unlinkedByVariantQc0[$rowVarId]);
+                if ($trimCount > 0) {
+                    $tags = array_slice($tags, $trimCount);
+                    $unlinkedByVariantQc0[$rowVarId] -= $trimCount;
+                }
+            }
+
+            if (!$tags) {
+                continue;
+            }
 
             $mrp = (float)($row['variant_mrp'] ?? 0);
             if ($mrp <= 0) {
@@ -2266,6 +2363,7 @@ class AllmodulesBillingController
             $inventory[(int)$entry['qc_item_id']] = $entry;
         }
 
+        $canEditBillingPrice = $this->canEditBillingPrice();
         $itemPayload = [];
         $usedTags = [];
         $variantRequestedQuantities = [];
@@ -2426,11 +2524,14 @@ class AllmodulesBillingController
                     Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create');
                     return;
                 }
-                if (!isset($availableTagMap[$normalized]) || isset($usedTags[$normalized])) {
+                $isBareVariantFallback = ((int)($stock['qc_item_id'] ?? 0) === 0 && preg_match('/^V0*[1-9]\d*$/i', $normalized));
+                if (!isset($availableTagMap[$normalized]) || (!$isBareVariantFallback && isset($usedTags[$normalized]))) {
                     Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'A scanned QR code is unavailable or duplicated. Please scan the item again.');
                     return;
                 }
-                $usedTags[$normalized] = true;
+                if (!$isBareVariantFallback) {
+                    $usedTags[$normalized] = true;
+                }
             }
 
             $unitPrice = filter_var($submitted['unit_price'] ?? null, FILTER_VALIDATE_FLOAT);
@@ -2511,9 +2612,36 @@ class AllmodulesBillingController
                 $igstRate = 0.0;
             }
 
-            $isComplementary = !empty($submitted['is_complementary']) || !empty($stock['is_complementary']);
+            $isComplementary = $canEditBillingPrice
+                ? (!empty($submitted['is_complementary']) || !empty($stock['is_complementary']))
+                : !empty($stock['is_complementary']);
             if ($isComplementary) {
                 $unitPrice = 0.00;
+            } elseif (!$canEditBillingPrice) {
+                $lockedPrice = (float)($stock['unit_price'] ?? 0);
+                $firstTagCode = !empty($tags[0]) ? strtoupper(trim((string)$tags[0])) : '';
+                if ($firstTagCode !== '') {
+                    try {
+                        Database::ensureColumn('product_price_logs', 'dont_affect_old_qr', 'TINYINT(1) DEFAULT 0');
+                        $qrStamped = Database::fetchOne(
+                            "SELECT COALESCE(NULLIF(qri.selling_price, 0), qrg.selling_price) AS selling_price
+                             FROM qr_generation_items qri
+                             JOIN qr_generations qrg ON qrg.id = qri.generation_id
+                             WHERE UPPER(TRIM(qri.qr_code)) = ? LIMIT 1",
+                            [$firstTagCode]
+                        );
+                        $vIdForLock = (int)($stock['variant_id'] ?? $variantId ?? 0);
+                        $latestPriceLog = $vIdForLock > 0
+                            ? Database::fetchOne("SELECT dont_affect_old_qr FROM product_price_logs WHERE variant_id = ? ORDER BY id DESC LIMIT 1", [$vIdForLock])
+                            : null;
+                        if ($qrStamped && !empty($qrStamped['selling_price']) && $latestPriceLog && !empty($latestPriceLog['dont_affect_old_qr'])) {
+                            $lockedPrice = (float)$qrStamped['selling_price'];
+                        }
+                    } catch (\Throwable $e) {
+                        // Fall back to catalog/stock unit_price
+                    }
+                }
+                $unitPrice = $lockedPrice;
             }
 
             $itemPayload[] = [
@@ -2646,17 +2774,16 @@ class AllmodulesBillingController
             $requiredTotal = max($minRedeem, $cType === 'FIXED' ? $cVal : 0.0);
 
             if ($couponApplyMode === 'PRODUCT_BUY') {
-                // Only items explicitly marked as New Product (Use Coupon) receive the coupon discount
+                // Only items marked as New Product (Use Coupon) receive the coupon discount;
+                // remaining balance (e.g. ₹600 product - ₹500 coupon = ₹100) stays added to the bill automatically.
                 $extraProductAmount = 0.0;
                 foreach ($itemPayload as $it) {
                     if (!empty($it['is_coupon_product'])) {
                         $extraProductAmount += (float)$it['amounts']['total_amount'];
                     }
                 }
-                $productBuyRequired = $cType === 'FIXED' ? $cVal : 0.0;
-                if ($extraProductAmount <= 0 || ($productBuyRequired > 0 && $extraProductAmount < $productBuyRequired)) {
-                    $needAmt = $productBuyRequired > 0 ? number_format($productBuyRequired, 2) : '0.01';
-                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', "Product Buy coupon '{$appliedCouponCode}' requires selecting/adding a new product worth at least ₹{$needAmt}.");
+                if ($extraProductAmount <= 0) {
+                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', "Product Buy coupon '{$appliedCouponCode}' requires scanning or selecting a New Product (Use Coupon).");
                     return;
                 }
                 if ($minRedeem > 0 && $totals['total_amount'] < $minRedeem) {
@@ -2932,17 +3059,14 @@ class AllmodulesBillingController
                 );
                 $billItemId = (int)Database::lastInsertId();
                 $billTagCid = (int)(resolveSubmittedConcernId() ?: (currentConcernId() ?: 1));
-                $isSharedVariantTag = ((int)($stock['qc_item_id'] ?? 0) === 0 && (int)$item['quantity'] > count($item['tags']));
-                if (!$isSharedVariantTag) {
-                    foreach ($item['tags'] as $tag) {
-                        if (preg_match('/^V0*[1-9]\d*$/i', trim((string)$tag))) {
-                            continue;
-                        }
-                        Database::execute(
-                            "INSERT INTO production_bill_item_tags (bill_id, concern_id, bill_item_id, qc_item_id, tag_code) VALUES (?, ?, ?, ?, ?)",
-                            [$billId, $billTagCid, $billItemId, $stock['qc_item_id'], $tag]
-                        );
+                foreach ($item['tags'] as $tag) {
+                    if (preg_match('/^V0*[1-9]\d*$/i', trim((string)$tag))) {
+                        continue;
                     }
+                    Database::execute(
+                        "INSERT INTO production_bill_item_tags (bill_id, concern_id, bill_item_id, qc_item_id, tag_code) VALUES (?, ?, ?, ?, ?)",
+                        [$billId, $billTagCid, $billItemId, $stock['qc_item_id'], $tag]
+                    );
                 }
 
                 // Inventory integration: Deduct stock from stock_balances immediately for all POS bills (Customer, B2B Company, Direct)

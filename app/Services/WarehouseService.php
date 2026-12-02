@@ -251,10 +251,130 @@ class WarehouseService {
     }
 
     /**
+     * Ensure roll_damages has warehouse_damage_id column for inward damage linkage.
+     */
+    private static function ensureRollDamageLinkColumn(): void {
+        static $checked = false;
+        if ($checked) {
+            return;
+        }
+        $checked = true;
+        try {
+            if (Database::fetchOne("SHOW TABLES LIKE 'roll_damages'")) {
+                Database::ensureColumn('roll_damages', 'warehouse_damage_id', 'INT(10) UNSIGNED DEFAULT NULL');
+            }
+        } catch (\Throwable $e) {
+            error_log('ensureRollDamageLinkColumn error: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Check whether roll_damages has warehouse_damage_id column.
+     */
+    private static function hasRollDamageLinkColumn(): bool {
+        static $hasCol = null;
+        if ($hasCol !== null) {
+            return $hasCol;
+        }
+        try {
+            $hasCol = (bool)Database::fetchOne("SHOW COLUMNS FROM roll_damages LIKE 'warehouse_damage_id'");
+        } catch (\Throwable $e) {
+            $hasCol = false;
+        }
+        return $hasCol;
+    }
+
+    /**
+     * Insert an inward-scanned damaged item directly into the Damages module (roll_damages).
+     */
+    private static function createRollDamageEntry(
+        ?int $concernId,
+        ?int $productId,
+        int $variantId,
+        string $productName,
+        string $variantInfo,
+        string $qrCode,
+        int $quantity,
+        float $weight,
+        float $lossAmount,
+        string $damageReason,
+        string $defectNotes,
+        int $userId,
+        int $warehouseDamageId
+    ): int {
+        $tmpNumber = 'TMP-PRD-' . bin2hex(random_bytes(16));
+        $now = date('Y-m-d H:i:s');
+        if (self::hasRollDamageLinkColumn()) {
+            Database::execute(
+                "INSERT INTO roll_damages (
+                    concern_id, damage_number, item_type, seller_id, seller_roll_id, product_id, variant_id,
+                    product_name, variant_info, qr_code, damaged_quantity, damaged_weight, loss_amount,
+                    damage_reason, defect_notes, photo_url, status, resolution_type, reported_by, warehouse_damage_id, created_at, updated_at
+                ) VALUES (?, ?, 'PRODUCT', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'LOGGED', 'NONE', ?, ?, ?, ?)",
+                [
+                    $concernId,
+                    $tmpNumber,
+                    $productId ?: null,
+                    $variantId ?: null,
+                    $productName,
+                    $variantInfo !== '' ? $variantInfo : null,
+                    mb_substr($qrCode, 0, 64),
+                    $quantity,
+                    round($weight, 2),
+                    round($lossAmount, 2),
+                    $damageReason,
+                    $defectNotes !== '' ? $defectNotes : null,
+                    $userId ?: null,
+                    $warehouseDamageId ?: null,
+                    $now,
+                    $now,
+                ]
+            );
+        } else {
+            Database::execute(
+                "INSERT INTO roll_damages (
+                    concern_id, damage_number, item_type, seller_id, seller_roll_id, product_id, variant_id,
+                    product_name, variant_info, qr_code, damaged_quantity, damaged_weight, loss_amount,
+                    damage_reason, defect_notes, photo_url, status, resolution_type, reported_by, created_at, updated_at
+                ) VALUES (?, ?, 'PRODUCT', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'LOGGED', 'NONE', ?, ?, ?)",
+                [
+                    $concernId,
+                    $tmpNumber,
+                    $productId ?: null,
+                    $variantId ?: null,
+                    $productName,
+                    $variantInfo !== '' ? $variantInfo : null,
+                    mb_substr($qrCode, 0, 64),
+                    $quantity,
+                    round($weight, 2),
+                    round($lossAmount, 2),
+                    $damageReason,
+                    $defectNotes !== '' ? $defectNotes : null,
+                    $userId ?: null,
+                    $now,
+                    $now,
+                ]
+            );
+        }
+        $rollDamageId = (int)Database::lastInsertId();
+        $damageNumber = 'DMG-PRD-' . date('Y') . '-' . sprintf('%06d', $rollDamageId) . '-ID' . $rollDamageId;
+        Database::execute("UPDATE roll_damages SET damage_number = ? WHERE id = ?", [$damageNumber, $rollDamageId]);
+        return $rollDamageId;
+    }
+
+    /**
      * Receive and Verify Production Inward Batch.
      * Updates batch status to 'RECEIVED' and increases warehouse stock via StockService.
      */
-    public static function receiveProductionBatch(int $batchId, int $userId, ?string $notes = null, ?array $receivedItems = null): bool {
+    public static function receiveProductionBatch(
+        int $batchId,
+        int $userId,
+        ?string $notes = null,
+        ?array $receivedItems = null,
+        ?string $damageReason = null,
+        ?string $damageNotes = null
+    ): bool {
+        self::ensureRollDamageLinkColumn();
         Database::beginTransaction();
         try {
             $batch = ProductionBatch::find($batchId);
@@ -277,7 +397,8 @@ class WarehouseService {
                 throw new Exception("Destination warehouse #$warehouseId not found.");
             }
 
-            $cid = !empty($warehouse['concern_id']) ? (int)$warehouse['concern_id'] : (function_exists('currentConcernId') ? currentConcernId() : ($batch['concern_id'] ?? null));
+            $activeSessionCid = function_exists('currentConcernId') ? currentConcernId() : null;
+            $cid = $activeSessionCid ?: (!empty($warehouse['concern_id']) ? (int)$warehouse['concern_id'] : (!empty($batch['concern_id']) ? (int)$batch['concern_id'] : 1));
 
             $totalAccepted = 0;
             $totalDamaged = 0;
@@ -384,8 +505,16 @@ class WarehouseService {
                 $deltaDamaged = $damagedQty - $prevDamagedQty;
                 if ($deltaDamaged > 0) {
                     $totalIncrementalDamaged += $deltaDamaged;
-                    $costPerUnit = (float)($item['production_cost'] ?: ($item['selling_price'] ?? 0));
-                    $totalLoss = $deltaDamaged * $costPerUnit;
+                    $costPerUnit = (float)($item['production_cost'] ?: ($item['selling_price'] ?: ($item['mrp'] ?? 0)));
+                    $totalLoss = round($deltaDamaged * $costPerUnit, 2);
+
+                    $effectiveDamageReason = trim((string)$damageReason) !== ''
+                        ? trim((string)$damageReason)
+                        : 'Transit / Inward Verification Damage';
+                    $baseDefectNote = "Quarantined during Inward GRN for Batch #{$batch['batch_number']}" . (!empty($batch['program_number']) ? " (Program: {$batch['program_number']})" : '');
+                    $effectiveDefectNotes = trim((string)$damageNotes) !== ''
+                        ? ($baseDefectNote . ' — ' . trim((string)$damageNotes))
+                        : $baseDefectNote;
 
                     $actualDamageTag = !empty($itemDmgTags) ? $itemDmgTags : '';
                     if (empty($actualDamageTag)) {
@@ -403,8 +532,8 @@ class WarehouseService {
                         'quantity'           => $deltaDamaged,
                         'cost_per_unit'      => $costPerUnit,
                         'total_loss'         => $totalLoss,
-                        'damage_reason'      => 'Transit / Inward Verification Damage',
-                        'defect_notes'       => "Quarantined during Inward GRN for Batch #{$batch['batch_number']} (Program: {$batch['program_number']})",
+                        'damage_reason'      => $effectiveDamageReason,
+                        'defect_notes'       => $effectiveDefectNotes,
                         'status'             => 'LOGGED',
                         'reported_by'        => $userId,
                         'production_unit_id' => !empty($batch['production_unit_id']) ? (int)$batch['production_unit_id'] : null,
@@ -422,6 +551,71 @@ class WarehouseService {
                         userId: $userId,
                         notes: "Damaged in transit from Batch #" . $batch['batch_number'] . " (Case #{$damageNumber})"
                     );
+
+                    // Route inward-scanned damaged product directly to the Damages module (roll_damages)
+                    if (Database::fetchOne("SHOW TABLES LIKE 'roll_damages'")) {
+                        $productId = !empty($item['product_id']) ? (int)$item['product_id'] : null;
+                        $unitWeight = (float)(!empty($item['variant_weight']) && (float)$item['variant_weight'] > 0 ? $item['variant_weight'] : 0.25);
+                        $productName = !empty($item['product_name']) ? (string)$item['product_name'] : 'Finished Garment';
+                        $variantInfo = trim(($item['size_name'] ?? '') . ' ' . ($item['color_name'] ?? '') . ' ' . ($item['variant_code'] ?? ($item['sku'] ?? '')));
+
+                        $prevDamagedTagsUpper = array_values(array_unique(array_filter(array_map(
+                            static fn($t) => strtoupper(trim((string)$t)),
+                            explode(',', (string)($item['damaged_qr_codes'] ?? ''))
+                        ))));
+                        $currentDamagedTagsUpper = array_values(array_unique(array_filter(array_map(
+                            static fn($t) => strtoupper(trim((string)$t)),
+                            !empty($damagedTagList) ? $damagedTagList : explode(',', (string)$itemDmgTags)
+                        ))));
+                        $newDamagedTags = array_values(array_diff($currentDamagedTagsUpper, $prevDamagedTagsUpper));
+                        $tagsToLog = array_slice($newDamagedTags, 0, (int)$deltaDamaged);
+
+                        foreach ($tagsToLog as $dmgTag) {
+                            self::createRollDamageEntry(
+                                $cid,
+                                $productId,
+                                $vid,
+                                $productName,
+                                $variantInfo,
+                                $dmgTag,
+                                1,
+                                $unitWeight,
+                                $costPerUnit,
+                                $effectiveDamageReason,
+                                $effectiveDefectNotes,
+                                $userId,
+                                $damageId
+                            );
+                            Database::execute(
+                                "UPDATE qr_generation_items SET status = 'DAMAGED' WHERE UPPER(TRIM(qr_code)) = ? AND status = 'ACTIVE'",
+                                [$dmgTag]
+                            );
+                        }
+
+                        $remainingDmgQty = (int)$deltaDamaged - count($tagsToLog);
+                        if ($remainingDmgQty > 0) {
+                            $fallbackQr = !empty($item['qr_code'])
+                                ? strtoupper(trim((string)$item['qr_code']))
+                                : (!empty($item['variant_code'])
+                                    ? strtoupper(trim((string)$item['variant_code']))
+                                    : ('V' . str_pad((string)$vid, 4, '0', STR_PAD_LEFT)));
+                            self::createRollDamageEntry(
+                                $cid,
+                                $productId,
+                                $vid,
+                                $productName,
+                                $variantInfo,
+                                $fallbackQr,
+                                $remainingDmgQty,
+                                $unitWeight * $remainingDmgQty,
+                                $costPerUnit * $remainingDmgQty,
+                                $effectiveDamageReason,
+                                $effectiveDefectNotes,
+                                $userId,
+                                $damageId
+                            );
+                        }
+                    }
                 }
             }
 

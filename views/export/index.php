@@ -4,22 +4,17 @@
             <span class="p-2 bg-primary bg-opacity-10 text-primary rounded-3 d-inline-flex align-items-center justify-content-center">
                 <i class="bi bi-file-earmark-arrow-down-fill fs-4"></i>
             </span>
-            <span>Data Export Center</span>
+            <span>Data Export</span>
         </h2>
-        <span class="text-muted">Export comprehensive production pipelines, supplier procurement, financial P&amp;L, and warehouse logistics.</span>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        <a href="<?= url('export/direct-bills-csv') ?>" class="btn btn-outline-warning text-dark btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" title="Export only Direct / Separated Sales Bills into a separate CSV file">
-            <i class="bi bi-box-arrow-up-right"></i>
-            <span>Direct Bills CSV</span>
-        </a>
-        <a href="<?= url('export/quick-csv') ?>" class="btn btn-outline-primary btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" title="Instantly download full CSV for current month">
-            <i class="bi bi-file-earmark-excel"></i>
-            <span>Current Month CSV</span>
-        </a>
-        <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitQuickPrint()">
-            <i class="bi bi-printer"></i>
-            <span>Print Current Month</span>
+        <button type="button" class="btn btn-outline-success btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitStockLedgerOnlyExport('CSV')" title="Export Stock Ledger only as CSV (uses selected period &amp; overall admin scope)">
+            <i class="bi bi-journal-arrow-down"></i>
+            <span>Stock Ledger CSV<?= (function_exists('isAdmin') && isAdmin()) ? ' (Overall)' : '' ?></span>
+        </button>
+        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitStockLedgerOnlyExport('PRINT')" title="Open printable PDF view for Stock Ledger only">
+            <i class="bi bi-journal-text"></i>
+            <span>Stock Ledger PDF<?= (function_exists('isAdmin') && isAdmin()) ? ' (Overall)' : '' ?></span>
         </button>
     </div>
 </div>
@@ -243,8 +238,55 @@
                 </div>
             </div>
 
-            <!-- 2. Data Modules Selection -->
+            <!-- 1d. Staff / User Filter -->
             <div class="mb-4 pb-3 border-bottom">
+                <label class="form-label fw-bold text-dark mb-2 fs-6">
+                    <i class="bi bi-person-badge me-1 text-primary"></i>
+                    Filter by Staff / User
+                </label>
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-6">
+                        <input type="hidden" name="staff_id" id="exportStaffSelect" value="0">
+                        <div class="dropdown staff-searchable-dropdown position-relative" id="mainStaffDropdown">
+                            <button type="button" class="form-select text-start d-flex align-items-center justify-content-between fw-semibold" onclick="toggleStaffDropdown('mainStaffDropdown', event)" aria-expanded="false">
+                                <span class="text-truncate staff-dd-label" id="mainStaffDropdownLabel">All Staff / Users (No Staff Filter)</span>
+                            </button>
+                            <div class="dropdown-menu staff-dd-menu shadow-lg p-2 w-100" style="position: absolute; top: 100%; left: 0; z-index: 2500; margin-top: 2px;">
+                                <div class="input-group input-group-sm mb-2">
+                                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" class="form-control border-start-0 staff-dd-search" placeholder="Search staff name, username or role..." autocomplete="off" oninput="filterStaffDropdownOptions('mainStaffDropdown', this.value)">
+                                </div>
+                                <div class="staff-dd-options list-group list-group-flush" style="max-height: 220px; overflow-y: auto;">
+                                    <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small fw-semibold staff-dd-opt active" data-id="0" data-label="All Staff / Users (No Staff Filter)" data-search="all staff users" onclick="selectStaffOption('main', 0, 'All Staff / Users (No Staff Filter)')">
+                                        All Staff / Users (No Staff Filter)
+                                    </button>
+                                    <?php foreach (($staffUsers ?? []) as $su):
+                                        $suName = $su['full_name'] ?: $su['username'];
+                                        $suRole = !empty($su['staff_role']) ? $su['staff_role'] : ($su['department'] ?? '');
+                                        $suDisplay = $suName . ($suRole !== '' ? ' · ' . $suRole : '');
+                                        $suSearch = strtolower($suName . ' ' . ($su['username'] ?? '') . ' ' . $suRole);
+                                    ?>
+                                        <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small staff-dd-opt d-flex align-items-center justify-content-between gap-2" data-id="<?= (int)$su['id'] ?>" data-label="<?= e($suDisplay) ?>" data-search="<?= e($suSearch) ?>" onclick='selectStaffOption("main", <?= (int)$su['id'] ?>, <?= json_encode($suDisplay, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                            <span class="fw-semibold text-truncate"><?= e($suName) ?></span>
+                                            <?php if ($suRole !== ''): ?>
+                                                <span class="badge bg-light text-secondary border" style="font-size: 10px;"><?= e($suRole) ?></span>
+                                            <?php endif; ?>
+                                        </button>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="small text-muted">
+                            <i class="bi bi-info-circle me-1 text-primary"></i>Restricts exported bills, stock movements, QC, cutting, stitching, outward, expenses, coupons &amp; cash entries to the chosen staff member.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Data Modules Selection -->
+            <div class="mb-4 pb-3 border-bottom" id="exportModulesSection">
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                     <label class="form-label fw-bold text-dark mb-0 fs-6">
                         <span class="badge bg-primary text-white rounded-circle me-1" style="width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px;">2</span>
@@ -255,6 +297,9 @@
                             <input class="form-check-input cursor-pointer" type="checkbox" id="toggleOnlyWithData" onchange="applyExportModuleVisibility()">
                             <label class="form-check-label small fw-semibold cursor-pointer" for="toggleOnlyWithData">Only With Data</label>
                         </div>
+                        <button type="button" class="btn btn-sm btn-outline-success py-0.5 px-2.5 fw-semibold fs-7" onclick="selectStockLedgerOnly()" title="Select only Stock Ledger for export or live preview">
+                            <i class="bi bi-arrow-left-right me-1"></i>Stock Ledger Only
+                        </button>
                         <button type="button" class="btn btn-sm btn-outline-primary py-0.5 px-2.5 fw-semibold fs-7" onclick="selectEnabledConcernModules()" id="btnAutoConcernModules" title="Automatically check only modules authorized for the selected concern(s)">
                             <i class="bi bi-shield-check me-1"></i>Select Concern Modules
                         </button>
@@ -347,17 +392,161 @@
             </div>
         </div>
 
-        <div class="card-footer bg-light py-3 px-4 d-flex justify-content-between align-items-center">
-            <span class="text-muted small">
-                <i class="bi bi-info-circle me-1 text-primary"></i> Data is retrieved with high-speed indexed range scans.
-            </span>
-            <button type="submit" class="btn btn-primary px-4 py-2.5 fw-semibold shadow-sm d-flex align-items-center gap-2">
-                <i class="bi bi-download"></i>
-                <span>Generate &amp; Download Export</span>
-            </button>
+        <div class="card-footer bg-light py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="text-muted small">
+                    <i class="bi bi-info-circle me-1 text-primary"></i> Data is retrieved with high-speed indexed range scans.
+                </span>
+                <span id="exportSyncedFilterBadge" class="badge bg-success-subtle text-success border border-success-subtle d-none" style="font-size: 11px;"></span>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-primary px-4 py-2.5 fw-semibold shadow-sm d-flex align-items-center gap-2" id="btnPreviewExportPdf" onclick="openExportPdfPreview()">
+                    <i class="bi bi-eye-fill"></i>
+                    <span>Preview PDF Report</span>
+                </button>
+                <button type="submit" class="btn btn-primary px-4 py-2.5 fw-semibold shadow-sm d-flex align-items-center gap-2">
+                    <i class="bi bi-download"></i>
+                    <span>Generate &amp; Download Export</span>
+                </button>
+            </div>
         </div>
     </div>
 </form>
+
+<!-- Floating Exact PDF Format Preview Modal -->
+<div class="modal fade" id="exportPreviewModal" tabindex="-1" aria-labelledby="exportPreviewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered export-preview-dialog">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-white py-3 px-4 border-bottom rounded-top-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="me-auto">
+                    <h5 class="modal-title fw-bold d-flex align-items-center gap-2 mb-1" id="exportPreviewModalLabel">
+                        <span class="p-1.5 bg-primary bg-opacity-10 text-primary rounded-2 d-inline-flex align-items-center justify-content-center">
+                            <i class="bi bi-file-earmark-pdf-fill"></i>
+                        </span>
+                        <span>Live Report Preview (Exact Printable PDF Format)</span>
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-none" id="previewStaleBadge" style="font-size: 11px;">
+                            <i class="bi bi-arrow-repeat me-1"></i>Selection changed — click Apply &amp; Refresh
+                        </span>
+                    </h5>
+                    <div class="small text-muted" id="previewScopeSummary">Preparing PDF preview...</div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold d-flex align-items-center gap-1" onclick="scrollBackToExportModules()">
+                        <i class="bi bi-sliders"></i>
+                        <span>Change Modules</span>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold d-flex align-items-center gap-1" onclick="applyPreviewFiltersAndReload()">
+                        <i class="bi bi-arrow-clockwise"></i>
+                        <span>Refresh</span>
+                    </button>
+                    <a href="#" target="_blank" class="btn btn-sm btn-outline-dark fw-semibold d-flex align-items-center gap-1" id="previewOpenTabLink">
+                        <i class="bi bi-box-arrow-up-right"></i>
+                        <span>Full Tab</span>
+                    </a>
+                    <button type="button" class="btn btn-sm btn-primary fw-semibold d-flex align-items-center gap-1" onclick="printExportPreviewFrame()">
+                        <i class="bi bi-printer-fill"></i>
+                        <span>Print / Save PDF</span>
+                    </button>
+                    <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close" onclick="closeExportPdfPreview()"></button>
+                </div>
+            </div>
+            <div class="modal-body p-0 position-relative bg-light d-flex flex-column" style="overflow: visible;">
+                <!-- Preview Filter Box: Searchable Staff + Optimized Table Selection (Syncs to Export Form on Close) -->
+                <div id="previewFilterBox" class="bg-white border-bottom px-4 py-2.5" style="position: relative; z-index: 50;">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-lg-4 col-md-5">
+                            <label class="form-label small fw-bold text-dark mb-1">
+                                <i class="bi bi-person-badge me-1 text-primary"></i>Filter by Staff / User
+                            </label>
+                            <input type="hidden" id="previewStaffSelect" value="0">
+                            <div class="dropdown staff-searchable-dropdown position-relative" id="previewStaffDropdown">
+                                <button type="button" class="form-select form-select-sm text-start d-flex align-items-center justify-content-between fw-semibold" onclick="toggleStaffDropdown('previewStaffDropdown', event)" aria-expanded="false">
+                                    <span class="text-truncate staff-dd-label" id="previewStaffDropdownLabel">All Staff / Users</span>
+                                </button>
+                                <div class="dropdown-menu staff-dd-menu shadow-lg p-2 w-100" style="position: absolute; top: 100%; left: 0; z-index: 2500; margin-top: 2px;">
+                                    <div class="input-group input-group-sm mb-2">
+                                        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                        <input type="text" class="form-control border-start-0 staff-dd-search" id="previewStaffSearchInput" placeholder="Search staff name or role..." autocomplete="off" oninput="filterStaffDropdownOptions('previewStaffDropdown', this.value)">
+                                    </div>
+                                    <div class="staff-dd-options list-group list-group-flush" style="max-height: 220px; overflow-y: auto;">
+                                        <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small fw-semibold staff-dd-opt active" data-id="0" data-label="All Staff / Users" data-search="all staff users" onclick="selectStaffOption('preview', 0, 'All Staff / Users')">
+                                            All Staff / Users
+                                        </button>
+                                        <?php foreach (($staffUsers ?? []) as $su):
+                                            $suName = $su['full_name'] ?: $su['username'];
+                                            $suRole = !empty($su['staff_role']) ? $su['staff_role'] : ($su['department'] ?? '');
+                                            $suDisplay = $suName . ($suRole !== '' ? ' · ' . $suRole : '');
+                                            $suSearch = strtolower($suName . ' ' . ($su['username'] ?? '') . ' ' . $suRole);
+                                        ?>
+                                            <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small staff-dd-opt d-flex align-items-center justify-content-between gap-2" data-id="<?= (int)$su['id'] ?>" data-label="<?= e($suDisplay) ?>" data-search="<?= e($suSearch) ?>" onclick='selectStaffOption("preview", <?= (int)$su['id'] ?>, <?= json_encode($suDisplay, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                                <span class="fw-semibold text-truncate"><?= e($suName) ?></span>
+                                                <?php if ($suRole !== ''): ?>
+                                                    <span class="badge bg-light text-secondary border" style="font-size: 10px;"><?= e($suRole) ?></span>
+                                                <?php endif; ?>
+                                            </button>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-lg-3 col-md-4">
+                            <label for="previewTableSearchInput" class="form-label small fw-bold text-dark mb-1">
+                                <i class="bi bi-search me-1 text-primary"></i>Search Table / Module
+                            </label>
+                            <input type="text" id="previewTableSearchInput" class="form-control form-control-sm" placeholder="Find module (e.g. billing, coupons)..." oninput="filterPreviewTablePills(this.value)">
+                        </div>
+
+                        <div class="col-lg-5 col-md-3 d-flex align-items-center justify-content-lg-end gap-1.5 flex-wrap">
+                            <span class="badge bg-primary-subtle text-primary border px-2 py-1.5 fw-semibold me-auto" id="previewTableCountLabel" style="font-size: 11px;">0 tables</span>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-2" style="font-size: 11.5px;" onclick="toggleAllPreviewTables(true)">All</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-2" style="font-size: 11.5px;" onclick="toggleAllPreviewTables(false)">Clear</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-2" id="btnTogglePreviewTables" style="font-size: 11.5px;" onclick="togglePreviewTablesDrawer()">
+                                <i class="bi bi-chevron-up me-1"></i>Hide Tables
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm fw-semibold px-3 py-1" onclick="applyPreviewFiltersAndReload()">
+                                <i class="bi bi-funnel-fill me-1"></i>Apply &amp; Refresh
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="previewTableSelectionWrap" class="mt-2 pt-2 border-top">
+                        <div class="preview-mod-grid" id="previewTableSelectionGrid">
+                            <?php foreach ($modules as $modKey => $modInfo): ?>
+                                <label class="preview-mod-chip" data-search="<?= e(strtolower($modInfo['name'] . ' ' . ($modInfo['category'] ?? ''))) ?>">
+                                    <input type="checkbox" class="form-check-input preview-mod-cb m-0" value="<?= e($modKey) ?>" data-label="<?= e($modInfo['name']) ?>" onchange="onPreviewControlChanged(false)">
+                                    <i class="<?= e($modInfo['icon']) ?> text-<?= e($modInfo['color']) ?> preview-mod-icon"></i>
+                                    <span class="preview-mod-name text-truncate"><?= e($modInfo['name']) ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="position-relative flex-grow-1" style="min-height: 380px;">
+                    <div id="exportPreviewLoading" class="position-absolute top-0 start-0 w-100 h-100 d-none flex-column align-items-center justify-content-center bg-white bg-opacity-75" style="z-index: 5;">
+                        <div class="spinner-border text-primary mb-2" role="status"></div>
+                        <div class="fw-semibold text-dark small">Rendering exact PDF layout for selected tables &amp; staff...</div>
+                    </div>
+                    <iframe id="exportPreviewFrame" title="PDF Report Preview" style="width: 100%; height: 58vh; min-height: 380px; border: 0; display: block; background: #f8fafc;"></iframe>
+                </div>
+            </div>
+            <div class="modal-footer bg-white py-2.5 px-4 border-top rounded-bottom-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="small text-muted">
+                    <i class="bi bi-check2-circle text-success me-1"></i>When you close preview, your selected tables &amp; staff filter automatically stay applied for export.
+                </span>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="scrollBackToExportModules()">
+                        <i class="bi bi-sliders me-1"></i>Back to Change Selection
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary fw-semibold" data-bs-dismiss="modal" onclick="closeExportPdfPreview()">
+                        <i class="bi bi-x-circle me-1"></i>Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 
 <script>
 const CONCERN_MODULE_MAPPING = {
@@ -388,6 +577,7 @@ function togglePeriodInputs() {
 
 function toggleAllExportModules(check) {
     document.querySelectorAll('.export-mod-cb').forEach(cb => cb.checked = check);
+    markExportPreviewStale();
 }
 
 function highlightFormat(radio) {
@@ -407,6 +597,59 @@ function submitQuickPrint() {
     setTimeout(() => {
         document.getElementById('format' + (oldFormat === 'CSV' ? 'Csv' : 'Print')).checked = true;
     }, 100);
+}
+
+function selectStockLedgerOnly() {
+    document.querySelectorAll('.module-checkbox').forEach(cb => {
+        cb.checked = (cb.value === 'stock_ledger');
+    });
+    markExportPreviewStale();
+    const modSection = document.getElementById('exportModulesSection');
+    if (modSection) {
+        modSection.classList.add('ring-highlight-modules');
+        setTimeout(() => modSection.classList.remove('ring-highlight-modules'), 1200);
+    }
+}
+
+function submitStockLedgerOnlyExport(format = 'CSV') {
+    const params = new URLSearchParams();
+    const isMonth = document.getElementById('periodTypeMonth')?.checked;
+    params.set('period_type', isMonth ? 'MONTH' : 'CUSTOM');
+    if (isMonth) {
+        params.set('selected_month', document.querySelector('select[name="selected_month"]')?.value || '');
+        params.set('selected_year', document.querySelector('select[name="selected_year"]')?.value || '');
+    } else {
+        params.set('date_from', document.querySelector('input[name="date_from"]')?.value || '');
+        params.set('date_to', document.querySelector('input[name="date_to"]')?.value || '');
+    }
+
+    const staffId = document.getElementById('exportStaffSelect')?.value || '0';
+    if (parseInt(staffId, 10) > 0) {
+        params.set('staff_id', staffId);
+    }
+
+    document.querySelectorAll('.warehouse-filter-checkbox:checked').forEach(cb => {
+        if (cb.value) params.append('warehouse_ids[]', cb.value);
+    });
+
+    const selectedConcerns = Array.from(document.querySelectorAll('.concern-filter-checkbox:checked'))
+        .map(cb => cb.value)
+        .filter(v => v && v !== '0');
+    if (selectedConcerns.length > 0) {
+        selectedConcerns.forEach(cid => params.append('concern_ids[]', cid));
+    } else {
+        params.set('overall', '1');
+    }
+
+    const targetBase = format === 'PRINT'
+        ? `<?= url('export/stock-ledger-print') ?>`
+        : `<?= url('export/stock-ledger-csv') ?>`;
+    const targetUrl = `${targetBase}?${params.toString()}`;
+    if (format === 'PRINT') {
+        window.open(targetUrl, '_blank');
+    } else {
+        window.location.href = targetUrl;
+    }
 }
 
 function handleConcernSelectionChange() {
@@ -503,6 +746,7 @@ function applyExportModuleVisibility() {
         const cat = hdr.dataset.exportCat || '';
         hdr.classList.toggle('d-none', (catVisibleCount[cat] || 0) === 0);
     });
+    markExportPreviewStale();
 }
 
 function selectConcernFilter(val) {
@@ -591,6 +835,370 @@ function selectEnabledConcernModules() {
         btn.innerHTML = `<i class="bi bi-check-lg me-1 text-success"></i>Selected (${checkedCount}) Modules`;
         setTimeout(() => { btn.innerHTML = originalHtml; }, 2500);
     }
+    markExportPreviewStale();
+}
+
+function buildExportPrintParams(includePreviewFlag) {
+    const params = new URLSearchParams();
+    const isMonth = Boolean(document.getElementById('periodTypeMonth')?.checked);
+    params.set('period_type', isMonth ? 'MONTH' : 'CUSTOM');
+    if (isMonth) {
+        params.set('selected_month', document.querySelector('[name="selected_month"]')?.value || '');
+        params.set('selected_year', document.querySelector('[name="selected_year"]')?.value || '');
+    } else {
+        params.set('date_from', document.querySelector('[name="date_from"]')?.value || '');
+        params.set('date_to', document.querySelector('[name="date_to"]')?.value || '');
+    }
+
+    document.querySelectorAll('.concern-filter-checkbox:checked, .concern-filter-hidden').forEach(cb => {
+        if (cb.value) params.append('concern_ids[]', cb.value);
+    });
+
+    const whSelect = document.getElementById('exportWarehouseSelect');
+    if (whSelect) {
+        Array.from(whSelect.selectedOptions).forEach(opt => {
+            if (opt.value && !opt.disabled) params.append('warehouse_ids[]', opt.value);
+        });
+    }
+
+    const staffVal = document.getElementById('exportStaffSelect')?.value || '0';
+    if (parseInt(staffVal, 10) > 0) {
+        params.set('staff_id', staffVal);
+    }
+
+    const checkedModules = Array.from(document.querySelectorAll('.export-mod-cb:checked'));
+    checkedModules.forEach(cb => {
+        if (cb.value) params.append('modules[]', cb.value);
+    });
+
+    params.set('format', 'PRINT');
+    if (includePreviewFlag) {
+        params.set('preview', '1');
+    }
+    return { params, checkedModules, isMonth };
+}
+
+let exportPreviewModalInstance = null;
+
+function closeAllStaffDropdowns(exceptId = null) {
+    document.querySelectorAll('.staff-searchable-dropdown').forEach(dd => {
+        if (exceptId && dd.id === exceptId) return;
+        const menu = dd.querySelector('.staff-dd-menu');
+        const btn = dd.querySelector('button[aria-expanded]');
+        if (menu) menu.classList.remove('show');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    });
+}
+
+function toggleStaffDropdown(dropdownId, evt) {
+    if (evt) {
+        evt.preventDefault();
+        evt.stopPropagation();
+    }
+    const wrap = document.getElementById(dropdownId);
+    if (!wrap) return;
+    const menu = wrap.querySelector('.staff-dd-menu');
+    const btn = wrap.querySelector('button[aria-expanded]');
+    const searchInput = wrap.querySelector('.staff-dd-search');
+    if (!menu) return;
+
+    const willOpen = !menu.classList.contains('show');
+    closeAllStaffDropdowns(willOpen ? dropdownId : null);
+    menu.classList.toggle('show', willOpen);
+    if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+
+    if (willOpen && searchInput) {
+        searchInput.value = '';
+        filterStaffDropdownOptions(dropdownId, '');
+        setTimeout(() => searchInput.focus(), 20);
+    }
+}
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.staff-searchable-dropdown')) {
+        closeAllStaffDropdowns();
+    }
+});
+
+function filterStaffDropdownOptions(dropdownId, query) {
+    const wrap = document.getElementById(dropdownId);
+    if (!wrap) return;
+    const q = String(query || '').toLowerCase().trim();
+    wrap.querySelectorAll('.staff-dd-opt').forEach(btn => {
+        const hay = String(btn.dataset.search || btn.textContent || '').toLowerCase();
+        const show = !q || hay.includes(q);
+        btn.classList.toggle('d-none', !show);
+    });
+}
+
+function setStaffDropdownUi(target, staffId, explicitLabel) {
+    const isMain = target === 'main';
+    const inputEl = document.getElementById(isMain ? 'exportStaffSelect' : 'previewStaffSelect');
+    const wrapEl = document.getElementById(isMain ? 'mainStaffDropdown' : 'previewStaffDropdown');
+    const labelEl = document.getElementById(isMain ? 'mainStaffDropdownLabel' : 'previewStaffDropdownLabel');
+    const sVal = String(staffId || '0');
+    if (inputEl) inputEl.value = sVal;
+
+    let resolvedLabel = explicitLabel || (isMain ? 'All Staff / Users (No Staff Filter)' : 'All Staff / Users');
+    if (wrapEl) {
+        wrapEl.querySelectorAll('.staff-dd-opt').forEach(btn => {
+            const match = String(btn.dataset.id || '0') === sVal;
+            btn.classList.toggle('active', match);
+            if (match && !explicitLabel && btn.dataset.label) {
+                resolvedLabel = btn.dataset.label;
+            }
+        });
+    }
+    if (labelEl) labelEl.textContent = resolvedLabel;
+}
+
+function selectStaffOption(source, staffId, displayLabel) {
+    setStaffDropdownUi(source, staffId, displayLabel);
+    setStaffDropdownUi(source === 'main' ? 'preview' : 'main', staffId, displayLabel);
+    closeAllStaffDropdowns();
+
+    if (source === 'preview') {
+        onPreviewControlChanged(true);
+    } else {
+        markExportPreviewStale();
+    }
+}
+
+function filterPreviewTablePills(query) {
+    const q = String(query || '').toLowerCase().trim();
+    document.querySelectorAll('#previewTableSelectionGrid .preview-mod-chip').forEach(chip => {
+        const hay = String(chip.dataset.search || chip.textContent || '').toLowerCase();
+        chip.classList.toggle('d-none', q !== '' && !hay.includes(q));
+    });
+}
+
+function togglePreviewTablesDrawer() {
+    const wrap = document.getElementById('previewTableSelectionWrap');
+    const btn = document.getElementById('btnTogglePreviewTables');
+    if (!wrap || !btn) return;
+    const willHide = !wrap.classList.contains('d-none');
+    wrap.classList.toggle('d-none', willHide);
+    btn.innerHTML = willHide
+        ? '<i class="bi bi-chevron-down me-1"></i>Show Tables'
+        : '<i class="bi bi-chevron-up me-1"></i>Hide Tables';
+}
+
+function updatePreviewChipStates() {
+    document.querySelectorAll('#previewTableSelectionGrid .preview-mod-chip').forEach(chip => {
+        const cb = chip.querySelector('.preview-mod-cb');
+        chip.classList.toggle('is-selected', Boolean(cb && cb.checked));
+    });
+}
+
+function syncMainFiltersToPreviewControls() {
+    const selectedSet = new Set(
+        Array.from(document.querySelectorAll('.export-mod-cb:checked')).map(cb => cb.value)
+    );
+    document.querySelectorAll('.preview-mod-cb').forEach(pcb => {
+        pcb.checked = selectedSet.has(pcb.value);
+    });
+    updatePreviewChipStates();
+    const mainStaff = document.getElementById('exportStaffSelect');
+    const mainLabel = document.getElementById('mainStaffDropdownLabel')?.textContent;
+    setStaffDropdownUi('preview', mainStaff ? mainStaff.value : '0', mainLabel);
+    updatePreviewTableCountLabel();
+}
+
+function syncPreviewFiltersToMainForm(showSyncedBadge = false) {
+    const previewCbs = Array.from(document.querySelectorAll('.preview-mod-cb'));
+    const checkedPreviewValues = previewCbs.filter(cb => cb.checked).map(cb => cb.value);
+
+    if (checkedPreviewValues.length > 0) {
+        const previewSet = new Set(checkedPreviewValues);
+        document.querySelectorAll('.export-mod-cb').forEach(cb => {
+            cb.checked = previewSet.has(cb.value);
+        });
+    }
+
+    const prevStaffVal = document.getElementById('previewStaffSelect')?.value || '0';
+    const prevStaffLabel = document.getElementById('previewStaffDropdownLabel')?.textContent;
+    setStaffDropdownUi('main', prevStaffVal, parseInt(prevStaffVal, 10) > 0 ? prevStaffLabel : 'All Staff / Users (No Staff Filter)');
+
+    if (showSyncedBadge) {
+        const badge = document.getElementById('exportSyncedFilterBadge');
+        if (badge) {
+            const modCount = checkedPreviewValues.length;
+            const staffTxt = parseInt(prevStaffVal, 10) > 0 && prevStaffLabel
+                ? ` · Staff: ${prevStaffLabel.trim()}`
+                : '';
+            badge.textContent = `Active Export Filter: ${modCount} table(s)${staffTxt}`;
+            badge.classList.remove('d-none');
+        }
+    }
+}
+
+function syncMainStaffToPreview(val) {
+    setStaffDropdownUi('preview', val || '0');
+    markExportPreviewStale();
+}
+
+function updatePreviewTableCountLabel() {
+    const total = document.querySelectorAll('.preview-mod-cb').length;
+    const cnt = document.querySelectorAll('.preview-mod-cb:checked').length;
+    const lbl = document.getElementById('previewTableCountLabel');
+    if (lbl) {
+        lbl.textContent = `${cnt} / ${total} tables`;
+    }
+}
+
+function toggleAllPreviewTables(check) {
+    document.querySelectorAll('.preview-mod-cb').forEach(cb => { cb.checked = check; });
+    onPreviewControlChanged(false);
+}
+
+function onPreviewControlChanged(autoReload) {
+    updatePreviewChipStates();
+    updatePreviewTableCountLabel();
+    if (autoReload) {
+        applyPreviewFiltersAndReload();
+    } else {
+        const staleBadge = document.getElementById('previewStaleBadge');
+        if (staleBadge) staleBadge.classList.remove('d-none');
+        syncPreviewFiltersToMainForm(true);
+    }
+}
+
+function applyPreviewFiltersAndReload() {
+    const checkedPreview = document.querySelectorAll('.preview-mod-cb:checked');
+    if (checkedPreview.length === 0) {
+        alert('Please select at least one table / module in the preview filter box.');
+        return;
+    }
+    syncPreviewFiltersToMainForm(true);
+    loadExportPreviewIframe();
+}
+
+function getExportPreviewModal() {
+    const modalEl = document.getElementById('exportPreviewModal');
+    if (!modalEl || typeof bootstrap === 'undefined' || !bootstrap.Modal) return null;
+    if (!exportPreviewModalInstance) {
+        exportPreviewModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modalEl.addEventListener('hidden.bs.modal', () => {
+            syncPreviewFiltersToMainForm(true);
+            const frame = document.getElementById('exportPreviewFrame');
+            const staleBadge = document.getElementById('previewStaleBadge');
+            if (staleBadge) staleBadge.classList.add('d-none');
+            if (frame) frame.removeAttribute('src');
+        });
+    }
+    return exportPreviewModalInstance;
+}
+
+function openExportPdfPreview() {
+    syncMainFiltersToPreviewControls();
+    const tblSearch = document.getElementById('previewTableSearchInput');
+    if (tblSearch) tblSearch.value = '';
+    filterPreviewTablePills('');
+    const checkedModules = Array.from(document.querySelectorAll('.export-mod-cb:checked'));
+    if (checkedModules.length === 0) {
+        alert('Please select at least one data module in Step 2 to preview.');
+        scrollBackToExportModules();
+        return;
+    }
+
+    const modal = getExportPreviewModal();
+    if (modal) {
+        modal.show();
+    }
+    loadExportPreviewIframe();
+}
+
+function loadExportPreviewIframe() {
+    const { params, checkedModules, isMonth } = buildExportPrintParams(true);
+    const frame = document.getElementById('exportPreviewFrame');
+    const loading = document.getElementById('exportPreviewLoading');
+    const scopeSummary = document.getElementById('previewScopeSummary');
+    const staleBadge = document.getElementById('previewStaleBadge');
+    const openTabLink = document.getElementById('previewOpenTabLink');
+
+    if (staleBadge) staleBadge.classList.add('d-none');
+    if (loading) {
+        loading.classList.remove('d-none');
+        loading.classList.add('d-flex');
+    }
+
+    const modNames = checkedModules.map(cb => {
+        const labelEl = cb.closest('.export-mod-card')?.querySelector('label span span');
+        return labelEl ? labelEl.textContent.trim() : cb.value;
+    });
+    const periodTxt = isMonth
+        ? `${document.querySelector('[name="selected_month"] option:checked')?.textContent?.trim() || ''} ${document.querySelector('[name="selected_year"]')?.value || ''}`.trim()
+        : `${document.querySelector('[name="date_from"]')?.value || ''} to ${document.querySelector('[name="date_to"]')?.value || ''}`;
+    const previewNames = modNames.length <= 4
+        ? modNames.join(', ')
+        : `${modNames.slice(0, 4).join(', ')} +${modNames.length - 4} more`;
+
+    const staffVal = document.getElementById('exportStaffSelect')?.value || '0';
+    const staffDropdownLabel = document.getElementById('mainStaffDropdownLabel')?.textContent?.trim() || '';
+    const staffLabel = parseInt(staffVal, 10) > 0 && staffDropdownLabel
+        ? ` · Staff: ${staffDropdownLabel}`
+        : '';
+
+    if (scopeSummary) {
+        scopeSummary.textContent = `Period: ${periodTxt} · ${checkedModules.length} table(s): ${previewNames}${staffLabel}`;
+    }
+
+    const fullTabParams = new URLSearchParams(params.toString());
+    fullTabParams.delete('preview');
+    const baseDownloadUrl = `<?= url('export/download') ?>`;
+    if (openTabLink) {
+        openTabLink.href = `${baseDownloadUrl}?${fullTabParams.toString()}`;
+    }
+
+    params.set('_ts', String(Date.now()));
+    if (frame) {
+        frame.onload = () => {
+            if (loading) {
+                loading.classList.add('d-none');
+                loading.classList.remove('d-flex');
+            }
+        };
+        frame.src = `${baseDownloadUrl}?${params.toString()}`;
+    }
+}
+
+function closeExportPdfPreview() {
+    syncPreviewFiltersToMainForm(true);
+    const modal = getExportPreviewModal();
+    if (modal) {
+        modal.hide();
+    }
+    const frame = document.getElementById('exportPreviewFrame');
+    const staleBadge = document.getElementById('previewStaleBadge');
+    if (staleBadge) staleBadge.classList.add('d-none');
+    if (frame) frame.removeAttribute('src');
+}
+
+function scrollBackToExportModules() {
+    closeExportPdfPreview();
+    setTimeout(() => {
+        const modSection = document.getElementById('exportModulesSection');
+        if (!modSection) return;
+        modSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        modSection.classList.add('ring-highlight-modules');
+        setTimeout(() => modSection.classList.remove('ring-highlight-modules'), 1600);
+    }, 180);
+}
+
+function printExportPreviewFrame() {
+    const frame = document.getElementById('exportPreviewFrame');
+    if (frame && frame.contentWindow) {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+    }
+}
+
+function markExportPreviewStale() {
+    const modalEl = document.getElementById('exportPreviewModal');
+    const staleBadge = document.getElementById('previewStaleBadge');
+    if (modalEl && modalEl.classList.contains('show') && staleBadge) {
+        staleBadge.classList.remove('d-none');
+    }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -599,6 +1207,15 @@ document.addEventListener('DOMContentLoaded', () => {
         handleConcernSelectionChange();
     } else {
         refreshExportModuleCounts();
+    }
+
+    const mainForm = document.getElementById('exportMainForm');
+    if (mainForm) {
+        mainForm.addEventListener('change', (e) => {
+            if (e.target && e.target.name !== 'format') {
+                markExportPreviewStale();
+            }
+        });
     }
 });
 </script>
@@ -612,5 +1229,65 @@ document.addEventListener('DOMContentLoaded', () => {
 .concern-filter-card:hover,
 .concern-filter-card:focus-within {
     border-color: var(--bs-primary) !important;
+}
+
+.ring-highlight-modules {
+    box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.25);
+    border-radius: 0.75rem;
+    transition: box-shadow .25s ease;
+}
+
+@media (min-width: 1200px) {
+    .export-preview-dialog {
+        max-width: min(94vw, 1320px);
+    }
+}
+
+.preview-mod-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+    gap: 6px;
+    max-height: 118px;
+    overflow-y: auto;
+    padding: 2px;
+}
+
+.preview-mod-chip {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 9px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    transition: all .14s ease;
+    min-width: 0;
+}
+
+.preview-mod-chip:hover {
+    border-color: #93c5fd;
+    background: #f0f9ff;
+}
+
+.preview-mod-chip.is-selected {
+    background: #eff6ff;
+    border-color: #3b82f6;
+    color: #1e40af;
+    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.08);
+}
+
+.preview-mod-chip .preview-mod-icon {
+    font-size: 13px;
+    flex-shrink: 0;
+}
+
+.preview-mod-chip .preview-mod-name {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 </style>

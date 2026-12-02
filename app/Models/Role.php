@@ -265,6 +265,7 @@ class Role {
             ['production_billing', 'view', 'View Production Sales Invoices & Bills', 'production_billing.view', 'production'],
             ['production_billing', 'create', 'Create Production Billing Invoices', 'production_billing.create', 'production'],
             ['production_billing', 'edit', 'Edit Production Invoices & Pricing', 'production_billing.edit', 'production'],
+            ['production_billing', 'price_edit', 'Allow Price & Discount Editing in POS Billing', 'production_billing.price_edit', 'production'],
             ['production_billing', 'delete', 'Delete Production Invoices & Cancel Bills', 'production_billing.delete', 'production'],
 
             ['coupons', 'view', 'View POS Coupons & Discount Rules', 'coupons.view', 'production'],
@@ -710,7 +711,10 @@ class Role {
                 FROM roles r
                 CROSS JOIN permissions p
                 WHERE (r.slug IN ('super-admin', 'super_admin', 'admin') OR r.id IN (1, 2))
-                  AND p.module IN ('cash_flow', 'production_hsn')
+                  AND (
+                      p.module IN ('cash_flow', 'production_hsn')
+                      OR (p.module = 'production_billing' AND p.action = 'price_edit')
+                  )
             ");
         } catch (\Throwable $e) {
             // Silently ignore if database is temporarily unavailable during boot
@@ -783,7 +787,7 @@ class Role {
                     'production_billing'        => ['name' => 'Billing / Pos', 'icon' => 'bi-receipt-cutoff', 'desc' => 'Production client orders, sales bills, GST invoicing, and payment receipts', 'department' => 'PRODUCTION'],
                     'coupons'                   => ['name' => 'Coupons', 'icon' => 'bi-ticket-perforated', 'desc' => 'Create and manage POS discount coupons and usage rules', 'department' => 'PRODUCTION'],
                     'production_returns'        => ['name' => 'Returns & Exchanges', 'icon' => 'bi-arrow-left-right', 'desc' => 'Production client customer returns, piece exchanges, and credit notes', 'department' => 'PRODUCTION'],
-                    'outward'                   => ['name' => 'Outward & Dispatch', 'icon' => 'bi-truck', 'desc' => 'Delivery challans and outward dispatch to Central Warehouses', 'department' => 'PRODUCTION'],
+                    'outward'                   => ['name' => 'Outward & Dispatch', 'icon' => 'bi-truck', 'desc' => 'Direct product outward, delivery challans, and dispatch to warehouses', 'department' => 'PRODUCTION'],
                     'production_stock_requests' => ['name' => 'Stock Request', 'icon' => 'bi-inbox', 'desc' => 'Warehouse stock requisitions and production fulfillment requests', 'department' => 'PRODUCTION'],
                     'production_hsn'            => ['name' => 'HSN Config', 'icon' => 'bi-hash', 'desc' => 'Production HSN codes, tax slabs, GST percentage, and category tax rates', 'department' => 'PRODUCTION'],
                 ]
@@ -869,6 +873,10 @@ class Role {
             if ($action === 'verify' && ($permission['module'] ?? '') !== 'inward') {
                 continue;
             }
+            if ($action === 'price_edit' && ($permission['module'] ?? '') === 'production_billing') {
+                $columns['edit']['price_edit'] = $permission;
+                continue;
+            }
             if (isset($columns[$action])) {
                 $columns[$action][$action] = $permission;
             }
@@ -897,6 +905,7 @@ class Role {
                     action IN ('view', 'create', 'edit', 'delete')
                     OR (module = 'inward' AND action = 'verify')
                     OR (module = 'shop_stock' AND action = 'adjust')
+                    OR (module = 'production_billing' AND action = 'price_edit')
                )",
             $permissionIds
         );

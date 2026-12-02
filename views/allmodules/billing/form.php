@@ -1,5 +1,8 @@
 <?php
 $isEdit = !empty($bill);
+$canEditPrice = isset($canEditPrice)
+    ? (bool)$canEditPrice
+    : (function_exists('hasPermission') ? hasPermission('production_billing', 'price_edit') : true);
 $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 $existingItems = array_map(static function (array $item): array {
     return [
@@ -203,8 +206,8 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                 </div>
             </div>
 
-            <!-- Saved Coupons Card (below Customer box; hidden for B2B Company) -->
-            <div class="mb-3 rounded-4 overflow-hidden border shadow-sm bg-white <?= (empty($existingItems) || $selectedBuyerType === 'COMPANY') ? 'd-none' : '' ?>" id="savedCouponsCard">
+            <!-- Saved Coupons Card (below Customer box; hidden for B2B Company or when no coupon nears threshold) -->
+            <div class="mb-3 rounded-4 overflow-hidden border shadow-sm bg-white d-none" id="savedCouponsCard">
                 <div class="px-3 py-2 d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, #eef4ff 0%, #f7faff 100%); border-bottom: 1px solid #e2e8f0;">
                     <div class="fw-bold text-primary small lh-sm">
                         Save extra by applying<br>coupons on every order
@@ -236,18 +239,20 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                 $cpType = strtoupper((string)($cp['discount_type'] ?? 'FIXED'));
                                 $cpVal = (float)($cp['discount_value'] ?? 0);
                                 $cpMin = (float)($cp['min_redemption_amount'] ?? 0);
+                                $cpNear = (float)($cp['show_near_amount'] ?? 0);
                                 $cpRequired = max($cpMin, $cpType === 'FIXED' ? $cpVal : 0);
                                 $cpSaveText = $cpType === 'PERCENT'
                                     ? 'Save ' . rtrim(rtrim(number_format($cpVal, 2), '0'), '.') . "% with '" . $cp['coupon_code'] . "'"
                                     : 'Save ₹' . number_format($cpVal, 0) . " with '" . $cp['coupon_code'] . "'";
                                 $isCurrentlyApplied = ($bill['applied_coupon_code'] ?? '') === $cp['coupon_code'];
                                 ?>
-                                <div class="coupon-offer-item py-2 <?= $cIdx > 0 ? 'border-top border-dashed' : '' ?> <?= $cIdx >= 2 ? 'd-none extra-coupon-item' : '' ?>"
+                                <div class="coupon-offer-item py-2 <?= $cIdx > 0 ? 'border-top border-dashed' : '' ?> <?= $cIdx >= 4 ? 'd-none' : '' ?>"
                                      data-id="<?= (int)$cp['id'] ?>"
                                      data-code="<?= e($cp['coupon_code']) ?>"
                                      data-type="<?= e($cpType) ?>"
                                      data-value="<?= number_format($cpVal, 2, '.', '') ?>"
                                      data-min="<?= number_format($cpMin, 2, '.', '') ?>"
+                                     data-near="<?= number_format($cpNear, 2, '.', '') ?>"
                                      data-required="<?= number_format($cpRequired, 2, '.', '') ?>">
                                     <div class="d-flex justify-content-between align-items-center gap-2">
                                         <div class="d-flex align-items-start gap-2 min-w-0">
@@ -262,6 +267,7 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                                         <span><?= !empty($cp['title']) ? ' &bull; ' : '' ?>Min bill ₹<?= number_format($cpRequired, 2) ?></span>
                                                     <?php endif; ?>
                                                 </div>
+                                                <div class="coupon-near-hint small mt-1 d-none"></div>
                                             </div>
                                         </div>
                                         <button type="button"
@@ -273,13 +279,6 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                 </div>
                             <?php endforeach; ?>
                         </div>
-                        <?php if (count($availableCoupons) > 2): ?>
-                            <div class="pt-1 pb-1 border-top mt-1">
-                                <a href="javascript:void(0)" id="viewAllCouponsLink" class="small fw-semibold text-secondary text-decoration-none" onclick="toggleAllCouponsList()">
-                                    View all coupons (<?= count($availableCoupons) ?>) <i class="bi bi-caret-right-fill"></i>
-                                </a>
-                            </div>
-                        <?php endif; ?>
                     <?php endif; ?>
 
                     <input type="hidden" name="applied_coupon_id" id="appliedCouponId" value="<?= (int)($bill['applied_coupon_id'] ?? 0) ?: '' ?>">
@@ -407,8 +406,8 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                 <th style="min-width: 220px;">Product &amp; Details</th>
                                 <th class="text-center" style="min-width: 138px;">Qty</th>
                                 <th class="text-end text-nowrap" style="min-width: 90px;">MRP</th>
-                                <th class="text-end text-nowrap" style="min-width: 90px;">Disc %</th>
-                                <th class="text-end text-nowrap" style="min-width: 112px;">Price / Pc<br><small class="text-muted fw-normal">incl. tax</small></th>
+                                <th class="text-end text-nowrap" style="min-width: 90px;">Disc %<?php if (!$canEditPrice): ?><br><small class="text-warning fw-semibold" title="Restricted in Staff Permissions"><i class="bi bi-lock-fill me-1"></i>Locked</small><?php endif; ?></th>
+                                <th class="text-end text-nowrap" style="min-width: 112px;">Price / Pc<br><small class="<?= $canEditPrice ? 'text-muted fw-normal' : 'text-warning fw-semibold' ?>"><?= $canEditPrice ? 'incl. tax' : '<i class="bi bi-lock-fill me-1"></i>Price Locked' ?></small></th>
                                 <th class="text-center text-nowrap" style="min-width: 96px;">HSN</th>
                                 <th style="min-width: 168px;">GST Details</th>
                                 <th class="text-end text-nowrap" style="min-width: 88px;">Tax</th>
@@ -576,6 +575,7 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                 <span><i class="bi bi-ticket-perforated me-1"></i>Coupon Discount</span>
                                 <strong id="couponDiscountAmount" class="text-success font-monospace">-₹<?= number_format((float)($bill['coupon_discount_amount'] ?? 0), 2) ?></strong>
                             </div>
+                            <div class="small text-primary bg-primary-subtle border border-primary-subtle rounded px-2 py-1 mt-1 d-none" id="couponProductBuySummaryNote"></div>
                             <hr class="my-2">
                             <div class="d-flex justify-content-between align-items-center py-2">
                                 <span class="fw-bold fs-5 text-dark">Total</span>
@@ -1068,22 +1068,157 @@ function onCouponModeChange(mode) {
     const el = document.getElementById('couponApplyMode');
     const isProductBuy = mode === 'PRODUCT_BUY';
     if (el) el.value = isProductBuy ? 'PRODUCT_BUY' : 'DIRECT';
+
+    // If switching to Product Buy mode when 2+ items are already scanned and none are tagged yet,
+    // automatically tag the latest scanned row as the New Product (Use Coupon) item.
+    if (isProductBuy && typeof cart !== 'undefined' && cart.size >= 2) {
+        const entries = Array.from(cart.entries());
+        const hasAnyMarked = entries.some(([, entry]) => Number(entry.is_coupon_product || 0) === 1);
+        if (!hasAnyMarked && entries.length > 0) {
+            const [lastKey, lastEntry] = entries[entries.length - 1];
+            lastEntry.is_coupon_product = 1;
+            const lastCheckbox = document.querySelector(`tr[data-row-key="${CSS.escape(lastKey)}"] .coupon-product-checkbox`);
+            if (lastCheckbox) lastCheckbox.checked = true;
+        }
+    }
+
+    const totalRows = typeof cart !== 'undefined' ? cart.size : document.querySelectorAll('.coupon-product-check-wrap').length;
     document.querySelectorAll('.coupon-product-check-wrap').forEach(w => {
         const rowIdx = Number(w.dataset.rowIndex || '0');
-        w.classList.toggle('d-none', !(isProductBuy && rowIdx > 0));
+        w.classList.toggle('d-none', !(isProductBuy && (totalRows >= 2 || rowIdx > 0)));
     });
     if (typeof window.__recalcBillingTotals === 'function') window.__recalcBillingTotals();
 }
 
-function toggleAllCouponsList() {
-    const extras = document.querySelectorAll('.extra-coupon-item');
-    const link = document.getElementById('viewAllCouponsLink');
-    if (!extras.length || !link) return;
-    const isHidden = extras[0].classList.contains('d-none');
-    extras.forEach(el => el.classList.toggle('d-none', !isHidden));
-    link.innerHTML = isHidden
-        ? 'Show fewer coupons <i class="bi bi-caret-up-fill"></i>'
-        : `View all coupons (${document.querySelectorAll('.coupon-offer-item').length}) <i class="bi bi-caret-right-fill"></i>`;
+function computeCouponRequiredAmount(itemEl, mode) {
+    const dType = String(itemEl.dataset.type || 'FIXED').toUpperCase();
+    const dVal = parseFloat(itemEl.dataset.value || '0') || 0;
+    const minReq = parseFloat(itemEl.dataset.min || '0') || 0;
+    if (mode === 'PRODUCT_BUY') {
+        return minReq;
+    }
+    return Math.max(minReq, dType === 'FIXED' ? dVal : 0);
+}
+
+function computeCouponShowThreshold(itemEl, requiredTotal) {
+    if (requiredTotal <= 0) return 0;
+    const nearSetting = parseFloat(itemEl.dataset.near || '0') || 0;
+    if (nearSetting > 0) {
+        return Math.min(requiredTotal, nearSetting);
+    }
+    return Math.round(Math.max(requiredTotal * 0.80, requiredTotal - 50) * 100) / 100;
+}
+
+function computeCouponEstimatedSavings(itemEl, preCouponTotal, mode) {
+    const dType = String(itemEl.dataset.type || 'FIXED').toUpperCase();
+    const dVal = parseFloat(itemEl.dataset.value || '0') || 0;
+    const baseAmt = mode === 'PRODUCT_BUY' ? (typeof lastExtraProductTotal === 'number' && lastExtraProductTotal > 0 ? lastExtraProductTotal : preCouponTotal) : preCouponTotal;
+    if (dType === 'PERCENT') {
+        return Math.round((baseAmt * (dVal / 100)) * 100) / 100;
+    }
+    return Math.min(Math.max(0, baseAmt), dVal);
+}
+
+function updateCouponCardVisibility(preCouponTotal, isCompanyBuyer) {
+    const savedCouponsCard = document.getElementById('savedCouponsCard');
+    const couponCardList = document.getElementById('couponCardList');
+    if (!savedCouponsCard) return;
+
+    if (typeof cart !== 'undefined' ? (cart.size === 0 || isCompanyBuyer) : isCompanyBuyer) {
+        savedCouponsCard.classList.add('d-none');
+        return;
+    }
+
+    const mode = getSelectedCouponMode();
+    const activeCode = appliedCouponState ? String(appliedCouponState.coupon_code || '') : '';
+    const items = Array.from(document.querySelectorAll('#couponCardList .coupon-offer-item'));
+    const rankedMatches = [];
+    const hiddenItems = [];
+
+    items.forEach(itemEl => {
+        const code = String(itemEl.dataset.code || '');
+        const isThisApplied = activeCode !== '' && code === activeCode;
+        const requiredTotal = computeCouponRequiredAmount(itemEl, mode);
+        const showFrom = computeCouponShowThreshold(itemEl, requiredTotal);
+
+        const isReached = (requiredTotal <= 0 || preCouponTotal >= requiredTotal);
+        const isNear = (!isReached && requiredTotal > 0 && preCouponTotal >= showFrom);
+        const shouldShow = isReached || isNear || isThisApplied;
+
+        itemEl.classList.toggle('coupon-threshold-hidden', !shouldShow);
+        const hintEl = itemEl.querySelector('.coupon-near-hint');
+        const btn = itemEl.querySelector('.coupon-apply-btn');
+
+        if (isNear && !isThisApplied) {
+            const shortfall = Math.max(0, requiredTotal - preCouponTotal);
+            if (hintEl) {
+                hintEl.classList.remove('d-none');
+                hintEl.innerHTML = `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold"><i class="bi bi-lightning-charge-fill me-1"></i>Add ${formatCurrency(shortfall)} more to unlock</span>`;
+            }
+            if (btn) {
+                btn.disabled = true;
+                btn.classList.add('opacity-50');
+                btn.title = `Add ${formatCurrency(shortfall)} more to unlock ${code}`;
+            }
+        } else {
+            if (hintEl) {
+                hintEl.classList.add('d-none');
+                hintEl.innerHTML = '';
+            }
+            if (btn) {
+                btn.disabled = false;
+                btn.classList.remove('opacity-50');
+                btn.title = '';
+            }
+        }
+
+        if (shouldShow) {
+            rankedMatches.push({
+                el: itemEl,
+                isThisApplied,
+                isReached,
+                requiredTotal,
+                shortfall: Math.max(0, requiredTotal - preCouponTotal),
+                savings: computeCouponEstimatedSavings(itemEl, preCouponTotal, mode),
+                id: parseInt(itemEl.dataset.id || '0', 10)
+            });
+        } else {
+            itemEl.classList.add('d-none');
+            hiddenItems.push(itemEl);
+        }
+    });
+
+    // Rank matching coupons by bill-amount fit: applied first, then unlocked (highest tier & savings), then closest near-unlocks
+    rankedMatches.sort((a, b) => {
+        if (a.isThisApplied !== b.isThisApplied) return a.isThisApplied ? -1 : 1;
+        if (a.isReached !== b.isReached) return a.isReached ? -1 : 1;
+        if (a.isReached) {
+            if (b.requiredTotal !== a.requiredTotal) return b.requiredTotal - a.requiredTotal;
+            if (b.savings !== a.savings) return b.savings - a.savings;
+            return b.id - a.id;
+        }
+        if (a.shortfall !== b.shortfall) return a.shortfall - b.shortfall;
+        if (b.savings !== a.savings) return b.savings - a.savings;
+        return b.id - a.id;
+    });
+
+    // Keep DOM order synced and display ONLY the top 4 matching coupons
+    const MAX_VISIBLE_COUPONS = 4;
+    if (couponCardList) {
+        rankedMatches.forEach(entry => couponCardList.appendChild(entry.el));
+        hiddenItems.forEach(el => couponCardList.appendChild(el));
+    }
+
+    let visibleCount = 0;
+    rankedMatches.forEach((entry, idx) => {
+        const showTop = idx < MAX_VISIBLE_COUPONS;
+        entry.el.classList.toggle('border-top', idx > 0);
+        entry.el.classList.toggle('border-dashed', idx > 0);
+        entry.el.classList.toggle('d-none', !showTop);
+        if (showTop) visibleCount++;
+    });
+
+    savedCouponsCard.classList.toggle('d-none', visibleCount === 0);
 }
 
 function refreshCouponButtonsUI() {
@@ -1114,14 +1249,6 @@ function toggleCouponCard(code) {
     const mode = getSelectedCouponMode();
 
     if (mode === 'PRODUCT_BUY') {
-        const reqExtra = dType === 'FIXED' ? dVal : 0.01;
-        if (lastExtraProductTotal < reqExtra) {
-            const shortfall = Math.max(0, reqExtra - lastExtraProductTotal);
-            if (statusHelp) {
-                statusHelp.classList.remove('d-none');
-                statusHelp.innerHTML = `<span class="text-danger fw-semibold"><i class="bi bi-exclamation-circle me-1"></i>Original bill will not be reduced. Scan or check "New Product (Use Coupon)" on a product of at least ${formatCurrency(reqExtra)} (need ${formatCurrency(shortfall)} more).</span>`;
-            }
-        }
         if (minReq > 0 && lastPreCouponTotal < minReq) {
             const shortfall = Math.max(0, minReq - lastPreCouponTotal);
             if (statusHelp) {
@@ -1159,7 +1286,11 @@ function toggleCouponCard(code) {
     refreshCouponButtonsUI();
     if (statusHelp) {
         statusHelp.classList.remove('d-none');
-        statusHelp.innerHTML = `<span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Coupon ${code} applied (-${formatCurrency(computedDiscount)}).</span>`;
+        if (mode === 'PRODUCT_BUY' && lastExtraProductTotal <= 0) {
+            statusHelp.innerHTML = `<span class="text-primary fw-semibold"><i class="bi bi-info-circle-fill me-1"></i>Coupon ${code} selected. Now scan or check "New Product (Use Coupon)" — up to ${formatCurrency(dVal)} auto-applies and only the remaining balance is added to this bill.</span>`;
+        } else {
+            statusHelp.innerHTML = `<span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Coupon ${code} applied (-${formatCurrency(computedDiscount)}).</span>`;
+        }
     }
     if (typeof window.__recalcBillingTotals === 'function') window.__recalcBillingTotals();
 }
@@ -1333,6 +1464,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('DOMContentLoaded', () => {
     const form = document.getElementById('productionBillForm');
     const initialItems = <?= json_encode($existingItems, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const canEditBillingPrice = <?= $canEditPrice ? 'true' : 'false' ?>;
     const billId = <?= (int)($bill['id'] ?? 0) ?>;
     const cart = new Map();
     const search = document.getElementById('inventorySearch');
@@ -1614,7 +1746,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const availableToAssign = selectableTags(sourceItem);
         const curQty = Array.isArray(sourceItem.tags) ? sourceItem.tags.length : 0;
         const maxVariantStock = Number(sourceItem.variant_id || 0) > 0 ? Math.max(0, Number(sourceItem.available_stock || 0)) : 0;
-        const sharedRemaining = Math.max(0, maxVariantStock - curQty);
+        const totalVariantInCart = Number(sourceItem.variant_id || 0) > 0
+            ? Array.from(cart.values())
+                .filter(e => Number(e.variant_id || 0) === Number(sourceItem.variant_id || 0))
+                .reduce((acc, e) => acc + (Array.isArray(e.tags) ? e.tags.length : 0), 0)
+            : curQty;
+        const sharedRemaining = Math.max(0, maxVariantStock - totalVariantInCart);
         const isSharedVariantQty = availableToAssign.length === 0 && sharedRemaining > 0 && curQty > 0;
         const remainingCount = isSharedVariantQty ? sharedRemaining : availableToAssign.length;
         if (remainingCount <= 0) {
@@ -1698,7 +1835,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const couponItemWrap = document.createElement('div');
             const isCustomerBuyer = (document.getElementById('buyerType')?.value || 'CUSTOMER') !== 'COMPANY';
-            const showCouponCheck = isCustomerBuyer && getSelectedCouponMode() === 'PRODUCT_BUY' && index > 0;
+            const showCouponCheck = isCustomerBuyer && getSelectedCouponMode() === 'PRODUCT_BUY' && (cart.size >= 2 || index > 0);
             couponItemWrap.className = `mt-1 coupon-product-check-wrap ${showCouponCheck ? '' : 'd-none'}`;
             couponItemWrap.dataset.rowIndex = String(index);
             const couponCheckLabel = document.createElement('label');
@@ -1841,7 +1978,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (requestedQuantity > curQty) {
                     const availableToAssign = selectableTags(item);
                     const maxVariantStock = Number(item.variant_id || 0) > 0 ? Math.max(0, Number(item.available_stock || 0)) : 0;
-                    const sharedRemaining = Math.max(0, maxVariantStock - curQty);
+                    const totalVariantInCart = Number(item.variant_id || 0) > 0
+                        ? Array.from(cart.values())
+                            .filter(e => Number(e.variant_id || 0) === Number(item.variant_id || 0))
+                            .reduce((acc, e) => acc + (Array.isArray(e.tags) ? e.tags.length : 0), 0)
+                        : curQty;
+                    const sharedRemaining = Math.max(0, maxVariantStock - totalVariantInCart);
                     const isSharedVariantQty = availableToAssign.length === 0 && sharedRemaining > 0 && curQty > 0;
                     const addPoolLen = isSharedVariantQty ? sharedRemaining : availableToAssign.length;
                     const maxTotal = curQty + addPoolLen;
@@ -1928,30 +2070,35 @@ document.addEventListener('DOMContentLoaded', () => {
             item.discount_percentage = isComp ? 100 : resolveDiscountPercentage(item);
             discountInput.value = item.discount_percentage.toFixed(2);
             discountInput.name = `items[${index}][discount_percentage]`;
-            if (isComp) {
+            if (isComp || !canEditBillingPrice) {
                 discountInput.readOnly = true;
+                if (!isComp) {
+                    discountInput.classList.add('bg-light', 'text-muted');
+                    discountInput.title = 'Discount / price editing is restricted for your staff role';
+                }
+            } else {
+                const applyDiscountValue = (rawDiscount) => {
+                    if (isComp || !canEditBillingPrice) return;
+                    const parsed = parseFloat(rawDiscount);
+                    const discount = Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 0;
+                    item.discount_percentage = discount;
+                    item.unit_price = Number(item.mrp || 0) * (1 - discount / 100);
+                    priceInput.value = item.unit_price.toFixed(2);
+                    updateRowTotals(itemKey);
+                };
+                bindNumericInputValidation(discountInput, {
+                    allowDecimal: true,
+                    maxDecimals: 2,
+                    min: 0,
+                    max: 100,
+                    allowEmpty: false,
+                    defaultValue: '0.00',
+                    onNormalize: (val) => applyDiscountValue(val)
+                });
+                discountInput.addEventListener('input', () => {
+                    applyDiscountValue(discountInput.value);
+                });
             }
-            const applyDiscountValue = (rawDiscount) => {
-                if (isComp) return;
-                const parsed = parseFloat(rawDiscount);
-                const discount = Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 0;
-                item.discount_percentage = discount;
-                item.unit_price = Number(item.mrp || 0) * (1 - discount / 100);
-                priceInput.value = item.unit_price.toFixed(2);
-                updateRowTotals(itemKey);
-            };
-            bindNumericInputValidation(discountInput, {
-                allowDecimal: true,
-                maxDecimals: 2,
-                min: 0,
-                max: 100,
-                allowEmpty: false,
-                defaultValue: '0.00',
-                onNormalize: (val) => applyDiscountValue(val)
-            });
-            discountInput.addEventListener('input', () => {
-                applyDiscountValue(discountInput.value);
-            });
             discountCell.append(discountInput);
 
             // 5. Price / piece cell
@@ -1976,6 +2123,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 hiddenComp.name = `items[${index}][is_complementary]`;
                 hiddenComp.value = '1';
                 priceCell.append(hiddenComp);
+            } else if (!canEditBillingPrice) {
+                priceInput.readOnly = true;
+                priceInput.classList.add('bg-light', 'text-muted');
+                priceInput.title = 'POS billing price editing is restricted for your staff role';
+                priceCell.append(priceInput);
             } else {
                 const applyPriceValue = (rawPrice) => {
                     const parsed = parseFloat(rawPrice);
@@ -2161,34 +2313,36 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         const isCompanyBuyer = (document.getElementById('buyerType')?.value || 'CUSTOMER') === 'COMPANY';
-        const savedCouponsCard = document.getElementById('savedCouponsCard');
-        if (savedCouponsCard) {
-            savedCouponsCard.classList.toggle('d-none', cart.size === 0 || isCompanyBuyer);
-            if ((cart.size === 0 || isCompanyBuyer) && appliedCouponState) {
-                removeAppliedCoupon();
-                return;
-            }
+        if ((cart.size === 0 || isCompanyBuyer) && appliedCouponState) {
+            removeAppliedCoupon();
+            return;
         }
 
         lastPreCouponTotal = grandTotal;
         lastExtraProductTotal = Math.round(extraProductTotal * 100) / 100;
+        updateCouponCardVisibility(lastPreCouponTotal, isCompanyBuyer);
         let couponDiscount = 0;
         const couponRow = document.getElementById('couponDiscountRow');
         const couponAmtEl = document.getElementById('couponDiscountAmount');
         const couponStatusEl = document.getElementById('couponStatusHelp');
+        const couponSummaryNote = document.getElementById('couponProductBuySummaryNote');
+        const currentMode = getSelectedCouponMode();
         if (appliedCouponState && appliedCouponState.coupon_code) {
             const dType = String(appliedCouponState.discount_type || 'FIXED').toUpperCase();
             const dVal = Number(appliedCouponState.discount_value || 0);
             const minReq = Number(appliedCouponState.min_redemption_amount || 0);
-            const mode = getSelectedCouponMode();
-            if (mode === 'PRODUCT_BUY') {
-                const reqExtra = dType === 'FIXED' ? dVal : 0.01;
-                if (lastExtraProductTotal < reqExtra) {
+            if (currentMode === 'PRODUCT_BUY') {
+                if (lastExtraProductTotal <= 0) {
                     couponDiscount = 0;
-                    const shortfall = Math.max(0, reqExtra - lastExtraProductTotal);
-                    if (couponStatusEl) {
+                    if (minReq > 0 && grandTotal < minReq) {
+                        const shortfall = Math.max(0, minReq - grandTotal);
+                        if (couponStatusEl) {
+                            couponStatusEl.classList.remove('d-none');
+                            couponStatusEl.innerHTML = `<span class="text-danger fw-semibold"><i class="bi bi-exclamation-circle me-1"></i>Must reach ${money(minReq)} total bill (add ${money(shortfall)} more) for coupon ${appliedCouponState.coupon_code}.</span>`;
+                        }
+                    } else if (couponStatusEl) {
                         couponStatusEl.classList.remove('d-none');
-                        couponStatusEl.innerHTML = `<span class="text-danger fw-semibold"><i class="bi bi-exclamation-circle me-1"></i>Must add another product of at least ${money(reqExtra)} (add ${money(shortfall)} more) for Product Buy coupon ${appliedCouponState.coupon_code}.</span>`;
+                        couponStatusEl.innerHTML = `<span class="text-primary fw-semibold"><i class="bi bi-info-circle-fill me-1"></i>Coupon ${appliedCouponState.coupon_code} ready! Scan or check "New Product (Use Coupon)" — remaining balance above ${money(dVal)} auto-adds to this bill.</span>`;
                     }
                 } else if (minReq > 0 && grandTotal < minReq) {
                     couponDiscount = 0;
@@ -2201,9 +2355,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     couponDiscount = dType === 'PERCENT'
                         ? Math.round((lastExtraProductTotal * (dVal / 100)) * 100) / 100
                         : Math.min(lastExtraProductTotal, dVal);
+                    const remainingOnNewProduct = Math.max(0, Math.round((lastExtraProductTotal - couponDiscount) * 100) / 100);
                     if (couponStatusEl) {
                         couponStatusEl.classList.remove('d-none');
-                        couponStatusEl.innerHTML = `<span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Product Buy coupon ${appliedCouponState.coupon_code} applied (-${money(couponDiscount)} on extra product).</span>`;
+                        couponStatusEl.innerHTML = `<span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Coupon ${appliedCouponState.coupon_code} applied (-${money(couponDiscount)}) on ${money(lastExtraProductTotal)} product &rarr; <strong>+${money(remainingOnNewProduct)}</strong> remaining added to bill.</span>`;
                     }
                 }
             } else {
@@ -2226,10 +2381,40 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
         }
+
+        // Show live proportional coupon reduction & remaining added amount on each "New Product (Use Coupon)" row
+        let remainingCouponPool = (currentMode === 'PRODUCT_BUY' && couponDiscount > 0) ? couponDiscount : 0;
+        cart.forEach((item, itemKey) => {
+            const lineTotalCell = cartBody.querySelector(`[data-total-for="${itemKey}"]`);
+            if (!lineTotalCell) return;
+            const qty = Array.isArray(item.tags) ? item.tags.length : 0;
+            const netLine = Number(item.unit_price || 0) * qty;
+            if (currentMode === 'PRODUCT_BUY' && item.is_coupon_product && remainingCouponPool > 0 && netLine > 0) {
+                const share = Math.min(netLine, remainingCouponPool);
+                remainingCouponPool = Math.max(0, Math.round((remainingCouponPool - share) * 100) / 100);
+                const netAfter = Math.max(0, Math.round((netLine - share) * 100) / 100);
+                lineTotalCell.innerHTML = `<div class="text-muted text-decoration-line-through small fw-normal">${money(netLine)}</div><div class="text-success fw-bold">+${money(netAfter)}</div><div class="text-muted fw-normal" style="font-size: 10px;">-${money(share)} coupon</div>`;
+            } else {
+                lineTotalCell.textContent = money(netLine);
+            }
+        });
+
+        const preCouponBaseTotal = grandTotal;
         grandTotal = Math.max(0, Math.round((grandTotal - couponDiscount) * 100) / 100);
         if (couponRow && couponAmtEl) {
             couponRow.classList.toggle('d-none', couponDiscount <= 0);
             couponAmtEl.textContent = '-' + money(couponDiscount);
+        }
+        if (couponSummaryNote) {
+            if (currentMode === 'PRODUCT_BUY' && couponDiscount > 0 && lastExtraProductTotal > 0) {
+                const origBillPart = Math.max(0, Math.round((preCouponBaseTotal - lastExtraProductTotal) * 100) / 100);
+                const remExtraPart = Math.max(0, Math.round((lastExtraProductTotal - couponDiscount) * 100) / 100);
+                couponSummaryNote.innerHTML = `<i class="bi bi-calculator me-1"></i>Original Bill <strong>${money(origBillPart)}</strong> + Remaining New Product <strong>${money(remExtraPart)}</strong> <span class="text-muted">(${money(lastExtraProductTotal)} &minus; ${money(couponDiscount)} coupon)</span>`;
+                couponSummaryNote.classList.remove('d-none');
+            } else {
+                couponSummaryNote.classList.add('d-none');
+                couponSummaryNote.textContent = '';
+            }
         }
 
         document.getElementById('grossTotal').textContent = money(gross);
@@ -2285,17 +2470,19 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        const groupKey = getGroupKey(item);
+        const isCustomerBuyer = (document.getElementById('buyerType')?.value || 'CUSTOMER') !== 'COMPANY';
+        const baseGroupKey = getGroupKey(item);
+        const isProductBuyExtraScan = isCustomerBuyer && getSelectedCouponMode() === 'PRODUCT_BUY' && cart.size >= 1;
+        const groupKey = isProductBuyExtraScan ? `${baseGroupKey}__COUPON` : baseGroupKey;
         const existing = cart.get(groupKey);
         if (existing) {
             existing.available_tags = [...pool];
             if (!Array.isArray(existing.tags)) existing.tags = [];
             existing.tags.push(chosenTag);
         } else {
-            const isCustomerBuyer = (document.getElementById('buyerType')?.value || 'CUSTOMER') !== 'COMPANY';
             const entry = {
                 ...item,
-                is_coupon_product: (isCustomerBuyer && getSelectedCouponMode() === 'PRODUCT_BUY' && cart.size >= 1) ? 1 : 0,
+                is_coupon_product: isProductBuyExtraScan ? 1 : 0,
                 discount_percentage: resolveDiscountPercentage(item),
                 available_tags: [...pool],
                 tags: [chosenTag]
@@ -2425,7 +2612,8 @@ document.addEventListener('DOMContentLoaded', () => {
     initialItems.forEach(it => {
         const tags = Array.isArray(it.tags) ? it.tags.filter(Boolean) : [];
         const availTags = Array.isArray(it.available_tags) && it.available_tags.length ? [...it.available_tags] : [...tags];
-        const groupKey = getGroupKey(it);
+        const baseGroupKey = getGroupKey(it);
+        const groupKey = Number(it.is_coupon_product || 0) === 1 ? `${baseGroupKey}__COUPON` : baseGroupKey;
         const existing = cart.get(groupKey);
         if (existing) {
             if (!Array.isArray(existing.tags)) existing.tags = [];
@@ -2477,10 +2665,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const minReq = Number(appliedCouponState.min_redemption_amount || 0);
             const mode = getSelectedCouponMode();
             if (mode === 'PRODUCT_BUY') {
-                const reqExtra = dType === 'FIXED' ? dVal : 0.01;
-                if (lastExtraProductTotal < reqExtra) {
+                if (lastExtraProductTotal <= 0) {
                     e.preventDefault();
-                    alert(`Product Buy coupon ${appliedCouponState.coupon_code} requires adding another product worth at least ${money(reqExtra)}, or remove the coupon.`);
+                    alert(`Product Buy coupon ${appliedCouponState.coupon_code} requires scanning or selecting a New Product (Use Coupon), or remove the coupon.`);
                     return;
                 }
                 if (minReq > 0 && lastPreCouponTotal < minReq) {

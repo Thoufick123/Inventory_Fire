@@ -14,8 +14,8 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
     <title><?= htmlspecialchars($prodUnit['name'] ?? 'Production Unit') ?> — Master Performance &amp; Financial Report (<?= htmlspecialchars($periodLabel) ?>)</title>
     <style>
         * { box-sizing: border-box; }
-        body { font: 12px/1.4 "Segoe UI", Arial, sans-serif; color: #1e293b; background: #f8fafc; margin: 0; padding: 24px; }
-        .report-wrap { max-width: 1200px; margin: 0 auto; background: #fff; padding: 32px; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+        body { font: 12px/1.4 "Segoe UI", Arial, sans-serif; color: #1e293b; background: #f8fafc; margin: 0; padding: <?= !empty($isPreview) ? '12px' : '24px' ?>; }
+        .report-wrap { max-width: <?= !empty($isPreview) ? '100%' : '1200px' ?>; margin: 0 auto; background: #fff; padding: <?= !empty($isPreview) ? '22px' : '32px' ?>; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); overflow-x: hidden; }
         .actions { max-width: 1200px; margin: 0 auto 16px; text-align: right; }
         .btn-print { padding: 9px 20px; background: #2563eb; color: #fff; font-weight: 600; font-size: 13px; border: none; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background .15s; }
         .btn-print:hover { background: #1d4ed8; }
@@ -53,14 +53,16 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
         .summary-table tr.total-row td { border-top: 2px solid #cbd5e1; border-bottom: 2px solid #cbd5e1; font-weight: 800; background: #f8fafc; padding: 7px 4px; }
 
         /* Section Headings */
-        .section { margin: 26px 0; page-break-inside: avoid; }
+        .section { margin: 26px 0; page-break-inside: avoid; max-width: 100%; overflow-x: auto; }
         .section-header { display: flex; justify-content: space-between; align-items: center; background: #f1f5f9; padding: 8px 12px; border-left: 4px solid #2563eb; border-radius: 0 4px 4px 0; margin-bottom: 10px; }
         .section-title { font-size: 13.5px; font-weight: 700; color: #0f172a; margin: 0; }
         .section-count { font-size: 11px; font-weight: 600; color: #64748b; }
 
         /* Data Tables */
+        .table-scroll-wrap { width: 100%; max-width: 100%; overflow-x: auto; }
         table.data-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 11px; }
-        table.data-table th, table.data-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+        table.data-table th, table.data-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; word-break: break-word; overflow-wrap: anywhere; }
+        table.data-table.compact-table th, table.data-table.compact-table td { padding: 4px 5px; font-size: 9.5px; }
         table.data-table th { background: #f8fafc; font-weight: 700; color: #334155; text-transform: uppercase; font-size: 10px; letter-spacing: 0.03em; }
         table.data-table tbody tr:nth-child(even) { background: #fcfcfd; }
         table.data-table tbody tr:hover { background: #f1f5f9; }
@@ -79,9 +81,11 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
         /* Print media styles */
         @media print {
             body { margin: 0; padding: 0; background: #fff; font-size: 10.5px; color: #000; }
-            .report-wrap { max-width: none; width: 100%; padding: 0; box-shadow: none; border-radius: 0; }
+            .report-wrap { max-width: none; width: 100%; padding: 0; box-shadow: none; border-radius: 0; overflow: visible; }
             .actions { display: none !important; }
-            .section { page-break-inside: avoid; }
+            .section { page-break-inside: avoid; overflow: visible; }
+            .table-scroll-wrap { overflow: visible; }
+            table.data-table.compact-table th, table.data-table.compact-table td { padding: 3px 4px; font-size: 8px; }
             table.data-table th { background: #eee !important; color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             .kpi-card { -webkit-print-color-adjust: exact; print-color-adjust: exact; border: 1px solid #ccc !important; }
             .panel { -webkit-print-color-adjust: exact; print-color-adjust: exact; border: 1px solid #ccc !important; }
@@ -90,12 +94,14 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
 </head>
 <body>
 
+<?php if (empty($isPreview)): ?>
 <div class="actions">
     <button class="btn-print" onclick="window.print()">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
         Print Report
     </button>
 </div>
+<?php endif; ?>
 
 <main class="report-wrap">
     <!-- Facility Header -->
@@ -120,6 +126,9 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                         <?php endforeach; ?>
                     <?php else: ?>
                         <span class="badge badge-secondary" style="font-size: 10px;">All Concerns (Consolidated Enterprise)</span>
+                    <?php endif; ?>
+                    <?php if (!empty($selectedStaff['full_name'])): ?>
+                        <span class="badge badge-info" style="font-size: 10px; margin-left: 4px;">Staff Filter: <?= htmlspecialchars((string)$selectedStaff['full_name']) ?></span>
                     <?php endif; ?>
                 </div>
             </div>
@@ -585,20 +594,21 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
         ?>
         <div class="section">
             <div class="section-header">
-                <h3 class="section-title">Detailed Warehouse Stock Movement Ledger</h3>
+                <h3 class="section-title">Detailed Stock Movement Ledger (Overall)</h3>
                 <span class="section-count"><?= count($data['stock_ledger'] ?? []) ?> movements</span>
             </div>
             <p>Each month is shown as a separate table. Positive movements add stock; negative movements remove stock. Balance is recorded after each movement.</p>
             <?php if (!$ledgerByMonth): ?>
-                <p>No warehouse stock movements found for the selected period and warehouses.</p>
+                <p>No stock movements found for the selected period and filters.</p>
             <?php else: ?>
                 <?php foreach ($ledgerByMonth as $monthKey => $movements): ?>
                     <h4><?= htmlspecialchars(date('F Y', strtotime($monthKey . '-01'))) ?></h4>
-                    <table class="data-table">
+                    <div class="table-scroll-wrap">
+                    <table class="data-table compact-table">
                         <thead>
                             <tr>
                                 <th>Date</th>
-                                <th>Warehouse</th>
+                                <th>Location / Warehouse</th>
                                 <th>QR / Variant / SKU</th>
                                 <th>Product / Material / Category</th>
                                 <th>Size</th>
@@ -621,7 +631,12 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                             <?php foreach ($movements as $movement): ?>
                                 <tr>
                                     <td><?= htmlspecialchars(date('d M Y H:i', strtotime($movement['transaction_date']))) ?></td>
-                                    <td><?= htmlspecialchars($movement['warehouse_name'] ?? '-') ?></td>
+                                    <td>
+                                        <?= htmlspecialchars($movement['warehouse_name'] ?? '-') ?>
+                                        <?php if (!empty($movement['location_type'])): ?>
+                                            <br><small><?= htmlspecialchars($movement['location_type']) ?></small>
+                                        <?php endif; ?>
+                                    </td>
                                     <td>
                                         <?= htmlspecialchars($movement['qr_code'] ?? '-') ?><br>
                                         <small><?= htmlspecialchars($movement['variant_code'] ?? '-') ?></small>
@@ -673,6 +688,7 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                    </div>
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>
@@ -1285,6 +1301,322 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                     <?php endforeach; ?>
                 </tbody>
             </table>
+        </div>
+    <?php endif; ?>
+
+    <!-- Direct Sales Bills (Separated Invoices) -->
+    <?php if (in_array('direct_billing', $selectedModules, true) && !empty($data['direct_billing'])): ?>
+        <div class="section">
+            <div class="section-header">
+                <h3 class="section-title">Direct Sales Bills (Separated Invoices)</h3>
+                <span class="section-count"><?= count($data['direct_billing']) ?> bills</span>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Bill #</th>
+                        <th>Date</th>
+                        <th>Buyer Type</th>
+                        <th>Client / Customer</th>
+                        <th>Concern</th>
+                        <th class="center">Sold Pcs</th>
+                        <th class="right">Taxable (₹)</th>
+                        <th class="right">GST (₹)</th>
+                        <th class="right">Total (₹)</th>
+                        <th>Payment</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($data['direct_billing'] as $db): ?>
+                        <tr>
+                            <td><strong><?= htmlspecialchars($db['bill_number']) ?></strong></td>
+                            <td><?= !empty($db['bill_date']) ? date('d M Y', strtotime($db['bill_date'])) : '-' ?></td>
+                            <td><?= htmlspecialchars($db['buyer_type'] ?? 'CUSTOMER') ?></td>
+                            <td>
+                                <?= htmlspecialchars($db['client_name'] ?? 'Direct Client') ?>
+                                <?php if (!empty($db['customer_phone'])): ?><br><small><?= htmlspecialchars($db['customer_phone']) ?></small><?php endif; ?>
+                            </td>
+                            <td><?= htmlspecialchars($db['concern_code'] ?? '-') ?></td>
+                            <td class="center"><?= (int)($db['total_pieces'] ?? 0) ?></td>
+                            <td class="right"><?= formatCurrency((float)($db['subtotal'] ?? 0)) ?></td>
+                            <td class="right"><?= formatCurrency((float)($db['tax_amount'] ?? 0)) ?></td>
+                            <td class="right fw-bold text-success"><?= formatCurrency((float)($db['total_amount'] ?? 0)) ?></td>
+                            <td><?= htmlspecialchars($db['payment_method'] ?? '-') ?> (<?= htmlspecialchars($db['payment_status'] ?? '-') ?>)</td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
+    <!-- POS Coupons & Redemptions -->
+    <?php if (in_array('coupons', $selectedModules, true) && !empty($data['coupons'])): ?>
+        <div class="section">
+            <div class="section-header">
+                <h3 class="section-title">POS Coupons &amp; Redemptions</h3>
+                <span class="section-count"><?= count($data['coupons']) ?> coupons</span>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Coupon Code</th>
+                        <th>Title</th>
+                        <th>Customer</th>
+                        <th>Offer</th>
+                        <th class="right">Min Bill (₹)</th>
+                        <th class="center">Usage</th>
+                        <th>Issued / Redeemed Bill</th>
+                        <th>Expires / Created</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($data['coupons'] as $cp): ?>
+                        <?php
+                            $isPercent = strtoupper((string)($cp['discount_type'] ?? 'FIXED')) === 'PERCENT';
+                            $offerTxt = $isPercent
+                                ? number_format((float)($cp['discount_value'] ?? 0), 2) . '%'
+                                : formatCurrency((float)($cp['discount_value'] ?? 0));
+                            $cpStatus = strtoupper((string)($cp['status'] ?? 'ACTIVE'));
+                            $cpBadge = $cpStatus === 'REDEEMED' ? 'badge-info' : ($cpStatus === 'ACTIVE' ? 'badge-success' : 'badge-secondary');
+                        ?>
+                        <tr>
+                            <td><strong><?= htmlspecialchars($cp['coupon_code'] ?? '-') ?></strong></td>
+                            <td><?= htmlspecialchars($cp['title'] ?? '-') ?></td>
+                            <td>
+                                <?= htmlspecialchars($cp['customer_name'] ?: '-') ?>
+                                <?php if (!empty($cp['customer_phone'])): ?><br><small><?= htmlspecialchars($cp['customer_phone']) ?></small><?php endif; ?>
+                            </td>
+                            <td class="fw-bold"><?= htmlspecialchars($offerTxt) ?></td>
+                            <td class="right"><?= formatCurrency((float)($cp['min_redemption_amount'] ?? 0)) ?></td>
+                            <td class="center"><?= (int)($cp['used_count'] ?? 0) ?> / <?= (int)($cp['max_uses'] ?? 1) ?></td>
+                            <td>
+                                <?php if (!empty($cp['issued_bill_number'])): ?>Iss: <?= htmlspecialchars($cp['issued_bill_number']) ?><?php endif; ?>
+                                <?php if (!empty($cp['redeemed_bill_number'])): ?><br>Red: <strong><?= htmlspecialchars($cp['redeemed_bill_number']) ?></strong><?php endif; ?>
+                                <?php if (empty($cp['issued_bill_number']) && empty($cp['redeemed_bill_number'])): ?>-<?php endif; ?>
+                            </td>
+                            <td>
+                                <?= !empty($cp['created_at']) ? date('d M Y', strtotime($cp['created_at'])) : '-' ?>
+                                <?php if (!empty($cp['expires_at'])): ?><br><small>Exp: <?= date('d M Y', strtotime($cp['expires_at'])) ?></small><?php endif; ?>
+                            </td>
+                            <td><span class="badge <?= $cpBadge ?>"><?= htmlspecialchars($cpStatus) ?></span></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
+    <!-- QR Code Generations -->
+    <?php if (in_array('qr_generations', $selectedModules, true) && !empty($data['qr_generations'])): ?>
+        <div class="section">
+            <div class="section-header">
+                <h3 class="section-title">QR Code Generations</h3>
+                <span class="section-count"><?= count($data['qr_generations']) ?> batches</span>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Batch Code</th>
+                        <th>Source</th>
+                        <th>Brand / Category</th>
+                        <th>Size / Color / Design</th>
+                        <th class="center">Qty</th>
+                        <th class="right">MRP (₹)</th>
+                        <th class="right">Selling Price (₹)</th>
+                        <th>Stock Added</th>
+                        <th>Generated On</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($data['qr_generations'] as $qg): ?>
+                        <tr>
+                            <td><strong><?= htmlspecialchars($qg['batch_code'] ?? '-') ?></strong></td>
+                            <td><?= htmlspecialchars($qg['qr_source'] ?? ($qg['generation_type'] ?? '-')) ?></td>
+                            <td>
+                                <?= htmlspecialchars($qg['brand_name'] ?: '-') ?>
+                                <br><small><?= htmlspecialchars(trim(($qg['category_name'] ?? '') . ' / ' . ($qg['subcategory_name'] ?? ''), ' /')) ?: '-' ?></small>
+                            </td>
+                            <td><?= htmlspecialchars(trim(($qg['size_name'] ?? '') . ' · ' . ($qg['color_name'] ?? '') . ' · ' . ($qg['design_name'] ?? ''), ' ·')) ?: '-' ?></td>
+                            <td class="center fw-bold"><?= (int)($qg['quantity'] ?? 0) ?></td>
+                            <td class="right"><?= formatCurrency((float)($qg['mrp'] ?? 0)) ?></td>
+                            <td class="right fw-bold"><?= formatCurrency((float)($qg['selling_price'] ?? 0)) ?></td>
+                            <td><span class="badge <?= !empty($qg['stock_added']) ? 'badge-success' : 'badge-secondary' ?>"><?= !empty($qg['stock_added']) ? 'YES' : 'NO' ?></span></td>
+                            <td><?= !empty($qg['created_at']) ? date('d M Y', strtotime($qg['created_at'])) : '-' ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
+    <!-- Cutting Outwards -->
+    <?php if (in_array('cutting_outwards', $selectedModules, true) && !empty($data['cutting_outwards'])): ?>
+        <div class="section">
+            <div class="section-header">
+                <h3 class="section-title">Cutting Outwards (Concern Transfers)</h3>
+                <span class="section-count"><?= count($data['cutting_outwards']) ?> dispatches</span>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Outward #</th>
+                        <th>Date</th>
+                        <th>Route (From &rarr; To)</th>
+                        <th>Cutting Batches</th>
+                        <th class="center">Batches</th>
+                        <th class="center">Total Pcs</th>
+                        <th>Vehicle / Driver</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($data['cutting_outwards'] as $co): ?>
+                        <tr>
+                            <td><strong><?= htmlspecialchars($co['outward_number'] ?? '-') ?></strong></td>
+                            <td><?= !empty($co['outward_date']) ? date('d M Y', strtotime($co['outward_date'])) : '-' ?></td>
+                            <td><?= htmlspecialchars(($co['concern_code'] ?? '-') . ' → ' . ($co['dest_concern_code'] ?? '-')) ?></td>
+                            <td><small><?= htmlspecialchars($co['batch_numbers_csv'] ?? '-') ?></small></td>
+                            <td class="center"><?= (int)($co['total_batches'] ?? 0) ?></td>
+                            <td class="center fw-bold"><?= (int)($co['total_cut_qty'] ?? 0) ?></td>
+                            <td><?= htmlspecialchars(trim(($co['vehicle_number'] ?? '') . ' / ' . ($co['driver_name'] ?? ''), ' /')) ?: '-' ?></td>
+                            <td><span class="badge badge-info"><?= htmlspecialchars($co['inward_status'] ?? 'PENDING') ?></span></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
+    <!-- Damage Outwards -->
+    <?php if (in_array('damage_outwards', $selectedModules, true) && !empty($data['damage_outwards'])): ?>
+        <div class="section">
+            <div class="section-header">
+                <h3 class="section-title">Damage Outwards (Defect Transfers)</h3>
+                <span class="section-count"><?= count($data['damage_outwards']) ?> dispatches</span>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Outward #</th>
+                        <th>Date</th>
+                        <th>Route (From &rarr; To)</th>
+                        <th>Damage Ref #</th>
+                        <th class="center">Items</th>
+                        <th class="center">Qty</th>
+                        <th class="right">Weight (kg)</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($data['damage_outwards'] as $do): ?>
+                        <tr>
+                            <td><strong><?= htmlspecialchars($do['outward_number'] ?? '-') ?></strong></td>
+                            <td><?= !empty($do['outward_date']) ? date('d M Y', strtotime($do['outward_date'])) : '-' ?></td>
+                            <td><?= htmlspecialchars(($do['concern_code'] ?? '-') . ' → ' . ($do['dest_concern_code'] ?? '-')) ?></td>
+                            <td><small><?= htmlspecialchars($do['damage_numbers_csv'] ?? '-') ?></small></td>
+                            <td class="center"><?= (int)($do['total_items'] ?? 0) ?></td>
+                            <td class="center fw-bold"><?= number_format((float)($do['total_damaged_qty'] ?? 0), 2) ?></td>
+                            <td class="right"><?= number_format((float)($do['total_damaged_weight'] ?? 0), 2) ?> kg</td>
+                            <td><span class="badge badge-danger"><?= htmlspecialchars($do['inward_status'] ?? 'PENDING') ?></span></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
+    <!-- Cash Management & Shifts -->
+    <?php if (in_array('cash_flow', $selectedModules, true) && (!empty($data['cash_flow_shifts']) || !empty($data['cash_flow']))): ?>
+        <div class="section">
+            <div class="section-header">
+                <h3 class="section-title">Cash Management &amp; Register Shifts</h3>
+                <span class="section-count"><?= count($data['cash_flow_shifts'] ?? []) ?> shifts · <?= count($data['cash_flow'] ?? []) ?> transactions</span>
+            </div>
+            <?php if (!empty($data['cash_flow_shifts'])): ?>
+                <table class="data-table" style="margin-bottom: 14px;">
+                    <thead>
+                        <tr>
+                            <th>Shift Code</th>
+                            <th>Cashier</th>
+                            <th>Opened</th>
+                            <th>Closed</th>
+                            <th class="right">Opening Float (₹)</th>
+                            <th class="right">Expected Cash (₹)</th>
+                            <th class="right">Actual Cash (₹)</th>
+                            <th class="right">Variance (₹)</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($data['cash_flow_shifts'] as $sh): ?>
+                            <tr>
+                                <td><strong><?= htmlspecialchars($sh['shift_code'] ?? '-') ?></strong></td>
+                                <td><?= htmlspecialchars($sh['cashier_name'] ?? '-') ?></td>
+                                <td><?= !empty($sh['opened_at']) ? date('d M Y H:i', strtotime($sh['opened_at'])) : '-' ?></td>
+                                <td><?= !empty($sh['closed_at']) ? date('d M Y H:i', strtotime($sh['closed_at'])) : '-' ?></td>
+                                <td class="right"><?= formatCurrency((float)($sh['opening_float'] ?? 0)) ?></td>
+                                <td class="right"><?= formatCurrency((float)($sh['expected_cash'] ?? 0)) ?></td>
+                                <td class="right fw-bold"><?= formatCurrency((float)($sh['actual_cash'] ?? 0)) ?></td>
+                                <td class="right <?= ((float)($sh['variance'] ?? 0)) < 0 ? 'text-danger' : 'text-success' ?>"><?= formatCurrency((float)($sh['variance'] ?? 0)) ?></td>
+                                <td><span class="badge <?= strtoupper((string)($sh['status'] ?? '')) === 'OPEN' ? 'badge-success' : 'badge-secondary' ?>"><?= htmlspecialchars($sh['status'] ?? '-') ?></span></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php endif; ?>
+            <?php if (!empty($data['cash_flow'])): ?>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Tx #</th>
+                            <th>Date &amp; Time</th>
+                            <th>Shift</th>
+                            <th>Type</th>
+                            <th>Flow</th>
+                            <th>Mode</th>
+                            <th>Party / Source</th>
+                            <th>Reason / Notes</th>
+                            <th class="right">Amount (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($data['cash_flow'] as $cf): ?>
+                            <?php $isCashIn = strtoupper((string)($cf['flow'] ?? '')) === 'IN'; ?>
+                            <tr>
+                                <td><strong><?= htmlspecialchars($cf['tx_number'] ?? '-') ?></strong></td>
+                                <td><?= !empty($cf['created_at']) ? date('d M Y H:i', strtotime($cf['created_at'])) : '-' ?></td>
+                                <td><?= htmlspecialchars($cf['shift_code'] ?? '-') ?></td>
+                                <td><?= htmlspecialchars($cf['transaction_type'] ?? '-') ?></td>
+                                <td><span class="badge <?= $isCashIn ? 'badge-success' : 'badge-danger' ?>"><?= htmlspecialchars($cf['flow'] ?? '-') ?></span></td>
+                                <td><?= htmlspecialchars($cf['payment_mode'] ?? '-') ?></td>
+                                <td><?= htmlspecialchars($cf['source_or_recipient'] ?? '-') ?></td>
+                                <td><small><?= htmlspecialchars($cf['notes'] ?? '-') ?></small></td>
+                                <td class="right fw-bold <?= $isCashIn ? 'text-success' : 'text-danger' ?>"><?= formatCurrency((float)($cf['amount'] ?? 0)) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+
+    <?php
+        $renderedDetailRows = 0;
+        foreach ($selectedModules as $chkMod) {
+            if ($chkMod === 'cash_flow') {
+                $renderedDetailRows += count($data['cash_flow'] ?? []) + count($data['cash_flow_shifts'] ?? []);
+            } else {
+                $renderedDetailRows += count($data[$chkMod] ?? []);
+            }
+        }
+    ?>
+    <?php if ($renderedDetailRows === 0): ?>
+        <div class="panel" style="margin-top: 20px;">
+            <div class="panel-header">Selected Module Details</div>
+            <div class="panel-body" style="color: #475569;">
+                No detailed transactional records were found for the selected module(s) in <strong><?= htmlspecialchars($periodLabel) ?></strong>. Change your module selection or date range to preview other records.
+            </div>
         </div>
     <?php endif; ?>
 

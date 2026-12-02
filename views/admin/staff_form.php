@@ -443,7 +443,7 @@ foreach ($hierarchicalModules as $m) {
                     </div>
                 </div>
 
-                <!-- 2b. Left Sidebar Menu Order (All Modules) -->
+                <!-- 2b. Left Sidebar Menu Order (Managed via Right-Side Floating Order Box) -->
                 <?php
                 $sidebarItemMap = [];
                 foreach (($sidebarItems ?? SidebarMenu::allModuleItems()) as $sItem) {
@@ -451,56 +451,7 @@ foreach ($hierarchicalModules as $m) {
                 }
                 $orderedSidebarKeys = $savedSidebarOrder ?? array_keys($sidebarItemMap);
                 ?>
-                <div class="card border-0 shadow-sm mb-4">
-                    <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <div>
-                            <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-list-ol me-2 text-primary"></i>Left Sidebar Menu Order</h5>
-                            <small class="text-muted">Configure the left sidebar order separately for each authorized concern tab.</small>
-                        </div>
-                        <div class="d-flex align-items-center gap-3 flex-wrap">
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input cursor-pointer" type="checkbox" id="toggleAllocatedOnly" checked>
-                                <label class="form-check-label small fw-semibold cursor-pointer" for="toggleAllocatedOnly">Show Allocated Only</label>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnResetSidebarOrder">
-                                <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Default
-                            </button>
-                        </div>
-                    </div>
-                    <ul class="nav nav-pills gap-2 px-3 py-2.5 border-bottom bg-light bg-opacity-50" id="sidebarConcernTabs"></ul>
-                    <div class="card-body p-3">
-                        <div id="sidebarNoConcernHint" class="text-center text-muted small py-3 d-none">
-                            Select at least one authorized concern above to configure sidebar menu order.
-                        </div>
-                        <input type="hidden" name="sidebar_order" id="sidebarOrderInput" value="<?= e(json_encode($orderedSidebarKeys)) ?>">
-                        <div id="sidebarOrderList" class="list-group">
-                            <?php foreach ($orderedSidebarKeys as $pos => $sKey):
-                                if (!isset($sidebarItemMap[$sKey])) continue;
-                                $sItem = $sidebarItemMap[$sKey];
-                            ?>
-                                <div class="list-group-item d-flex align-items-center justify-content-between gap-2 py-2 px-3 sidebar-order-item"
-                                     draggable="true"
-                                     data-key="<?= e($sItem['key']) ?>"
-                                     data-perms="<?= e(json_encode($sItem['permissions'])) ?>">
-                                    <div class="d-flex align-items-center gap-2.5">
-                                        <span class="text-muted cursor-grab" title="Drag to reorder"><i class="bi bi-grip-vertical fs-5"></i></span>
-                                        <span class="badge bg-light text-dark border sidebar-order-pos" style="min-width: 28px;"><?= $pos + 1 ?></span>
-                                        <span class="fw-semibold text-dark"><?= e($sItem['label']) ?></span>
-                                        <span class="badge bg-success-subtle text-success border border-success-subtle sidebar-alloc-badge" style="font-size: 0.7rem;">Allocated</span>
-                                    </div>
-                                    <div class="btn-group btn-group-sm">
-                                        <button type="button" class="btn btn-outline-secondary btn-move-top" title="Move to top"><i class="bi bi-chevron-bar-up"></i></button>
-                                        <button type="button" class="btn btn-outline-secondary btn-move-up" title="Move up"><i class="bi bi-arrow-up"></i></button>
-                                        <button type="button" class="btn btn-outline-secondary btn-move-down" title="Move down"><i class="bi bi-arrow-down"></i></button>
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-                        </div>
-                        <div id="sidebarOrderEmptyHint" class="text-center text-muted small py-3 d-none">
-                            No "All Modules" items have View permission allocated yet. Check View permissions above or uncheck "Show Allocated Only".
-                        </div>
-                    </div>
-                </div>
+                <input type="hidden" name="sidebar_order" id="sidebarOrderInput" value="<?= e(json_encode($orderedSidebarKeys)) ?>">
 
                 <!-- 3. Form Actions -->
                 <div class="card border-0 shadow-sm mb-4">
@@ -518,6 +469,86 @@ foreach ($hierarchicalModules as $m) {
             </div>
         </div>
     </form>
+</div>
+
+<!-- Right-Side Floating Icon & Smooth Animated Compact Sidebar Order Box -->
+<button type="button"
+        id="floatingSidebarOrderLauncher"
+        class="floating-sidebar-order-btn shadow-lg border-0"
+        title="Customize Left Sidebar Menu Order"
+        aria-expanded="false"
+        aria-controls="floatingSidebarOrderPanel">
+    <span class="floating-sidebar-order-icon">
+        <i class="bi bi-list-ol"></i>
+    </span>
+    <span class="floating-sidebar-order-label">Menu Order</span>
+    <span class="badge rounded-pill bg-white text-primary fw-bold shadow-sm" id="floatingSidebarOrderCount">0</span>
+</button>
+
+<div id="floatingSidebarOrderPanel" class="floating-sidebar-order-panel card border-0 shadow-lg" aria-hidden="true">
+    <div class="card-header bg-white py-2.5 px-3 border-bottom d-flex align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary" style="width: 30px; height: 30px; flex-shrink: 0;">
+                <i class="bi bi-list-ol"></i>
+            </span>
+            <div class="min-w-0">
+                <div class="fw-bold text-dark small lh-sm">Sidebar Menu Order</div>
+                <div class="text-muted" style="font-size: 11px;">Drag or use arrows to reorder</div>
+            </div>
+        </div>
+        <button type="button" class="btn btn-sm btn-light rounded-circle p-1 lh-1" id="btnCloseSidebarOrderBox" title="Close">
+            <i class="bi bi-x-lg" style="font-size: 12px;"></i>
+        </button>
+    </div>
+
+    <div class="px-3 py-2 bg-light bg-opacity-75 border-bottom d-flex align-items-center justify-content-between gap-2 flex-wrap">
+        <div class="form-check form-switch mb-0">
+            <input class="form-check-input cursor-pointer" type="checkbox" id="toggleAllocatedOnly" checked>
+            <label class="form-check-label fw-semibold cursor-pointer" style="font-size: 12px;" for="toggleAllocatedOnly">Allocated Only</label>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0.5 px-2" style="font-size: 11px;" id="btnResetSidebarOrder">
+            <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
+        </button>
+    </div>
+
+    <ul class="nav nav-pills gap-1.5 px-3 py-2 border-bottom bg-white flex-wrap" id="sidebarConcernTabs"></ul>
+
+    <div class="card-body p-2.5">
+        <div id="sidebarNoConcernHint" class="text-center text-muted small py-3 d-none">
+            Select at least one authorized concern to customize menu order.
+        </div>
+        <div id="sidebarOrderList" class="list-group list-group-flush floating-sidebar-order-list">
+            <?php foreach ($orderedSidebarKeys as $pos => $sKey):
+                if (!isset($sidebarItemMap[$sKey])) continue;
+                $sItem = $sidebarItemMap[$sKey];
+            ?>
+                <div class="list-group-item d-flex align-items-center justify-content-between gap-2 py-1.5 px-2 sidebar-order-item rounded-2 mb-1 border"
+                     draggable="true"
+                     data-key="<?= e($sItem['key']) ?>"
+                     data-perms="<?= e(json_encode($sItem['permissions'])) ?>">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <span class="text-muted cursor-grab" title="Drag to reorder"><i class="bi bi-grip-vertical"></i></span>
+                        <span class="badge bg-light text-dark border sidebar-order-pos" style="min-width: 24px; font-size: 11px;"><?= $pos + 1 ?></span>
+                        <span class="fw-semibold text-dark text-truncate" style="font-size: 12.5px;"><?= e($sItem['label']) ?></span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle sidebar-alloc-badge flex-shrink-0" style="font-size: 10px;">Allocated</span>
+                    </div>
+                    <div class="btn-group btn-group-sm flex-shrink-0">
+                        <button type="button" class="btn btn-outline-secondary btn-move-top py-0 px-1.5" title="Move to top"><i class="bi bi-chevron-bar-up" style="font-size: 11px;"></i></button>
+                        <button type="button" class="btn btn-outline-secondary btn-move-up py-0 px-1.5" title="Move up"><i class="bi bi-arrow-up" style="font-size: 11px;"></i></button>
+                        <button type="button" class="btn btn-outline-secondary btn-move-down py-0 px-1.5" title="Move down"><i class="bi bi-arrow-down" style="font-size: 11px;"></i></button>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+        <div id="sidebarOrderEmptyHint" class="text-center text-muted small py-3 d-none">
+            No items have View permission allocated yet. Uncheck "Allocated Only" to view all.
+        </div>
+    </div>
+
+    <div class="card-footer bg-light py-2 px-3 border-top d-flex align-items-center justify-content-between gap-2">
+        <span class="text-muted" style="font-size: 11px;"><i class="bi bi-check2-circle text-success me-1"></i>Applies when saving staff</span>
+        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold" id="btnDoneSidebarOrderBox">Done</button>
+    </div>
 </div>
 
 <script>
@@ -1027,6 +1058,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const toggleAllocatedOnly = document.getElementById('toggleAllocatedOnly');
     const btnResetSidebarOrder = document.getElementById('btnResetSidebarOrder');
     const sidebarOrderEmptyHint = document.getElementById('sidebarOrderEmptyHint');
+    const floatingLauncher = document.getElementById('floatingSidebarOrderLauncher');
+    const floatingPanel = document.getElementById('floatingSidebarOrderPanel');
+    const floatingCountBadge = document.getElementById('floatingSidebarOrderCount');
+    const btnCloseSidebarBox = document.getElementById('btnCloseSidebarOrderBox');
+    const btnDoneSidebarBox = document.getElementById('btnDoneSidebarOrderBox');
     const defaultSidebarKeys = <?= json_encode(array_column($sidebarItems ?? SidebarMenu::allModuleItems(), 'key')) ?>;
     const savedSidebarOrderMap = <?= json_encode($savedSidebarOrderMap ?? [], JSON_UNESCAPED_UNICODE) ?>;
     const sidebarOrderMap = {};
@@ -1087,7 +1123,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function getAllocatedViewSubmodules() {
         const allocated = new Set();
-        document.querySelectorAll('.perm-checkbox[data-action="view"]:checked').forEach(cb => {
+        document.querySelectorAll('.perm-checkbox[data-action="view"]:checked, .perm-checkbox[data-submodule="outward"][data-action="create"]:checked').forEach(cb => {
             const sub = cb.getAttribute('data-submodule');
             if (sub) allocated.add(sub);
         });
@@ -1101,6 +1137,7 @@ document.addEventListener('DOMContentLoaded', function () {
             sidebarOrderList.classList.add('d-none');
             if (sidebarNoConcernHint) sidebarNoConcernHint.classList.remove('d-none');
             if (sidebarOrderEmptyHint) sidebarOrderEmptyHint.classList.add('d-none');
+            if (floatingCountBadge) floatingCountBadge.textContent = '0';
             sidebarOrderInput.value = JSON.stringify({});
             return;
         }
@@ -1122,8 +1159,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const badge = item.querySelector('.sidebar-alloc-badge');
             if (badge) {
                 badge.className = isAllocated
-                    ? 'badge bg-success-subtle text-success border border-success-subtle sidebar-alloc-badge'
-                    : 'badge bg-light text-muted border sidebar-alloc-badge';
+                    ? 'badge bg-success-subtle text-success border border-success-subtle sidebar-alloc-badge flex-shrink-0'
+                    : 'badge bg-light text-muted border sidebar-alloc-badge flex-shrink-0';
+                badge.style.fontSize = '10px';
                 badge.textContent = isAllocated ? 'Allocated' : 'Not Allocated';
             }
 
@@ -1145,6 +1183,35 @@ document.addEventListener('DOMContentLoaded', function () {
         if (sidebarOrderEmptyHint) {
             sidebarOrderEmptyHint.classList.toggle('d-none', visibleCount > 0);
         }
+        if (floatingCountBadge) {
+            floatingCountBadge.textContent = String(visibleCount);
+        }
+    }
+
+    function setSidebarOrderPanelOpen(open) {
+        if (!floatingPanel || !floatingLauncher) return;
+        floatingPanel.classList.toggle('is-open', open);
+        floatingPanel.setAttribute('aria-hidden', open ? 'false' : 'true');
+        floatingLauncher.classList.toggle('is-hidden', open);
+        floatingLauncher.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    if (floatingLauncher && floatingPanel) {
+        floatingLauncher.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const isOpen = floatingPanel.classList.contains('is-open');
+            setSidebarOrderPanelOpen(!isOpen);
+        });
+        floatingPanel.addEventListener('click', function (e) {
+            e.stopPropagation();
+        });
+        btnCloseSidebarBox?.addEventListener('click', () => setSidebarOrderPanelOpen(false));
+        btnDoneSidebarBox?.addEventListener('click', () => setSidebarOrderPanelOpen(false));
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && floatingPanel.classList.contains('is-open')) {
+                setSidebarOrderPanelOpen(false);
+            }
+        });
     }
 
     window.refreshSidebarConcernTabs = function() {
@@ -1170,9 +1237,11 @@ document.addEventListener('DOMContentLoaded', function () {
             li.className = 'nav-item';
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'nav-link btn-sm py-1.5 px-3 ' + (c.id === activeSidebarConcernId ? 'active fw-semibold' : 'bg-white border text-dark');
+            btn.className = 'nav-link btn-sm py-1 px-2.5 text-nowrap ' + (c.id === activeSidebarConcernId ? 'active fw-semibold' : 'bg-white border text-dark');
             btn.innerHTML = `<i class="bi bi-buildings me-1"></i>${c.label}`;
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
                 activeSidebarConcernId = c.id;
                 applyOrderToDOM(ensureConcernOrder(c.id));
                 window.refreshSidebarConcernTabs();
@@ -1300,5 +1369,102 @@ document.addEventListener('DOMContentLoaded', function () {
 }
 .cursor-pointer {
     cursor: pointer;
+}
+.cursor-grab {
+    cursor: grab;
+}
+.floating-sidebar-order-btn {
+    position: fixed;
+    right: 18px;
+    top: 50%;
+    transform: translateY(-50%) translateX(0) scale(1);
+    z-index: 1050;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease, box-shadow 0.22s ease;
+}
+.floating-sidebar-order-btn:hover {
+    transform: translateY(-52%) scale(1.04);
+    box-shadow: 0 12px 26px rgba(37, 99, 235, 0.34) !important;
+}
+.floating-sidebar-order-btn.is-hidden {
+    opacity: 0;
+    transform: translateY(-50%) translateX(18px) scale(0.85);
+    pointer-events: none;
+}
+.floating-sidebar-order-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+}
+.floating-sidebar-order-panel {
+    position: fixed;
+    right: 18px;
+    top: 50%;
+    width: fit-content;
+    min-width: 485px;
+    max-width: min(760px, calc(100vw - 28px));
+    max-height: 84vh;
+    z-index: 1051;
+    border-radius: 16px;
+    overflow: hidden;
+    opacity: 0;
+    transform: translateY(-50%) translateX(28px) scale(0.94);
+    transform-origin: right center;
+    pointer-events: none;
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease, width 0.22s ease;
+    border: 1px solid rgba(226, 232, 240, 0.9) !important;
+}
+.floating-sidebar-order-panel.is-open {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0) scale(1);
+    pointer-events: auto;
+}
+.floating-sidebar-order-list {
+    max-height: 46vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 2px;
+}
+.floating-sidebar-order-list .sidebar-order-item {
+    transition: background-color 0.15s ease, transform 0.15s ease;
+}
+.floating-sidebar-order-list .sidebar-order-item:hover {
+    background-color: #f8fafc;
+}
+@media (max-width: 576px) {
+    .floating-sidebar-order-btn {
+        right: 12px;
+        top: auto;
+        bottom: 20px;
+        transform: translateX(0) scale(1);
+        padding: 10px 12px;
+    }
+    .floating-sidebar-order-btn:hover {
+        transform: scale(1.04);
+    }
+    .floating-sidebar-order-btn.is-hidden {
+        transform: translateX(18px) scale(0.85);
+    }
+    .floating-sidebar-order-panel {
+        right: 12px;
+        top: auto;
+        bottom: 16px;
+        width: calc(100vw - 24px);
+        min-width: 0;
+        transform: translateY(18px) scale(0.95);
+    }
+    .floating-sidebar-order-panel.is-open {
+        transform: translateY(0) scale(1);
+    }
 }
 </style>

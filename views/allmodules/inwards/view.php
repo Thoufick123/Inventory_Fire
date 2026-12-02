@@ -280,13 +280,26 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                             <label class="form-label fw-bold text-dark mb-0">
                                 <i class="bi bi-upc-scan text-primary me-1"></i> Live Product &amp; QR Cross-Check Scanner
                             </label>
-                            
+                            <div id="modeStatusBadge" class="mt-1">
+                                <span class="badge bg-success-subtle text-success border border-success px-2 py-1">
+                                    <i class="bi bi-check2 me-1"></i>Scanning verified sellable stock
+                                </span>
+                            </div>
                         </div>
-                        <div class="d-flex align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <div class="btn-group btn-group-sm shadow-xs" role="group" aria-label="Inward Scan Mode">
+                                <input type="radio" class="btn-check" name="scanModeToggle" id="modeGood" value="good" checked autocomplete="off" onchange="setScanMode('good')">
+                                <label class="btn btn-outline-success fw-semibold" for="modeGood">
+                                    <i class="bi bi-check-circle-fill me-1"></i>Good / Intact
+                                </label>
+                                <input type="radio" class="btn-check" name="scanModeToggle" id="modeDamage" value="damage" autocomplete="off" onchange="setScanMode('damage')">
+                                <label class="btn btn-outline-danger fw-semibold" for="modeDamage">
+                                    <i class="bi bi-exclamation-octagon-fill me-1"></i>Damage &rarr; Damage Module
+                                </label>
+                            </div>
                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
                                 <i class="bi bi-building me-1"></i>Inward to: <strong><?= e($batch['warehouse_name']) ?> (<?= e($batch['warehouse_code'] ?? '') ?>)</strong>
                             </span>
-                           
                         </div>
                     </div>
                     <div class="input-group input-group-lg mb-2">
@@ -297,7 +310,32 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                         </button>
                     </div>
 
-                   
+                    <div id="inwardDamageOptionsPanel" class="mt-3 p-3 rounded-3 border border-danger border-opacity-50 bg-danger bg-opacity-10 d-none">
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                            <span class="small fw-bold text-danger">
+                                <i class="bi bi-exclamation-triangle-fill me-1"></i>Inward Damage Details (Routed Directly to Damages Module)
+                            </span>
+                            <a href="<?= url('allmodules/damages') ?>" target="_blank" class="small fw-semibold text-danger text-decoration-none">
+                                <i class="bi bi-box-arrow-up-right me-1"></i>Open Damages Module
+                            </a>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-5">
+                                <label class="form-label small fw-semibold text-dark mb-1" for="inwardDamageReasonSelect">Damage Reason</label>
+                                <select id="inwardDamageReasonSelect" class="form-select form-select-sm border-danger-subtle">
+                                    <?php foreach (($damageReasons ?? ['Transit / Inward Verification Damage']) as $rOpt): ?>
+                                        <option value="<?= e($rOpt) ?>" <?= strcasecmp((string)$rOpt, 'Transit / Inward Verification Damage') === 0 ? 'selected' : '' ?>>
+                                            <?= e($rOpt) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-7">
+                                <label class="form-label small fw-semibold text-dark mb-1" for="inwardDamageNotesInput">Damage Notes <span class="text-muted fw-normal">(Optional)</span></label>
+                                <input type="text" id="inwardDamageNotesInput" class="form-control form-control-sm border-danger-subtle" placeholder="e.g. Torn packaging / transit stain on scanned pieces...">
+                            </div>
+                        </div>
+                    </div>
 
                     <div id="scanAlertMsg" class="mt-3 d-none"></div>
                 </div>
@@ -328,7 +366,9 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                         
                     </div>
                     <?php if (!empty($damages)): ?>
-                       
+                        <a href="<?= url('allmodules/damages') ?>" class="btn btn-sm btn-outline-danger fw-semibold">
+                            <i class="bi bi-exclamation-octagon-fill me-1"></i>View Logged Damages (<?= count($damages) ?>)
+                        </a>
                     <?php endif; ?>
                 </div>
                 <div class="card-body p-0">
@@ -547,10 +587,12 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                         <?php endif; ?>
                         <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
                             <input type="hidden" name="notes" id="inwardNotes" value="">
+                            <input type="hidden" name="damage_reason" id="hiddenDamageReason" value="">
+                            <input type="hidden" name="damage_defect_notes" id="hiddenDamageNotes" value="">
                            
                             <div>
                                 <button type="button" class="btn btn-success px-4 py-2 fw-bold shadow-sm fs-6" id="btnCreditScannedOnly" onclick="creditScannedOnly();">
-                                    <i class="bi bi-box-arrow-in-down me-2"></i> Add to Stock<span id="btnCreditScannedCount" class="d-none">0</span>
+                                    <i class="bi bi-box-arrow-in-down me-2"></i> <span id="btnCreditScannedLabel">Add to Stock</span><span id="btnCreditScannedCount" class="d-none">0</span>
                                 </button>
                             </div>
                         </div>
@@ -602,7 +644,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                         <div class="h-100 p-3 rounded-3 bg-danger bg-opacity-10 border border-danger border-opacity-25">
                             <div class="small text-danger fw-semibold">DAMAGED</div>
                             <div class="fs-3 fw-bold text-danger" id="creditConfirmDamaged">0</div>
-                            <div class="small text-muted">pcs quarantined</div>
+                            <div class="small text-muted">pcs &rarr; Damage Module</div>
                         </div>
                     </div>
                     <div class="col-4">
@@ -620,7 +662,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                 </div>
                 <div class="small text-muted mt-3">
                     <i class="bi bi-info-circle me-1"></i>
-                    Damaged pieces will not be added to sellable stock. Missing pieces will be recorded in the discrepancy ledger.
+                    Damaged pieces will not be added to sellable stock and will be sent directly to the Damages module. Missing pieces will be recorded in the discrepancy ledger.
                 </div>
             </div>
             <div class="modal-footer bg-light">
@@ -1349,7 +1391,16 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
     // =========================================================================
     // SCANNER MODE SWITCH HANDLER (GOOD vs DAMAGE SCANNING)
     // =========================================================================
-    window.setScanMode = function(mode) {
+    function syncDamageOptionsPanelVisibility() {
+        const panel = document.getElementById('inwardDamageOptionsPanel');
+        if (!panel) return;
+        let totalDmg = 0;
+        ITEMS.forEach(item => { totalDmg += getVariantDamagedTagCount(item); });
+        panel.classList.toggle('d-none', currentScanMode !== 'damage' && totalDmg === 0);
+    }
+
+    window.setScanMode = function(mode, silent = false) {
+        const prevMode = currentScanMode;
         currentScanMode = mode;
         const card = document.getElementById('liveScannerCard');
         const input = document.getElementById('liveScannerInput');
@@ -1374,9 +1425,9 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                 card.classList.add('border-danger');
             }
             if (input) {
-                input.placeholder = "🔴 DAMAGE SCAN ACTIVE: Scan QR to Inactivate & Quarantine Piece...";
+                input.placeholder = "🔴 DAMAGE SCAN ACTIVE: Scan QR to Send Directly to Damage Module...";
                 input.classList.add('border-danger', 'bg-danger-subtle');
-                input.focus();
+                if (!silent) input.focus();
             }
             if (icon) icon.className = "bi bi-slash-circle-fill text-danger";
             if (btnSubmit) {
@@ -1384,7 +1435,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                 btnSubmit.innerHTML = '<i class="bi bi-slash-circle me-1"></i> Scan Damaged';
             }
             if (modeBadge) {
-                modeBadge.innerHTML = `<span class="badge bg-danger text-white px-2 py-1 shadow-sm"><i class="bi bi-exclamation-octagon-fill me-1"></i>DAMAGE QUARANTINE MODE ACTIVE</span>`;
+                modeBadge.innerHTML = `<span class="badge bg-danger text-white px-2 py-1 shadow-sm"><i class="bi bi-exclamation-octagon-fill me-1"></i>DAMAGE MODE &rarr; DIRECT TO DAMAGES MODULE</span>`;
             }
             if (modalModeBadge) {
                 modalModeBadge.innerHTML = `<span class="badge bg-danger-subtle text-danger border border-danger px-3 py-1.5 w-100 shadow-sm" style="font-size: 0.85rem;"><i class="bi bi-slash-circle-fill me-1"></i>Quarantining damaged pieces from inventory</span>`;
@@ -1398,8 +1449,10 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
             if (btnModalProcessText) {
                 btnModalProcessText.textContent = "Quarantine Next Piece (Damage Product)";
             }
-            playBeep('error');
-            showScanFeedback(`🔴 <strong>Damaged Goods Scanner Activated:</strong> Any item scanned will be recorded as Damaged, incrementing the top Damaged count and quarantining it from active inventory.`, 'warning');
+            if (!silent && prevMode !== 'damage') {
+                playBeep('error');
+                showScanFeedback(`🔴 <strong>Damage Scan Activated:</strong> Scanned products will NOT be added to sellable stock and will go directly to the Damages Module on confirmation.`, 'warning');
+            }
         } else {
             if (radioGood) radioGood.checked = true;
             if (modalRadioGood) modalRadioGood.checked = true;
@@ -1410,7 +1463,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
             if (input) {
                 input.placeholder = "Scan Variant QR / Barcode / SKU / Master Carton...";
                 input.classList.remove('border-danger', 'bg-danger-subtle');
-                input.focus();
+                if (!silent) input.focus();
             }
             if (icon) icon.className = "bi bi-qr-code text-primary";
             if (btnSubmit) {
@@ -1433,6 +1486,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                 btnModalProcessText.textContent = "Inward Next Piece (Good Product)";
             }
         }
+        syncDamageOptionsPanelVisibility();
     };
 
     document.addEventListener('DOMContentLoaded', function() {
@@ -1531,6 +1585,12 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                         }
                         inpDmg.value = vDamagedTags.join(',');
                     });
+                    const reasonSel = document.getElementById('inwardDamageReasonSelect');
+                    const notesInp = document.getElementById('inwardDamageNotesInput');
+                    const hiddenReason = document.getElementById('hiddenDamageReason');
+                    const hiddenNotes = document.getElementById('hiddenDamageNotes');
+                    if (hiddenReason && reasonSel) hiddenReason.value = reasonSel.value || '';
+                    if (hiddenNotes && notesInp) hiddenNotes.value = notesInp.value || '';
                     localStorage.removeItem(SCAN_STORAGE_KEY);
                     localStorage.removeItem(DMG_STORAGE_KEY);
                 } catch(e) {}
@@ -1548,6 +1608,10 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
     function setupGlobalScannerListener() {
         window.addEventListener('keydown', function(e) {
             const activeEl = document.activeElement;
+            if (activeEl && (activeEl.id === 'inwardDamageNotesInput' || activeEl.id === 'inwardDamageReasonSelect')) {
+                globalScanBuffer = '';
+                return;
+            }
             const isEditingInput = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');
             const now = Date.now();
             const timeDiff = now - lastKeyStrokeTime;
@@ -1705,28 +1769,37 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
         let matchedItem = null;
         let identifiedTag = '';
 
-        // Strategy 0: Match Exact Product Variant QR Code (e.g. V0013, pv.qr_code, Exact QR tag)
+        // Strategy 0: Match Exact Product Variant QR Code (e.g. V0013, pv.qr_code, variant_code, Exact QR tag)
         ITEMS.forEach(item => {
             if (matched) return;
             const vCode = getDisplayVariantCode('', item).toLowerCase();
+            const vVariantCode = (item.variant_code || '').trim().toLowerCase();
             const vQr = (item.qr_code || '').trim().toLowerCase();
             const exactQr = getExactProductQR(item).toLowerCase();
             const vIdStr = 'v' + String(item.variant_id).padStart(4, '0').toLowerCase();
             if (
                 (vCode && (vCode === cleanCode || (extractedTag && vCode === extractedTag) || cleanCode.includes(vCode))) ||
+                (vVariantCode && (vVariantCode === cleanCode || (extractedTag && vVariantCode === extractedTag))) ||
                 (vQr && (vQr === cleanCode || (extractedTag && vQr === extractedTag) || (extractedVariantDesc && vQr === extractedVariantDesc) || cleanCode.includes(vQr))) ||
                 (exactQr && (exactQr === cleanCode || (extractedTag && exactQr === extractedTag) || (extractedVariantDesc && exactQr === extractedVariantDesc) || cleanCode.includes(exactQr))) ||
                 (vIdStr && (vIdStr === cleanCode || (extractedTag && vIdStr === extractedTag) || cleanCode.includes(vIdStr)))
             ) {
                 matched = true;
                 matchedItem = item;
-                identifiedTag = (vCode || vQr || exactQr).toUpperCase();
+                identifiedTag = (vVariantCode || vCode || vQr || exactQr).toUpperCase();
             }
         });
 
-        // Strategy 1: Match exact Piece Tag Code in sequence (e.g. BRF92601 in startSeq..endSeq)
+        // Strategy 1: Match exact Piece Tag Code in dispatchTags or sequence (e.g. BRF92601 in startSeq..endSeq)
         ITEMS.forEach(item => {
             if (matched) return;
+            const dTags = item.dispatchTags || [];
+            if (dTags.includes(cleanCode.toUpperCase()) || (extractedTag && dTags.includes(extractedTag.toUpperCase()))) {
+                matched = true;
+                matchedItem = item;
+                identifiedTag = (extractedTag || cleanCode).toUpperCase();
+                return;
+            }
             const start = item.startSeq || 1;
             const end = item.endSeq || (parseInt(item.quantity) || 1);
 
@@ -2309,17 +2382,20 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
         const pct = TOTAL_EXPECTED > 0 ? Math.min(100, Math.round((overallAccounted / TOTAL_EXPECTED) * 100)) : 100;
 
         let prevCredited = 0;
+        let prevDamaged = 0;
         if (BATCH_STATUS === 'RECEIVED') {
             ITEMS.forEach(it => {
                 prevCredited += (parseInt(it.received_qty) || 0);
+                prevDamaged += (parseInt(it.damaged_qty) || 0);
             });
         }
         const deltaSession = Math.max(0, totalScanned - prevCredited);
+        const deltaDamagedSession = Math.max(0, totalDamaged - prevDamaged);
 
         if (statScanned) statScanned.innerHTML = `${totalScanned} <small class="fs-6 text-muted">pcs</small>`;
         if (statDamaged) statDamaged.innerHTML = `${totalDamaged} <small class="fs-6 text-muted">pcs</small>`;
         if (statDamagedSubtext) {
-            statDamagedSubtext.textContent = totalDamaged > 0 ? `${totalDamaged} quarantined unit(s)` : '0 quarantined units';
+            statDamagedSubtext.textContent = totalDamaged > 0 ? `${totalDamaged} unit(s) → Damage Module` : '0 quarantined units';
         }
         if (statMissing) statMissing.innerHTML = `${overallMissing} <small class="fs-6 text-muted">pcs</small>`;
         if (statProgressPct) statProgressPct.textContent = `${pct}%`;
@@ -2330,6 +2406,21 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                 btnScannedCount.textContent = totalScanned;
             }
         }
+        const btnCreditBtn = document.getElementById('btnCreditScannedOnly');
+        const btnCreditLabel = document.getElementById('btnCreditScannedLabel');
+        if (btnCreditBtn && btnCreditLabel) {
+            if (deltaSession === 0 && deltaDamagedSession > 0) {
+                btnCreditBtn.className = 'btn btn-danger px-4 py-2 fw-bold shadow-sm fs-6';
+                btnCreditLabel.textContent = `Send ${deltaDamagedSession} Damaged to Damage Module`;
+            } else if (deltaDamagedSession > 0) {
+                btnCreditBtn.className = 'btn btn-success px-4 py-2 fw-bold shadow-sm fs-6';
+                btnCreditLabel.textContent = `Add to Stock & Send ${deltaDamagedSession} to Damage Module`;
+            } else {
+                btnCreditBtn.className = 'btn btn-success px-4 py-2 fw-bold shadow-sm fs-6';
+                btnCreditLabel.textContent = 'Add to Stock';
+            }
+        }
+        syncDamageOptionsPanelVisibility();
         if (statProgressBar) {
             statProgressBar.style.width = `${pct}%`;
             if (pct >= 100 && overallMissing === 0) {
@@ -2459,7 +2550,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
         }
 
         if (modalEl) {
-            setScanMode(currentScanMode);
+            setScanMode(currentScanMode, true);
             const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
             modal.show();
         }
@@ -2716,48 +2807,58 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
 
         if (type === 'good') {
             if (delta > 0) {
-                // Find tag to add as Good: prefer converting damaged tag or taking unused tag
-                let candidateTag = tags.find(t => DAMAGED_TAGS.has(t)) || tags.find(t => !SCANNED_TAGS.has(t) && !DAMAGED_TAGS.has(t));
-                if (!candidateTag && (currentGood + currentDmg < expected)) {
-                    candidateTag = tags.find(t => !SCANNED_TAGS.has(t));
+                // Only take from unselected/pending pieces (do not reduce Damaged count)
+                if (currentGood + currentDmg >= expected) {
+                    playBeep('error');
+                    showScanFeedback(`All ${expected} pieces are already accounted for (${currentGood} Good, ${currentDmg} Damaged). Decrease Damaged first to add more Good.`, 'warning');
+                    return;
                 }
+                const candidateTag = tags.find(t => !SCANNED_TAGS.has(t) && !DAMAGED_TAGS.has(t));
                 if (candidateTag) {
-                    DAMAGED_TAGS.delete(candidateTag);
                     SCANNED_TAGS.add(candidateTag);
-                    playBeep('success');
-                } else if (currentGood < expected) {
                     playBeep('success');
                 } else {
                     playBeep('error');
-                    showScanFeedback(`All ${expected} pieces for this product are already verified!`, 'warning');
+                    showScanFeedback(`No pending pieces left to mark as Good.`, 'warning');
                     return;
                 }
             } else if (delta < 0) {
-                const goodTag = [...tags].reverse().find(t => SCANNED_TAGS.has(t));
+                const goodTag = [...tags].reverse().find(t => SCANNED_TAGS.has(t) && !PERSISTED_INWARD_TAGS.has(t));
                 if (goodTag) {
                     SCANNED_TAGS.delete(goodTag);
                     playBeep('success');
+                } else if (currentGood > 0) {
+                    playBeep('error');
+                    showScanFeedback(`Already credited Good pieces cannot be reduced below ${currentGood} pcs.`, 'warning');
+                    return;
                 }
             }
         } else if (type === 'damage' || type === 'damaged') {
             if (delta > 0) {
-                let candidateTag = tags.find(t => SCANNED_TAGS.has(t)) || tags.find(t => !SCANNED_TAGS.has(t) && !DAMAGED_TAGS.has(t));
-                if (candidateTag) {
-                    SCANNED_TAGS.delete(candidateTag);
-                    DAMAGED_TAGS.add(candidateTag);
+                // Only take from unselected/pending pieces (do NOT reduce Good count)
+                if (currentGood + currentDmg >= expected) {
                     playBeep('error');
-                } else if (currentGood + currentDmg < expected) {
+                    showScanFeedback(`All ${expected} pieces are already accounted for (${currentGood} Good, ${currentDmg} Damaged). Decrease Good first to mark more as Damaged.`, 'warning');
+                    return;
+                }
+                const candidateTag = tags.find(t => !SCANNED_TAGS.has(t) && !DAMAGED_TAGS.has(t));
+                if (candidateTag) {
+                    DAMAGED_TAGS.add(candidateTag);
                     playBeep('error');
                 } else {
                     playBeep('error');
-                    showScanFeedback(`All ${expected} pieces for this product are already accounted for!`, 'warning');
+                    showScanFeedback(`No pending pieces left to mark as Damaged.`, 'warning');
                     return;
                 }
             } else if (delta < 0) {
-                const dmgTag = [...tags].reverse().find(t => DAMAGED_TAGS.has(t));
+                const dmgTag = [...tags].reverse().find(t => DAMAGED_TAGS.has(t) && !PERSISTED_DAMAGED_TAGS.has(t));
                 if (dmgTag) {
                     DAMAGED_TAGS.delete(dmgTag);
                     playBeep('success');
+                } else if (currentDmg > 0) {
+                    playBeep('error');
+                    showScanFeedback(`Already inwarded Damaged pieces cannot be reduced below ${currentDmg} pcs.`, 'warning');
+                    return;
                 }
             }
         }
@@ -2898,6 +2999,8 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
         // 4. Record new scan: Inward ALL counts in single scan for Series & Complementary products
         const isSeriesOrComp = (item.is_series == 1 || item.is_complementary == 1 || item.qr_type === 'SERIES_BATCH' || item.category_type === 'SERIES' || item.category_type === 'COMPLEMENTARY' || (item.pack_quantity && parseInt(item.pack_quantity) > 1));
 
+        const itemDisplayLabel = item.variant_code || item.sku || item.product_name || ('Variant #' + vid);
+
         if (isSeriesOrComp && mode === 'good') {
             // Single scan inwards ALL counts for series and complementary products!
             let newlyAdded = 0;
@@ -2912,7 +3015,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                 row.classList.add('table-success');
                 setTimeout(() => row.classList.remove('table-success'), 800);
             }
-            showScanFeedback(`✅ Verified <strong>${escapeHtml(item.sku)}</strong> (Series/Complementary Pack: ALL ${expected} pcs inwarded in single scan)!`, 'success');
+            showScanFeedback(`✅ Verified <strong>${escapeHtml(itemDisplayLabel)}</strong> (Series/Complementary Pack: ALL ${expected} pcs inwarded in single scan)!`, 'success');
         } else if (mode === 'damage') {
             if (tagToProcess) DAMAGED_TAGS.add(tagToProcess);
             playBeep('error');
@@ -2920,7 +3023,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                 row.classList.add('table-danger');
                 setTimeout(() => row.classList.remove('table-danger'), 700);
             }
-            showScanFeedback(`🔴 Recorded Piece <span class="badge bg-dark font-monospace">${escapeHtml(tagToProcess || 'Item')}</span> as DAMAGED & QUARANTINED for <strong>${escapeHtml(item.sku)}</strong>.`, 'danger');
+            showScanFeedback(`🔴 Recorded Piece <span class="badge bg-dark font-monospace">${escapeHtml(tagToProcess || 'Item')}</span> as DAMAGED for <strong>${escapeHtml(itemDisplayLabel)}</strong> &rarr; Direct to Damages Module.`, 'danger');
         } else {
             // Normal products: 1 piece per scan
             if (tagToProcess) SCANNED_TAGS.add(tagToProcess);
@@ -2929,7 +3032,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                 row.classList.add('table-success');
                 setTimeout(() => row.classList.remove('table-success'), 600);
             }
-            showScanFeedback(`✅ Verified Piece <span class="badge bg-dark font-monospace">${escapeHtml(tagToProcess || 'Item')}</span> as INTACT for <strong>${escapeHtml(item.sku)}</strong> (+1 pc).`, 'success');
+            showScanFeedback(`✅ Verified Piece <span class="badge bg-dark font-monospace">${escapeHtml(tagToProcess || 'Item')}</span> as INTACT for <strong>${escapeHtml(itemDisplayLabel)}</strong> (+1 pc).`, 'success');
         }
 
         // Notify if all pieces for this variant just completed
@@ -2937,7 +3040,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
         const updatedDmg = getVariantDamagedTagCount(item);
         if (updatedGood + updatedDmg >= expected) {
             const sumText = updatedDmg > 0 ? `${updatedGood} intact, ${updatedDmg} damaged` : `${updatedGood} intact`;
-            showScanFeedback(`✅ <strong>COMPLETED:</strong> All ${expected} pcs for <strong>${escapeHtml(item.sku)}</strong> successfully verified (${sumText})!`, 'success');
+            showScanFeedback(`✅ <strong>COMPLETED:</strong> All ${expected} pcs for <strong>${escapeHtml(itemDisplayLabel)}</strong> successfully verified (${sumText})!`, 'success');
         }
 
         const recvInput = document.getElementById(`input-recv-${vid}`);
@@ -3192,6 +3295,13 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
             }
             inpDmg.value = vDamagedTags.join(',');
         });
+
+        const reasonSel = document.getElementById('inwardDamageReasonSelect');
+        const notesInp = document.getElementById('inwardDamageNotesInput');
+        const hiddenReason = document.getElementById('hiddenDamageReason');
+        const hiddenNotes = document.getElementById('hiddenDamageNotes');
+        if (hiddenReason && reasonSel) hiddenReason.value = reasonSel.value || '';
+        if (hiddenNotes && notesInp) hiddenNotes.value = notesInp.value || '';
 
         try {
             localStorage.removeItem(SCAN_STORAGE_KEY);
