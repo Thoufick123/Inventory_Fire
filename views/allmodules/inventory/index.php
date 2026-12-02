@@ -14,9 +14,9 @@ $inventoryVariantCount = array_sum(array_map(
         <span class="text-muted">Production stitching goods, third-party vendor products, and active inventory valuation</span>
     </div>
     <div>
-        <a href="<?= url('production/inventory?tab=ledger') ?>" class="btn <?= $activeTab === 'ledger' ? 'btn-primary' : 'btn-outline-primary' ?> shadow-sm fw-semibold">
+        <button type="button" class="btn <?= $activeTab === 'ledger' ? 'btn-primary' : 'btn-outline-primary' ?> shadow-sm fw-semibold" onclick="openFloatingStockLedger(0)">
             <i class="bi bi-journal-text me-1"></i> Stock Ledger (+/-)
-        </a>
+        </button>
     </div>
 </div>
 
@@ -117,7 +117,9 @@ $inventoryVariantCount = array_sum(array_map(
         </a>
     </li>
     <li class="nav-item">
-        <a class="nav-link <?= ($activeTab === 'ledger') ? 'active bg-secondary text-white shadow-sm' : 'bg-white text-dark border' ?> fw-semibold px-4 py-2 rounded-pill" href="<?= url('production/inventory?tab=ledger' . (!empty($categoryFilter) ? '&category_id=' . $categoryFilter : '') . (!empty($search) ? '&search=' . urlencode($search) : '')) ?>">
+        <a class="nav-link <?= ($activeTab === 'ledger') ? 'active bg-secondary text-white shadow-sm' : 'bg-white text-dark border' ?> fw-semibold px-4 py-2 rounded-pill"
+           href="<?= url('production/inventory?tab=ledger' . (!empty($categoryFilter) ? '&category_id=' . $categoryFilter : '') . (!empty($search) ? '&search=' . urlencode($search) : '')) ?>"
+           onclick="event.preventDefault(); openFloatingStockLedger(0);">
             <i class="bi bi-journal-text me-1"></i> Stock Ledger (<?= number_format((int)($ledgerTotalCount ?? 0)) ?>)
         </a>
     </li>
@@ -726,10 +728,12 @@ $inventoryVariantCount = array_sum(array_map(
                             <?php endif; ?>
 
                             <?php if ($primaryVariantId > 0): ?>
-                                <a href="<?= url('production/inventory?tab=ledger&variant_id=' . $primaryVariantId) ?>"
-                                   class="btn btn-outline-primary btn-action-icon" title="View Stock Ledger (+/- Counts)">
+                                <button type="button"
+                                        class="btn btn-outline-primary btn-action-icon"
+                                        onclick="openFloatingStockLedger(<?= (int)$primaryVariantId ?>)"
+                                        title="View Stock Ledger (+/- Counts)">
                                     <i class="bi bi-journal-text"></i>
-                                </a>
+                                </button>
                             <?php endif; ?>
                             <?php if (!empty($batch['is_inward'])): ?>
                                 <a href="<?= url('production/inventory/batch/INW-' . ($batch['production_batch_id'] ?? $batch['qc_batch_id'])) ?>"
@@ -1833,4 +1837,363 @@ function confirmDeleteInventoryRow(btn, label) {
         form.submit();
     }
 }
+</script>
+
+<!-- ========================================== -->
+<!-- FLOATING MODAL: Stock Ledger (+/-)         -->
+<!-- ========================================== -->
+<div class="modal fade" id="floatingStockLedgerModal" tabindex="-1" aria-labelledby="floatingStockLedgerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white py-3 px-4 border-0">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="floatingStockLedgerModalLabel">
+                        <i class="bi bi-journal-text me-2 text-info"></i>Stock Ledger (Added &amp; Reduced Counts)
+                    </h5>
+                    <small class="text-white-50">Live audit log of every stock addition (+), sale/outward reduction (-), damage &amp; adjustment</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close" onclick="closeFloatingStockLedger()"></button>
+            </div>
+            <div class="modal-body p-4 bg-light">
+                <!-- Floating Summary Strip -->
+                <div class="row g-2 mb-3">
+                    <div class="col-md-3 col-6">
+                        <div class="card border-0 border-start border-success border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Total Added (+)</div>
+                            <div class="fs-5 fw-bold text-success font-monospace" id="flLedgerAdded">+0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <div class="card border-0 border-start border-danger border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Total Reduced (-)</div>
+                            <div class="fs-5 fw-bold text-danger font-monospace" id="flLedgerReduced">-0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <div class="card border-0 border-start border-primary border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Net Movement</div>
+                            <div class="fs-5 fw-bold text-primary font-monospace" id="flLedgerNet">0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-6">
+                        <div class="card border-0 border-start border-secondary border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Entries</div>
+                            <div class="fs-5 fw-bold text-dark font-monospace" id="flLedgerCount">0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Floating Filters -->
+                <div class="card border shadow-xs mb-3">
+                    <div class="card-body p-2 px-3">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-2 col-6">
+                                <label class="form-label small text-muted fw-semibold mb-1">Movement</label>
+                                <select id="flLedgerFlow" class="form-select form-select-sm" onchange="loadFloatingStockLedger()">
+                                    <option value="">All (+ / -)</option>
+                                    <option value="IN">Added (+) Only</option>
+                                    <option value="OUT">Reduced (-) Only</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3 col-6">
+                                <label class="form-label small text-muted fw-semibold mb-1">Product / Variant</label>
+                                <select id="flLedgerVariant" class="form-select form-select-sm" onchange="loadFloatingStockLedger()">
+                                    <option value="0">All Variants</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <label class="form-label small text-muted fw-semibold mb-1">Action Type</label>
+                                <select id="flLedgerType" class="form-select form-select-sm" onchange="loadFloatingStockLedger()">
+                                    <option value="">All Actions</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <label class="form-label small text-muted fw-semibold mb-1">From Date</label>
+                                <input type="date" id="flLedgerFromDate" class="form-control form-control-sm" onchange="loadFloatingStockLedger()">
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <label class="form-label small text-muted fw-semibold mb-1">To Date</label>
+                                <input type="date" id="flLedgerToDate" class="form-control form-control-sm" onchange="loadFloatingStockLedger()">
+                            </div>
+                            <div class="col-md-1 col-6 d-flex gap-1">
+                                <button type="button" class="btn btn-outline-secondary btn-sm w-100" onclick="resetFloatingStockLedgerFilters()" title="Reset Filters">
+                                    <i class="bi bi-arrow-counterclockwise"></i>
+                                </button>
+                            </div>
+                            <div class="col-12 mt-1">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" id="flLedgerSearch" class="form-control" placeholder="Search Variant ID (e.g. V0009), SKU, product name, location, notes, staff..." autocomplete="off">
+                                    <button type="button" class="btn btn-primary fw-semibold px-3" onclick="loadFloatingStockLedger()">Filter</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Floating Ledger Table -->
+                <div class="card border shadow-xs">
+                    <div class="table-responsive" style="max-height: 430px;">
+                        <table class="table table-hover align-middle mb-0 table-sm">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th class="ps-3 py-2">Date &amp; Time</th>
+                                    <th>Product &amp; Variant</th>
+                                    <th>Action / Reason</th>
+                                    <th>Location &amp; State</th>
+                                    <th class="text-end text-success">Added (+)</th>
+                                    <th class="text-end text-danger">Reduced (-)</th>
+                                    <th class="text-end">Balance After</th>
+                                    <th class="pe-3">Reference &amp; Staff</th>
+                                </tr>
+                            </thead>
+                            <tbody id="flLedgerTableBody">
+                                <tr>
+                                    <td colspan="8" class="text-center py-5 text-muted">
+                                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div> Loading stock ledger...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white py-2 px-4 d-flex justify-content-between align-items-center">
+                <small class="text-muted">Showing latest 500 stock movements in active concern</small>
+                <button type="button" class="btn btn-secondary px-4 fw-semibold" data-bs-dismiss="modal" onclick="closeFloatingStockLedger()">
+                    <i class="bi bi-x-circle me-1"></i> Close
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let floatingStockLedgerModalInstance = null;
+let floatingLedgerSearchTimer = null;
+
+const FL_TX_LABEL_MAP = {
+    'PRODUCTION_RECEIPT':   ['Warehouse Inward', 'bg-success-subtle text-success border-success-subtle', 'bi-box-arrow-in-down'],
+    'PRODUCTION_SALE':      ['POS Bill Sale', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-receipt'],
+    'OUTWARD_DISPATCH':     ['Outward Dispatch', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-truck'],
+    'OUTWARD_CANCEL':       ['Outward Cancelled', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-arrow-counterclockwise'],
+    'QC_INSPECTION_PASSED': ['QC / Stock Added', 'bg-success-subtle text-success border-success-subtle', 'bi-patch-check'],
+    'PURCHASE_RECEIPT':     ['Purchase / Mapping Added', 'bg-success-subtle text-success border-success-subtle', 'bi-bag-plus'],
+    'PURCHASE_GRN':         ['Purchase GRN Added', 'bg-success-subtle text-success border-success-subtle', 'bi-bag-plus'],
+    'RETURN_RESTOCK':       ['Customer Return Restock', 'bg-success-subtle text-success border-success-subtle', 'bi-arrow-return-left'],
+    'RETURN_DAMAGED':       ['Return Damaged', 'bg-warning-subtle text-warning-emphasis border-warning-subtle', 'bi-exclamation-triangle'],
+    'DAMAGE_QUARANTINE':    ['Damage Quarantine', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-exclamation-octagon'],
+    'INWARD_REVERSAL':      ['Inward Reversed', 'bg-warning-subtle text-warning-emphasis border-warning-subtle', 'bi-arrow-counterclockwise'],
+    'BILL_EDIT_REVERSAL':   ['Bill Edit Restored', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-pencil-square'],
+    'BILL_DELETE_REVERSAL': ['Bill Deleted Restored', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-trash'],
+    'STOCK_ADJUSTMENT':     ['Stock Adjustment', 'bg-primary-subtle text-primary border-primary-subtle', 'bi-sliders'],
+    'INVENTORY_ADJUSTMENT': ['Inventory Adjustment', 'bg-primary-subtle text-primary border-primary-subtle', 'bi-sliders']
+};
+
+function flEscapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function flFormatQty(num) {
+    const val = parseFloat(num || 0);
+    if (!Number.isFinite(val)) return '0';
+    return Number.isInteger(val) ? val.toLocaleString() : parseFloat(val.toFixed(2)).toLocaleString();
+}
+
+function openFloatingStockLedger(variantId = 0) {
+    const modalEl = document.getElementById('floatingStockLedgerModal');
+    if (!modalEl) return;
+
+    const varSel = document.getElementById('flLedgerVariant');
+    if (varSel) {
+        if (variantId > 0) {
+            if (!Array.from(varSel.options).some(o => Number(o.value) === Number(variantId))) {
+                const tmpOpt = document.createElement('option');
+                tmpOpt.value = String(variantId);
+                tmpOpt.textContent = 'Variant #' + variantId;
+                varSel.appendChild(tmpOpt);
+            }
+            varSel.value = String(variantId);
+        } else {
+            varSel.value = '0';
+        }
+    }
+
+    if (!floatingStockLedgerModalInstance && window.bootstrap && window.bootstrap.Modal) {
+        floatingStockLedgerModalInstance = new bootstrap.Modal(modalEl);
+    }
+    if (floatingStockLedgerModalInstance) {
+        floatingStockLedgerModalInstance.show();
+    }
+    loadFloatingStockLedger();
+}
+
+function closeFloatingStockLedger() {
+    if (floatingStockLedgerModalInstance) {
+        floatingStockLedgerModalInstance.hide();
+    }
+}
+
+function resetFloatingStockLedgerFilters() {
+    const flowEl = document.getElementById('flLedgerFlow');
+    const varEl = document.getElementById('flLedgerVariant');
+    const typeEl = document.getElementById('flLedgerType');
+    const fromEl = document.getElementById('flLedgerFromDate');
+    const toEl = document.getElementById('flLedgerToDate');
+    const searchEl = document.getElementById('flLedgerSearch');
+    if (flowEl) flowEl.value = '';
+    if (varEl) varEl.value = '0';
+    if (typeEl) typeEl.value = '';
+    if (fromEl) fromEl.value = '';
+    if (toEl) toEl.value = '';
+    if (searchEl) searchEl.value = '';
+    loadFloatingStockLedger();
+}
+
+function loadFloatingStockLedger() {
+    const tbody = document.getElementById('flLedgerTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div> Loading stock ledger...</td></tr>`;
+
+    const params = new URLSearchParams({
+        tx_flow: document.getElementById('flLedgerFlow')?.value || '',
+        variant_id: document.getElementById('flLedgerVariant')?.value || '0',
+        tx_type: document.getElementById('flLedgerType')?.value || '',
+        from_date: document.getElementById('flLedgerFromDate')?.value || '',
+        to_date: document.getElementById('flLedgerToDate')?.value || '',
+        search: (document.getElementById('flLedgerSearch')?.value || '').trim()
+    });
+
+    fetch(`<?= url('api/allmodules/inventory/stock-ledger') ?>?${params.toString()}`)
+        .then(r => r.json())
+        .then(res => {
+            const payload = (res && res.data) ? res.data : {};
+            const summary = payload.summary || {};
+            const entries = Array.isArray(payload.entries) ? payload.entries : [];
+            const variantOpts = Array.isArray(payload.variant_options) ? payload.variant_options : [];
+            const typeOpts = Array.isArray(payload.type_options) ? payload.type_options : [];
+
+            // Populate dropdowns preserving current selection
+            const varSel = document.getElementById('flLedgerVariant');
+            if (varSel && variantOpts.length > 0) {
+                const curVar = varSel.value || '0';
+                varSel.innerHTML = '<option value="0">All Variants</option>';
+                variantOpts.forEach(vo => {
+                    const opt = document.createElement('option');
+                    opt.value = String(vo.variant_id);
+                    opt.textContent = `${vo.variant_code} — ${vo.product_name} (${vo.size_name}/${vo.color_name})`;
+                    varSel.appendChild(opt);
+                });
+                varSel.value = curVar;
+            }
+
+            const typeSel = document.getElementById('flLedgerType');
+            if (typeSel && typeOpts.length > 0) {
+                const curType = typeSel.value || '';
+                typeSel.innerHTML = '<option value="">All Actions</option>';
+                typeOpts.forEach(lt => {
+                    const meta = FL_TX_LABEL_MAP[String(lt).toUpperCase()];
+                    const opt = document.createElement('option');
+                    opt.value = lt;
+                    opt.textContent = meta ? meta[0] : String(lt).replace(/_/g, ' ');
+                    typeSel.appendChild(opt);
+                });
+                typeSel.value = curType;
+            }
+
+            // Update KPI strip
+            const added = parseFloat(summary.total_added || 0);
+            const reduced = parseFloat(summary.total_reduced || 0);
+            const net = parseFloat(summary.net_change || 0);
+            document.getElementById('flLedgerAdded').textContent = '+' + flFormatQty(added) + ' pcs';
+            document.getElementById('flLedgerReduced').textContent = '-' + flFormatQty(reduced) + ' pcs';
+            const netEl = document.getElementById('flLedgerNet');
+            netEl.textContent = (net > 0 ? '+' : '') + flFormatQty(net) + ' pcs';
+            netEl.className = 'fs-5 fw-bold font-monospace ' + (net >= 0 ? 'text-primary' : 'text-danger');
+            document.getElementById('flLedgerCount').textContent = parseInt(summary.entry_count || 0, 10).toLocaleString();
+
+            if (!entries.length) {
+                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-5 text-muted"><i class="bi bi-journal-x fs-2 d-block mb-2"></i> No stock ledger transactions match the selected filters.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = entries.map(le => {
+                const q = parseFloat(le.quantity || 0);
+                const isAdd = q > 0;
+                const absQ = Math.abs(q);
+                const tKey = String(le.transaction_type || '').toUpperCase();
+                const meta = FL_TX_LABEL_MAP[tKey] || [
+                    tKey.replace(/_/g, ' '),
+                    isAdd ? 'bg-success-subtle text-success border-success-subtle' : 'bg-danger-subtle text-danger border-danger-subtle',
+                    isAdd ? 'bi-plus-circle' : 'bi-dash-circle'
+                ];
+                const refType = String(le.reference_type || '');
+                const refId = parseInt(le.reference_id || 0, 10);
+                let refUrl = '';
+                if (refType === 'production_bills' && refId > 0) refUrl = `<?= url('allmodules/billing/view/') ?>${refId}`;
+                else if (refType === 'production_batches' && refId > 0) refUrl = `<?= url('allmodules/inwards/view/') ?>${refId}`;
+                else if (refType === 'production_outwards') refUrl = `<?= url('allmodules/outward') ?>`;
+
+                const refLabel = (refType ? refType.replace(/_/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase()) : '') + (refId > 0 ? ` #${refId}` : '');
+                const dt = le.created_at ? new Date(String(le.created_at).replace(' ', 'T')) : null;
+                const dateStr = dt && !isNaN(dt) ? dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : flEscapeHtml(le.created_at || '');
+                const timeStr = dt && !isNaN(dt) ? dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+
+                return `
+                    <tr>
+                        <td class="ps-3 text-nowrap">
+                            <div class="fw-semibold text-dark small">${dateStr}</div>
+                            <small class="text-muted font-monospace">${timeStr}</small>
+                        </td>
+                        <td>
+                            <div class="fw-bold text-dark small">${flEscapeHtml(le.product_name || 'Product')}</div>
+                            <div class="d-flex align-items-center gap-1 flex-wrap mt-0.5">
+                                <button type="button" class="badge bg-primary-subtle text-primary border font-monospace" onclick="openFloatingStockLedger(${parseInt(le.variant_id || 0, 10)})" title="Filter for ${flEscapeHtml(le.variant_code)}">${flEscapeHtml(le.variant_code)}</button>
+                                <small class="text-muted">${flEscapeHtml(le.size_name || 'STD')} / ${flEscapeHtml(le.color_name || 'STD')}</small>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge ${meta[1]} border px-2 py-1"><i class="bi ${meta[2]} me-1"></i>${flEscapeHtml(meta[0])}</span>
+                        </td>
+                        <td>
+                            <div class="small fw-semibold text-dark">${flEscapeHtml(le.location_name || le.location_type || '')}</div>
+                            <span class="badge bg-light text-secondary border" style="font-size: 10px;">${flEscapeHtml(le.location_type || '')} · ${flEscapeHtml(le.stock_state || '')}</span>
+                        </td>
+                        <td class="text-end font-monospace fw-bold text-success">${isAdd ? '+' + flFormatQty(absQ) : '—'}</td>
+                        <td class="text-end font-monospace fw-bold text-danger">${!isAdd ? '-' + flFormatQty(absQ) : '—'}</td>
+                        <td class="text-end font-monospace fw-bold text-dark">${flFormatQty(le.balance_after || 0)} pcs</td>
+                        <td class="pe-3">
+                            ${refLabel ? `<div class="small">${refUrl ? `<a href="${refUrl}" class="fw-semibold text-primary text-decoration-none font-monospace">${flEscapeHtml(refLabel)}</a>` : `<span class="fw-semibold text-dark font-monospace">${flEscapeHtml(refLabel)}</span>`}</div>` : ''}
+                            ${le.notes ? `<div class="small text-muted text-truncate" style="max-width: 220px;" title="${flEscapeHtml(le.notes)}">${flEscapeHtml(le.notes)}</div>` : ''}
+                            ${le.user_name ? `<div class="text-muted" style="font-size: 11px;"><i class="bi bi-person me-1"></i>${flEscapeHtml(le.user_name)}</div>` : ''}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        })
+        .catch(() => {
+            tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-danger small">Failed to load stock ledger entries. Please try again.</td></tr>`;
+        });
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    const flSearch = document.getElementById('flLedgerSearch');
+    if (flSearch) {
+        flSearch.addEventListener('input', () => {
+            if (floatingLedgerSearchTimer) clearTimeout(floatingLedgerSearchTimer);
+            floatingLedgerSearchTimer = setTimeout(() => loadFloatingStockLedger(), 250);
+        });
+        flSearch.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                loadFloatingStockLedger();
+            }
+        });
+    }
+});
 </script>

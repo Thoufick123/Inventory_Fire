@@ -585,6 +585,7 @@ class Router {
 
         // Production Inventory (Post-QC Passed Inventory)
         $this->get('allmodules/inventory', 'AllmodulesController', 'productionInventory', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'view']]);
+        $this->get('api/allmodules/inventory/stock-ledger', 'AllmodulesController', 'ajaxStockLedger', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'view']]);
         $this->post('allmodules/inventory/update-price', 'AllmodulesController', 'updateProductPrice', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'edit']]);
         $this->post('api/allmodules/inventory/update-price', 'AllmodulesController', 'updateProductPrice', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'edit']]);
         $this->get('allmodules/inventory/batch/{id}', 'AllmodulesController', 'productionInventoryBatch', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'view']]);

@@ -23490,167 +23490,21 @@ class AllmodulesController {
             $ledgerToDate = '';
         }
 
-        // Concern-scoped Stock Ledger query (count + rows when on ledger tab)
-        $ledgerConcernWhere = '';
-        $ledgerConcernParams = [];
-        if ($cid) {
-            $ledgerConcernWhere = " AND (
-                (st.location_type = 'WAREHOUSE' AND EXISTS (
-                    SELECT 1 FROM warehouses w_lc WHERE w_lc.id = st.location_id AND COALESCE(w_lc.concern_id, 1) = ?
-                ))
-                OR (st.location_type = 'PRODUCTION_UNIT' AND EXISTS (
-                    SELECT 1 FROM production_units pu_lc WHERE pu_lc.id = st.location_id AND COALESCE(pu_lc.concern_id, 1) = ?
-                ))
-                OR (st.location_type NOT IN ('WAREHOUSE', 'PRODUCTION_UNIT') AND ? = 1)
-            )";
-            $ledgerConcernParams = [(int)$cid, (int)$cid, (int)$cid];
-        }
-
-        $ledgerTotalCount = 0;
-        $ledgerEntries = [];
-        $ledgerSummary = [
-            'total_added'   => 0.0,
-            'total_reduced' => 0.0,
-            'net_change'    => 0.0,
-            'entry_count'   => 0,
-        ];
-        $ledgerVariantOptions = [];
-        $ledgerTypeOptions = [];
-
-        try {
-            $cntRow = Database::fetchOne(
-                "SELECT COUNT(*) AS cnt FROM stock_transactions st WHERE 1=1{$ledgerConcernWhere}",
-                $ledgerConcernParams
-            );
-            $ledgerTotalCount = (int)($cntRow['cnt'] ?? 0);
-
-            if ($activeTab === 'ledger') {
-                $ledgerVariantOptions = Database::fetchAll(
-                    "SELECT DISTINCT pv.id AS variant_id,
-                            COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
-                            p.name AS product_name,
-                            COALESCE(sz.name, 'STD') AS size_name,
-                            COALESCE(col.name, 'STD') AS color_name
-                     FROM stock_transactions st
-                     JOIN product_variants pv ON pv.id = st.variant_id
-                     JOIN products p ON p.id = pv.product_id
-                     LEFT JOIN sizes sz ON sz.id = pv.size_id
-                     LEFT JOIN colors col ON col.id = pv.color_id
-                     WHERE 1=1{$ledgerConcernWhere}
-                     ORDER BY p.name ASC, pv.id ASC",
-                    $ledgerConcernParams
-                );
-
-                $typeRows = Database::fetchAll(
-                    "SELECT DISTINCT st.transaction_type
-                     FROM stock_transactions st
-                     WHERE 1=1{$ledgerConcernWhere}
-                     ORDER BY st.transaction_type ASC",
-                    $ledgerConcernParams
-                );
-                $ledgerTypeOptions = array_values(array_filter(array_map(
-                    static fn($r) => (string)($r['transaction_type'] ?? ''),
-                    $typeRows
-                )));
-
-                $ledgerFilterSql = $ledgerConcernWhere;
-                $ledgerFilterParams = $ledgerConcernParams;
-
-                if ($ledgerFlow === 'IN') {
-                    $ledgerFilterSql .= " AND st.quantity > 0";
-                } elseif ($ledgerFlow === 'OUT') {
-                    $ledgerFilterSql .= " AND st.quantity < 0";
-                }
-                if ($ledgerType !== '') {
-                    $ledgerFilterSql .= " AND st.transaction_type = ?";
-                    $ledgerFilterParams[] = $ledgerType;
-                }
-                if ($ledgerVariantId > 0) {
-                    $ledgerFilterSql .= " AND st.variant_id = ?";
-                    $ledgerFilterParams[] = $ledgerVariantId;
-                }
-                if ($categoryFilter) {
-                    $ledgerFilterSql .= " AND p.category_id = ?";
-                    $ledgerFilterParams[] = (int)$categoryFilter;
-                }
-                if ($ledgerFromDate !== '') {
-                    $ledgerFilterSql .= " AND DATE(st.created_at) >= ?";
-                    $ledgerFilterParams[] = $ledgerFromDate;
-                }
-                if ($ledgerToDate !== '') {
-                    $ledgerFilterSql .= " AND DATE(st.created_at) <= ?";
-                    $ledgerFilterParams[] = $ledgerToDate;
-                }
-                if (!empty($search)) {
-                    $ledgerFilterSql .= " AND (
-                        pv.variant_code LIKE ?
-                        OR pv.sku LIKE ?
-                        OR p.name LIKE ?
-                        OR p.code LIKE ?
-                        OR st.transaction_type LIKE ?
-                        OR st.reference_type LIKE ?
-                        OR st.notes LIKE ?
-                        OR u.full_name LIKE ?
-                        OR w.name LIKE ?
-                        OR pu.name LIKE ?
-                    )";
-                    $lsp = '%' . $search . '%';
-                    $ledgerFilterParams = array_merge($ledgerFilterParams, [$lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp]);
-                }
-
-                $sumRow = Database::fetchOne(
-                    "SELECT COUNT(*) AS entry_count,
-                            COALESCE(SUM(CASE WHEN st.quantity > 0 THEN st.quantity ELSE 0 END), 0) AS total_added,
-                            COALESCE(SUM(CASE WHEN st.quantity < 0 THEN ABS(st.quantity) ELSE 0 END), 0) AS total_reduced,
-                            COALESCE(SUM(st.quantity), 0) AS net_change
-                     FROM stock_transactions st
-                     JOIN product_variants pv ON pv.id = st.variant_id
-                     JOIN products p ON p.id = pv.product_id
-                     LEFT JOIN users u ON u.id = st.user_id
-                     LEFT JOIN warehouses w ON st.location_type = 'WAREHOUSE' AND w.id = st.location_id
-                     LEFT JOIN production_units pu ON st.location_type = 'PRODUCTION_UNIT' AND pu.id = st.location_id
-                     WHERE 1=1{$ledgerFilterSql}",
-                    $ledgerFilterParams
-                );
-                if ($sumRow) {
-                    $ledgerSummary = [
-                        'total_added'   => (float)($sumRow['total_added'] ?? 0),
-                        'total_reduced' => (float)($sumRow['total_reduced'] ?? 0),
-                        'net_change'    => (float)($sumRow['net_change'] ?? 0),
-                        'entry_count'   => (int)($sumRow['entry_count'] ?? 0),
-                    ];
-                }
-
-                $ledgerEntries = Database::fetchAll(
-                    "SELECT st.*,
-                            COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
-                            pv.sku AS variant_sku,
-                            p.name AS product_name,
-                            p.code AS product_code,
-                            cat.name AS category_name,
-                            COALESCE(sz.name, 'STD') AS size_name,
-                            COALESCE(col.name, 'STD') AS color_name,
-                            COALESCE(w.name, pu.name, st.location_type) AS location_name,
-                            COALESCE(w.code, pu.code, '') AS location_code,
-                            u.full_name AS user_name
-                     FROM stock_transactions st
-                     JOIN product_variants pv ON pv.id = st.variant_id
-                     JOIN products p ON p.id = pv.product_id
-                     LEFT JOIN categories cat ON cat.id = p.category_id
-                     LEFT JOIN sizes sz ON sz.id = pv.size_id
-                     LEFT JOIN colors col ON col.id = pv.color_id
-                     LEFT JOIN warehouses w ON st.location_type = 'WAREHOUSE' AND w.id = st.location_id
-                     LEFT JOIN production_units pu ON st.location_type = 'PRODUCTION_UNIT' AND pu.id = st.location_id
-                     LEFT JOIN users u ON u.id = st.user_id
-                     WHERE 1=1{$ledgerFilterSql}
-                     ORDER BY st.created_at DESC, st.id DESC
-                     LIMIT 500",
-                    $ledgerFilterParams
-                );
-            }
-        } catch (\Throwable $e) {
-            error_log('Stock ledger query error: ' . $e->getMessage());
-        }
+        $ledgerData = $this->fetchStockLedgerData($cid ? (int)$cid : null, [
+            'load_rows'   => ($activeTab === 'ledger'),
+            'tx_flow'     => $ledgerFlow,
+            'tx_type'     => $ledgerType,
+            'variant_id'  => $ledgerVariantId,
+            'category_id' => $categoryFilter ?: 0,
+            'from_date'   => $ledgerFromDate,
+            'to_date'     => $ledgerToDate,
+            'search'      => $search,
+        ]);
+        $ledgerTotalCount     = $ledgerData['total_count'];
+        $ledgerEntries        = $ledgerData['entries'];
+        $ledgerSummary        = $ledgerData['summary'];
+        $ledgerVariantOptions = $ledgerData['variant_options'];
+        $ledgerTypeOptions    = $ledgerData['type_options'];
 
         // Pre-filter stats across all finished goods (no fabric rolls)
         $allBatches = $batches;
@@ -23734,6 +23588,208 @@ class AllmodulesController {
                 ['label' => 'Inventory'],
             ],
         ]);
+    }
+
+    public function ajaxStockLedger(): void {
+        $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $fromDate = trim((string)($_GET['from_date'] ?? ''));
+        $toDate = trim((string)($_GET['to_date'] ?? ''));
+        if ($fromDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)) {
+            $fromDate = '';
+        }
+        if ($toDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+            $toDate = '';
+        }
+
+        $data = $this->fetchStockLedgerData($cid ? (int)$cid : null, [
+            'load_rows'   => true,
+            'tx_flow'     => strtoupper(trim((string)($_GET['tx_flow'] ?? ''))),
+            'tx_type'     => strtoupper(trim((string)($_GET['tx_type'] ?? ''))),
+            'variant_id'  => max(0, (int)($_GET['variant_id'] ?? 0)),
+            'category_id' => max(0, (int)($_GET['category_id'] ?? 0)),
+            'from_date'   => $fromDate,
+            'to_date'     => $toDate,
+            'search'      => trim((string)($_GET['search'] ?? '')),
+        ]);
+
+        Response::jsonSuccess('Stock ledger loaded.', $data);
+    }
+
+    private function fetchStockLedgerData(?int $cid, array $filters): array {
+        $ledgerConcernWhere = '';
+        $ledgerConcernParams = [];
+        if ($cid) {
+            $ledgerConcernWhere = " AND (
+                (st.location_type = 'WAREHOUSE' AND EXISTS (
+                    SELECT 1 FROM warehouses w_lc WHERE w_lc.id = st.location_id AND COALESCE(w_lc.concern_id, 1) = ?
+                ))
+                OR (st.location_type = 'PRODUCTION_UNIT' AND EXISTS (
+                    SELECT 1 FROM production_units pu_lc WHERE pu_lc.id = st.location_id AND COALESCE(pu_lc.concern_id, 1) = ?
+                ))
+                OR (st.location_type NOT IN ('WAREHOUSE', 'PRODUCTION_UNIT') AND ? = 1)
+            )";
+            $ledgerConcernParams = [(int)$cid, (int)$cid, (int)$cid];
+        }
+
+        $result = [
+            'total_count'     => 0,
+            'entries'         => [],
+            'summary'         => [
+                'total_added'   => 0.0,
+                'total_reduced' => 0.0,
+                'net_change'    => 0.0,
+                'entry_count'   => 0,
+            ],
+            'variant_options' => [],
+            'type_options'    => [],
+        ];
+
+        try {
+            $cntRow = Database::fetchOne(
+                "SELECT COUNT(*) AS cnt FROM stock_transactions st WHERE 1=1{$ledgerConcernWhere}",
+                $ledgerConcernParams
+            );
+            $result['total_count'] = (int)($cntRow['cnt'] ?? 0);
+
+            if (empty($filters['load_rows'])) {
+                return $result;
+            }
+
+            $result['variant_options'] = Database::fetchAll(
+                "SELECT DISTINCT pv.id AS variant_id,
+                        COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                        p.name AS product_name,
+                        COALESCE(sz.name, 'STD') AS size_name,
+                        COALESCE(col.name, 'STD') AS color_name
+                 FROM stock_transactions st
+                 JOIN product_variants pv ON pv.id = st.variant_id
+                 JOIN products p ON p.id = pv.product_id
+                 LEFT JOIN sizes sz ON sz.id = pv.size_id
+                 LEFT JOIN colors col ON col.id = pv.color_id
+                 WHERE 1=1{$ledgerConcernWhere}
+                 ORDER BY p.name ASC, pv.id ASC",
+                $ledgerConcernParams
+            );
+
+            $typeRows = Database::fetchAll(
+                "SELECT DISTINCT st.transaction_type
+                 FROM stock_transactions st
+                 WHERE 1=1{$ledgerConcernWhere}
+                 ORDER BY st.transaction_type ASC",
+                $ledgerConcernParams
+            );
+            $result['type_options'] = array_values(array_filter(array_map(
+                static fn($r) => (string)($r['transaction_type'] ?? ''),
+                $typeRows
+            )));
+
+            $ledgerFilterSql = $ledgerConcernWhere;
+            $ledgerFilterParams = $ledgerConcernParams;
+
+            $txFlow = strtoupper((string)($filters['tx_flow'] ?? ''));
+            $txType = strtoupper((string)($filters['tx_type'] ?? ''));
+            $variantId = (int)($filters['variant_id'] ?? 0);
+            $categoryId = (int)($filters['category_id'] ?? 0);
+            $fromDate = (string)($filters['from_date'] ?? '');
+            $toDate = (string)($filters['to_date'] ?? '');
+            $search = trim((string)($filters['search'] ?? ''));
+
+            if ($txFlow === 'IN') {
+                $ledgerFilterSql .= " AND st.quantity > 0";
+            } elseif ($txFlow === 'OUT') {
+                $ledgerFilterSql .= " AND st.quantity < 0";
+            }
+            if ($txType !== '') {
+                $ledgerFilterSql .= " AND st.transaction_type = ?";
+                $ledgerFilterParams[] = $txType;
+            }
+            if ($variantId > 0) {
+                $ledgerFilterSql .= " AND st.variant_id = ?";
+                $ledgerFilterParams[] = $variantId;
+            }
+            if ($categoryId > 0) {
+                $ledgerFilterSql .= " AND p.category_id = ?";
+                $ledgerFilterParams[] = $categoryId;
+            }
+            if ($fromDate !== '') {
+                $ledgerFilterSql .= " AND DATE(st.created_at) >= ?";
+                $ledgerFilterParams[] = $fromDate;
+            }
+            if ($toDate !== '') {
+                $ledgerFilterSql .= " AND DATE(st.created_at) <= ?";
+                $ledgerFilterParams[] = $toDate;
+            }
+            if ($search !== '') {
+                $ledgerFilterSql .= " AND (
+                    pv.variant_code LIKE ?
+                    OR pv.sku LIKE ?
+                    OR p.name LIKE ?
+                    OR p.code LIKE ?
+                    OR st.transaction_type LIKE ?
+                    OR st.reference_type LIKE ?
+                    OR st.notes LIKE ?
+                    OR u.full_name LIKE ?
+                    OR w.name LIKE ?
+                    OR pu.name LIKE ?
+                )";
+                $lsp = '%' . $search . '%';
+                $ledgerFilterParams = array_merge($ledgerFilterParams, [$lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp]);
+            }
+
+            $sumRow = Database::fetchOne(
+                "SELECT COUNT(*) AS entry_count,
+                        COALESCE(SUM(CASE WHEN st.quantity > 0 THEN st.quantity ELSE 0 END), 0) AS total_added,
+                        COALESCE(SUM(CASE WHEN st.quantity < 0 THEN ABS(st.quantity) ELSE 0 END), 0) AS total_reduced,
+                        COALESCE(SUM(st.quantity), 0) AS net_change
+                 FROM stock_transactions st
+                 JOIN product_variants pv ON pv.id = st.variant_id
+                 JOIN products p ON p.id = pv.product_id
+                 LEFT JOIN users u ON u.id = st.user_id
+                 LEFT JOIN warehouses w ON st.location_type = 'WAREHOUSE' AND w.id = st.location_id
+                 LEFT JOIN production_units pu ON st.location_type = 'PRODUCTION_UNIT' AND pu.id = st.location_id
+                 WHERE 1=1{$ledgerFilterSql}",
+                $ledgerFilterParams
+            );
+            if ($sumRow) {
+                $result['summary'] = [
+                    'total_added'   => (float)($sumRow['total_added'] ?? 0),
+                    'total_reduced' => (float)($sumRow['total_reduced'] ?? 0),
+                    'net_change'    => (float)($sumRow['net_change'] ?? 0),
+                    'entry_count'   => (int)($sumRow['entry_count'] ?? 0),
+                ];
+            }
+
+            $result['entries'] = Database::fetchAll(
+                "SELECT st.*,
+                        COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                        pv.sku AS variant_sku,
+                        p.name AS product_name,
+                        p.code AS product_code,
+                        cat.name AS category_name,
+                        COALESCE(sz.name, 'STD') AS size_name,
+                        COALESCE(col.name, 'STD') AS color_name,
+                        COALESCE(w.name, pu.name, st.location_type) AS location_name,
+                        COALESCE(w.code, pu.code, '') AS location_code,
+                        u.full_name AS user_name
+                 FROM stock_transactions st
+                 JOIN product_variants pv ON pv.id = st.variant_id
+                 JOIN products p ON p.id = pv.product_id
+                 LEFT JOIN categories cat ON cat.id = p.category_id
+                 LEFT JOIN sizes sz ON sz.id = pv.size_id
+                 LEFT JOIN colors col ON col.id = pv.color_id
+                 LEFT JOIN warehouses w ON st.location_type = 'WAREHOUSE' AND w.id = st.location_id
+                 LEFT JOIN production_units pu ON st.location_type = 'PRODUCTION_UNIT' AND pu.id = st.location_id
+                 LEFT JOIN users u ON u.id = st.user_id
+                 WHERE 1=1{$ledgerFilterSql}
+                 ORDER BY st.created_at DESC, st.id DESC
+                 LIMIT 500",
+                $ledgerFilterParams
+            );
+        } catch (\Throwable $e) {
+            error_log('Stock ledger query error: ' . $e->getMessage());
+        }
+
+        return $result;
     }
 
     /**
