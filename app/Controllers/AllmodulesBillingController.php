@@ -2498,11 +2498,14 @@ class AllmodulesBillingController
                     Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create');
                     return;
                 }
-                if (!isset($availableTagMap[$normalized]) || isset($usedTags[$normalized])) {
+                $isBareVariantFallback = ((int)($stock['qc_item_id'] ?? 0) === 0 && preg_match('/^V0*[1-9]\d*$/i', $normalized));
+                if (!isset($availableTagMap[$normalized]) || (!$isBareVariantFallback && isset($usedTags[$normalized]))) {
                     Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'A scanned QR code is unavailable or duplicated. Please scan the item again.');
                     return;
                 }
-                $usedTags[$normalized] = true;
+                if (!$isBareVariantFallback) {
+                    $usedTags[$normalized] = true;
+                }
             }
 
             $unitPrice = filter_var($submitted['unit_price'] ?? null, FILTER_VALIDATE_FLOAT);

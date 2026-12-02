@@ -1714,7 +1714,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const availableToAssign = selectableTags(sourceItem);
         const curQty = Array.isArray(sourceItem.tags) ? sourceItem.tags.length : 0;
         const maxVariantStock = Number(sourceItem.variant_id || 0) > 0 ? Math.max(0, Number(sourceItem.available_stock || 0)) : 0;
-        const sharedRemaining = Math.max(0, maxVariantStock - curQty);
+        const totalVariantInCart = Number(sourceItem.variant_id || 0) > 0
+            ? Array.from(cart.values())
+                .filter(e => Number(e.variant_id || 0) === Number(sourceItem.variant_id || 0))
+                .reduce((acc, e) => acc + (Array.isArray(e.tags) ? e.tags.length : 0), 0)
+            : curQty;
+        const sharedRemaining = Math.max(0, maxVariantStock - totalVariantInCart);
         const isSharedVariantQty = availableToAssign.length === 0 && sharedRemaining > 0 && curQty > 0;
         const remainingCount = isSharedVariantQty ? sharedRemaining : availableToAssign.length;
         if (remainingCount <= 0) {
@@ -1941,7 +1946,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (requestedQuantity > curQty) {
                     const availableToAssign = selectableTags(item);
                     const maxVariantStock = Number(item.variant_id || 0) > 0 ? Math.max(0, Number(item.available_stock || 0)) : 0;
-                    const sharedRemaining = Math.max(0, maxVariantStock - curQty);
+                    const totalVariantInCart = Number(item.variant_id || 0) > 0
+                        ? Array.from(cart.values())
+                            .filter(e => Number(e.variant_id || 0) === Number(item.variant_id || 0))
+                            .reduce((acc, e) => acc + (Array.isArray(e.tags) ? e.tags.length : 0), 0)
+                        : curQty;
+                    const sharedRemaining = Math.max(0, maxVariantStock - totalVariantInCart);
                     const isSharedVariantQty = availableToAssign.length === 0 && sharedRemaining > 0 && curQty > 0;
                     const addPoolLen = isSharedVariantQty ? sharedRemaining : availableToAssign.length;
                     const maxTotal = curQty + addPoolLen;
@@ -2382,17 +2392,19 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        const groupKey = getGroupKey(item);
+        const isCustomerBuyer = (document.getElementById('buyerType')?.value || 'CUSTOMER') !== 'COMPANY';
+        const baseGroupKey = getGroupKey(item);
+        const isProductBuyExtraScan = isCustomerBuyer && getSelectedCouponMode() === 'PRODUCT_BUY' && cart.size >= 1;
+        const groupKey = isProductBuyExtraScan ? `${baseGroupKey}__COUPON` : baseGroupKey;
         const existing = cart.get(groupKey);
         if (existing) {
             existing.available_tags = [...pool];
             if (!Array.isArray(existing.tags)) existing.tags = [];
             existing.tags.push(chosenTag);
         } else {
-            const isCustomerBuyer = (document.getElementById('buyerType')?.value || 'CUSTOMER') !== 'COMPANY';
             const entry = {
                 ...item,
-                is_coupon_product: (isCustomerBuyer && getSelectedCouponMode() === 'PRODUCT_BUY' && cart.size >= 1) ? 1 : 0,
+                is_coupon_product: isProductBuyExtraScan ? 1 : 0,
                 discount_percentage: resolveDiscountPercentage(item),
                 available_tags: [...pool],
                 tags: [chosenTag]
@@ -2522,7 +2534,8 @@ document.addEventListener('DOMContentLoaded', () => {
     initialItems.forEach(it => {
         const tags = Array.isArray(it.tags) ? it.tags.filter(Boolean) : [];
         const availTags = Array.isArray(it.available_tags) && it.available_tags.length ? [...it.available_tags] : [...tags];
-        const groupKey = getGroupKey(it);
+        const baseGroupKey = getGroupKey(it);
+        const groupKey = Number(it.is_coupon_product || 0) === 1 ? `${baseGroupKey}__COUPON` : baseGroupKey;
         const existing = cart.get(groupKey);
         if (existing) {
             if (!Array.isArray(existing.tags)) existing.tags = [];
