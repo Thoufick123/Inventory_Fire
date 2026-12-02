@@ -564,5 +564,7 @@ if (!empty($authUser['production_unit_name'])) {
     <?php require BASE_PATH . '/views/partials/qr_status_finder_modal.php'; ?>
     <!-- Global Modern Confirmation Modal -->
     <?php require BASE_PATH . '/views/partials/confirm_modal.php'; ?>
+    <!-- Global Filter-Aware Module Export & PDF Preview Modal -->
+    <?php require BASE_PATH . '/views/partials/module_export_modal.php'; ?>
 </body>
 </html>
