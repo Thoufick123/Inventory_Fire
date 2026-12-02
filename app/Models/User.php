@@ -86,12 +86,18 @@ class User {
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 user_id INT UNSIGNED NOT NULL,
                 concern_id INT NOT NULL,
+                role_id INT UNSIGNED NULL DEFAULT NULL,
                 is_default TINYINT(1) DEFAULT 0,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uniq_user_concern (user_id, concern_id),
                 INDEX idx_uc_user (user_id),
                 INDEX idx_uc_concern (concern_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            try {
+                if (!Database::fetchOne("SHOW COLUMNS FROM user_concerns LIKE 'role_id'")) {
+                    Database::execute("ALTER TABLE user_concerns ADD COLUMN role_id INT UNSIGNED NULL DEFAULT NULL AFTER concern_id");
+                }
+            } catch (Throwable $ucRoleEx) {}
             $concernsList = Database::fetchAll("SELECT id FROM concerns");
             $stdModules = ['production', 'purchases', 'warehouse', 'retail_pos', 'digital_sales', 'returns', 'expenses', 'assets'];
             foreach ($concernsList as $cRow) {
@@ -493,6 +499,40 @@ class User {
             "SELECT user_id FROM user_concern_permissions WHERE user_id = ? AND concern_id = ? LIMIT 1",
             [$userId, $concernId]
         );
+    }
+
+    /**
+     * Save per-concern role assignments onto user_concerns.
+     */
+    public static function saveConcernRolesMap(int $userId, array $concernRolesMap): void {
+        self::ensureSchema();
+        foreach ($concernRolesMap as $cid => $rid) {
+            $concernId = (int)$cid;
+            $roleId = (int)$rid;
+            if ($concernId <= 0) {
+                continue;
+            }
+            Database::execute(
+                "UPDATE user_concerns SET role_id = ? WHERE user_id = ? AND concern_id = ?",
+                [$roleId > 0 ? $roleId : null, $userId, $concernId]
+            );
+        }
+    }
+
+    /**
+     * Load per-concern assigned role IDs for a staff member.
+     */
+    public static function getRoleMapByConcern(int $userId): array {
+        self::ensureSchema();
+        $rows = Database::fetchAll(
+            "SELECT concern_id, role_id FROM user_concerns WHERE user_id = ? AND role_id IS NOT NULL AND role_id > 0",
+            [$userId]
+        ) ?: [];
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int)$row['concern_id']] = (int)$row['role_id'];
+        }
+        return $map;
     }
 
     /**

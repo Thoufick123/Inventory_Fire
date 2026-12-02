@@ -320,16 +320,26 @@ foreach ($hierarchicalModules as $m) {
                         </div>
                     </div>
 
-                    <!-- Concern-Based Access Tabs (Per Authorized Concern) -->
+                    <!-- Concern-Based Access Tabs & Per-Concern Role Selection -->
                     <input type="hidden" name="concern_permissions_json" id="concernPermissionsJsonInput" value="">
+                    <input type="hidden" name="concern_roles_json" id="concernRolesJsonInput" value="">
                     <div class="px-3 px-md-4 py-2.5 bg-light bg-opacity-75 border-top border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2" id="permConcernTabsBar">
                         <div class="d-flex align-items-center gap-2 flex-wrap">
                             <span class="small fw-semibold text-muted"><i class="bi bi-buildings me-1 text-primary"></i>Concern Access:</span>
                             <ul class="nav nav-pills gap-1.5 flex-wrap" id="permConcernTabs"></ul>
                         </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2.5 fw-semibold d-none" id="btnCopyPermsToAllConcerns" title="Copy current concern permissions to all other selected concerns">
-                                <i class="bi bi-files me-1"></i>Apply to All Selected Concerns
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <div class="input-group input-group-sm" id="permConcernRoleWrap" style="width: auto; min-width: 225px;">
+                                <span class="input-group-text bg-white fw-semibold text-primary"><i class="bi bi-person-badge me-1"></i>Concern Role</span>
+                                <select id="permConcernRoleSelect" class="form-select form-select-sm fw-semibold" title="Choose a specific Role for this concern tab">
+                                    <option value="">-- Use Primary Role --</option>
+                                    <?php foreach ($roles as $r): ?>
+                                        <option value="<?= (int)$r['id'] ?>" data-name="<?= e($r['name']) ?>"><?= e($r['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2.5 fw-semibold d-none" id="btnCopyPermsToAllConcerns" title="Copy current concern permissions &amp; role to all other selected concerns">
+                                <i class="bi bi-files me-1"></i>Apply to All Concerns
                             </button>
                         </div>
                     </div>
@@ -576,6 +586,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const rolePermissionsMap = <?= json_encode($rolePermissionsMap, JSON_UNESCAPED_UNICODE) ?>;
     const initialStaffPerms = <?= json_encode($staffPermissions, JSON_UNESCAPED_UNICODE) ?>;
     const savedStaffPermsByConcern = <?= json_encode($staffPermissionsByConcern ?? [], JSON_UNESCAPED_UNICODE) ?>;
+    const savedStaffRolesByConcern = <?= json_encode($staffRolesByConcern ?? [], JSON_UNESCAPED_UNICODE) ?>;
     const isEditMode = <?= $isEdit ? 'true' : 'false' ?>;
 
     const permModuleBlocks = document.querySelectorAll('.perm-module-block');
@@ -589,10 +600,20 @@ document.addEventListener('DOMContentLoaded', function () {
     const permConcernTabs = document.getElementById('permConcernTabs');
     const permNoConcernAlert = document.getElementById('permNoConcernAlert');
     const concernPermissionsJsonInput = document.getElementById('concernPermissionsJsonInput');
+    const concernRolesJsonInput = document.getElementById('concernRolesJsonInput');
+    const permConcernRoleSelect = document.getElementById('permConcernRoleSelect');
     const btnCopyPermsToAllConcerns = document.getElementById('btnCopyPermsToAllConcerns');
 
     const concernPermsMap = {};
+    const concernRolesMap = {};
     let activePermConcernId = null;
+
+    if (savedStaffRolesByConcern && typeof savedStaffRolesByConcern === 'object') {
+        Object.keys(savedStaffRolesByConcern).forEach(cidKey => {
+            const rVal = parseInt(savedStaffRolesByConcern[cidKey] || 0, 10);
+            if (rVal > 0) concernRolesMap[String(cidKey)] = String(rVal);
+        });
+    }
 
     if (savedStaffPermsByConcern && typeof savedStaffPermsByConcern === 'object' && savedStaffPermsByConcern.by_concern) {
         const overridden = Array.isArray(savedStaffPermsByConcern.overridden_concerns)
@@ -816,8 +837,22 @@ document.addEventListener('DOMContentLoaded', function () {
         return list;
     }
 
-    function getDefaultSeedPermsForNewConcern() {
-        const rid = roleSelect ? roleSelect.value : '';
+    function getRoleNameById(rid) {
+        if (!rid || !permConcernRoleSelect) return '';
+        const opt = Array.from(permConcernRoleSelect.options).find(o => String(o.value) === String(rid));
+        return opt ? (opt.getAttribute('data-name') || opt.textContent.trim()) : '';
+    }
+
+    function ensureConcernRoleInitialized(cid) {
+        const key = String(cid);
+        if (!concernRolesMap[key]) {
+            concernRolesMap[key] = roleSelect && roleSelect.value ? String(roleSelect.value) : '';
+        }
+        return concernRolesMap[key];
+    }
+
+    function getDefaultSeedPermsForNewConcern(cid) {
+        const rid = ensureConcernRoleInitialized(cid) || (roleSelect ? roleSelect.value : '');
         if (rid && rolePermissionsMap[rid]) {
             return (rolePermissionsMap[rid] || []).map(Number);
         }
@@ -826,14 +861,26 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function ensureConcernPermsInitialized(cid) {
         const key = String(cid);
+        ensureConcernRoleInitialized(cid);
         if (!Array.isArray(concernPermsMap[key])) {
             if (isEditMode && Array.isArray(initialStaffPerms) && initialStaffPerms.length > 0) {
                 concernPermsMap[key] = initialStaffPerms.map(Number);
             } else {
-                concernPermsMap[key] = getDefaultSeedPermsForNewConcern().slice();
+                concernPermsMap[key] = getDefaultSeedPermsForNewConcern(key).slice();
             }
         }
         return concernPermsMap[key];
+    }
+
+    function serializeConcernRolesMap() {
+        if (!concernRolesJsonInput) return;
+        const checked = getCheckedPermissionConcerns();
+        const payload = {};
+        checked.forEach(c => {
+            const rid = parseInt(ensureConcernRoleInitialized(c.id) || '0', 10);
+            if (rid > 0) payload[c.id] = rid;
+        });
+        concernRolesJsonInput.value = JSON.stringify(payload);
     }
 
     function serializeConcernPermsMap() {
@@ -844,6 +891,7 @@ document.addEventListener('DOMContentLoaded', function () {
             payload[c.id] = ensureConcernPermsInitialized(c.id);
         });
         concernPermissionsJsonInput.value = JSON.stringify(payload);
+        serializeConcernRolesMap();
     }
 
     function captureCurrentPermCheckboxesToMap() {
@@ -863,7 +911,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function loadConcernPermsIntoCheckboxes(cid) {
-        const allowedSet = new Set(ensureConcernPermsInitialized(cid).map(Number));
+        const key = String(cid);
+        const cidRole = ensureConcernRoleInitialized(key);
+        if (permConcernRoleSelect) {
+            permConcernRoleSelect.value = cidRole || '';
+        }
+        const allowedSet = new Set(ensureConcernPermsInitialized(key).map(Number));
         allPermCheckboxes.forEach(cb => {
             cb.checked = allowedSet.has(Number(cb.value));
         });
@@ -875,9 +928,15 @@ document.addEventListener('DOMContentLoaded', function () {
         permConcernTabs.querySelectorAll('.perm-concern-tab-btn').forEach(btn => {
             const cid = btn.getAttribute('data-cid');
             const badge = btn.querySelector('.perm-concern-cnt-badge');
+            const roleSpan = btn.querySelector('.perm-concern-role-chip');
             if (cid && badge) {
                 const cnt = Array.isArray(concernPermsMap[cid]) ? concernPermsMap[cid].length : 0;
                 badge.textContent = String(cnt);
+            }
+            if (cid && roleSpan) {
+                const rName = getRoleNameById(ensureConcernRoleInitialized(cid));
+                roleSpan.textContent = rName || 'Role';
+                roleSpan.classList.toggle('d-none', !rName);
             }
         });
     }
@@ -912,6 +971,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         checked.forEach(c => {
             const permsArr = ensureConcernPermsInitialized(c.id);
+            const cRoleName = getRoleNameById(ensureConcernRoleInitialized(c.id));
             const isActive = (c.id === activePermConcernId);
             const li = document.createElement('li');
             li.className = 'nav-item';
@@ -925,13 +985,20 @@ document.addEventListener('DOMContentLoaded', function () {
             const labelSpan = document.createElement('span');
             labelSpan.textContent = c.code ? `${c.code} - ${c.name}` : c.name;
 
+            const roleChip = document.createElement('span');
+            roleChip.className = 'badge rounded-pill perm-concern-role-chip '
+                + (isActive ? 'bg-light text-dark' : 'bg-secondary-subtle text-secondary')
+                + (cRoleName ? '' : ' d-none');
+            roleChip.style.fontSize = '10px';
+            roleChip.textContent = cRoleName;
+
             const cntBadge = document.createElement('span');
             cntBadge.className = 'badge rounded-pill perm-concern-cnt-badge '
                 + (isActive ? 'bg-white text-primary' : 'bg-primary-subtle text-primary');
             cntBadge.style.fontSize = '10.5px';
             cntBadge.textContent = String(permsArr.length);
 
-            btn.append(labelSpan, cntBadge);
+            btn.append(labelSpan, roleChip, cntBadge);
             btn.addEventListener('click', (e) => {
                 e.preventDefault();
                 if (activePermConcernId === c.id) return;
@@ -948,6 +1015,10 @@ document.addEventListener('DOMContentLoaded', function () {
             permConcernTabs.appendChild(li);
         });
 
+        if (permConcernRoleSelect) {
+            permConcernRoleSelect.value = ensureConcernRoleInitialized(activePermConcernId) || '';
+        }
+
         if (prevActive !== activePermConcernId) {
             loadConcernPermsIntoCheckboxes(activePermConcernId);
         } else {
@@ -955,13 +1026,34 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     };
 
+    permConcernRoleSelect?.addEventListener('change', function () {
+        if (!activePermConcernId) return;
+        const chosenRid = String(this.value || (roleSelect ? roleSelect.value : '') || '');
+        concernRolesMap[String(activePermConcernId)] = chosenRid;
+        const allowedPids = (chosenRid && rolePermissionsMap[chosenRid]) ? rolePermissionsMap[chosenRid].map(Number) : [];
+        concernPermsMap[String(activePermConcernId)] = allowedPids.slice();
+        loadConcernPermsIntoCheckboxes(activePermConcernId);
+        updatePermConcernTabBadges();
+        serializeConcernPermsMap();
+        const roleName = getRoleNameById(chosenRid) || 'Custom';
+        if (permSyncBadge) {
+            permSyncBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1';
+            permSyncBadge.innerHTML = `<i class="bi bi-shield-check me-1"></i>Concern Role: <strong>${roleName}</strong> (${allowedPids.length} active)`;
+        }
+        if (typeof window.refreshSidebarOrderUI === 'function') {
+            window.refreshSidebarOrderUI();
+        }
+    });
+
     btnCopyPermsToAllConcerns?.addEventListener('click', function () {
         captureCurrentPermCheckboxesToMap();
         const activePerms = (activePermConcernId && Array.isArray(concernPermsMap[activePermConcernId]))
             ? concernPermsMap[activePermConcernId].slice()
             : [];
+        const activeRole = activePermConcernId ? ensureConcernRoleInitialized(activePermConcernId) : '';
         getCheckedPermissionConcerns().forEach(c => {
             concernPermsMap[c.id] = activePerms.slice();
+            if (activeRole) concernRolesMap[c.id] = activeRole;
         });
         serializeConcernPermsMap();
         updatePermConcernTabBadges();
@@ -995,8 +1087,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const allowedPids = (rolePermissionsMap[roleId] || []).map(Number);
         getCheckedPermissionConcerns().forEach(c => {
+            concernRolesMap[c.id] = String(roleId);
             concernPermsMap[c.id] = allowedPids.slice();
         });
+        if (permConcernRoleSelect) {
+            permConcernRoleSelect.value = String(roleId);
+        }
         allPermCheckboxes.forEach(cb => {
             cb.checked = allowedPids.includes(Number(cb.value));
         });
@@ -1047,15 +1143,32 @@ document.addEventListener('DOMContentLoaded', function () {
         applyRolePermissions(selectedRoleId, false);
     });
 
-    // Reset to role defaults button
+    // Reset to role defaults button (resets active concern tab to its assigned concern/primary role)
     btnResetToRole?.addEventListener('click', function () {
-        const selectedRoleId = roleSelect ? roleSelect.value : '';
-        if (!selectedRoleId) {
+        const tabRoleId = (activePermConcernId && concernRolesMap[String(activePermConcernId)])
+            ? concernRolesMap[String(activePermConcernId)]
+            : (roleSelect ? roleSelect.value : '');
+        if (!tabRoleId) {
+            return;
+        }
+        if (activePermConcernId && rolePermissionsMap[tabRoleId]) {
+            const pids = rolePermissionsMap[tabRoleId].map(Number);
+            concernPermsMap[String(activePermConcernId)] = pids.slice();
+            loadConcernPermsIntoCheckboxes(activePermConcernId);
+            updatePermConcernTabBadges();
+            const rName = getRoleNameById(tabRoleId) || 'Role';
+            if (permSyncBadge) {
+                permSyncBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1';
+                permSyncBadge.innerHTML = `<i class="bi bi-shield-check me-1"></i>Role Defaults: <strong>${rName}</strong> (${pids.length} active)`;
+            }
+            if (typeof window.refreshSidebarOrderUI === 'function') {
+                window.refreshSidebarOrderUI();
+            }
             return;
         }
         const roleOption = roleSelect.options[roleSelect.selectedIndex];
         applyRoleConcerns(roleOption);
-        applyRolePermissions(selectedRoleId, false);
+        applyRolePermissions(tabRoleId, false);
     });
 
     // When individual permission checkbox is clicked -> mark as customized

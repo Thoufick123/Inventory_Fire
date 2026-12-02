@@ -817,6 +817,7 @@ class AdminController {
             'rolePermissionsMap'       => Role::getAllRolePermissionsMap(),
             'staffPermissions'         => [],
             'staffPermissionsByConcern'=> [],
+            'staffRolesByConcern'      => [],
             'sidebarItems'             => SidebarMenu::allModuleItems(),
             'savedSidebarOrder'   => SidebarMenu::getOrderForUser(null),
             'savedSidebarOrderMap'=> [],
@@ -936,6 +937,22 @@ class AdminController {
                 SidebarMenu::ensureSchema();
                 $sanitizedOrder = SidebarMenu::sanitizeOrderPayload($_POST['sidebar_order']);
                 Database::execute("UPDATE users SET sidebar_order = ? WHERE id = ?", [json_encode($sanitizedOrder), $id]);
+            }
+            if (!empty($_POST['concern_roles_json'])) {
+                $decodedRoles = json_decode((string)$_POST['concern_roles_json'], true);
+                if (is_array($decodedRoles)) {
+                    $concernRolesMap = [];
+                    foreach ($assignedConcerns as $cidVal) {
+                        $cInt = (int)$cidVal;
+                        $rVal = (int)($decodedRoles[(string)$cInt] ?? $decodedRoles[$cInt] ?? 0);
+                        if ($rVal > 0) {
+                            $concernRolesMap[$cInt] = $rVal;
+                        }
+                    }
+                    if (!empty($concernRolesMap)) {
+                        User::saveConcernRolesMap($id, $concernRolesMap);
+                    }
+                }
             }
 
             $newSnapshot = $this->prepareStaffSnapshot($_POST);
@@ -1074,6 +1091,7 @@ class AdminController {
             'rolePermissionsMap'       => Role::getAllRolePermissionsMap(),
             'staffPermissions'         => User::getPermissionIds($staffId),
             'staffPermissionsByConcern'=> User::getPermissionMapByConcern($staffId),
+            'staffRolesByConcern'      => User::getRoleMapByConcern($staffId),
             'sidebarItems'             => SidebarMenu::allModuleItems(),
             'savedSidebarOrder'   => SidebarMenu::getOrderForUser($staffId),
             'savedSidebarOrderMap'=> SidebarMenu::getOrderMapForUser($staffId),
@@ -1205,6 +1223,23 @@ class AdminController {
                 SidebarMenu::ensureSchema();
                 $sanitizedOrder = SidebarMenu::sanitizeOrderPayload($_POST['sidebar_order']);
                 Database::execute("UPDATE users SET sidebar_order = ? WHERE id = ?", [json_encode($sanitizedOrder), $staffId]);
+            }
+            if (!empty($_POST['concern_roles_json'])) {
+                $decodedRoles = json_decode((string)$_POST['concern_roles_json'], true);
+                if (is_array($decodedRoles)) {
+                    $concernRolesMap = [];
+                    $targetConcernList = isset($assignedConcerns) ? $assignedConcerns : User::getConcernIds($staffId);
+                    foreach ($targetConcernList as $cidVal) {
+                        $cInt = (int)$cidVal;
+                        $rVal = (int)($decodedRoles[(string)$cInt] ?? $decodedRoles[$cInt] ?? 0);
+                        if ($rVal > 0) {
+                            $concernRolesMap[$cInt] = $rVal;
+                        }
+                    }
+                    if (!empty($concernRolesMap)) {
+                        User::saveConcernRolesMap($staffId, $concernRolesMap);
+                    }
+                }
             }
 
             AuditService::log('staff', 'update', 'users', $staffId, $oldSnapshot, $newSnapshot);
