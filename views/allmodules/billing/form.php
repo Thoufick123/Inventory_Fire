@@ -203,8 +203,8 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                 </div>
             </div>
 
-            <!-- Saved Coupons Card (below Customer box; hidden for B2B Company) -->
-            <div class="mb-3 rounded-4 overflow-hidden border shadow-sm bg-white <?= (empty($existingItems) || $selectedBuyerType === 'COMPANY') ? 'd-none' : '' ?>" id="savedCouponsCard">
+            <!-- Saved Coupons Card (below Customer box; hidden for B2B Company or when no coupon nears threshold) -->
+            <div class="mb-3 rounded-4 overflow-hidden border shadow-sm bg-white d-none" id="savedCouponsCard">
                 <div class="px-3 py-2 d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, #eef4ff 0%, #f7faff 100%); border-bottom: 1px solid #e2e8f0;">
                     <div class="fw-bold text-primary small lh-sm">
                         Save extra by applying<br>coupons on every order
@@ -236,6 +236,7 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                 $cpType = strtoupper((string)($cp['discount_type'] ?? 'FIXED'));
                                 $cpVal = (float)($cp['discount_value'] ?? 0);
                                 $cpMin = (float)($cp['min_redemption_amount'] ?? 0);
+                                $cpNear = (float)($cp['show_near_amount'] ?? 0);
                                 $cpRequired = max($cpMin, $cpType === 'FIXED' ? $cpVal : 0);
                                 $cpSaveText = $cpType === 'PERCENT'
                                     ? 'Save ' . rtrim(rtrim(number_format($cpVal, 2), '0'), '.') . "% with '" . $cp['coupon_code'] . "'"
@@ -248,6 +249,7 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                      data-type="<?= e($cpType) ?>"
                                      data-value="<?= number_format($cpVal, 2, '.', '') ?>"
                                      data-min="<?= number_format($cpMin, 2, '.', '') ?>"
+                                     data-near="<?= number_format($cpNear, 2, '.', '') ?>"
                                      data-required="<?= number_format($cpRequired, 2, '.', '') ?>">
                                     <div class="d-flex justify-content-between align-items-center gap-2">
                                         <div class="d-flex align-items-start gap-2 min-w-0">
@@ -262,6 +264,7 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                                         <span><?= !empty($cp['title']) ? ' &bull; ' : '' ?>Min bill ₹<?= number_format($cpRequired, 2) ?></span>
                                                     <?php endif; ?>
                                                 </div>
+                                                <div class="coupon-near-hint small mt-1 d-none"></div>
                                             </div>
                                         </div>
                                         <button type="button"
@@ -274,7 +277,7 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                             <?php endforeach; ?>
                         </div>
                         <?php if (count($availableCoupons) > 2): ?>
-                            <div class="pt-1 pb-1 border-top mt-1">
+                            <div class="pt-1 pb-1 border-top mt-1 d-none" id="viewAllCouponsWrap">
                                 <a href="javascript:void(0)" id="viewAllCouponsLink" class="small fw-semibold text-secondary text-decoration-none" onclick="toggleAllCouponsList()">
                                     View all coupons (<?= count($availableCoupons) ?>) <i class="bi bi-caret-right-fill"></i>
                                 </a>
@@ -1075,15 +1078,112 @@ function onCouponModeChange(mode) {
     if (typeof window.__recalcBillingTotals === 'function') window.__recalcBillingTotals();
 }
 
+let showAllCouponsExpanded = false;
+
+function computeCouponRequiredAmount(itemEl, mode) {
+    const dType = String(itemEl.dataset.type || 'FIXED').toUpperCase();
+    const dVal = parseFloat(itemEl.dataset.value || '0') || 0;
+    const minReq = parseFloat(itemEl.dataset.min || '0') || 0;
+    if (mode === 'PRODUCT_BUY') {
+        return minReq;
+    }
+    return Math.max(minReq, dType === 'FIXED' ? dVal : 0);
+}
+
+function computeCouponShowThreshold(itemEl, requiredTotal) {
+    if (requiredTotal <= 0) return 0;
+    const nearSetting = parseFloat(itemEl.dataset.near || '0') || 0;
+    if (nearSetting > 0) {
+        return Math.min(requiredTotal, nearSetting);
+    }
+    return Math.round(Math.max(requiredTotal * 0.80, requiredTotal - 50) * 100) / 100;
+}
+
+function updateCouponCardVisibility(preCouponTotal, isCompanyBuyer) {
+    const savedCouponsCard = document.getElementById('savedCouponsCard');
+    if (!savedCouponsCard) return;
+
+    if (typeof cart !== 'undefined' ? (cart.size === 0 || isCompanyBuyer) : isCompanyBuyer) {
+        savedCouponsCard.classList.add('d-none');
+        return;
+    }
+
+    const mode = getSelectedCouponMode();
+    const activeCode = appliedCouponState ? String(appliedCouponState.coupon_code || '') : '';
+    const items = Array.from(document.querySelectorAll('#couponCardList .coupon-offer-item'));
+    const eligibleOrNearItems = [];
+
+    items.forEach(itemEl => {
+        const code = String(itemEl.dataset.code || '');
+        const isThisApplied = activeCode !== '' && code === activeCode;
+        const requiredTotal = computeCouponRequiredAmount(itemEl, mode);
+        const showFrom = computeCouponShowThreshold(itemEl, requiredTotal);
+
+        const isReached = (requiredTotal <= 0 || preCouponTotal >= requiredTotal);
+        const isNear = (!isReached && requiredTotal > 0 && preCouponTotal >= showFrom);
+        const shouldShow = isReached || isNear || isThisApplied;
+
+        itemEl.classList.toggle('coupon-threshold-hidden', !shouldShow);
+        const hintEl = itemEl.querySelector('.coupon-near-hint');
+        const btn = itemEl.querySelector('.coupon-apply-btn');
+
+        if (isNear && !isThisApplied) {
+            const shortfall = Math.max(0, requiredTotal - preCouponTotal);
+            if (hintEl) {
+                hintEl.classList.remove('d-none');
+                hintEl.innerHTML = `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold"><i class="bi bi-lightning-charge-fill me-1"></i>Add ${formatCurrency(shortfall)} more to unlock</span>`;
+            }
+            if (btn) {
+                btn.disabled = true;
+                btn.classList.add('opacity-50');
+                btn.title = `Add ${formatCurrency(shortfall)} more to unlock ${code}`;
+            }
+        } else {
+            if (hintEl) {
+                hintEl.classList.add('d-none');
+                hintEl.innerHTML = '';
+            }
+            if (btn) {
+                btn.disabled = false;
+                btn.classList.remove('opacity-50');
+                btn.title = '';
+            }
+        }
+
+        if (shouldShow) {
+            eligibleOrNearItems.push(itemEl);
+        } else {
+            itemEl.classList.add('d-none');
+        }
+    });
+
+    eligibleOrNearItems.forEach((itemEl, idx) => {
+        itemEl.classList.toggle('border-top', idx > 0);
+        itemEl.classList.toggle('border-dashed', idx > 0);
+        const isCollapsedExtra = (!showAllCouponsExpanded && idx >= 2);
+        itemEl.classList.toggle('d-none', isCollapsedExtra);
+    });
+
+    const viewAllWrap = document.getElementById('viewAllCouponsWrap');
+    const viewAllLink = document.getElementById('viewAllCouponsLink');
+    if (viewAllWrap && viewAllLink) {
+        if (eligibleOrNearItems.length > 2) {
+            viewAllWrap.classList.remove('d-none');
+            viewAllLink.innerHTML = showAllCouponsExpanded
+                ? 'Show fewer coupons <i class="bi bi-caret-up-fill"></i>'
+                : `View all coupons (${eligibleOrNearItems.length}) <i class="bi bi-caret-right-fill"></i>`;
+        } else {
+            viewAllWrap.classList.add('d-none');
+        }
+    }
+
+    savedCouponsCard.classList.toggle('d-none', eligibleOrNearItems.length === 0);
+}
+
 function toggleAllCouponsList() {
-    const extras = document.querySelectorAll('.extra-coupon-item');
-    const link = document.getElementById('viewAllCouponsLink');
-    if (!extras.length || !link) return;
-    const isHidden = extras[0].classList.contains('d-none');
-    extras.forEach(el => el.classList.toggle('d-none', !isHidden));
-    link.innerHTML = isHidden
-        ? 'Show fewer coupons <i class="bi bi-caret-up-fill"></i>'
-        : `View all coupons (${document.querySelectorAll('.coupon-offer-item').length}) <i class="bi bi-caret-right-fill"></i>`;
+    showAllCouponsExpanded = !showAllCouponsExpanded;
+    const isCompanyBuyer = (document.getElementById('buyerType')?.value || 'CUSTOMER') === 'COMPANY';
+    updateCouponCardVisibility(lastPreCouponTotal, isCompanyBuyer);
 }
 
 function refreshCouponButtonsUI() {
@@ -2161,17 +2261,14 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         const isCompanyBuyer = (document.getElementById('buyerType')?.value || 'CUSTOMER') === 'COMPANY';
-        const savedCouponsCard = document.getElementById('savedCouponsCard');
-        if (savedCouponsCard) {
-            savedCouponsCard.classList.toggle('d-none', cart.size === 0 || isCompanyBuyer);
-            if ((cart.size === 0 || isCompanyBuyer) && appliedCouponState) {
-                removeAppliedCoupon();
-                return;
-            }
+        if ((cart.size === 0 || isCompanyBuyer) && appliedCouponState) {
+            removeAppliedCoupon();
+            return;
         }
 
         lastPreCouponTotal = grandTotal;
         lastExtraProductTotal = Math.round(extraProductTotal * 100) / 100;
+        updateCouponCardVisibility(lastPreCouponTotal, isCompanyBuyer);
         let couponDiscount = 0;
         const couponRow = document.getElementById('couponDiscountRow');
         const couponAmtEl = document.getElementById('couponDiscountAmount');

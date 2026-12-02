@@ -79,7 +79,12 @@
                                     <?= formatCurrency((float)$c['discount_value']) ?>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end"><?= (float)$c['min_redemption_amount'] > 0 ? formatCurrency((float)$c['min_redemption_amount']) : 'No Min' ?></td>
+                            <td class="text-end">
+                                <?= (float)$c['min_redemption_amount'] > 0 ? formatCurrency((float)$c['min_redemption_amount']) : 'No Min' ?>
+                                <?php if ((float)($c['show_near_amount'] ?? 0) > 0): ?>
+                                    <div class="text-muted" style="font-size: 11px;">Show from <?= formatCurrency((float)$c['show_near_amount']) ?></div>
+                                <?php endif; ?>
+                            </td>
                             <td class="text-center font-monospace">
                                 <?= $usedCount ?> / <?= $maxUses > 0 ? $maxUses : '∞' ?>
                             </td>

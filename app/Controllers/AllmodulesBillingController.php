@@ -12,7 +12,7 @@ class AllmodulesBillingController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v6_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v7_checked'])) {
             $checked = true;
             return;
         }
@@ -62,7 +62,8 @@ class AllmodulesBillingController
             );
 
             Database::ensureColumn('pos_coupons', 'title', 'VARCHAR(150) DEFAULT NULL AFTER `coupon_code`');
-            Database::ensureColumn('pos_coupons', 'max_uses', 'INT(11) NOT NULL DEFAULT 0 AFTER `min_redemption_amount`');
+            Database::ensureColumn('pos_coupons', 'show_near_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `min_redemption_amount`');
+            Database::ensureColumn('pos_coupons', 'max_uses', 'INT(11) NOT NULL DEFAULT 0 AFTER `show_near_amount`');
             Database::ensureColumn('pos_coupons', 'used_count', 'INT(11) NOT NULL DEFAULT 0 AFTER `max_uses`');
 
             $idx = Database::fetchOne("SHOW INDEX FROM production_bills WHERE Key_name = 'idx_production_bills_direct'");
@@ -84,7 +85,7 @@ class AllmodulesBillingController
             }
 
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_billing_schema_v6_checked'] = true;
+                $_SESSION['_allmodules_billing_schema_v7_checked'] = true;
             }
         } catch (\Throwable $e) {}
     }

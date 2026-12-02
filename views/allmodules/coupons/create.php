@@ -48,6 +48,12 @@
                 </div>
 
                 <div class="col-md-4">
+                    <label class="form-label fw-semibold">Show in POS From Bill Amount (₹)</label>
+                    <input type="text" inputmode="decimal" autocomplete="off" name="show_near_amount" id="showNearInput" class="form-control font-monospace" value="0.00" placeholder="0.00">
+                    <div class="form-text">0.00 = Auto-show when bill is within 80% / ₹50 of Min Bill. Set equal to Min Bill to show only after reached.</div>
+                </div>
+
+                <div class="col-md-4">
                     <label class="form-label fw-semibold">Max Uses Limit</label>
                     <input type="number" min="0" name="max_uses" class="form-control font-monospace" value="0">
                     <div class="form-text">0 = Unlimited uses; 1 = Single use; N = Max N bills.</div>
@@ -84,10 +90,11 @@
 
     const discountInput = document.getElementById('discountValueInput');
     const minInput = document.getElementById('minRedemptionInput');
+    const showNearInput = document.getElementById('showNearInput');
     const typeSelect = document.getElementById('discountTypeSelect');
     const form = document.getElementById('couponCreateForm');
 
-    [discountInput, minInput].forEach(el => {
+    [discountInput, minInput, showNearInput].forEach(el => {
         if (!el) return;
         el.addEventListener('input', () => {
             const clean = sanitizeDecimal(el.value);
@@ -97,11 +104,11 @@
         el.addEventListener('blur', () => {
             const clean = sanitizeDecimal(el.value).trim();
             if (clean === '' || clean === '.') {
-                el.value = el === minInput ? '0.00' : '';
+                el.value = (el === minInput || el === showNearInput) ? '0.00' : '';
                 return;
             }
             const num = parseFloat(clean);
-            el.value = Number.isFinite(num) ? num.toFixed(2) : (el === minInput ? '0.00' : '');
+            el.value = Number.isFinite(num) ? num.toFixed(2) : ((el === minInput || el === showNearInput) ? '0.00' : '');
         });
     });
 

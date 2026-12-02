@@ -23,6 +23,7 @@ class AllmodulesCouponController
                     `discount_type` enum('FIXED','PERCENT') NOT NULL DEFAULT 'FIXED',
                     `discount_value` decimal(12,2) NOT NULL DEFAULT 0.00,
                     `min_redemption_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+                    `show_near_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
                     `max_uses` int(11) NOT NULL DEFAULT 0,
                     `used_count` int(11) NOT NULL DEFAULT 0,
                     `status` enum('ACTIVE','INACTIVE','REDEEMED','EXPIRED','CANCELLED') NOT NULL DEFAULT 'ACTIVE',
@@ -40,7 +41,8 @@ class AllmodulesCouponController
             );
 
             Database::ensureColumn('pos_coupons', 'title', 'VARCHAR(150) DEFAULT NULL AFTER `coupon_code`');
-            Database::ensureColumn('pos_coupons', 'max_uses', 'INT(11) NOT NULL DEFAULT 0 AFTER `min_redemption_amount`');
+            Database::ensureColumn('pos_coupons', 'show_near_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `min_redemption_amount`');
+            Database::ensureColumn('pos_coupons', 'max_uses', 'INT(11) NOT NULL DEFAULT 0 AFTER `show_near_amount`');
             Database::ensureColumn('pos_coupons', 'used_count', 'INT(11) NOT NULL DEFAULT 0 AFTER `max_uses`');
             Database::ensureColumn('pos_coupons', 'created_by', 'INT(10) UNSIGNED DEFAULT NULL AFTER `expires_at`');
 
@@ -244,6 +246,7 @@ class AllmodulesCouponController
         $discountType = strtoupper(trim((string)($_POST['discount_type'] ?? 'FIXED')));
         $discountValue = filter_var($_POST['discount_value'] ?? null, FILTER_VALIDATE_FLOAT);
         $minAmount = filter_var($_POST['min_redemption_amount'] ?? 0, FILTER_VALIDATE_FLOAT);
+        $showNearAmount = filter_var($_POST['show_near_amount'] ?? 0, FILTER_VALIDATE_FLOAT);
         $maxUses = filter_var($_POST['max_uses'] ?? 0, FILTER_VALIDATE_INT);
         $expiresAt = trim((string)($_POST['expires_at'] ?? ''));
         $status = strtoupper(trim((string)($_POST['status'] ?? 'ACTIVE')));
@@ -267,6 +270,13 @@ class AllmodulesCouponController
         if ($minAmount === false || $minAmount < 0) {
             Response::redirect($redirectTarget, 'error', 'Minimum bill amount must be 0 or greater.');
             return;
+        }
+        if ($showNearAmount === false || $showNearAmount < 0) {
+            Response::redirect($redirectTarget, 'error', 'Show-near bill amount must be 0 or greater.');
+            return;
+        }
+        if ($minAmount > 0 && $showNearAmount > $minAmount) {
+            $showNearAmount = $minAmount;
         }
         if ($maxUses === false || $maxUses < 0) {
             Response::redirect($redirectTarget, 'error', 'Max uses must be 0 (unlimited) or a positive integer.');
@@ -299,9 +309,9 @@ class AllmodulesCouponController
         if ($couponId === null) {
             Database::execute(
                 "INSERT INTO pos_coupons
-                 (concern_id, coupon_code, title, discount_type, discount_value, min_redemption_amount, max_uses, used_count, status, expires_at, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
-                [$concernId, $couponCode, $title ?: null, $discountType, round((float)$discountValue, 2), round((float)$minAmount, 2), (int)$maxUses, $status, $expiresVal, (int)(Auth::id() ?? 0) ?: null]
+                 (concern_id, coupon_code, title, discount_type, discount_value, min_redemption_amount, show_near_amount, max_uses, used_count, status, expires_at, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
+                [$concernId, $couponCode, $title ?: null, $discountType, round((float)$discountValue, 2), round((float)$minAmount, 2), round((float)$showNearAmount, 2), (int)$maxUses, $status, $expiresVal, (int)(Auth::id() ?? 0) ?: null]
             );
             $newId = (int)Database::lastInsertId();
             AuditService::log('coupons', 'create', 'pos_coupons', $newId, null, ['coupon_code' => $couponCode, 'discount_type' => $discountType, 'discount_value' => $discountValue]);
@@ -311,9 +321,9 @@ class AllmodulesCouponController
 
         Database::execute(
             "UPDATE pos_coupons
-             SET coupon_code = ?, title = ?, discount_type = ?, discount_value = ?, min_redemption_amount = ?, max_uses = ?, status = ?, expires_at = ?
+             SET coupon_code = ?, title = ?, discount_type = ?, discount_value = ?, min_redemption_amount = ?, show_near_amount = ?, max_uses = ?, status = ?, expires_at = ?
              WHERE id = ?",
-            [$couponCode, $title ?: null, $discountType, round((float)$discountValue, 2), round((float)$minAmount, 2), (int)$maxUses, $status, $expiresVal, $couponId]
+            [$couponCode, $title ?: null, $discountType, round((float)$discountValue, 2), round((float)$minAmount, 2), round((float)$showNearAmount, 2), (int)$maxUses, $status, $expiresVal, $couponId]
         );
         AuditService::log('coupons', 'update', 'pos_coupons', $couponId, null, ['coupon_code' => $couponCode, 'discount_type' => $discountType, 'discount_value' => $discountValue, 'status' => $status]);
         Response::redirect('allmodules/coupons', 'success', "Coupon '{$couponCode}' updated successfully.");
