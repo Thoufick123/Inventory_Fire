@@ -24,7 +24,169 @@ class ExportController {
         $today = date('Y-m-d');
 
         // Available Export Modules Metadata
-        $modules = [
+        $modules = $this->getAvailableModulesMetadata();
+
+        // Active business concerns & scoping (Admin sees all; Staff sees only allocated concerns)
+        $isAdminUser = function_exists('isAdmin') && isAdmin();
+        $concerns = $this->getScopedConcernsForExport();
+        $showConcernFilter = $isAdminUser || count($concerns) > 1;
+        $modules = $this->filterModulesForCurrentUser($modules);
+        $activeConcern = function_exists('currentConcern') ? currentConcern() : null;
+
+        $allowedConcernIds = array_values(array_unique(array_filter(array_map('intval', array_column($concerns, 'id')))));
+        $whConcernSql = (!$isAdminUser && !empty($allowedConcernIds))
+            ? ' AND w.concern_id IN (' . implode(',', array_fill(0, count($allowedConcernIds), '?')) . ')'
+            : '';
+        $puConcernSql = (!$isAdminUser && !empty($allowedConcernIds))
+            ? ' AND pu.concern_id IN (' . implode(',', array_fill(0, count($allowedConcernIds), '?')) . ')'
+            : '';
+        $scopedParams = (!$isAdminUser && !empty($allowedConcernIds)) ? $allowedConcernIds : [];
+
+        // Active production facilities and warehouses with concern association
+        $facilities = Database::fetchAll("
+            SELECT pu.id, pu.name, pu.code, pu.is_active, pu.concern_id, c.code AS concern_code, c.name AS concern_name 
+            FROM production_units pu 
+            LEFT JOIN concerns c ON c.id = pu.concern_id 
+            WHERE pu.is_active = 1 {$puConcernSql}
+            ORDER BY pu.name ASC
+        ", $scopedParams);
+        $warehouses = Database::fetchAll("
+            SELECT w.id, w.name, w.code, w.is_active, w.concern_id, c.code AS concern_code, c.name AS concern_name 
+            FROM warehouses w 
+            LEFT JOIN concerns c ON c.id = w.concern_id 
+            WHERE w.is_active = 1 {$whConcernSql}
+            ORDER BY w.name ASC
+        ", $scopedParams);
+
+        Response::view('export.index', [
+            'pageTitle'         => 'Data Export Center',
+            'activeModule'      => 'export',
+            'activeMenu'        => 'export-hub',
+            'breadcrumb'        => [
+                ['label' => 'Data Export Center']
+            ],
+            'modules'           => $modules,
+            'concerns'          => $concerns,
+            'activeConcern'     => $activeConcern,
+            'isAdminUser'       => $isAdminUser,
+            'showConcernFilter' => $showConcernFilter,
+            'facilities'        => $facilities,
+            'warehouses'       => $warehouses,
+            'activeFacility'   => $activeFacility,
+            'curMonth'         => $curMonth,
+            'curYear'          => $curYear,
+            'firstDayOfMonth'  => $firstDayOfMonth,
+            'today'            => $today,
+        ]);
+    }
+
+    /**
+     * Process export download (CSV or Printable Summary)
+     */
+    public function download(): void {
+        $periodType = trim((string)($_REQUEST['period_type'] ?? 'MONTH'));
+        $format     = strtoupper(trim((string)($_REQUEST['format'] ?? 'CSV')));
+
+        if ($periodType === 'MONTH') {
+            $month = (int)($_REQUEST['selected_month'] ?? date('n'));
+            $year  = (int)($_REQUEST['selected_year'] ?? date('Y'));
+            $month = max(1, min(12, $month));
+            $year  = max(2020, min(2035, $year));
+            $startDate   = sprintf('%04d-%02d-01', $year, $month);
+            $endDate     = date('Y-m-t', strtotime($startDate));
+            $periodLabel = date('F Y', strtotime($startDate));
+        } else {
+            $startDate   = trim((string)($_REQUEST['date_from'] ?? date('Y-m-01')));
+            $endDate     = trim((string)($_REQUEST['date_to'] ?? date('Y-m-d')));
+            $periodLabel = date('d M Y', strtotime($startDate)) . ' to ' . date('d M Y', strtotime($endDate));
+        }
+
+        $allModules = [
+            'purchases', 'rolls', 'raw_materials', 'third_party_products', 'qr_generations', 'suppliers', 'goods_inward',
+            'programs', 'cuttings', 'cutting_outwards', 'stitching', 'qc', 'damages', 'damage_outwards', 'catalog', 'variants',
+            'outward', 'inventory', 'stock_ledger', 'stock_requests',
+            'billing', 'direct_billing', 'coupons', 'returns', 'wastage', 'expenses', 'cash_flow', 'assets', 'asset_maintenance'
+        ];
+        if (!function_exists('isAdmin') || !isAdmin()) {
+            $allModules = array_keys($this->filterModulesForCurrentUser(array_flip($allModules)));
+        }
+        $selectedModules = !empty($_REQUEST['modules']) && is_array($_REQUEST['modules'])
+            ? array_values(array_intersect($_REQUEST['modules'], $allModules))
+            : $allModules;
+
+        if (empty($selectedModules)) {
+            $selectedModules = $allModules;
+        }
+
+        // Business Concerns Filtering
+        $requestedConcernIds = $_REQUEST['concern_ids'] ?? $_REQUEST['concern_id'] ?? [];
+        if (!is_array($requestedConcernIds)) {
+            $requestedConcernIds = ($requestedConcernIds !== '' && $requestedConcernIds !== null && $requestedConcernIds != '0') ? [(int)$requestedConcernIds] : [];
+        }
+        $selectedConcernIds = array_values(array_unique(array_filter(array_map('intval', $requestedConcernIds), static function (int $id): bool {
+            return $id > 0;
+        })));
+
+        if (!function_exists('isAdmin') || !isAdmin()) {
+            $allowedConcernIds = array_values(array_unique(array_filter(array_map('intval', array_column($this->getScopedConcernsForExport(), 'id')))));
+            if (!empty($allowedConcernIds)) {
+                $selectedConcernIds = !empty($selectedConcernIds)
+                    ? array_values(array_intersect($selectedConcernIds, $allowedConcernIds))
+                    : $allowedConcernIds;
+                if (empty($selectedConcernIds)) {
+                    $selectedConcernIds = $allowedConcernIds;
+                }
+            }
+        }
+
+        $selectedConcerns = [];
+        if (!empty($selectedConcernIds)) {
+            $cIn = implode(',', array_fill(0, count($selectedConcernIds), '?'));
+            $selectedConcerns = Database::fetchAll("SELECT * FROM concerns WHERE id IN ($cIn) ORDER BY code ASC", $selectedConcernIds) ?: [];
+        }
+
+        $activeFacility = class_exists('ProductionUnit') ? ProductionUnit::getActiveFacility() : null;
+        $requestedWarehouseIds = $_REQUEST['warehouse_ids'] ?? [];
+        $selectedWarehouseIds = is_array($requestedWarehouseIds)
+            ? array_values(array_unique(array_filter(array_map('intval', $requestedWarehouseIds), static function (int $id): bool {
+                return $id > 0;
+            })))
+            : [];
+
+        $data = ExportService::getReportData($startDate, $endDate, $selectedModules, null, $selectedWarehouseIds, $selectedConcernIds);
+
+        if ($format === 'PRINT') {
+            $moduleMeta = $this->getAvailableModulesMetadata();
+            $selectedModuleLabels = [];
+            foreach ($selectedModules as $mKey) {
+                $selectedModuleLabels[$mKey] = $moduleMeta[$mKey]['name'] ?? ucwords(str_replace('_', ' ', $mKey));
+            }
+            $printView = file_exists(BASE_PATH . '/views/export/print.php') ? 'export.print' : 'allmodules.reports.print';
+            Response::viewOnly($printView, [
+                'periodLabel'          => $periodLabel,
+                'startDate'            => $startDate,
+                'endDate'              => $endDate,
+                'selectedModules'      => $selectedModules,
+                'selectedModuleLabels' => $selectedModuleLabels,
+                'selectedWarehouseIds' => $selectedWarehouseIds,
+                'selectedConcernIds'   => $selectedConcernIds,
+                'selectedConcerns'     => $selectedConcerns,
+                'data'                 => $data,
+                'prodUnit'             => $activeFacility,
+                'sellerCompany'        => SettingsService::getGroup('company'),
+                'isPreview'            => !empty($_REQUEST['preview']),
+            ]);
+            return;
+        }
+
+        ExportService::streamCsv($periodLabel, $startDate, $endDate, $data, $activeFacility, $selectedConcerns);
+    }
+
+    /**
+     * Master metadata map for exportable Data Export Center modules.
+     */
+    private function getAvailableModulesMetadata(): array {
+        return [
             // PROCUREMENT & MATERIALS
             'purchases' => [
                 'name' => 'Purchases',
@@ -238,154 +400,6 @@ class ExportController {
                 'category' => 'Assets & Infrastructure'
             ],
         ];
-
-        // Active business concerns & scoping (Admin sees all; Staff sees only allocated concerns)
-        $isAdminUser = function_exists('isAdmin') && isAdmin();
-        $concerns = $this->getScopedConcernsForExport();
-        $showConcernFilter = $isAdminUser || count($concerns) > 1;
-        $modules = $this->filterModulesForCurrentUser($modules);
-        $activeConcern = function_exists('currentConcern') ? currentConcern() : null;
-
-        $allowedConcernIds = array_values(array_unique(array_filter(array_map('intval', array_column($concerns, 'id')))));
-        $whConcernSql = (!$isAdminUser && !empty($allowedConcernIds))
-            ? ' AND w.concern_id IN (' . implode(',', array_fill(0, count($allowedConcernIds), '?')) . ')'
-            : '';
-        $puConcernSql = (!$isAdminUser && !empty($allowedConcernIds))
-            ? ' AND pu.concern_id IN (' . implode(',', array_fill(0, count($allowedConcernIds), '?')) . ')'
-            : '';
-        $scopedParams = (!$isAdminUser && !empty($allowedConcernIds)) ? $allowedConcernIds : [];
-
-        // Active production facilities and warehouses with concern association
-        $facilities = Database::fetchAll("
-            SELECT pu.id, pu.name, pu.code, pu.is_active, pu.concern_id, c.code AS concern_code, c.name AS concern_name 
-            FROM production_units pu 
-            LEFT JOIN concerns c ON c.id = pu.concern_id 
-            WHERE pu.is_active = 1 {$puConcernSql}
-            ORDER BY pu.name ASC
-        ", $scopedParams);
-        $warehouses = Database::fetchAll("
-            SELECT w.id, w.name, w.code, w.is_active, w.concern_id, c.code AS concern_code, c.name AS concern_name 
-            FROM warehouses w 
-            LEFT JOIN concerns c ON c.id = w.concern_id 
-            WHERE w.is_active = 1 {$whConcernSql}
-            ORDER BY w.name ASC
-        ", $scopedParams);
-
-        Response::view('export.index', [
-            'pageTitle'         => 'Data Export Center',
-            'activeModule'      => 'export',
-            'activeMenu'        => 'export-hub',
-            'breadcrumb'        => [
-                ['label' => 'Data Export Center']
-            ],
-            'modules'           => $modules,
-            'concerns'          => $concerns,
-            'activeConcern'     => $activeConcern,
-            'isAdminUser'       => $isAdminUser,
-            'showConcernFilter' => $showConcernFilter,
-            'facilities'        => $facilities,
-            'warehouses'       => $warehouses,
-            'activeFacility'   => $activeFacility,
-            'curMonth'         => $curMonth,
-            'curYear'          => $curYear,
-            'firstDayOfMonth'  => $firstDayOfMonth,
-            'today'            => $today,
-        ]);
-    }
-
-    /**
-     * Process export download (CSV or Printable Summary)
-     */
-    public function download(): void {
-        $periodType = trim((string)($_REQUEST['period_type'] ?? 'MONTH'));
-        $format     = strtoupper(trim((string)($_REQUEST['format'] ?? 'CSV')));
-
-        if ($periodType === 'MONTH') {
-            $month = (int)($_REQUEST['selected_month'] ?? date('n'));
-            $year  = (int)($_REQUEST['selected_year'] ?? date('Y'));
-            $month = max(1, min(12, $month));
-            $year  = max(2020, min(2035, $year));
-            $startDate   = sprintf('%04d-%02d-01', $year, $month);
-            $endDate     = date('Y-m-t', strtotime($startDate));
-            $periodLabel = date('F Y', strtotime($startDate));
-        } else {
-            $startDate   = trim((string)($_REQUEST['date_from'] ?? date('Y-m-01')));
-            $endDate     = trim((string)($_REQUEST['date_to'] ?? date('Y-m-d')));
-            $periodLabel = date('d M Y', strtotime($startDate)) . ' to ' . date('d M Y', strtotime($endDate));
-        }
-
-        $allModules = [
-            'purchases', 'rolls', 'raw_materials', 'third_party_products', 'qr_generations', 'suppliers', 'goods_inward',
-            'programs', 'cuttings', 'cutting_outwards', 'stitching', 'qc', 'damages', 'damage_outwards', 'catalog', 'variants',
-            'outward', 'inventory', 'stock_ledger', 'stock_requests',
-            'billing', 'direct_billing', 'coupons', 'returns', 'wastage', 'expenses', 'cash_flow', 'assets', 'asset_maintenance'
-        ];
-        if (!function_exists('isAdmin') || !isAdmin()) {
-            $allModules = array_keys($this->filterModulesForCurrentUser(array_flip($allModules)));
-        }
-        $selectedModules = !empty($_REQUEST['modules']) && is_array($_REQUEST['modules'])
-            ? array_values(array_intersect($_REQUEST['modules'], $allModules))
-            : $allModules;
-
-        if (empty($selectedModules)) {
-            $selectedModules = $allModules;
-        }
-
-        // Business Concerns Filtering
-        $requestedConcernIds = $_REQUEST['concern_ids'] ?? $_REQUEST['concern_id'] ?? [];
-        if (!is_array($requestedConcernIds)) {
-            $requestedConcernIds = ($requestedConcernIds !== '' && $requestedConcernIds !== null && $requestedConcernIds != '0') ? [(int)$requestedConcernIds] : [];
-        }
-        $selectedConcernIds = array_values(array_unique(array_filter(array_map('intval', $requestedConcernIds), static function (int $id): bool {
-            return $id > 0;
-        })));
-
-        if (!function_exists('isAdmin') || !isAdmin()) {
-            $allowedConcernIds = array_values(array_unique(array_filter(array_map('intval', array_column($this->getScopedConcernsForExport(), 'id')))));
-            if (!empty($allowedConcernIds)) {
-                $selectedConcernIds = !empty($selectedConcernIds)
-                    ? array_values(array_intersect($selectedConcernIds, $allowedConcernIds))
-                    : $allowedConcernIds;
-                if (empty($selectedConcernIds)) {
-                    $selectedConcernIds = $allowedConcernIds;
-                }
-            }
-        }
-
-        $selectedConcerns = [];
-        if (!empty($selectedConcernIds)) {
-            $cIn = implode(',', array_fill(0, count($selectedConcernIds), '?'));
-            $selectedConcerns = Database::fetchAll("SELECT * FROM concerns WHERE id IN ($cIn) ORDER BY code ASC", $selectedConcernIds) ?: [];
-        }
-
-        $activeFacility = class_exists('ProductionUnit') ? ProductionUnit::getActiveFacility() : null;
-        $requestedWarehouseIds = $_REQUEST['warehouse_ids'] ?? [];
-        $selectedWarehouseIds = is_array($requestedWarehouseIds)
-            ? array_values(array_unique(array_filter(array_map('intval', $requestedWarehouseIds), static function (int $id): bool {
-                return $id > 0;
-            })))
-            : [];
-
-        $data = ExportService::getReportData($startDate, $endDate, $selectedModules, null, $selectedWarehouseIds, $selectedConcernIds);
-
-        if ($format === 'PRINT') {
-            $printView = file_exists(BASE_PATH . '/views/export/print.php') ? 'export.print' : 'allmodules.reports.print';
-            Response::viewOnly($printView, [
-                'periodLabel'          => $periodLabel,
-                'startDate'            => $startDate,
-                'endDate'              => $endDate,
-                'selectedModules'      => $selectedModules,
-                'selectedWarehouseIds' => $selectedWarehouseIds,
-                'selectedConcernIds'   => $selectedConcernIds,
-                'selectedConcerns'     => $selectedConcerns,
-                'data'                 => $data,
-                'prodUnit'             => $activeFacility,
-                'sellerCompany'        => SettingsService::getGroup('company'),
-            ]);
-            return;
-        }
-
-        ExportService::streamCsv($periodLabel, $startDate, $endDate, $data, $activeFacility, $selectedConcerns);
     }
 
     /**

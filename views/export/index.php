@@ -244,7 +244,7 @@
             </div>
 
             <!-- 2. Data Modules Selection -->
-            <div class="mb-4 pb-3 border-bottom">
+            <div class="mb-4 pb-3 border-bottom" id="exportModulesSection">
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                     <label class="form-label fw-bold text-dark mb-0 fs-6">
                         <span class="badge bg-primary text-white rounded-circle me-1" style="width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px;">2</span>
@@ -347,17 +347,83 @@
             </div>
         </div>
 
-        <div class="card-footer bg-light py-3 px-4 d-flex justify-content-between align-items-center">
+        <div class="card-footer bg-light py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <span class="text-muted small">
                 <i class="bi bi-info-circle me-1 text-primary"></i> Data is retrieved with high-speed indexed range scans.
             </span>
-            <button type="submit" class="btn btn-primary px-4 py-2.5 fw-semibold shadow-sm d-flex align-items-center gap-2">
-                <i class="bi bi-download"></i>
-                <span>Generate &amp; Download Export</span>
-            </button>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-primary px-4 py-2.5 fw-semibold shadow-sm d-flex align-items-center gap-2" id="btnPreviewExportPdf" onclick="openExportPdfPreview()">
+                    <i class="bi bi-eye-fill"></i>
+                    <span>Preview PDF Report</span>
+                </button>
+                <button type="submit" class="btn btn-primary px-4 py-2.5 fw-semibold shadow-sm d-flex align-items-center gap-2">
+                    <i class="bi bi-download"></i>
+                    <span>Generate &amp; Download Export</span>
+                </button>
+            </div>
         </div>
     </div>
 </form>
+
+<!-- Dynamic Exact PDF Format Preview Panel -->
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4 d-none" id="exportPreviewPanel">
+    <div class="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h5 class="card-title mb-1 fw-bold d-flex align-items-center gap-2">
+                <span class="p-1.5 bg-primary bg-opacity-10 text-primary rounded-2 d-inline-flex align-items-center justify-content-center">
+                    <i class="bi bi-file-earmark-pdf-fill"></i>
+                </span>
+                <span>Live Report Preview (Exact Printable PDF Format)</span>
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-none" id="previewStaleBadge" style="font-size: 11px;">
+                    <i class="bi bi-arrow-repeat me-1"></i>Selection changed — click Refresh Preview
+                </span>
+            </h5>
+            <div class="small text-muted" id="previewScopeSummary">Preparing PDF preview...</div>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold d-flex align-items-center gap-1" onclick="scrollBackToExportModules()">
+                <i class="bi bi-arrow-up-circle"></i>
+                <span>Change Modules</span>
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-primary fw-semibold d-flex align-items-center gap-1" onclick="openExportPdfPreview()">
+                <i class="bi bi-arrow-clockwise"></i>
+                <span>Refresh Preview</span>
+            </button>
+            <a href="#" target="_blank" class="btn btn-sm btn-outline-dark fw-semibold d-flex align-items-center gap-1" id="previewOpenTabLink">
+                <i class="bi bi-box-arrow-up-right"></i>
+                <span>Open Full Page</span>
+            </a>
+            <button type="button" class="btn btn-sm btn-primary fw-semibold d-flex align-items-center gap-1" onclick="printExportPreviewFrame()">
+                <i class="bi bi-printer-fill"></i>
+                <span>Print / Save PDF</span>
+            </button>
+            <button type="button" class="btn btn-sm btn-light border text-secondary fw-semibold d-flex align-items-center gap-1" onclick="closeExportPdfPreview()" title="Close preview panel">
+                <i class="bi bi-x-lg"></i>
+                <span>Close</span>
+            </button>
+        </div>
+    </div>
+    <div class="card-body p-0 position-relative bg-light" style="min-height: 640px;">
+        <div id="exportPreviewLoading" class="position-absolute top-0 start-0 w-100 h-100 d-none flex-column align-items-center justify-content-center bg-white bg-opacity-75" style="z-index: 5;">
+            <div class="spinner-border text-primary mb-2" role="status"></div>
+            <div class="fw-semibold text-dark small">Rendering exact PDF layout for selected modules...</div>
+        </div>
+        <iframe id="exportPreviewFrame" title="PDF Report Preview" style="width: 100%; height: 78vh; min-height: 640px; border: 0; display: block; background: #f8fafc;"></iframe>
+    </div>
+    <div class="card-footer bg-white py-2.5 px-4 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span class="small text-muted">
+            <i class="bi bi-check2-circle text-success me-1"></i>Preview reflects the exact layout used for PDF printing.
+        </span>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="scrollBackToExportModules()">
+                <i class="bi bi-sliders me-1"></i>Back to Change Selection
+            </button>
+            <button type="button" class="btn btn-sm btn-light border text-secondary fw-semibold" onclick="closeExportPdfPreview()">
+                Close Preview
+            </button>
+        </div>
+    </div>
+</div>
 
 <script>
 const CONCERN_MODULE_MAPPING = {
@@ -388,6 +454,7 @@ function togglePeriodInputs() {
 
 function toggleAllExportModules(check) {
     document.querySelectorAll('.export-mod-cb').forEach(cb => cb.checked = check);
+    markExportPreviewStale();
 }
 
 function highlightFormat(radio) {
@@ -503,6 +570,7 @@ function applyExportModuleVisibility() {
         const cat = hdr.dataset.exportCat || '';
         hdr.classList.toggle('d-none', (catVisibleCount[cat] || 0) === 0);
     });
+    markExportPreviewStale();
 }
 
 function selectConcernFilter(val) {
@@ -591,6 +659,133 @@ function selectEnabledConcernModules() {
         btn.innerHTML = `<i class="bi bi-check-lg me-1 text-success"></i>Selected (${checkedCount}) Modules`;
         setTimeout(() => { btn.innerHTML = originalHtml; }, 2500);
     }
+    markExportPreviewStale();
+}
+
+function buildExportPrintParams(includePreviewFlag) {
+    const params = new URLSearchParams();
+    const isMonth = Boolean(document.getElementById('periodTypeMonth')?.checked);
+    params.set('period_type', isMonth ? 'MONTH' : 'CUSTOM');
+    if (isMonth) {
+        params.set('selected_month', document.querySelector('[name="selected_month"]')?.value || '');
+        params.set('selected_year', document.querySelector('[name="selected_year"]')?.value || '');
+    } else {
+        params.set('date_from', document.querySelector('[name="date_from"]')?.value || '');
+        params.set('date_to', document.querySelector('[name="date_to"]')?.value || '');
+    }
+
+    document.querySelectorAll('.concern-filter-checkbox:checked, .concern-filter-hidden').forEach(cb => {
+        if (cb.value) params.append('concern_ids[]', cb.value);
+    });
+
+    const whSelect = document.getElementById('exportWarehouseSelect');
+    if (whSelect) {
+        Array.from(whSelect.selectedOptions).forEach(opt => {
+            if (opt.value && !opt.disabled) params.append('warehouse_ids[]', opt.value);
+        });
+    }
+
+    const checkedModules = Array.from(document.querySelectorAll('.export-mod-cb:checked'));
+    checkedModules.forEach(cb => {
+        if (cb.value) params.append('modules[]', cb.value);
+    });
+
+    params.set('format', 'PRINT');
+    if (includePreviewFlag) {
+        params.set('preview', '1');
+    }
+    return { params, checkedModules, isMonth };
+}
+
+function openExportPdfPreview() {
+    const { params, checkedModules, isMonth } = buildExportPrintParams(true);
+    if (checkedModules.length === 0) {
+        alert('Please select at least one data module in Step 2 to preview.');
+        scrollBackToExportModules();
+        return;
+    }
+
+    const panel = document.getElementById('exportPreviewPanel');
+    const frame = document.getElementById('exportPreviewFrame');
+    const loading = document.getElementById('exportPreviewLoading');
+    const scopeSummary = document.getElementById('previewScopeSummary');
+    const staleBadge = document.getElementById('previewStaleBadge');
+    const openTabLink = document.getElementById('previewOpenTabLink');
+
+    if (panel) panel.classList.remove('d-none');
+    if (staleBadge) staleBadge.classList.add('d-none');
+    if (loading) {
+        loading.classList.remove('d-none');
+        loading.classList.add('d-flex');
+    }
+
+    const modNames = checkedModules.map(cb => {
+        const labelEl = cb.closest('.export-mod-card')?.querySelector('label span span');
+        return labelEl ? labelEl.textContent.trim() : cb.value;
+    });
+    const periodTxt = isMonth
+        ? `${document.querySelector('[name="selected_month"] option:checked')?.textContent?.trim() || ''} ${document.querySelector('[name="selected_year"]')?.value || ''}`.trim()
+        : `${document.querySelector('[name="date_from"]')?.value || ''} to ${document.querySelector('[name="date_to"]')?.value || ''}`;
+    const previewNames = modNames.length <= 4
+        ? modNames.join(', ')
+        : `${modNames.slice(0, 4).join(', ')} +${modNames.length - 4} more`;
+
+    if (scopeSummary) {
+        scopeSummary.textContent = `Period: ${periodTxt} · ${checkedModules.length} module(s): ${previewNames}`;
+    }
+
+    const fullTabParams = new URLSearchParams(params.toString());
+    fullTabParams.delete('preview');
+    const baseDownloadUrl = `<?= url('export/download') ?>`;
+    if (openTabLink) {
+        openTabLink.href = `${baseDownloadUrl}?${fullTabParams.toString()}`;
+    }
+
+    params.set('_ts', String(Date.now()));
+    if (frame) {
+        frame.onload = () => {
+            if (loading) {
+                loading.classList.add('d-none');
+                loading.classList.remove('d-flex');
+            }
+        };
+        frame.src = `${baseDownloadUrl}?${params.toString()}`;
+    }
+
+    panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function closeExportPdfPreview() {
+    const panel = document.getElementById('exportPreviewPanel');
+    const frame = document.getElementById('exportPreviewFrame');
+    const staleBadge = document.getElementById('previewStaleBadge');
+    if (panel) panel.classList.add('d-none');
+    if (staleBadge) staleBadge.classList.add('d-none');
+    if (frame) frame.removeAttribute('src');
+}
+
+function scrollBackToExportModules() {
+    const modSection = document.getElementById('exportModulesSection');
+    if (!modSection) return;
+    modSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    modSection.classList.add('ring-highlight-modules');
+    setTimeout(() => modSection.classList.remove('ring-highlight-modules'), 1600);
+}
+
+function printExportPreviewFrame() {
+    const frame = document.getElementById('exportPreviewFrame');
+    if (frame && frame.contentWindow) {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+    }
+}
+
+function markExportPreviewStale() {
+    const panel = document.getElementById('exportPreviewPanel');
+    const staleBadge = document.getElementById('previewStaleBadge');
+    if (panel && !panel.classList.contains('d-none') && staleBadge) {
+        staleBadge.classList.remove('d-none');
+    }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -599,6 +794,15 @@ document.addEventListener('DOMContentLoaded', () => {
         handleConcernSelectionChange();
     } else {
         refreshExportModuleCounts();
+    }
+
+    const mainForm = document.getElementById('exportMainForm');
+    if (mainForm) {
+        mainForm.addEventListener('change', (e) => {
+            if (e.target && e.target.name !== 'format') {
+                markExportPreviewStale();
+            }
+        });
     }
 });
 </script>
@@ -612,5 +816,11 @@ document.addEventListener('DOMContentLoaded', () => {
 .concern-filter-card:hover,
 .concern-filter-card:focus-within {
     border-color: var(--bs-primary) !important;
+}
+
+.ring-highlight-modules {
+    box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.25);
+    border-radius: 0.75rem;
+    transition: box-shadow .25s ease;
 }
 </style>
