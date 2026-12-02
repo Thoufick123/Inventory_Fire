@@ -1612,7 +1612,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Modern Inventory Limit Modal
     function showInventoryLimit(title, message, targetInput = null) {
-        showStockToast(title, message);
+        playBeep('warning');
+        const toastEl = document.getElementById('modernStockAlertToast');
+        if (toastEl) toastEl.classList.add('d-none');
         const modalEl = document.getElementById('inventoryLimitModal');
         if (modalEl) {
             document.getElementById('inventoryLimitTitle').textContent = title;
@@ -2455,9 +2457,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (!unassigned.length) {
+            const msg = cart.size === 0
+                ? `No available piece(s) or unused QR tags remain in stock for ${item.product_name} in the active concern.`
+                : `All available piece(s) in stock for ${item.product_name} are already in this bill.`;
             showInventoryLimit(
                 'Available stock limit reached',
-                `All available piece(s) in stock for ${item.product_name} are already in this bill.`
+                msg
             );
             return;
         }
@@ -2534,7 +2539,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     showStockToast('Item not found', msg);
                     return;
                 }
-                const exactMatch = res.data.items.find(it => {
+                const isExactResult = (it) => {
                     const available = Array.isArray(it.available_tags) ? it.available_tags : [];
                     const vCode = (it.variant_code || '').toUpperCase().trim();
                     const vId = String(it.variant_id || '');
@@ -2552,7 +2557,21 @@ document.addEventListener('DOMContentLoaded', () => {
                         || (formattedVCode !== '' && formattedVCode === uNeedle)
                         || (shortVCode !== '' && shortVCode === uNeedle)
                         || (!isVCodeQuery && vId !== '0' && (vId === cleanNeedle || (cleanNeedleNum > 0 && cleanNeedleNum === itVIdNum)));
-                });
+                };
+                const hasUnassignedStock = (it) => {
+                    const pool = poolTagsForGroup({ ...it, available_tags: Array.isArray(it.available_tags) ? it.available_tags : [] });
+                    if (selectableTags({ ...it, available_tags: pool }).length > 0) return true;
+                    const vIdNum = Number(it.variant_id || 0);
+                    if (vIdNum > 0 && Number(it.available_stock || 0) > 0) {
+                        const inCart = Array.from(cart.values())
+                            .filter(e => Number(e.variant_id || 0) === vIdNum)
+                            .reduce((acc, e) => acc + (Array.isArray(e.tags) ? e.tags.length : 0), 0);
+                        return inCart < Number(it.available_stock || 0);
+                    }
+                    return false;
+                };
+                const exactMatches = res.data.items.filter(isExactResult);
+                const exactMatch = exactMatches.find(hasUnassignedStock) || exactMatches[0] || null;
 
                 if (exactMatch) {
                     addResult(exactMatch, exactMatch.matched_tag || (exactMatch.available_tags && exactMatch.available_tags[0]) || needle);

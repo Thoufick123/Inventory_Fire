@@ -54,6 +54,10 @@ class User {
             if (!$defConcernCol) {
                 Database::execute("ALTER TABLE users ADD COLUMN default_concern_id INT NULL AFTER channel_id");
             }
+            $exportColsCol = Database::fetchOne("SHOW COLUMNS FROM users LIKE 'export_column_prefs'");
+            if (!$exportColsCol) {
+                Database::execute("ALTER TABLE users ADD COLUMN export_column_prefs TEXT NULL AFTER default_concern_id");
+            }
             Database::execute("CREATE TABLE IF NOT EXISTS concerns (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(150) NOT NULL,
@@ -762,6 +766,53 @@ class User {
             "UPDATE users SET default_concern_id = ? WHERE id = ?",
             [$defaultConcernId, $userId]
         );
+    }
+
+    /**
+     * Load saved per-module export column preferences for a user.
+     */
+    public static function getExportColumnPrefs(int $userId): array {
+        if ($userId <= 0) return [];
+        self::ensureSchema();
+        try {
+            $row = Database::fetchOne("SELECT export_column_prefs FROM users WHERE id = ?", [$userId]);
+            if ($row && !empty($row['export_column_prefs'])) {
+                $decoded = json_decode((string)$row['export_column_prefs'], true);
+                if (is_array($decoded)) {
+                    return $decoded;
+                }
+            }
+        } catch (\Throwable $e) {}
+        return [];
+    }
+
+    /**
+     * Save (or clear) saved export column titles for a module/section key.
+     */
+    public static function saveExportColumnPrefs(int $userId, string $prefKey, ?array $columns): array {
+        self::ensureSchema();
+        $cleanKey = substr(trim($prefKey), 0, 180);
+        $prefs = self::getExportColumnPrefs($userId);
+        if ($cleanKey !== '') {
+            if ($columns === null || empty($columns)) {
+                unset($prefs[$cleanKey]);
+            } else {
+                $cleanCols = array_values(array_unique(array_filter(array_map(
+                    static fn($c): string => trim((string)$c),
+                    $columns
+                ), static fn(string $c): bool => $c !== '')));
+                if (!empty($cleanCols)) {
+                    $prefs[$cleanKey] = $cleanCols;
+                } else {
+                    unset($prefs[$cleanKey]);
+                }
+            }
+        }
+        Database::execute(
+            "UPDATE users SET export_column_prefs = ?, updated_at = NOW() WHERE id = ?",
+            [!empty($prefs) ? json_encode($prefs, JSON_UNESCAPED_UNICODE) : null, $userId]
+        );
+        return $prefs;
     }
 
     /**

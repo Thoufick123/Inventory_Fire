@@ -1842,4 +1842,46 @@ class AdminController {
             ], 404);
         }
     }
+
+    /**
+     * Save user's preferred export columns for a module/dataset.
+     */
+    public function ajaxSaveExportColumnPrefs(): void {
+        if (!Auth::check()) {
+            Response::json(['success' => false, 'message' => 'Authentication required.'], 401);
+            return;
+        }
+        if (!CSRF::validateRequest()) {
+            Response::json(['success' => false, 'message' => 'Invalid CSRF token.'], 403);
+            return;
+        }
+
+        $userId = (int)(Auth::id() ?? 0);
+        $rawBody = file_get_contents('php://input');
+        $json = $rawBody ? json_decode($rawBody, true) : null;
+        $prefKey = trim((string)($json['key'] ?? $_POST['key'] ?? ''));
+        $action  = trim((string)($json['action'] ?? $_POST['action'] ?? 'save'));
+        $cols    = $json['columns'] ?? ($_POST['columns'] ?? []);
+        if (is_string($cols)) {
+            $decodedCols = json_decode($cols, true);
+            $cols = is_array($decodedCols) ? $decodedCols : [];
+        }
+
+        if ($prefKey === '') {
+            Response::json(['success' => false, 'message' => 'Missing module preference key.'], 422);
+            return;
+        }
+
+        try {
+            $updated = User::saveExportColumnPrefs(
+                $userId,
+                $prefKey,
+                $action === 'clear' ? null : (is_array($cols) ? $cols : [])
+            );
+            Response::jsonSuccess('Export columns saved.', ['prefs' => $updated]);
+        } catch (\Throwable $e) {
+            error_log('Error saving export column preferences: ' . $e->getMessage());
+            Response::json(['success' => false, 'message' => 'Failed to save column preference.'], 500);
+        }
+    }
 }

@@ -171,6 +171,7 @@ class Router {
         $this->post('admin/change-password', 'AuthController', 'changePassword', ['AuthMiddleware']);
 
         $this->get('api/qr/status-finder', 'AdminController', 'ajaxQrStatusFinder', ['AuthMiddleware']);
+        $this->post('api/user/export-columns', 'AdminController', 'ajaxSaveExportColumnPrefs', ['AuthMiddleware']);
 
 
         // ==========================================

@@ -2137,6 +2137,7 @@ class AllmodulesBillingController
                 'is_complementary' => $isComp ? 1 : 0,
                 'gst_percentage' => max(0, (float)($row['gst_percentage'] ?? 0)),
                 'hsn_code' => (string)($row['hsn_code'] ?? '6109'),
+                'available_stock' => count($tags),
                 'available_tags' => $tags,
             ];
         }
@@ -2215,6 +2216,7 @@ class AllmodulesBillingController
                         'is_complementary' => $isComp ? 1 : 0,
                         'gst_percentage' => max(0, (float)($iRow['gst_percentage'] ?? 0)),
                         'hsn_code' => (string)($iRow['hsn_code'] ?? '6109'),
+                        'available_stock' => count($availTags),
                         'available_tags' => $availTags,
                     ];
                 }

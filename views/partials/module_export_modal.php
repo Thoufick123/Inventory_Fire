@@ -5,6 +5,10 @@ $umeUnit      = class_exists('ProductionUnit') ? ProductionUnit::getActiveFacili
 $umeOrgName   = trim((string)($umeConcern['name'] ?? ($umeUnit['name'] ?? 'GRM Inventory Management')));
 $umeOrgCode   = trim((string)($umeConcern['code'] ?? ($umeUnit['code'] ?? '')));
 $umeAllowed   = in_array($umeActiveMod, ['allmodules', 'production', 'purchases', 'warehouse', 'retail_pos', 'returns', 'expenses', 'assets'], true);
+$umeUserId    = class_exists('Auth') ? (int)(Auth::id() ?? 0) : 0;
+$umeSavedColumnPrefs = ($umeAllowed && $umeUserId > 0 && class_exists('User'))
+    ? User::getExportColumnPrefs($umeUserId)
+    : [];
 ?>
 <?php if ($umeAllowed): ?>
 <!-- Universal Floating Module Export & Exact PDF Preview Modal -->
@@ -59,7 +63,13 @@ $umeAllowed   = in_array($umeActiveMod, ['allmodules', 'production', 'purchases'
 
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2 pt-2 border-top">
                         <div class="d-flex align-items-center gap-1 flex-wrap" id="umeColumnsBar"></div>
-                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                        <div class="d-flex align-items-center gap-2 flex-shrink-0 flex-wrap">
+                            <span id="umeSavedColsStatus" class="badge bg-success-subtle text-success border border-success-subtle d-none" style="font-size: 11px;">
+                                <i class="bi bi-bookmark-check-fill me-1"></i>Saved Preset Active
+                            </span>
+                            <button type="button" id="btnSaveUmeColumns" class="btn btn-primary btn-sm py-0.5 px-2 fw-semibold" style="font-size: 11px;" onclick="saveUniversalModuleExportColumns()" title="Save checked columns for next time you export this module">
+                                <i class="bi bi-bookmark-check me-1"></i>Save Columns
+                            </button>
                             <button type="button" class="btn btn-outline-secondary btn-sm py-0.5 px-2" style="font-size: 11px;" onclick="resetUniversalModuleExportFilters()">
                                 <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Export Filters
                             </button>
@@ -100,10 +110,44 @@ $umeAllowed   = in_array($umeActiveMod, ['allmodules', 'production', 'purchases'
 (function () {
     const UME_ORG_NAME = <?= json_encode($umeOrgName, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
     const UME_ORG_CODE = <?= json_encode($umeOrgCode, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const UME_USER_ID  = <?= (int)$umeUserId ?>;
+    const UME_SAVE_URL = <?= json_encode(url('api/user/export-columns'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const UME_SERVER_PREFS = <?= json_encode($umeSavedColumnPrefs, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?> || {};
     let umeModalInstance = null;
     let umeTables = [];
     let umeCurrentDataset = { title: '', headers: [], rows: [], filters: [], selectedCols: [] };
     let umeKeywordTimer = null;
+
+    function getUmePrefKey(sectionLabel) {
+        const cleanPath = String(window.location.pathname || '')
+            .replace(/\/+$/, '')
+            .toLowerCase();
+        const cleanLabel = String(sectionLabel || 'default')
+            .replace(/\s+/g, ' ')
+            .trim();
+        return `${cleanPath}::${cleanLabel}`.slice(0, 180);
+    }
+
+    function getSavedColumnsForKey(prefKey) {
+        if (UME_SERVER_PREFS && Array.isArray(UME_SERVER_PREFS[prefKey]) && UME_SERVER_PREFS[prefKey].length > 0) {
+            return UME_SERVER_PREFS[prefKey].map(v => String(v).trim());
+        }
+        try {
+            const raw = window.localStorage ? localStorage.getItem(`ume_cols_u${UME_USER_ID}_${prefKey}`) : null;
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    return parsed.map(v => String(v).trim());
+                }
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function updateSavedColsIndicator(isActive) {
+        const el = document.getElementById('umeSavedColsStatus');
+        if (el) el.classList.toggle('d-none', !isActive);
+    }
 
     function umeEsc(str) {
         return String(str ?? '').replace(/[&<>"']/g, ch => ({
@@ -330,16 +374,102 @@ $umeAllowed   = in_array($umeActiveMod, ['allmodules', 'production', 'purchases'
         return { cols: exportCols, rows: parsedRows };
     }
 
-    function buildColumnCheckboxes(cols) {
+    function buildColumnCheckboxes(cols, sectionLabel = '') {
         const bar = document.getElementById('umeColumnsBar');
         if (!bar) return;
-        bar.innerHTML = `<span class="small fw-bold text-dark me-1">Columns:</span>` + cols.map((c, i) => `
-            <label class="form-check form-check-inline mb-0 small bg-light border rounded px-2 py-0.5" style="cursor: pointer; font-size: 11px;">
-                <input class="form-check-input ume-col-cb me-1" type="checkbox" value="${i}" checked onchange="refreshUniversalModuleExportPreview()">
-                <span>${umeEsc(c.title)}</span>
-            </label>
-        `).join('');
+        const prefKey = getUmePrefKey(sectionLabel);
+        const savedCols = getSavedColumnsForKey(prefKey);
+        const savedSet = savedCols ? new Set(savedCols.map(c => c.toLowerCase())) : null;
+        const hasAnySavedMatch = savedSet
+            ? cols.some(c => savedSet.has(String(c.title || '').trim().toLowerCase()))
+            : false;
+
+        updateSavedColsIndicator(hasAnySavedMatch);
+
+        bar.innerHTML = `<span class="small fw-bold text-dark me-1">Columns:</span>
+            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1.5 me-1" style="font-size: 10.5px;" onclick="selectAllUmeColumns()" title="Check all columns">All</button>`
+            + cols.map((c, i) => {
+                const titleClean = String(c.title || '').trim();
+                const isChecked = hasAnySavedMatch ? savedSet.has(titleClean.toLowerCase()) : true;
+                return `
+                    <label class="form-check form-check-inline mb-0 small bg-light border rounded px-2 py-0.5" style="cursor: pointer; font-size: 11px;">
+                        <input class="form-check-input ume-col-cb me-1" type="checkbox" value="${i}" data-col-title="${umeEsc(titleClean)}" ${isChecked ? 'checked' : ''} onchange="refreshUniversalModuleExportPreview()">
+                        <span>${umeEsc(titleClean)}</span>
+                    </label>
+                `;
+            }).join('');
     }
+
+    window.selectAllUmeColumns = function () {
+        document.querySelectorAll('.ume-col-cb').forEach(cb => { cb.checked = true; });
+        refreshUniversalModuleExportPreview();
+    };
+
+    window.saveUniversalModuleExportColumns = async function () {
+        const tblId = parseInt(document.getElementById('umeTableSelect')?.value || 0, 10);
+        const entry = umeTables.find(t => t.id === tblId) || umeTables[0];
+        if (!entry) return;
+
+        const selectedTitles = Array.from(document.querySelectorAll('.ume-col-cb:checked'))
+            .map(cb => String(cb.getAttribute('data-col-title') || '').trim())
+            .filter(Boolean);
+
+        if (!selectedTitles.length) {
+            const bar = document.getElementById('umeColumnsBar');
+            if (bar) {
+                bar.classList.add('border', 'border-warning', 'rounded', 'p-1');
+                setTimeout(() => bar.classList.remove('border', 'border-warning', 'rounded', 'p-1'), 1500);
+            }
+            return;
+        }
+
+        const prefKey = getUmePrefKey(entry.label);
+        UME_SERVER_PREFS[prefKey] = selectedTitles.slice();
+        try {
+            if (window.localStorage) {
+                localStorage.setItem(`ume_cols_u${UME_USER_ID}_${prefKey}`, JSON.stringify(selectedTitles));
+            }
+        } catch (e) {}
+        updateSavedColsIndicator(true);
+
+        const btn = document.getElementById('btnSaveUmeColumns');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving...';
+        }
+
+        try {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const res = await fetch(UME_SAVE_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify({
+                    key: prefKey,
+                    columns: selectedTitles,
+                    _token: csrfToken
+                })
+            });
+            if (res.ok && btn) {
+                btn.classList.remove('btn-primary');
+                btn.classList.add('btn-success');
+                btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Columns Saved!';
+            }
+        } catch (e) {
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                setTimeout(() => {
+                    btn.classList.remove('btn-success');
+                    btn.classList.add('btn-primary');
+                    btn.innerHTML = origHtml || '<i class="bi bi-bookmark-check me-1"></i>Save Columns';
+                }, 1600);
+            }
+        }
+    };
 
     function getUmeModal() {
         const el = document.getElementById('universalModuleExportModal');
@@ -383,7 +513,7 @@ $umeAllowed   = in_array($umeActiveMod, ['allmodules', 'production', 'purchases'
         if (!entry) return;
         const scope = document.getElementById('umeScopeSelect')?.value || 'filtered';
         const extracted = extractTableColumnsAndRows(entry.table, scope);
-        buildColumnCheckboxes(extracted.cols);
+        buildColumnCheckboxes(extracted.cols, entry.label);
         refreshUniversalModuleExportPreview();
     };
 
@@ -397,7 +527,19 @@ $umeAllowed   = in_array($umeActiveMod, ['allmodules', 'production', 'purchases'
         document.getElementById('umeKeywordInput').value = '';
         document.getElementById('umeDateFrom').value = '';
         document.getElementById('umeDateTo').value = '';
-        document.querySelectorAll('.ume-col-cb').forEach(cb => { cb.checked = true; });
+        const tblId = parseInt(document.getElementById('umeTableSelect')?.value || 0, 10);
+        const entry = umeTables.find(t => t.id === tblId) || umeTables[0];
+        const prefKey = entry ? getUmePrefKey(entry.label) : '';
+        const savedCols = prefKey ? getSavedColumnsForKey(prefKey) : null;
+        if (savedCols && savedCols.length > 0) {
+            const savedSet = new Set(savedCols.map(c => c.toLowerCase()));
+            document.querySelectorAll('.ume-col-cb').forEach(cb => {
+                const t = String(cb.getAttribute('data-col-title') || '').trim().toLowerCase();
+                cb.checked = savedSet.has(t);
+            });
+        } else {
+            document.querySelectorAll('.ume-col-cb').forEach(cb => { cb.checked = true; });
+        }
         refreshUniversalModuleExportPreview();
     };
 
