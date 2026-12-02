@@ -549,8 +549,10 @@ class StockService {
      * Get low stock alerts for a location.
      */
     public static function getLowStockAlerts(string $locationType, int $locationId): array {
+        $defaultThreshold = class_exists('SettingsService') ? max(1, (int)SettingsService::get('low_stock_threshold', 10)) : 10;
         return Database::fetchAll(
-            "SELECT sb.*, pv.variant_code, p.name as product_name, p.min_stock,
+            "SELECT sb.*, pv.variant_code, p.name as product_name,
+                    COALESCE(NULLIF(p.min_stock, 0), ?) as min_stock,
                     s.name as size_name, c.name as color_name
              FROM stock_balances sb
              JOIN product_variants pv ON sb.variant_id = pv.id
@@ -559,10 +561,9 @@ class StockService {
              LEFT JOIN colors c ON pv.color_id = c.id
              WHERE sb.location_type = ? AND sb.location_id = ?
                AND sb.stock_state = 'AVAILABLE'
-               AND sb.quantity <= p.min_stock
-               AND p.min_stock > 0
+               AND sb.quantity <= COALESCE(NULLIF(p.min_stock, 0), ?)
              ORDER BY sb.quantity ASC",
-            [$locationType, $locationId]
+            [$defaultThreshold, $locationType, $locationId, $defaultThreshold]
         );
     }
 
@@ -651,11 +652,15 @@ class StockService {
             [$variantId]
         );
 
-        if (!$product || $product['min_stock'] <= 0) return;
+        if (!$product) return;
+
+        $threshold = (int)($product['min_stock'] ?? 0) > 0
+            ? (int)$product['min_stock']
+            : (class_exists('SettingsService') ? max(1, (int)SettingsService::get('low_stock_threshold', 10)) : 10);
 
         $balance = self::getBalance($variantId, $locationType, $locationId, 'AVAILABLE');
 
-        if ($balance <= $product['min_stock']) {
+        if ($balance <= $threshold) {
             // Create notification (if NotificationService is available)
             $notifFile = BASE_PATH . '/app/Services/NotificationService.php';
             if (file_exists($notifFile)) {
@@ -663,7 +668,7 @@ class StockService {
                 if (class_exists('NotificationService')) {
                     NotificationService::createLowStockAlert(
                         $variantId, $locationType, $locationId,
-                        $balance, $product['min_stock'],
+                        $balance, $threshold,
                         $product['name'] . ($product['variant_code'] ? ' (' . $product['variant_code'] . ')' : '')
                     );
                 }

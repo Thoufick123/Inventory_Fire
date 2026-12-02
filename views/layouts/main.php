@@ -40,15 +40,15 @@ if (!empty($authUser['production_unit_name'])) {
         require_once BASE_PATH . '/app/Services/SettingsService.php';
     }
     $activeTheme = class_exists('SettingsService') ? SettingsService::getThemeConfig() : [
-        'primary'       => '#4f46e5',
-        'primary_hover' => '#3d34d3',
-        'primary_light' => '#ededfc',
-        'primary_tint'  => '#9e99f1',
-        'primary_rgb'   => '79, 70, 229',
-        'sidebar_bg'    => '#1e293b',
-        'sidebar_text'  => '#94a3b8',
-        'navbar_bg'     => '#ffffff',
-        'page_bg'       => '#f8fafc',
+        'primary'       => '#8B0139',
+        'primary_hover' => '#6F012E',
+        'primary_light' => '#F9EBF0',
+        'primary_tint'  => '#C5809C',
+        'primary_rgb'   => '139, 1, 57',
+        'sidebar_bg'    => '#241018',
+        'sidebar_text'  => '#D8BFC8',
+        'navbar_bg'     => '#FFFFFF',
+        'page_bg'       => '#FAF5F7',
     ];
     ?>
     <style id="appDynamicThemeStyles">
