@@ -1,9 +1,9 @@
 <?php
 $activeTheme = class_exists('SettingsService') ? SettingsService::getThemeConfig() : [
-    'primary'       => '#4f46e5',
-    'primary_hover' => '#4338ca',
-    'primary_rgb'   => '79, 70, 229',
-    'sidebar_bg'    => '#1e293b',
+    'primary'       => '#8B0139',
+    'primary_hover' => '#6F012E',
+    'primary_rgb'   => '139, 1, 57',
+    'sidebar_bg'    => '#241018',
 ];
 ?>
 <!DOCTYPE html>

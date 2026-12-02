@@ -13194,7 +13194,8 @@ class AllmodulesController {
         $material = mb_strtoupper(trim($_POST['material'] ?? ''));
         $hsnCode = mb_strtoupper(trim($_POST['hsn_code'] ?? ''));
         $gstPercentage = max(0.0, (float)($_POST['gst_percentage'] ?? 0));
-        $minStock = max(0, (int)($_POST['min_stock'] ?? 10));
+        $defaultLowStock = class_exists('SettingsService') ? max(1, (int)SettingsService::get('low_stock_threshold', 10)) : 10;
+        $minStock = max(0, (int)($_POST['min_stock'] ?? $defaultLowStock));
         $maxStock = max(0, (int)($_POST['max_stock'] ?? 1000));
         $description = trim($_POST['description'] ?? '');
         $isComplementary = !empty($_POST['is_complementary']) ? 1 : 0;
@@ -13498,7 +13499,8 @@ class AllmodulesController {
         $material = mb_strtoupper(trim($_POST['material'] ?? ''));
         $hsnCode = mb_strtoupper(trim($_POST['hsn_code'] ?? ''));
         $gstPercentage = max(0.0, (float)($_POST['gst_percentage'] ?? 0));
-        $minStock = max(0, (int)($_POST['min_stock'] ?? 10));
+        $defaultLowStock = class_exists('SettingsService') ? max(1, (int)SettingsService::get('low_stock_threshold', 10)) : 10;
+        $minStock = max(0, (int)($_POST['min_stock'] ?? $defaultLowStock));
         $maxStock = max(0, (int)($_POST['max_stock'] ?? 1000));
         $description = trim($_POST['description'] ?? '');
         $isComplementary = !empty($_POST['is_complementary']) ? 1 : 0;

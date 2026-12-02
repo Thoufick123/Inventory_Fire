@@ -176,12 +176,12 @@ class SettingsService {
                 'alert_recipients'      => 'admin@grminventory.com',
             ],
             'theme' => [
-                'theme_preset'       => 'indigo',
-                'theme_primary'      => '#4f46e5',
-                'theme_sidebar_bg'   => '#1e293b',
-                'theme_sidebar_text' => '#94a3b8',
-                'theme_navbar_bg'    => '#ffffff',
-                'theme_page_bg'      => '#f8fafc',
+                'theme_preset'       => 'redwine',
+                'theme_primary'      => '#8B0139',
+                'theme_sidebar_bg'   => '#241018',
+                'theme_sidebar_text' => '#D8BFC8',
+                'theme_navbar_bg'    => '#FFFFFF',
+                'theme_page_bg'      => '#FAF5F7',
             ],
         ];
     }
@@ -346,7 +346,7 @@ class SettingsService {
             return false;
         }
 
-        if ((string)self::get('theme_preset', 'indigo') === $cleanId) {
+        if ((string)self::get('theme_preset', 'redwine') === $cleanId) {
             $payload['theme_preset'] = 'custom';
         }
 
