@@ -20505,6 +20505,204 @@ class AllmodulesController {
         ]);
     }
 
+    public function ajaxLookupOutwardProducts(): void {
+        $q = trim((string)($_GET['q'] ?? ''));
+        $needle = strtoupper($q);
+        $cid = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+
+        // Collect sold, damaged, and already-dispatched tags to avoid suggesting unavailable tags
+        $soldRows = Database::fetchAll(
+            "SELECT pbit.tag_code FROM production_bill_item_tags pbit JOIN production_bills pb ON pb.id = pbit.bill_id"
+            . ($cid > 0 ? " WHERE COALESCE(pb.concern_id, 1) = " . $cid : "")
+        );
+        $soldMap = array_fill_keys(array_map(static fn($r) => strtoupper(trim((string)$r['tag_code'])), $soldRows), true);
+
+        $dmgRows = Database::fetchAll("SELECT qr_code FROM roll_damages WHERE qr_code IS NOT NULL AND TRIM(qr_code) <> '' AND status NOT IN ('CANCELLED', 'REJECTED')");
+        $dmgMap = array_fill_keys(array_map(static fn($r) => strtoupper(trim((string)$r['qr_code'])), $dmgRows), true);
+
+        $dispRows = Database::fetchAll(
+            "SELECT pbi.piece_tags FROM production_batch_items pbi
+             JOIN production_batches pb ON pb.id = pbi.production_batch_id
+             WHERE pb.status = 'DISPATCHED'"
+        );
+        $dispMap = [];
+        foreach ($dispRows as $dr) {
+            $dec = json_decode((string)($dr['piece_tags'] ?? ''), true);
+            $list = is_array($dec) ? $dec : array_filter(array_map('trim', explode(',', (string)($dr['piece_tags'] ?? ''))));
+            foreach ($list as $t) {
+                $ut = strtoupper(trim((string)$t));
+                if ($ut !== '') $dispMap[$ut] = true;
+            }
+        }
+
+        // Direct piece QR lookup if query matches a specific QR tag
+        $matchedQrVariantId = 0;
+        $matchedTagCode = '';
+        if ($needle !== '') {
+            $qrExact = Database::fetchOne(
+                "SELECT qri.variant_id, qri.qr_code
+                 FROM qr_generation_items qri
+                 WHERE UPPER(TRIM(qri.qr_code)) = ?
+                   AND COALESCE(qri.status, 'ACTIVE') <> 'DAMAGED'
+                 LIMIT 1",
+                [$needle]
+            );
+            if ($qrExact && !empty($qrExact['variant_id'])) {
+                if (isset($soldMap[$needle]) || isset($dmgMap[$needle]) || isset($dispMap[$needle])) {
+                    Response::jsonSuccess('QR already unavailable.', ['items' => [], 'message' => "QR '{$q}' is already billed, damaged, or in an active dispatch."]);
+                    return;
+                }
+                $matchedQrVariantId = (int)$qrExact['variant_id'];
+                $matchedTagCode = trim((string)$qrExact['qr_code']);
+            }
+        }
+
+        // 1. Available stock_balances in active concern
+        $sbConcernSql = '';
+        $sbParams = [];
+        if ($cid > 0) {
+            $sbConcernSql = " AND (
+                (sb.location_type = 'PRODUCTION_UNIT' AND EXISTS (
+                    SELECT 1 FROM production_units pu_cf WHERE pu_cf.id = sb.location_id AND COALESCE(pu_cf.concern_id, 1) = ?
+                ))
+                OR (sb.location_type = 'WAREHOUSE' AND EXISTS (
+                    SELECT 1 FROM warehouses w_cf WHERE w_cf.id = sb.location_id AND COALESCE(w_cf.concern_id, 1) = ?
+                ))
+                OR (sb.location_type NOT IN ('WAREHOUSE', 'PRODUCTION_UNIT') AND ? = 1)
+            )";
+            $sbParams = [$cid, $cid, $cid];
+        }
+
+        $searchSql = '';
+        $searchParams = [];
+        if ($matchedQrVariantId > 0) {
+            $searchSql = " AND pv.id = ?";
+            $searchParams[] = $matchedQrVariantId;
+        } elseif ($q !== '') {
+            $like = '%' . $q . '%';
+            $cleanVId = preg_match('/^#?V?0*([0-9]+)$/i', $needle, $vm) ? (int)$vm[1] : 0;
+            $searchSql = " AND (
+                p.name LIKE ? OR p.code LIKE ? OR pv.sku LIKE ? OR pv.variant_code LIKE ? OR pv.qr_code LIKE ?
+                OR sz.name LIKE ? OR col.name LIKE ?"
+                . ($cleanVId > 0 ? " OR pv.id = ?" : "") . "
+            )";
+            $searchParams = [$like, $like, $like, $like, $like, $like, $like];
+            if ($cleanVId > 0) $searchParams[] = $cleanVId;
+        }
+
+        $sbVariants = Database::fetchAll(
+            "SELECT pv.id AS variant_id,
+                    COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                    pv.sku, pv.mrp, pv.selling_price,
+                    p.name AS product_name, p.code AS product_code,
+                    COALESCE(sz.name, 'STD') AS size_name,
+                    COALESCE(col.name, 'STD') AS color_name,
+                    COALESCE(SUM(sb.quantity), 0) AS available_qty
+             FROM stock_balances sb
+             JOIN product_variants pv ON pv.id = sb.variant_id
+             JOIN products p ON p.id = pv.product_id
+             LEFT JOIN sizes sz ON sz.id = pv.size_id
+             LEFT JOIN colors col ON col.id = pv.color_id
+             WHERE sb.stock_state = 'AVAILABLE' AND sb.quantity > 0{$sbConcernSql}{$searchSql}
+             GROUP BY pv.id
+             HAVING available_qty > 0
+             ORDER BY p.name ASC, pv.id ASC
+             LIMIT 25",
+            array_merge($sbParams, $searchParams)
+        );
+
+        $results = [];
+        $seenVarIds = [];
+        foreach ($sbVariants as $sv) {
+            $vId = (int)$sv['variant_id'];
+            $availQty = (int)floor((float)$sv['available_qty']);
+            if ($availQty <= 0) continue;
+            $seenVarIds[$vId] = true;
+
+            $qrRows = Database::fetchAll(
+                "SELECT qr_code FROM qr_generation_items
+                 WHERE variant_id = ? AND COALESCE(status, 'ACTIVE') <> 'DAMAGED'
+                 ORDER BY sequence_num ASC, id ASC",
+                [$vId]
+            );
+            $tags = [];
+            if ($matchedTagCode !== '' && $matchedQrVariantId === $vId) {
+                $tags[] = $matchedTagCode;
+            }
+            foreach ($qrRows as $qr) {
+                $cTag = trim((string)($qr['qr_code'] ?? ''));
+                $uTag = strtoupper($cTag);
+                if ($cTag !== '' && !isset($soldMap[$uTag]) && !isset($dmgMap[$uTag]) && !isset($dispMap[$uTag]) && !in_array($cTag, $tags, true)) {
+                    $tags[] = $cTag;
+                    if (count($tags) >= $availQty) break;
+                }
+            }
+
+            $results[] = [
+                'variant_id'    => $vId,
+                'qc_item_id'    => 0,
+                'variant_code'  => (string)$sv['variant_code'],
+                'product_name'  => (string)$sv['product_name'],
+                'sku'           => (string)($sv['sku'] ?: $sv['product_code']),
+                'size_name'     => (string)$sv['size_name'],
+                'color_name'    => (string)$sv['color_name'],
+                'available_qty' => $availQty,
+                'matched_tag'   => ($matchedQrVariantId === $vId ? $matchedTagCode : ''),
+                'available_tags'=> $tags,
+            ];
+        }
+
+        // 2. Also include passed QC items belonging to active concern if not already in stock_balances
+        $qcConcernSql = '';
+        $qcParams = [];
+        if ($cid > 0) {
+            $qcConcernSql = ($cid === 1)
+                ? " AND COALESCE(qb.concern_id, pp.concern_id, 1) = 1"
+                : " AND (qb.concern_id = ? OR (qb.concern_id IS NULL AND pp.concern_id = ?))";
+            if ($cid !== 1) {
+                $qcParams = [$cid, $cid];
+            }
+        }
+        $qcRows = Database::fetchAll(
+            "SELECT qi.id AS qc_item_id, qi.variant_id, qi.passed_qty,
+                    COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                    pv.sku, COALESCE(p.name, pp.name, 'Finished Product') AS product_name,
+                    p.code AS product_code,
+                    COALESCE(sz.name, qi.size_name, 'STD') AS size_name,
+                    COALESCE(col.name, qi.color_name, 'STD') AS color_name
+             FROM qc_items qi
+             JOIN qc_batches qb ON qb.id = qi.qc_batch_id
+             LEFT JOIN production_programs pp ON pp.id = qb.program_id
+             LEFT JOIN products p ON p.id = pp.product_id
+             JOIN product_variants pv ON pv.id = qi.variant_id
+             LEFT JOIN sizes sz ON sz.id = pv.size_id
+             LEFT JOIN colors col ON col.id = pv.color_id
+             WHERE qi.passed_qty > 0 AND qi.variant_id > 0{$qcConcernSql}{$searchSql}
+             ORDER BY qb.id DESC, qi.id DESC
+             LIMIT 25",
+            array_merge($qcParams, $searchParams)
+        );
+        foreach ($qcRows as $qr) {
+            $vId = (int)$qr['variant_id'];
+            if (isset($seenVarIds[$vId])) continue;
+            $seenVarIds[$vId] = true;
+            $results[] = [
+                'variant_id'    => $vId,
+                'qc_item_id'    => (int)$qr['qc_item_id'],
+                'variant_code'  => (string)$qr['variant_code'],
+                'product_name'  => (string)$qr['product_name'],
+                'sku'           => (string)($qr['sku'] ?: $qr['product_code']),
+                'size_name'     => (string)$qr['size_name'],
+                'color_name'    => (string)$qr['color_name'],
+                'available_qty' => (int)$qr['passed_qty'],
+                'matched_tag'   => ($matchedQrVariantId === $vId ? $matchedTagCode : ''),
+                'available_tags'=> ($matchedQrVariantId === $vId && $matchedTagCode !== '') ? [$matchedTagCode] : [],
+            ];
+        }
+
+        Response::jsonSuccess('Outward products loaded.', ['items' => array_slice($results, 0, 25)]);
+    }
+
     public function storeOutward(): void {
         if (!CSRF::validateRequest()) {
             Session::flash('error', 'Invalid security token. Please try again.');
@@ -20512,56 +20710,62 @@ class AllmodulesController {
             return;
         }
 
-        $billId = (int)($_POST['production_bill_id'] ?? 0);
-        if ($billId > 0) {
-            $rawDest = trim((string)($_POST['destination_warehouse_id'] ?? $_POST['warehouse_id'] ?? ''));
-            $warehouseId = 0;
-            if (str_starts_with($rawDest, 'CONCERN:')) {
-                $destCid = (int)substr($rawDest, 8);
-                if ($destCid > 0) {
-                    $whRow = Database::fetchOne("SELECT id FROM warehouses WHERE concern_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1", [$destCid]);
-                    if ($whRow) {
-                        $warehouseId = (int)$whRow['id'];
-                    } else {
-                        $cRow = Database::fetchOne("SELECT id, name, code FROM concerns WHERE id = ? AND is_active = 1", [$destCid]);
-                        if ($cRow) {
-                            $whCode = ($cRow['code'] ?: 'WH') . '-' . $destCid;
-                            Database::execute(
-                                "INSERT INTO warehouses (concern_id, name, code, is_active, created_at) VALUES (?, ?, ?, 1, NOW())",
-                                [$destCid, $cRow['name'] . ' Warehouse', $whCode]
-                            );
-                            $warehouseId = (int)Database::lastInsertId();
-                        }
+        $rawDest = trim((string)($_POST['destination_warehouse_id'] ?? $_POST['warehouse_id'] ?? ''));
+        $warehouseId = 0;
+        if (str_starts_with($rawDest, 'CONCERN:')) {
+            $destCid = (int)substr($rawDest, 8);
+            if ($destCid > 0) {
+                $whRow = Database::fetchOne("SELECT id FROM warehouses WHERE concern_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1", [$destCid]);
+                if ($whRow) {
+                    $warehouseId = (int)$whRow['id'];
+                } else {
+                    $cRow = Database::fetchOne("SELECT id, name, code FROM concerns WHERE id = ? AND is_active = 1", [$destCid]);
+                    if ($cRow) {
+                        $whCode = ($cRow['code'] ?: 'WH') . '-' . $destCid;
+                        Database::execute(
+                            "INSERT INTO warehouses (concern_id, name, code, is_active, created_at) VALUES (?, ?, ?, 1, NOW())",
+                            [$destCid, $cRow['name'] . ' Warehouse', $whCode]
+                        );
+                        $warehouseId = (int)Database::lastInsertId();
                     }
                 }
-            } else {
-                $warehouseId = (int)$rawDest;
             }
-            $vehicleNumber = trim($_POST['vehicle_number'] ?? '');
-            if ($warehouseId <= 0) {
-                Session::flash('error', 'Please select a Destination Warehouse / Concern before dispatching.');
-                Response::back();
-                return;
-            }
-            if ($vehicleNumber === '') {
-                Session::flash('error', 'Please enter Vehicle / Transport Number or Courier reference before dispatching.');
-                Response::back();
-                return;
-            }
+        } else {
+            $warehouseId = (int)$rawDest;
+        }
+
+        $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
+        if ($warehouseId <= 0) {
+            Session::flash('error', 'Please select a Destination Warehouse / Concern before dispatching.');
+            Response::back();
+            return;
+        }
+        if ($vehicleNumber === '') {
+            Session::flash('error', 'Please enter Vehicle / Transport Number or Courier reference before dispatching.');
+            Response::back();
+            return;
+        }
+
+        $outwardMeta = [
+            'concern_id'       => resolveSubmittedConcernId(),
+            'warehouse_id'     => $warehouseId,
+            'dispatch_date'    => !empty($_POST['dispatch_date']) ? $_POST['dispatch_date'] : date('Y-m-d H:i:s'),
+            'vehicle_number'   => $vehicleNumber,
+            'driver_name'      => trim((string)($_POST['driver_name'] ?? '')),
+            'driver_contact'   => trim((string)($_POST['driver_contact'] ?? '')),
+            'transporter_name' => trim((string)($_POST['transporter_name'] ?? '')),
+            'lr_number'        => trim((string)($_POST['lr_number'] ?? '')),
+            'total_boxes'      => max(1, (int)($_POST['total_boxes'] ?? 1)),
+            'notes'            => trim((string)($_POST['notes'] ?? '')),
+        ];
+
+        $userId = (int)(Session::userId() ?? Auth::id() ?? 0);
+        $outwardMode = strtolower(trim((string)($_POST['outward_mode'] ?? '')));
+        $billId = (int)($_POST['production_bill_id'] ?? 0);
+
+        if ($outwardMode !== 'direct' && $billId > 0) {
             try {
-                $userId = (int)(Session::userId() ?? Auth::id() ?? 0);
-                $outwardId = ProductionService::createOutwardFromBill($billId, [
-                    'concern_id'       => resolveSubmittedConcernId(),
-                    'warehouse_id'     => $warehouseId,
-                    'dispatch_date'    => !empty($_POST['dispatch_date']) ? $_POST['dispatch_date'] : date('Y-m-d H:i:s'),
-                    'vehicle_number'   => $vehicleNumber,
-                    'driver_name'      => trim($_POST['driver_name'] ?? ''),
-                    'driver_contact'   => trim($_POST['driver_contact'] ?? ''),
-                    'transporter_name' => trim($_POST['transporter_name'] ?? ''),
-                    'lr_number'        => trim($_POST['lr_number'] ?? ''),
-                    'total_boxes'      => max(1, (int)($_POST['total_boxes'] ?? 1)),
-                    'notes'            => trim($_POST['notes'] ?? ''),
-                ], $userId);
+                $outwardId = ProductionService::createOutwardFromBill($billId, $outwardMeta, $userId);
                 Session::flash('success', "Outward & Dispatch #{$outwardId} created successfully.");
                 Response::redirect(url('production/outward'));
             } catch (Exception $e) {
@@ -20571,8 +20775,21 @@ class AllmodulesController {
             return;
         }
 
-        Session::flash('error', 'Please select a Company Bill to outward.');
-        Response::back();
+        $submittedItems = !empty($_POST['items']) && is_array($_POST['items']) ? $_POST['items'] : [];
+        if (empty($submittedItems)) {
+            Session::flash('error', $outwardMode === 'bill' ? 'Please select a Company Bill to outward.' : 'Please add at least one product to outward.');
+            Response::back();
+            return;
+        }
+
+        try {
+            $outwardId = ProductionService::createDirectOutward($submittedItems, $outwardMeta, $userId);
+            Session::flash('success', "Direct Product Outward & Dispatch #{$outwardId} created successfully.");
+            Response::redirect(url('production/outward'));
+        } catch (Exception $e) {
+            Session::flash('error', $e->getMessage());
+            Response::back();
+        }
     }
 
     public function dispatchOutward(string $id): void {
@@ -20931,19 +21148,64 @@ class AllmodulesController {
                 $bIds[] = (int)$outward['production_batch_id'];
             }
 
+            if (!empty($bIds)) {
+                $chkPh = implode(',', array_fill(0, count($bIds), '?'));
+                $receivedBatch = Database::fetchOne("SELECT batch_number FROM production_batches WHERE id IN ($chkPh) AND status = 'RECEIVED' LIMIT 1", $bIds);
+                if ($receivedBatch) {
+                    Database::rollback();
+                    Session::flash('error', "Cannot delete Outward & Dispatch because batch {$receivedBatch['batch_number']} has already been received in Inward.");
+                    Response::redirect('production/outward');
+                    return;
+                }
+            }
+
+            // Restore any stock deducted directly by this outward dispatch
+            $deductedTxRows = Database::fetchAll(
+                "SELECT variant_id, location_type, location_id, ABS(quantity_change) AS qty
+                 FROM stock_transactions
+                 WHERE reference_type = 'production_outwards' AND reference_id = ? AND quantity_change < 0",
+                [$outwardId]
+            );
+            if (!empty($deductedTxRows)) {
+                require_once BASE_PATH . '/app/Services/StockService.php';
+                $delUid = (int)(Session::userId() ?? Auth::id() ?? 0) ?: null;
+                foreach ($deductedTxRows as $dtx) {
+                    $rQty = (float)($dtx['qty'] ?? 0);
+                    if ($rQty > 0 && !empty($dtx['variant_id'])) {
+                        StockService::increase(
+                            (int)$dtx['variant_id'],
+                            (string)$dtx['location_type'],
+                            (int)$dtx['location_id'],
+                            'AVAILABLE',
+                            $rQty,
+                            'OUTWARD_CANCEL',
+                            'production_outwards',
+                            $outwardId,
+                            $delUid,
+                            "Restored on delete of Direct Outward " . ($outward['outward_number'] ?? ('#' . $outwardId))
+                        );
+                    }
+                }
+            }
+
             // Clean up production_outward_batches
             Database::execute("DELETE FROM production_outward_batches WHERE production_outward_id = ?", [$outwardId]);
 
             // Delete outward record
             Database::execute("DELETE FROM production_outwards WHERE id = ?", [$outwardId]);
 
-            // If batches were internal bill-linked records, remove them so the bill can be re-outwarded
+            // Remove internal bill-linked or direct-outward batch records cleanly
             if (!empty($bIds)) {
                 $placeholders = implode(',', array_fill(0, count($bIds), '?'));
-                $billLinkedBatches = Database::fetchAll("SELECT id FROM production_batches WHERE id IN ($placeholders) AND production_bill_id IS NOT NULL", $bIds);
-                foreach ($billLinkedBatches as $blb) {
-                    Database::execute("DELETE FROM production_batch_items WHERE production_batch_id = ?", [(int)$blb['id']]);
-                    Database::execute("DELETE FROM production_batches WHERE id = ?", [(int)$blb['id']]);
+                $internalBatches = Database::fetchAll(
+                    "SELECT id FROM production_batches
+                     WHERE id IN ($placeholders)
+                       AND (production_bill_id IS NOT NULL OR notes LIKE 'Direct product outward%')",
+                    $bIds
+                );
+                foreach ($internalBatches as $ib) {
+                    Database::execute("DELETE FROM production_batch_items WHERE production_batch_id = ?", [(int)$ib['id']]);
+                    Database::execute("DELETE FROM production_batches WHERE id = ?", [(int)$ib['id']]);
                 }
             }
 

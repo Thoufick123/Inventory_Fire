@@ -16,7 +16,16 @@ class ProductionOutward {
                     COALESCE(po.production_bill_id, pb.production_bill_id) as production_bill_id,
                     p_bill.bill_number, p_bill.company_name,
                     pp.program_number,
-                    COALESCE(p.name, pp.name, (SELECT GROUP_CONCAT(DISTINCT pbi2.product_name SEPARATOR ', ') FROM production_bill_items pbi2 WHERE pbi2.bill_id = p_bill.id)) as product_name,
+                    COALESCE(
+                        p.name,
+                        pp.name,
+                        (SELECT GROUP_CONCAT(DISTINCT pbi2.product_name SEPARATOR ', ') FROM production_bill_items pbi2 WHERE pbi2.bill_id = p_bill.id),
+                        (SELECT GROUP_CONCAT(DISTINCT p_bat.name SEPARATOR ', ')
+                         FROM production_batch_items pbi_bat
+                         JOIN product_variants pv_bat ON pv_bat.id = pbi_bat.variant_id
+                         JOIN products p_bat ON p_bat.id = pv_bat.product_id
+                         WHERE pbi_bat.production_batch_id = pb.id)
+                    ) as product_name,
                     p.code as product_code,
                     COALESCE(w.id, pw.id) as warehouse_id,
                     COALESCE(w.name, pw.name) as warehouse_name,
@@ -71,7 +80,7 @@ class ProductionOutward {
                     pob.total_qty as outward_batch_qty, pob.box_count as outward_box_count
              FROM production_outward_batches pob
              JOIN production_batches pb ON pob.production_batch_id = pb.id
-             JOIN production_programs pp ON pb.program_id = pp.id
+             LEFT JOIN production_programs pp ON pb.program_id = pp.id
              LEFT JOIN products p ON pp.product_id = p.id
              LEFT JOIN warehouses w ON pb.destination_warehouse_id = w.id
              WHERE pob.production_outward_id = ?
@@ -87,7 +96,7 @@ class ProductionOutward {
                             w.name as warehouse_name, w.code as warehouse_code,
                             pb.total_qty as outward_batch_qty, pb.box_count as outward_box_count
                      FROM production_batches pb
-                     JOIN production_programs pp ON pb.program_id = pp.id
+                     LEFT JOIN production_programs pp ON pb.program_id = pp.id
                      LEFT JOIN products p ON pp.product_id = p.id
                      LEFT JOIN warehouses w ON pb.destination_warehouse_id = w.id
                      WHERE pb.id = ?",
@@ -136,7 +145,16 @@ class ProductionOutward {
                        COALESCE(po.production_bill_id, pb.production_bill_id) as production_bill_id,
                        p_bill.bill_number, p_bill.company_name,
                        pp.program_number,
-                       COALESCE(p.name, pp.name, (SELECT GROUP_CONCAT(DISTINCT pbi2.product_name SEPARATOR ', ') FROM production_bill_items pbi2 WHERE pbi2.bill_id = p_bill.id)) as product_name,
+                       COALESCE(
+                        p.name,
+                        pp.name,
+                        (SELECT GROUP_CONCAT(DISTINCT pbi2.product_name SEPARATOR ', ') FROM production_bill_items pbi2 WHERE pbi2.bill_id = p_bill.id),
+                        (SELECT GROUP_CONCAT(DISTINCT p_bat.name SEPARATOR ', ')
+                         FROM production_batch_items pbi_bat
+                         JOIN product_variants pv_bat ON pv_bat.id = pbi_bat.variant_id
+                         JOIN products p_bat ON p_bat.id = pv_bat.product_id
+                         WHERE pbi_bat.production_batch_id = pb.id)
+                    ) as product_name,
                        COALESCE(w.name, pw.name) as warehouse_name,
                        u.full_name as created_by_name,
                        c_con.name as concern_name, c_con.code as concern_code,

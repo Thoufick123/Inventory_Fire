@@ -3,10 +3,17 @@
         <h2 class="mb-1"><i class="bi bi-truck me-2 text-primary"></i>Production Outward &amp; Dispatch</h2>
         <span class="text-muted">Dispatch B2B Company billed products directly to destination warehouses with vehicle tracking</span>
     </div>
-    <?php if (!empty($pendingOutwardBills) && hasPermission('outward', 'create')): ?>
-        <button type="button" class="btn btn-primary shadow-sm" onclick="openDispatchModal(null)">
-            <i class="bi bi-plus-circle me-1"></i> New Dispatch Outward
-        </button>
+    <?php if (hasPermission('outward', 'create')): ?>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button type="button" class="btn btn-primary shadow-sm fw-semibold" onclick="openDispatchModal(null, 'direct')">
+                <i class="bi bi-plus-circle me-1"></i> Create Outward
+            </button>
+            <?php if (!empty($pendingOutwardBills)): ?>
+                <button type="button" class="btn btn-outline-primary shadow-sm fw-semibold" onclick="openDispatchModal(null, 'bill')">
+                    <i class="bi bi-receipt-cutoff me-1"></i> Outward Company Bill (<?= count($pendingOutwardBills) ?>)
+                </button>
+            <?php endif; ?>
+        </div>
     <?php endif; ?>
 </div>
 
@@ -180,6 +187,8 @@ $damageOutwards  = $damageOutwards ?? [];
                                         <?php if (!empty($o['company_name'])): ?>
                                             <small class="text-muted"><?= e($o['company_name']) ?></small>
                                         <?php endif; ?>
+                                    <?php elseif (!empty($o['is_direct_outward']) || str_starts_with((string)($o['notes'] ?? ''), 'Direct product outward')): ?>
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Direct Outward</span>
                                     <?php else: ?>
                                         <span class="text-muted">—</span>
                                     <?php endif; ?>
@@ -649,39 +658,97 @@ function openCdOutwardEditModal(btn) {
     </div>
 </div>
 
-<!-- Modal for Outward & Dispatch (Direct from Company Bill) -->
-<?php if (!empty($pendingOutwardBills)): ?>
+<!-- Modal for Outward & Dispatch (Direct Product Outward or from Company Bill) -->
+<?php if (hasPermission('outward', 'create')): ?>
 <div class="modal fade" id="newOutwardModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content shadow-lg border-0">
             <form method="POST" action="<?= url('production/outward/store') ?>" id="outwardDispatchForm">
                 <?= CSRF::field() ?>
+                <input type="hidden" name="outward_mode" id="outwardModeInput" value="<?= !empty($pendingOutwardBills) && !empty($preselectBillId) ? 'bill' : 'direct' ?>">
                 <div class="modal-header bg-dark text-white py-3">
-                    <h5 class="modal-title fw-bold"><i class="bi bi-truck me-2 text-primary"></i>Outward Dispatch &amp; Vehicle Details</h5>
+                    <h5 class="modal-title fw-bold"><i class="bi bi-truck me-2 text-primary"></i>Create Outward &amp; Vehicle Dispatch</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-4">
                     <?php $concernSelectColClass = 'mb-3'; $concernSelectId = 'adminConcernOutward'; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectId); ?>
-                    <!-- Dynamic Bill Summary Preview -->
+
+                    <!-- Outward Mode Selector -->
+                    <div class="mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2 p-2 bg-light border rounded-3">
+                        <span class="small fw-bold text-muted text-uppercase ps-1"><i class="bi bi-sliders me-1"></i>Outward Type:</span>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Outward Creation Mode">
+                            <input type="radio" class="btn-check" name="outward_mode_radio" id="outwardModeDirectRadio" value="direct" onchange="setOutwardMode('direct')">
+                            <label class="btn btn-outline-primary fw-semibold" for="outwardModeDirectRadio">
+                                <i class="bi bi-box-seam me-1"></i>Direct Products (No Bill)
+                            </label>
+                            <input type="radio" class="btn-check" name="outward_mode_radio" id="outwardModeBillRadio" value="bill" <?= empty($pendingOutwardBills) ? 'disabled' : '' ?> onchange="setOutwardMode('bill')">
+                            <label class="btn btn-outline-primary fw-semibold" for="outwardModeBillRadio">
+                                <i class="bi bi-receipt me-1"></i>From Company Bill (<?= count($pendingOutwardBills ?? []) ?>)
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Dynamic Summary Preview -->
                     <div class="mb-3 p-3 bg-light border rounded-3" id="modalBillPreview">
-                        <div class="small text-muted fw-semibold text-uppercase">Selected Company Bill for Outward</div>
-                        <div class="fw-bold text-dark fs-6" id="modalBillTitle">Select a bill below</div>
-                        <div class="small text-muted mt-1" id="modalBillDetails">-</div>
+                        <div class="small text-muted fw-semibold text-uppercase" id="modalPreviewLabel">Direct Product Outward Summary</div>
+                        <div class="fw-bold text-dark fs-6" id="modalBillTitle">Add products below to outward</div>
+                        <div class="small text-muted mt-1" id="modalBillDetails">No POS bill required — stock is deducted directly on dispatch.</div>
+                    </div>
+
+                    <!-- Direct Product Selection Panel -->
+                    <div id="directOutwardPanel" class="mb-3 p-3 border rounded-3 bg-white">
+                        <label class="form-label fw-semibold mb-2">
+                            <i class="bi bi-upc-scan me-1 text-primary"></i>Scan QR Tag, Variant Code, or Search Product <span class="text-danger">*</span>
+                        </label>
+                        <div class="position-relative mb-3">
+                            <div class="input-group">
+                                <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                <input type="text" id="directOutwardSearchInput" class="form-control" autocomplete="off" placeholder="Scan QR tag, enter Variant ID (e.g. V0009), or search product name...">
+                                <button type="button" class="btn btn-primary fw-semibold" id="directOutwardAddBtn" onclick="searchDirectOutwardProducts(true)">
+                                    <i class="bi bi-plus-lg me-1"></i>Find / Add
+                                </button>
+                            </div>
+                            <div id="directOutwardSearchResults" class="list-group position-absolute w-100 shadow-sm mt-1 d-none" style="z-index: 1060; max-height: 220px; overflow-y: auto;"></div>
+                        </div>
+
+                        <div class="table-responsive border rounded-2">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Product &amp; Variant</th>
+                                        <th class="text-center">Available</th>
+                                        <th class="text-center" style="width: 150px;">Outward Qty</th>
+                                        <th class="text-end" style="width: 60px;">Remove</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="directOutwardItemsBody">
+                                    <tr id="directOutwardEmptyRow">
+                                        <td colspan="4" class="text-center py-3 text-muted small">
+                                            <i class="bi bi-box-seam me-1"></i>Scan or search products above to add them to this outward.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
 
                     <div class="row g-3">
-                        <div class="col-md-6">
+                        <div class="col-md-6" id="billSelectCol">
                             <label class="form-label fw-semibold required">Company Bill <span class="text-danger">*</span></label>
-                            <select name="production_bill_id" id="modal_bill_id" class="form-select fw-medium" required onchange="updateModalBillSummary(this.value)">
-                                <?php foreach ($pendingOutwardBills as $pb): ?>
-                                    <option value="<?= (int)$pb['id'] ?>" <?= ((int)($preselectBillId ?? 0) === (int)$pb['id']) ? 'selected' : '' ?>>
-                                        <?= e($pb['bill_number']) ?> — <?= e($pb['company_name'] ?: 'Company') ?> (<?= number_format((int)$pb['total_qty']) ?> pcs)
-                                    </option>
-                                <?php endforeach; ?>
+                            <select name="production_bill_id" id="modal_bill_id" class="form-select fw-medium" onchange="updateModalBillSummary(this.value)">
+                                <?php if (empty($pendingOutwardBills)): ?>
+                                    <option value="">No pending Company Bills</option>
+                                <?php else: ?>
+                                    <?php foreach ($pendingOutwardBills as $pb): ?>
+                                        <option value="<?= (int)$pb['id'] ?>" <?= ((int)($preselectBillId ?? 0) === (int)$pb['id']) ? 'selected' : '' ?>>
+                                            <?= e($pb['bill_number']) ?> — <?= e($pb['company_name'] ?: 'Company') ?> (<?= number_format((int)$pb['total_qty']) ?> pcs)
+                                        </option>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
                             </select>
                         </div>
 
-                        <div class="col-md-6">
+                        <div class="col-md-6" id="destWarehouseCol">
                             <label class="form-label fw-semibold required">Destination Warehouse / Concern <span class="text-danger">*</span></label>
                             <select name="destination_warehouse_id" id="modal_warehouse_id" class="form-select fw-medium" required>
                                 <option value="">Select Destination...</option>
@@ -899,34 +966,262 @@ function openEditOutwardModal(outward) {
     }
 }
 window.pendingOutwardBillsData = <?= json_encode($pendingOutwardBills ?? []) ?>;
+const directOutwardCart = new Map();
+let directOutwardSearchTimer = null;
 
-function openDispatchModal(billData) {
+function setOutwardMode(mode) {
+    const hasBills = Array.isArray(window.pendingOutwardBillsData) && window.pendingOutwardBillsData.length > 0;
+    const resolvedMode = (mode === 'bill' && hasBills) ? 'bill' : 'direct';
+    const modeInput = document.getElementById('outwardModeInput');
+    const directRadio = document.getElementById('outwardModeDirectRadio');
+    const billRadio = document.getElementById('outwardModeBillRadio');
+    const directPanel = document.getElementById('directOutwardPanel');
+    const billCol = document.getElementById('billSelectCol');
+    const destCol = document.getElementById('destWarehouseCol');
+    const billSelect = document.getElementById('modal_bill_id');
+
+    if (modeInput) modeInput.value = resolvedMode;
+    if (directRadio) directRadio.checked = (resolvedMode === 'direct');
+    if (billRadio) billRadio.checked = (resolvedMode === 'bill');
+
+    if (directPanel) directPanel.classList.toggle('d-none', resolvedMode !== 'direct');
+    if (billCol) billCol.classList.toggle('d-none', resolvedMode !== 'bill');
+    if (destCol) {
+        destCol.classList.toggle('col-12', resolvedMode === 'direct');
+        destCol.classList.toggle('col-md-6', resolvedMode === 'bill');
+    }
+    if (billSelect) {
+        billSelect.disabled = (resolvedMode !== 'bill');
+        billSelect.required = (resolvedMode === 'bill');
+    }
+
+    if (resolvedMode === 'bill') {
+        if (billSelect && billSelect.value) updateModalBillSummary(billSelect.value);
+    } else {
+        updateDirectOutwardSummary();
+        searchDirectOutwardProducts(false);
+    }
+}
+
+function updateDirectOutwardSummary() {
+    const labelEl = document.getElementById('modalPreviewLabel');
+    const titleEl = document.getElementById('modalBillTitle');
+    const detailsEl = document.getElementById('modalBillDetails');
+    if (!titleEl || !detailsEl) return;
+
+    if (labelEl) labelEl.textContent = 'Direct Product Outward Summary';
+    let itemCount = 0;
+    let totalQty = 0;
+    const names = [];
+    directOutwardCart.forEach(item => {
+        itemCount++;
+        totalQty += Math.max(1, parseInt(item.quantity || 1, 10));
+        if (names.length < 3) names.push(`${item.product_name} (${item.variant_code})`);
+    });
+
+    if (itemCount === 0) {
+        titleEl.innerHTML = '<i class="bi bi-box-seam me-1 text-primary"></i> Add products below to outward';
+        detailsEl.textContent = 'No POS bill required — stock will be deducted directly from active concern on dispatch.';
+    } else {
+        titleEl.innerHTML = `<i class="bi bi-box-seam me-1 text-primary"></i> Direct Outward — ${itemCount} Product(s)`;
+        detailsEl.innerHTML = `<strong>Items:</strong> ${escapeHtml(names.join(', '))}${itemCount > 3 ? '...' : ''} &nbsp;|&nbsp; <strong>Total Qty:</strong> <span class="text-success fw-bold">${totalQty.toLocaleString()} pcs</span>`;
+    }
+}
+
+function renderDirectOutwardCart() {
+    const tbody = document.getElementById('directOutwardItemsBody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    if (directOutwardCart.size === 0) {
+        tbody.innerHTML = `<tr id="directOutwardEmptyRow"><td colspan="4" class="text-center py-3 text-muted small"><i class="bi bi-box-seam me-1"></i>Scan or search products above to add them to this outward.</td></tr>`;
+        updateDirectOutwardSummary();
+        return;
+    }
+
+    let idx = 0;
+    directOutwardCart.forEach((item, key) => {
+        const maxQty = Math.max(1, parseInt(item.available_qty || 1, 10));
+        const curQty = Math.min(maxQty, Math.max(1, parseInt(item.quantity || 1, 10)));
+        item.quantity = curQty;
+        const selectedTags = Array.isArray(item.available_tags) ? item.available_tags.slice(0, curQty) : [];
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>
+                <div class="fw-bold text-dark small">${escapeHtml(item.product_name || 'Product')}</div>
+                <div class="text-muted" style="font-size: 11px;">
+                    <span class="badge bg-primary-subtle text-primary border font-monospace">${escapeHtml(item.variant_code || ('V' + item.variant_id))}</span>
+                    ${escapeHtml(item.size_name || '')}${item.color_name ? ' · ' + escapeHtml(item.color_name) : ''}
+                </div>
+                <input type="hidden" name="items[${idx}][variant_id]" value="${parseInt(item.variant_id || 0, 10)}">
+                <input type="hidden" name="items[${idx}][qc_item_id]" value="${parseInt(item.qc_item_id || 0, 10)}">
+                <input type="hidden" name="items[${idx}][quantity]" value="${curQty}">
+                ${selectedTags.map(t => `<input type="hidden" name="items[${idx}][tags][]" value="${escapeHtml(t)}">`).join('')}
+            </td>
+            <td class="text-center">
+                <span class="badge bg-success-subtle text-success border">${maxQty} pcs</span>
+            </td>
+            <td class="text-center">
+                <div class="input-group input-group-sm mx-auto" style="max-width: 120px;">
+                    <button type="button" class="btn btn-outline-secondary" onclick="changeDirectOutwardQty('${key}', -1)">-</button>
+                    <input type="number" class="form-control text-center fw-bold" min="1" max="${maxQty}" value="${curQty}" onchange="setDirectOutwardQty('${key}', this.value)">
+                    <button type="button" class="btn btn-outline-secondary" onclick="changeDirectOutwardQty('${key}', 1)">+</button>
+                </div>
+            </td>
+            <td class="text-end">
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeDirectOutwardItem('${key}')" title="Remove"><i class="bi bi-trash3"></i></button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+        idx++;
+    });
+
+    updateDirectOutwardSummary();
+}
+
+function addDirectOutwardProduct(item) {
+    if (!item || !item.variant_id) return;
+    const key = `var_${item.variant_id}`;
+    const existing = directOutwardCart.get(key);
+    const maxQty = Math.max(1, parseInt(item.available_qty || 1, 10));
+    if (existing) {
+        if (existing.quantity < maxQty) {
+            existing.quantity++;
+        } else {
+            alert(`Maximum available stock (${maxQty} pcs) reached for ${item.product_name}.`);
+        }
+        if (item.matched_tag && Array.isArray(existing.available_tags) && !existing.available_tags.includes(item.matched_tag)) {
+            existing.available_tags.unshift(item.matched_tag);
+        }
+    } else {
+        directOutwardCart.set(key, {
+            ...item,
+            quantity: 1
+        });
+    }
+    renderDirectOutwardCart();
+}
+
+function changeDirectOutwardQty(key, delta) {
+    const item = directOutwardCart.get(key);
+    if (!item) return;
+    const maxQty = Math.max(1, parseInt(item.available_qty || 1, 10));
+    const nextQty = (parseInt(item.quantity || 1, 10)) + delta;
+    if (nextQty < 1) return;
+    if (nextQty > maxQty) {
+        alert(`Only ${maxQty} pcs available in stock.`);
+        return;
+    }
+    item.quantity = nextQty;
+    renderDirectOutwardCart();
+}
+
+function setDirectOutwardQty(key, val) {
+    const item = directOutwardCart.get(key);
+    if (!item) return;
+    const maxQty = Math.max(1, parseInt(item.available_qty || 1, 10));
+    const parsed = parseInt(val || '1', 10);
+    item.quantity = Number.isFinite(parsed) ? Math.min(maxQty, Math.max(1, parsed)) : 1;
+    renderDirectOutwardCart();
+}
+
+function removeDirectOutwardItem(key) {
+    directOutwardCart.delete(key);
+    renderDirectOutwardCart();
+}
+
+function searchDirectOutwardProducts(autoAddOnMatch = false) {
+    const input = document.getElementById('directOutwardSearchInput');
+    const resultsBox = document.getElementById('directOutwardSearchResults');
+    if (!input || !resultsBox) return;
+
+    const q = (input.value || '').trim();
+    fetch(`<?= url('api/allmodules/outward/products') ?>?q=${encodeURIComponent(q)}`)
+        .then(r => r.json())
+        .then(res => {
+            const items = (res && res.data && Array.isArray(res.data.items)) ? res.data.items : [];
+            if (autoAddOnMatch && q !== '' && items.length === 1) {
+                addDirectOutwardProduct(items[0]);
+                input.value = '';
+                resultsBox.classList.add('d-none');
+                resultsBox.innerHTML = '';
+                input.focus();
+                return;
+            }
+            if (!items.length) {
+                if (q !== '') {
+                    const msg = (res && res.data && res.data.message) ? res.data.message : `No available stock matching "${escapeHtml(q)}".`;
+                    resultsBox.innerHTML = `<div class="list-group-item small text-danger">${msg}</div>`;
+                    resultsBox.classList.remove('d-none');
+                } else {
+                    resultsBox.classList.add('d-none');
+                    resultsBox.innerHTML = '';
+                }
+                return;
+            }
+
+            resultsBox.innerHTML = '';
+            items.forEach(it => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'list-group-item list-group-item-action py-2 px-3 d-flex justify-content-between align-items-center';
+                btn.innerHTML = `
+                    <div>
+                        <strong class="text-dark small">${escapeHtml(it.product_name)}</strong>
+                        <span class="badge bg-dark font-monospace ms-1">${escapeHtml(it.variant_code)}</span>
+                        <span class="text-muted small ms-1">${escapeHtml(it.size_name || '')}${it.color_name ? ' · ' + escapeHtml(it.color_name) : ''}</span>
+                    </div>
+                    <span class="badge bg-success-subtle text-success border">${parseInt(it.available_qty || 0, 10)} pcs avail</span>
+                `;
+                btn.addEventListener('click', () => {
+                    addDirectOutwardProduct(it);
+                    input.value = '';
+                    resultsBox.classList.add('d-none');
+                    resultsBox.innerHTML = '';
+                    input.focus();
+                });
+                resultsBox.appendChild(btn);
+            });
+            resultsBox.classList.remove('d-none');
+        })
+        .catch(() => {});
+}
+
+function openDispatchModal(billData, preferredMode = null) {
     const modalEl = document.getElementById('newOutwardModal');
     if (!modalEl) return;
 
     const selectEl = document.getElementById('modal_bill_id');
     const vehicleInput = document.getElementById('vehicle_number');
+    const hasBills = Array.isArray(window.pendingOutwardBillsData) && window.pendingOutwardBillsData.length > 0;
+    const targetMode = preferredMode || ((billData && billData.id) ? 'bill' : (hasBills ? 'bill' : 'direct'));
 
-    if (billData && billData.id) {
-        if (selectEl) selectEl.value = billData.id;
-        updateModalBillSummary(billData.id);
-    } else if (selectEl && selectEl.value) {
-        updateModalBillSummary(selectEl.value);
+    if (billData && billData.id && selectEl) {
+        selectEl.value = billData.id;
     }
+
+    setOutwardMode(targetMode);
 
     const modal = new bootstrap.Modal(modalEl);
     modal.show();
 
     setTimeout(() => {
-        if (vehicleInput) vehicleInput.focus();
-    }, 400);
+        if (targetMode === 'direct') {
+            document.getElementById('directOutwardSearchInput')?.focus();
+        } else if (vehicleInput) {
+            vehicleInput.focus();
+        }
+    }, 350);
 }
 
 function updateModalBillSummary(billId) {
+    const labelEl = document.getElementById('modalPreviewLabel');
     const titleEl = document.getElementById('modalBillTitle');
     const detailsEl = document.getElementById('modalBillDetails');
     if (!titleEl || !detailsEl) return;
 
+    if (labelEl) labelEl.textContent = 'Selected Company Bill for Outward';
     const bill = window.pendingOutwardBillsData.find(b => b.id == billId);
     if (bill) {
         titleEl.innerHTML = `<i class="bi bi-receipt me-1 text-primary"></i> ${escapeHtml(bill.bill_number)} — ${escapeHtml(bill.company_name || 'Company')}`;
@@ -942,33 +1237,67 @@ function updateModalBillSummary(billId) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    const directSearchInput = document.getElementById('directOutwardSearchInput');
+    if (directSearchInput) {
+        directSearchInput.addEventListener('input', () => {
+            if (directOutwardSearchTimer) clearTimeout(directOutwardSearchTimer);
+            directOutwardSearchTimer = setTimeout(() => searchDirectOutwardProducts(false), 200);
+        });
+        directSearchInput.addEventListener('focus', () => {
+            searchDirectOutwardProducts(false);
+        });
+        directSearchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                searchDirectOutwardProducts(true);
+            }
+        });
+    }
+    document.addEventListener('click', (e) => {
+        const box = document.getElementById('directOutwardSearchResults');
+        const inp = document.getElementById('directOutwardSearchInput');
+        if (box && !box.contains(e.target) && e.target !== inp) {
+            box.classList.add('d-none');
+        }
+    });
+
     // Auto-open modal if bill_id is in query string
     const urlParams = new URLSearchParams(window.location.search);
     const preselectBillId = urlParams.get('bill_id') || <?= (int)($preselectBillId ?? 0) ?>;
     if (preselectBillId && window.pendingOutwardBillsData && window.pendingOutwardBillsData.length) {
         const found = window.pendingOutwardBillsData.find(b => b.id == preselectBillId);
         if (found) {
-            openDispatchModal(found);
+            openDispatchModal(found, 'bill');
         }
     }
 
     const form = document.getElementById('outwardDispatchForm');
     if (form) {
         form.addEventListener('submit', function(e) {
+            const currentMode = document.getElementById('outwardModeInput')?.value || 'direct';
             const billSelect = document.getElementById('modal_bill_id');
             const whSelect = document.getElementById('modal_warehouse_id');
             const vehicleInput = document.getElementById('vehicle_number');
 
-            if (!billSelect || !billSelect.value) {
-                e.preventDefault();
-                alert('Please select a Company Bill to outward.');
-                if (billSelect) billSelect.focus();
-                return false;
+            if (currentMode === 'bill') {
+                if (!billSelect || !billSelect.value) {
+                    e.preventDefault();
+                    alert('Please select a Company Bill to outward.');
+                    if (billSelect) billSelect.focus();
+                    return false;
+                }
+            } else {
+                if (directOutwardCart.size === 0) {
+                    e.preventDefault();
+                    alert('Please add at least one product to outward.');
+                    document.getElementById('directOutwardSearchInput')?.focus();
+                    return false;
+                }
             }
 
             if (!whSelect || !whSelect.value) {
                 e.preventDefault();
-                alert('Please select a Destination Warehouse.');
+                alert('Please select a Destination Warehouse / Concern.');
                 if (whSelect) whSelect.focus();
                 return false;
             }

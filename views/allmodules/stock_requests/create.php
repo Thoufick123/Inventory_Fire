@@ -8,7 +8,7 @@
             <h4 class="fw-bold text-dark mb-1">
                 <i class="bi bi-arrow-left-right text-primary me-2"></i>Create New Stock Requirement
             </h4>
-            <span class="text-muted small">Submit an inter-concern / inter-module requisition: ask required product counts from another concern or facility. The Send Area will receive the request and dispatch the stock.</span>
+            
         </div>
         <div class="d-flex gap-2">
             <a href="<?= url('production/stock-requests') ?>" class="btn btn-outline-secondary btn-sm fw-semibold shadow-sm">

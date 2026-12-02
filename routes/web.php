@@ -608,6 +608,7 @@ class Router {
         $this->post('allmodules/batches/update/{id}', 'AllmodulesController', 'updateBatch', ['AuthMiddleware', ['PermissionMiddleware', 'batches', 'edit']]);
         $this->post('allmodules/batches/delete/{id}', 'AllmodulesController', 'deleteBatch', ['AuthMiddleware', ['PermissionMiddleware', 'batches', 'delete']]);
         $this->get('allmodules/outward', 'AllmodulesController', 'outwardList', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'view']]);
+        $this->get('api/allmodules/outward/products', 'AllmodulesController', 'ajaxLookupOutwardProducts', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'view']]);
         $this->post('allmodules/outward/store', 'AllmodulesController', 'storeOutward', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'create']]);
         $this->post('allmodules/outward/dispatch/{id}', 'AllmodulesController', 'dispatchOutward', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'create']]);
         $this->get('allmodules/outward/view-ajax/{id}', 'AllmodulesController', 'outwardDetailsAjax', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'view']]);
