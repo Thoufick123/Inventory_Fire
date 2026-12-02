@@ -813,10 +813,11 @@ class AdminController {
             'concerns'            => $concerns,
             'staffConcerns'       => [$curConcernId],
             'defaultConcernId'    => $curConcernId,
-            'hierarchicalModules' => Role::getHierarchicalPermissions(),
-            'rolePermissionsMap'  => Role::getAllRolePermissionsMap(),
-            'staffPermissions'    => [],
-            'sidebarItems'        => SidebarMenu::allModuleItems(),
+            'hierarchicalModules'      => Role::getHierarchicalPermissions(),
+            'rolePermissionsMap'       => Role::getAllRolePermissionsMap(),
+            'staffPermissions'         => [],
+            'staffPermissionsByConcern'=> [],
+            'sidebarItems'             => SidebarMenu::allModuleItems(),
             'savedSidebarOrder'   => SidebarMenu::getOrderForUser(null),
             'savedSidebarOrderMap'=> [],
             'staff'               => null,
@@ -911,8 +912,23 @@ class AdminController {
 
             $id = User::create($_POST);
 
-            // Save explicitly checked custom permissions for this staff member
-            if (isset($_POST['permissions'])) {
+            // Save explicitly checked custom permissions (concern-scoped + union fallback)
+            if (!empty($_POST['concern_permissions_json'])) {
+                $decodedMap = json_decode((string)$_POST['concern_permissions_json'], true);
+                if (is_array($decodedMap)) {
+                    $concernPermMap = [];
+                    foreach ($assignedConcerns as $cidVal) {
+                        $cInt = (int)$cidVal;
+                        $cidPerms = $decodedMap[(string)$cInt] ?? $decodedMap[$cInt] ?? null;
+                        if (is_array($cidPerms)) {
+                            $concernPermMap[$cInt] = array_values(array_filter(array_map('intval', $cidPerms)));
+                        }
+                    }
+                    if (!empty($concernPermMap)) {
+                        User::saveConcernPermissionsMap($id, $concernPermMap);
+                    }
+                }
+            } elseif (isset($_POST['permissions'])) {
                 $rawPerms = is_array($_POST['permissions']) ? array_filter($_POST['permissions']) : [];
                 User::savePermissions($id, $rawPerms);
             }
@@ -1054,10 +1070,11 @@ class AdminController {
             'concerns'            => $concerns,
             'staffConcerns'       => $staffConcerns,
             'defaultConcernId'    => $defaultConcernId,
-            'hierarchicalModules' => Role::getHierarchicalPermissions(),
-            'rolePermissionsMap'  => Role::getAllRolePermissionsMap(),
-            'staffPermissions'    => User::getPermissionIds($staffId),
-            'sidebarItems'        => SidebarMenu::allModuleItems(),
+            'hierarchicalModules'      => Role::getHierarchicalPermissions(),
+            'rolePermissionsMap'       => Role::getAllRolePermissionsMap(),
+            'staffPermissions'         => User::getPermissionIds($staffId),
+            'staffPermissionsByConcern'=> User::getPermissionMapByConcern($staffId),
+            'sidebarItems'             => SidebarMenu::allModuleItems(),
             'savedSidebarOrder'   => SidebarMenu::getOrderForUser($staffId),
             'savedSidebarOrderMap'=> SidebarMenu::getOrderMapForUser($staffId),
             'staff'               => $staff,
@@ -1163,8 +1180,24 @@ class AdminController {
             $newSnapshot = $this->prepareStaffSnapshot($_POST, $oldStaff);
             User::update($staffId, $_POST);
 
-            // Sync explicitly checked custom permissions for this staff member
-            if (isset($_POST['permissions'])) {
+            // Sync explicitly checked custom permissions (concern-scoped + union fallback)
+            if (!empty($_POST['concern_permissions_json'])) {
+                $decodedMap = json_decode((string)$_POST['concern_permissions_json'], true);
+                if (is_array($decodedMap)) {
+                    $concernPermMap = [];
+                    $targetConcernList = isset($assignedConcerns) ? $assignedConcerns : User::getConcernIds($staffId);
+                    foreach ($targetConcernList as $cidVal) {
+                        $cInt = (int)$cidVal;
+                        $cidPerms = $decodedMap[(string)$cInt] ?? $decodedMap[$cInt] ?? null;
+                        if (is_array($cidPerms)) {
+                            $concernPermMap[$cInt] = array_values(array_filter(array_map('intval', $cidPerms)));
+                        }
+                    }
+                    if (!empty($concernPermMap)) {
+                        User::saveConcernPermissionsMap($staffId, $concernPermMap);
+                    }
+                }
+            } elseif (isset($_POST['permissions'])) {
                 $rawPerms = is_array($_POST['permissions']) ? array_filter($_POST['permissions']) : [];
                 User::savePermissions($staffId, $rawPerms);
             }

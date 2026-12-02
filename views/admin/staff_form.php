@@ -320,6 +320,23 @@ foreach ($hierarchicalModules as $m) {
                         </div>
                     </div>
 
+                    <!-- Concern-Based Access Tabs (Per Authorized Concern) -->
+                    <input type="hidden" name="concern_permissions_json" id="concernPermissionsJsonInput" value="">
+                    <div class="px-3 px-md-4 py-2.5 bg-light bg-opacity-75 border-top border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2" id="permConcernTabsBar">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="small fw-semibold text-muted"><i class="bi bi-buildings me-1 text-primary"></i>Concern Access:</span>
+                            <ul class="nav nav-pills gap-1.5 flex-wrap" id="permConcernTabs"></ul>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2.5 fw-semibold d-none" id="btnCopyPermsToAllConcerns" title="Copy current concern permissions to all other selected concerns">
+                                <i class="bi bi-files me-1"></i>Apply to All Selected Concerns
+                            </button>
+                        </div>
+                    </div>
+                    <div class="alert alert-warning rounded-0 border-0 border-bottom mb-0 py-2 px-4 small d-none" id="permNoConcernAlert">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>Select at least one Authorized Concern above to configure concern-based staff permissions.
+                    </div>
+
                     <div class="card-body p-0">
                         <div class="d-flex flex-column gap-3 p-3 p-md-4" id="permModulesWrapper">
                             <?php foreach ($hierarchicalModules as $modKey => $module): ?>
@@ -558,6 +575,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // =========================================================================
     const rolePermissionsMap = <?= json_encode($rolePermissionsMap, JSON_UNESCAPED_UNICODE) ?>;
     const initialStaffPerms = <?= json_encode($staffPermissions, JSON_UNESCAPED_UNICODE) ?>;
+    const savedStaffPermsByConcern = <?= json_encode($staffPermissionsByConcern ?? [], JSON_UNESCAPED_UNICODE) ?>;
     const isEditMode = <?= $isEdit ? 'true' : 'false' ?>;
 
     const permModuleBlocks = document.querySelectorAll('.perm-module-block');
@@ -567,6 +585,24 @@ document.addEventListener('DOMContentLoaded', function () {
     const permSyncBadge = document.getElementById('permSyncBadge');
     const permModuleFilter = document.getElementById('permModuleFilter');
     const btnResetToRole = document.getElementById('btnResetToRole');
+    const permConcernTabsBar = document.getElementById('permConcernTabsBar');
+    const permConcernTabs = document.getElementById('permConcernTabs');
+    const permNoConcernAlert = document.getElementById('permNoConcernAlert');
+    const concernPermissionsJsonInput = document.getElementById('concernPermissionsJsonInput');
+    const btnCopyPermsToAllConcerns = document.getElementById('btnCopyPermsToAllConcerns');
+
+    const concernPermsMap = {};
+    let activePermConcernId = null;
+
+    if (savedStaffPermsByConcern && typeof savedStaffPermsByConcern === 'object' && savedStaffPermsByConcern.by_concern) {
+        const overridden = Array.isArray(savedStaffPermsByConcern.overridden_concerns)
+            ? savedStaffPermsByConcern.overridden_concerns.map(String)
+            : Object.keys(savedStaffPermsByConcern.by_concern);
+        overridden.forEach(cidKey => {
+            const list = savedStaffPermsByConcern.by_concern[cidKey];
+            concernPermsMap[String(cidKey)] = Array.isArray(list) ? list.map(Number).filter(n => n > 0) : [];
+        });
+    }
 
     const toggleBtn = document.getElementById('togglePassword');
     const pwdInput = document.getElementById('password');
@@ -764,7 +800,178 @@ document.addEventListener('DOMContentLoaded', function () {
                 modSwitch.checked = allChecked;
             }
         });
+
+        captureCurrentPermCheckboxesToMap();
+        updatePermConcernTabBadges();
     }
+
+    function getCheckedPermissionConcerns() {
+        const list = [];
+        document.querySelectorAll('.concern-checkbox:checked').forEach(cb => {
+            const cid = String(cb.value);
+            const code = cb.getAttribute('data-concern-code') || '';
+            const name = cb.getAttribute('data-concern-name') || ('Concern #' + cid);
+            list.push({ id: cid, code: code, name: name });
+        });
+        return list;
+    }
+
+    function getDefaultSeedPermsForNewConcern() {
+        const rid = roleSelect ? roleSelect.value : '';
+        if (rid && rolePermissionsMap[rid]) {
+            return (rolePermissionsMap[rid] || []).map(Number);
+        }
+        return Array.isArray(initialStaffPerms) ? initialStaffPerms.map(Number) : [];
+    }
+
+    function ensureConcernPermsInitialized(cid) {
+        const key = String(cid);
+        if (!Array.isArray(concernPermsMap[key])) {
+            if (isEditMode && Array.isArray(initialStaffPerms) && initialStaffPerms.length > 0) {
+                concernPermsMap[key] = initialStaffPerms.map(Number);
+            } else {
+                concernPermsMap[key] = getDefaultSeedPermsForNewConcern().slice();
+            }
+        }
+        return concernPermsMap[key];
+    }
+
+    function serializeConcernPermsMap() {
+        if (!concernPermissionsJsonInput) return;
+        const checked = getCheckedPermissionConcerns();
+        const payload = {};
+        checked.forEach(c => {
+            payload[c.id] = ensureConcernPermsInitialized(c.id);
+        });
+        concernPermissionsJsonInput.value = JSON.stringify(payload);
+    }
+
+    function captureCurrentPermCheckboxesToMap() {
+        if (!activePermConcernId) {
+            serializeConcernPermsMap();
+            return;
+        }
+        const checkedIds = [];
+        allPermCheckboxes.forEach(cb => {
+            if (cb.checked && !cb.disabled) {
+                const val = parseInt(cb.value, 10);
+                if (val > 0) checkedIds.push(val);
+            }
+        });
+        concernPermsMap[String(activePermConcernId)] = checkedIds;
+        serializeConcernPermsMap();
+    }
+
+    function loadConcernPermsIntoCheckboxes(cid) {
+        const allowedSet = new Set(ensureConcernPermsInitialized(cid).map(Number));
+        allPermCheckboxes.forEach(cb => {
+            cb.checked = allowedSet.has(Number(cb.value));
+        });
+        updateActiveCounterAndSwitches();
+    }
+
+    function updatePermConcernTabBadges() {
+        if (!permConcernTabs) return;
+        permConcernTabs.querySelectorAll('.perm-concern-tab-btn').forEach(btn => {
+            const cid = btn.getAttribute('data-cid');
+            const badge = btn.querySelector('.perm-concern-cnt-badge');
+            if (cid && badge) {
+                const cnt = Array.isArray(concernPermsMap[cid]) ? concernPermsMap[cid].length : 0;
+                badge.textContent = String(cnt);
+            }
+        });
+    }
+
+    window.refreshPermissionConcernTabs = function() {
+        if (!permConcernTabs) return;
+        if (activePermConcernId) {
+            captureCurrentPermCheckboxesToMap();
+        }
+        const checked = getCheckedPermissionConcerns();
+        permConcernTabs.innerHTML = '';
+
+        if (checked.length === 0) {
+            activePermConcernId = null;
+            if (permConcernTabsBar) permConcernTabsBar.classList.add('d-none');
+            if (permNoConcernAlert) permNoConcernAlert.classList.remove('d-none');
+            if (btnCopyPermsToAllConcerns) btnCopyPermsToAllConcerns.classList.add('d-none');
+            serializeConcernPermsMap();
+            return;
+        }
+
+        if (permConcernTabsBar) permConcernTabsBar.classList.remove('d-none');
+        if (permNoConcernAlert) permNoConcernAlert.classList.add('d-none');
+        if (btnCopyPermsToAllConcerns) {
+            btnCopyPermsToAllConcerns.classList.toggle('d-none', checked.length <= 1);
+        }
+
+        const prevActive = activePermConcernId;
+        if (!activePermConcernId || !checked.some(c => c.id === activePermConcernId)) {
+            activePermConcernId = checked[0].id;
+        }
+
+        checked.forEach(c => {
+            const permsArr = ensureConcernPermsInitialized(c.id);
+            const isActive = (c.id === activePermConcernId);
+            const li = document.createElement('li');
+            li.className = 'nav-item';
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.setAttribute('data-cid', c.id);
+            btn.className = 'nav-link btn-sm py-1.5 px-3 text-nowrap d-inline-flex align-items-center gap-1.5 perm-concern-tab-btn '
+                + (isActive ? 'active fw-semibold shadow-xs' : 'bg-white border text-dark');
+
+            const labelSpan = document.createElement('span');
+            labelSpan.textContent = c.code ? `${c.code} - ${c.name}` : c.name;
+
+            const cntBadge = document.createElement('span');
+            cntBadge.className = 'badge rounded-pill perm-concern-cnt-badge '
+                + (isActive ? 'bg-white text-primary' : 'bg-primary-subtle text-primary');
+            cntBadge.style.fontSize = '10.5px';
+            cntBadge.textContent = String(permsArr.length);
+
+            btn.append(labelSpan, cntBadge);
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                if (activePermConcernId === c.id) return;
+                captureCurrentPermCheckboxesToMap();
+                activePermConcernId = c.id;
+                loadConcernPermsIntoCheckboxes(c.id);
+                window.refreshPermissionConcernTabs();
+                if (typeof window.refreshSidebarConcernTabs === 'function') {
+                    window.refreshSidebarConcernTabs();
+                }
+            });
+
+            li.appendChild(btn);
+            permConcernTabs.appendChild(li);
+        });
+
+        if (prevActive !== activePermConcernId) {
+            loadConcernPermsIntoCheckboxes(activePermConcernId);
+        } else {
+            serializeConcernPermsMap();
+        }
+    };
+
+    btnCopyPermsToAllConcerns?.addEventListener('click', function () {
+        captureCurrentPermCheckboxesToMap();
+        const activePerms = (activePermConcernId && Array.isArray(concernPermsMap[activePermConcernId]))
+            ? concernPermsMap[activePermConcernId].slice()
+            : [];
+        getCheckedPermissionConcerns().forEach(c => {
+            concernPermsMap[c.id] = activePerms.slice();
+        });
+        serializeConcernPermsMap();
+        updatePermConcernTabBadges();
+        if (typeof window.refreshSidebarOrderUI === 'function') {
+            window.refreshSidebarOrderUI();
+        }
+        const origHtml = this.innerHTML;
+        this.innerHTML = '<i class="bi bi-check2-circle text-success me-1"></i>Applied to All Concerns';
+        setTimeout(() => { this.innerHTML = origHtml; }, 1400);
+    });
 
     function applyRolePermissions(roleId, isManualOverride = false) {
         const roleOption = roleSelect ? roleSelect.options[roleSelect.selectedIndex] : null;
@@ -787,6 +994,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         const allowedPids = (rolePermissionsMap[roleId] || []).map(Number);
+        getCheckedPermissionConcerns().forEach(c => {
+            concernPermsMap[c.id] = allowedPids.slice();
+        });
         allPermCheckboxes.forEach(cb => {
             cb.checked = allowedPids.includes(Number(cb.value));
         });
@@ -797,6 +1007,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         updateActiveCounterAndSwitches();
+        if (typeof window.refreshPermissionConcernTabs === 'function') {
+            window.refreshPermissionConcernTabs();
+        }
     }
 
     function applyRoleConcerns(roleOption) {
@@ -966,6 +1179,8 @@ document.addEventListener('DOMContentLoaded', function () {
             alert('⚠️ Concern Assignment Required:\n\nPlease select at least one authorized Business Concern for this staff member.');
             return false;
         }
+        captureCurrentPermCheckboxesToMap();
+        serializeConcernPermsMap();
     });
 
     // =========================================================================
@@ -1009,6 +1224,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const activeCid = checkedIds.includes(preferredVal) ? preferredVal : (checkedIds[0] || '');
         hiddenInput.value = activeCid;
 
+        if (typeof window.refreshPermissionConcernTabs === 'function') {
+            window.refreshPermissionConcernTabs();
+        }
         if (typeof window.refreshSidebarConcernTabs === 'function') {
             window.refreshSidebarConcernTabs();
         }
@@ -1023,8 +1241,15 @@ document.addEventListener('DOMContentLoaded', function () {
     syncRoleAndDepartment(false);
 
     if (isEditMode) {
-        // In edit mode: if staff has custom permissions or role permissions
-        updateActiveCounterAndSwitches();
+        // In edit mode: load active concern permissions if concern-scoped map exists
+        if (typeof window.refreshPermissionConcernTabs === 'function') {
+            window.refreshPermissionConcernTabs();
+        }
+        if (activePermConcernId && concernPermsMap[String(activePermConcernId)]) {
+            loadConcernPermsIntoCheckboxes(activePermConcernId);
+        } else {
+            updateActiveCounterAndSwitches();
+        }
         const roleOption = roleSelect ? roleSelect.options[roleSelect.selectedIndex] : null;
         const roleName = roleOption && roleOption.value ? roleOption.getAttribute('data-name') : 'Assigned Role';
         const roleId = roleSelect ? roleSelect.value : '';
@@ -1121,11 +1346,18 @@ document.addEventListener('DOMContentLoaded', function () {
         sidebarOrderInput.value = JSON.stringify(payload);
     }
 
-    function getAllocatedViewSubmodules() {
+    function getAllocatedViewSubmodules(targetConcernId = null) {
         const allocated = new Set();
-        document.querySelectorAll('.perm-checkbox[data-action="view"]:checked, .perm-checkbox[data-submodule="outward"][data-action="create"]:checked').forEach(cb => {
-            const sub = cb.getAttribute('data-submodule');
-            if (sub) allocated.add(sub);
+        const cidKey = targetConcernId ? String(targetConcernId) : (activeSidebarConcernId ? String(activeSidebarConcernId) : null);
+        const concernPermSet = (cidKey && Array.isArray(concernPermsMap[cidKey]))
+            ? new Set(concernPermsMap[cidKey].map(Number))
+            : null;
+        document.querySelectorAll('.perm-checkbox[data-action="view"], .perm-checkbox[data-submodule="outward"][data-action="create"]').forEach(cb => {
+            const isChecked = concernPermSet ? concernPermSet.has(Number(cb.value)) : cb.checked;
+            if (isChecked) {
+                const sub = cb.getAttribute('data-submodule');
+                if (sub) allocated.add(sub);
+            }
         });
         return allocated;
     }

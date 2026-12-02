@@ -485,7 +485,7 @@ function getConcernStaffPermissions(int $concernId): ?array {
     $merged = [];
     if (class_exists('User')) {
         foreach ($staffRows as $row) {
-            $perms = User::getPermissions((int)$row['id']);
+            $perms = User::getPermissions((int)$row['id'], $concernId);
             if (!empty($perms)) {
                 $merged = array_merge($merged, $perms);
             }
@@ -534,20 +534,22 @@ function hasPermission(string $module, ?string $action = null): bool {
         }
         $userPermissions = $concernStaffPerms;
     } else {
-        // Cache permissions for the current request to ensure instant updates from DB
-        static $cachedUserId = null;
+        // Cache permissions for the current request per user + active concern
+        static $cachedKey = null;
         static $cachedUserPerms = null;
 
         $currentUserId = (int)($user['id'] ?? 0);
-        if ($cachedUserId !== $currentUserId || $cachedUserPerms === null) {
-            $cachedUserId = $currentUserId;
+        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $cacheKey = $currentUserId . ':' . ($activeCid ?? '0');
+        if ($cachedKey !== $cacheKey || $cachedUserPerms === null) {
+            $cachedKey = $cacheKey;
             if (!class_exists('User')) {
                 $userModelPath = (defined('BASE_PATH') ? BASE_PATH : dirname(__DIR__, 2)) . '/app/Models/User.php';
                 if (file_exists($userModelPath)) {
                     require_once $userModelPath;
                 }
             }
-            $cachedUserPerms = class_exists('User') ? User::getPermissions($currentUserId) : (Session::get('permissions') ?? []);
+            $cachedUserPerms = class_exists('User') ? User::getPermissions($currentUserId, $activeCid ? (int)$activeCid : null) : (Session::get('permissions') ?? []);
             Session::set('permissions', $cachedUserPerms);
         }
         $userPermissions = $cachedUserPerms;

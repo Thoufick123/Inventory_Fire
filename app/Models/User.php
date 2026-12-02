@@ -112,6 +112,18 @@ class User {
             Database::execute("CREATE TABLE IF NOT EXISTS user_permission_overrides (
                 user_id INT UNSIGNED NOT NULL PRIMARY KEY
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            Database::execute("CREATE TABLE IF NOT EXISTS user_concern_permissions (
+                user_id INT UNSIGNED NOT NULL,
+                concern_id INT NOT NULL,
+                permission_id INT UNSIGNED NOT NULL,
+                PRIMARY KEY (user_id, concern_id, permission_id),
+                INDEX idx_ucp_user_concern (user_id, concern_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            Database::execute("CREATE TABLE IF NOT EXISTS user_concern_permission_overrides (
+                user_id INT UNSIGNED NOT NULL,
+                concern_id INT NOT NULL,
+                PRIMARY KEY (user_id, concern_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
             // Ensure core transactional tables have concern_id for Multi-Concern scoping
             $partitionTables = [
@@ -380,7 +392,7 @@ class User {
     }
 
     /**
-     * Save user-specific permissions.
+     * Save user-specific permissions (global/union fallback).
      */
     public static function savePermissions(int $userId, array $permissionIds): void {
         self::ensureSchema();
@@ -390,6 +402,97 @@ class User {
             Database::execute("INSERT IGNORE INTO user_permissions (user_id, permission_id) VALUES (?, ?)", [$userId, $pid]);
         }
         Database::execute("INSERT IGNORE INTO user_permission_overrides (user_id) VALUES (?)", [$userId]);
+    }
+
+    /**
+     * Save concern-scoped permissions for a staff member ([concern_id => permission_id[]]).
+     */
+    public static function saveConcernPermissionsMap(int $userId, array $concernPermMap): void {
+        self::ensureSchema();
+        Database::execute("DELETE FROM user_concern_permissions WHERE user_id = ?", [$userId]);
+        Database::execute("DELETE FROM user_concern_permission_overrides WHERE user_id = ?", [$userId]);
+
+        $unionIds = [];
+        foreach ($concernPermMap as $cid => $permIds) {
+            $concernId = (int)$cid;
+            if ($concernId <= 0) {
+                continue;
+            }
+            $cleanIds = Role::filterCrudPermissionIds(is_array($permIds) ? $permIds : []);
+            Database::execute(
+                "INSERT IGNORE INTO user_concern_permission_overrides (user_id, concern_id) VALUES (?, ?)",
+                [$userId, $concernId]
+            );
+            foreach ($cleanIds as $pid) {
+                Database::execute(
+                    "INSERT IGNORE INTO user_concern_permissions (user_id, concern_id, permission_id) VALUES (?, ?, ?)",
+                    [$userId, $concernId, $pid]
+                );
+                $unionIds[$pid] = true;
+            }
+        }
+
+        // Keep legacy user_permissions in sync with the union of assigned concern permissions
+        self::savePermissions($userId, array_keys($unionIds));
+    }
+
+    /**
+     * Load concern-scoped permission map for editing a staff member.
+     */
+    public static function getPermissionMapByConcern(int $userId): array {
+        self::ensureSchema();
+        $overrides = Database::fetchAll(
+            "SELECT concern_id FROM user_concern_permission_overrides WHERE user_id = ?",
+            [$userId]
+        ) ?: [];
+        $overriddenConcerns = array_values(array_unique(array_map(
+            static fn(array $r): int => (int)$r['concern_id'],
+            $overrides
+        )));
+
+        $rows = Database::fetchAll(
+            "SELECT concern_id, permission_id FROM user_concern_permissions WHERE user_id = ?",
+            [$userId]
+        ) ?: [];
+        $byConcern = [];
+        foreach ($overriddenConcerns as $cid) {
+            $byConcern[$cid] = [];
+        }
+        foreach ($rows as $row) {
+            $cid = (int)$row['concern_id'];
+            $pid = (int)$row['permission_id'];
+            if ($cid > 0 && $pid > 0) {
+                $byConcern[$cid][] = $pid;
+            }
+        }
+        foreach ($byConcern as $cid => $pids) {
+            $byConcern[$cid] = Role::filterCrudPermissionIds($pids);
+        }
+
+        return [
+            'by_concern'          => $byConcern,
+            'overridden_concerns' => $overriddenConcerns,
+        ];
+    }
+
+    /**
+     * Check if user has an explicit per-concern permission override.
+     */
+    public static function hasConcernPermissionOverride(int $userId, int $concernId): bool {
+        if ($concernId <= 0) {
+            return false;
+        }
+        $hasOverride = (bool)Database::fetchOne(
+            "SELECT user_id FROM user_concern_permission_overrides WHERE user_id = ? AND concern_id = ?",
+            [$userId, $concernId]
+        );
+        if ($hasOverride) {
+            return true;
+        }
+        return (bool)Database::fetchOne(
+            "SELECT user_id FROM user_concern_permissions WHERE user_id = ? AND concern_id = ? LIMIT 1",
+            [$userId, $concernId]
+        );
     }
 
     /**
@@ -410,10 +513,21 @@ class User {
     }
 
     /**
-     * Get all permission keys for a user (via custom user permissions, or fallback to role).
+     * Get all permission keys for a user (optionally scoped to a specific concern, or fallback to custom/role).
      */
-    public static function getPermissions(int $userId): array {
+    public static function getPermissions(int $userId, ?int $concernId = null): array {
         self::ensureSchema();
+
+        if ($concernId !== null && $concernId > 0 && self::hasConcernPermissionOverride($userId, $concernId)) {
+            $concernRows = Database::fetchAll(
+                "SELECT CONCAT(p.module, '.', p.action) as permission_key
+                 FROM user_concern_permissions ucp
+                 JOIN permissions p ON ucp.permission_id = p.id
+                 WHERE ucp.user_id = ? AND ucp.concern_id = ?",
+                [$userId, $concernId]
+            );
+            return !empty($concernRows) ? array_column($concernRows, 'permission_key') : [];
+        }
 
         // If user has explicit custom permissions / overrides, respect them strictly
         if (self::hasPermissionOverride($userId)) {
@@ -440,10 +554,18 @@ class User {
     }
 
     /**
-     * Get permission IDs assigned to a user (or inherited from role).
+     * Get permission IDs assigned to a user (optionally scoped to a concern, or inherited from role).
      */
-    public static function getPermissionIds(int $userId): array {
+    public static function getPermissionIds(int $userId, ?int $concernId = null): array {
         self::ensureSchema();
+
+        if ($concernId !== null && $concernId > 0 && self::hasConcernPermissionOverride($userId, $concernId)) {
+            $concernRows = Database::fetchAll(
+                "SELECT permission_id FROM user_concern_permissions WHERE user_id = ? AND concern_id = ?",
+                [$userId, $concernId]
+            );
+            return !empty($concernRows) ? array_map('intval', array_column($concernRows, 'permission_id')) : [];
+        }
 
         // If user has explicit custom permissions / overrides, return them strictly
         if (self::hasPermissionOverride($userId)) {
@@ -497,6 +619,8 @@ class User {
         Database::execute("DELETE FROM user_concerns WHERE user_id = ?", [$id]);
         Database::execute("DELETE FROM user_permissions WHERE user_id = ?", [$id]);
         Database::execute("DELETE FROM user_permission_overrides WHERE user_id = ?", [$id]);
+        Database::execute("DELETE FROM user_concern_permissions WHERE user_id = ?", [$id]);
+        Database::execute("DELETE FROM user_concern_permission_overrides WHERE user_id = ?", [$id]);
         Database::execute("DELETE FROM users WHERE id = ?", [$id]);
     }
 
