@@ -367,7 +367,7 @@ $totalAmount = (float)($bill['total_amount'] ?? 0);
                             <div class="small muted" style="font-family: ui-monospace, monospace;">QR: <?= htmlspecialchars($tags) ?></div>
                         <?php endif; ?>
                     </td>
-                    <td><?= htmlspecialchars($item['hsn_code'] ?? '—') ?></td>
+                    <td><?= htmlspecialchars(!empty($item['hsn_code']) ? (string)$item['hsn_code'] : '—') ?></td>
                     <td class="ctr"><?= $qty ?></td>
                     <td class="num"><?= formatCurrency($rowMrp) ?></td>
                     <td class="num" style="color:#dc2626;"><?= $rowDisc > 0 ? '-' . formatCurrency($rowDisc) : '—' ?></td>

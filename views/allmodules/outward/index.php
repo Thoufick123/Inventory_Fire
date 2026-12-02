@@ -772,8 +772,8 @@ function openCdOutwardEditModal(btn) {
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold required">Vehicle / Transport Number <span class="text-danger">*</span></label>
-                            <input type="text" name="vehicle_number" id="vehicle_number" class="form-control text-uppercase fw-semibold" placeholder="e.g. TN-38-AB-1234 or Courier Ref" required>
+                            <label class="form-label fw-semibold">Vehicle / Transport Number <small class="text-muted fw-normal">(Optional)</small></label>
+                            <input type="text" name="vehicle_number" id="vehicle_number" class="form-control text-uppercase fw-semibold" placeholder="e.g. TN-38-AB-1234 or Courier Ref (Optional)">
                         </div>
 
                         <div class="col-md-6">
@@ -866,8 +866,8 @@ function openCdOutwardEditModal(btn) {
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label small fw-bold text-dark">Vehicle / Transport Number <span class="text-danger">*</span></label>
-                            <input type="text" name="vehicle_number" id="editOutwardVehicle" class="form-control text-uppercase fw-semibold" placeholder="e.g. TN-38-AB-1234 or Handover" required>
+                            <label class="form-label small fw-bold text-dark">Vehicle / Transport Number <small class="text-muted fw-normal">(Optional)</small></label>
+                            <input type="text" name="vehicle_number" id="editOutwardVehicle" class="form-control text-uppercase fw-semibold" placeholder="e.g. TN-38-AB-1234 or Handover (Optional)">
                         </div>
 
                         <div class="col-md-4">
@@ -1330,15 +1330,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 return false;
             }
 
-            if (!vehicleInput || !vehicleInput.value.trim()) {
-                e.preventDefault();
-                alert('Please enter Vehicle / Transport Number or Courier reference before dispatching.');
-                if (vehicleInput) {
-                    vehicleInput.classList.add('is-invalid', 'border-danger');
-                    vehicleInput.focus();
-                }
-                return false;
-            } else {
+            if (vehicleInput) {
                 vehicleInput.classList.remove('is-invalid', 'border-danger');
             }
 

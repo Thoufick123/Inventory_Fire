@@ -1735,9 +1735,11 @@ class AllmodulesBillingController
     {
         $items = Database::fetchAll(
             "SELECT pbi.*,
+                    COALESCE(NULLIF(TRIM(pbi.hsn_code), ''), NULLIF(TRIM(pv.hsn_code), ''), NULLIF(TRIM(p.hsn_code), ''), '') AS hsn_code,
                     COALESCE(NULLIF(pv.variant_code, ''), IF(pbi.variant_id > 0, CONCAT('V', LPAD(pbi.variant_id, 4, '0')), '')) AS variant_code
              FROM production_bill_items pbi
              LEFT JOIN product_variants pv ON pv.id = pbi.variant_id
+             LEFT JOIN products p ON p.id = pv.product_id
              WHERE pbi.bill_id = ?
              ORDER BY pbi.id",
             [$billId]

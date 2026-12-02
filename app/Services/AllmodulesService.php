@@ -1025,9 +1025,6 @@ class AllmodulesService {
             }
 
             $vehicleNumber = trim((string)($outwardData['vehicle_number'] ?? ''));
-            if ($vehicleNumber === '') {
-                throw new Exception("Please enter Vehicle / Transport Number or Courier reference.");
-            }
 
             $billItems = Database::fetchAll(
                 "SELECT pbi.*, qi.qc_batch_id, qb.program_id
@@ -1194,9 +1191,6 @@ class AllmodulesService {
             }
 
             $vehicleNumber = trim((string)($outwardData['vehicle_number'] ?? ''));
-            if ($vehicleNumber === '') {
-                throw new Exception("Please enter Vehicle / Transport Number or Courier reference.");
-            }
 
             $cleanItems = [];
             $totalQty = 0;

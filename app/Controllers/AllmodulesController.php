@@ -11671,6 +11671,7 @@ class AllmodulesController {
         try {
             Database::ensureColumn('roll_damages', 'damage_outward_id', 'INT(10) UNSIGNED DEFAULT NULL');
             Database::ensureColumn('roll_damages', 'outward_concern_id', 'INT(10) UNSIGNED DEFAULT NULL');
+            Database::ensureColumn('damage_outwards', 'photo_url', 'VARCHAR(500) DEFAULT NULL');
             $stCol = Database::fetchOne("SHOW COLUMNS FROM roll_damages LIKE 'status'");
             if ($stCol && stripos((string)($stCol['Type'] ?? ''), "'OUTWARDED'") === false) {
                 Database::execute("ALTER TABLE roll_damages MODIFY COLUMN status ENUM('LOGGED','INVESTIGATING','CLAIMED','SETTLED','REJECTED','CLOSED','CANCELLED','REPLACEMENT_RECEIVED','RETURN_INITIATED','RETURNED_TO_SELLER','REFUND_RECEIVED','OUTWARDED') NOT NULL DEFAULT 'LOGGED'");
@@ -11719,7 +11720,7 @@ class AllmodulesController {
         self::ensureDamageOutwardSchema();
         $q = strtoupper(trim((string)($_GET['q'] ?? '')));
         if ($q === '') {
-            Response::jsonError('Please scan or enter a damaged product QR or Damage #.', 422);
+            Response::jsonError('Please scan or enter a damaged product QR or Damage #.', [], 422);
             return;
         }
 
@@ -11741,26 +11742,28 @@ class AllmodulesController {
                     COALESCE(NULLIF(rd.qr_code, ''), NULLIF(sr.qr_code, ''), sr.roll_number, rd.damage_number) AS display_qr
              FROM roll_damages rd
              LEFT JOIN seller_rolls sr ON sr.id = rd.seller_roll_id
+             LEFT JOIN product_variants pv ON pv.id = rd.variant_id
              WHERE (UPPER(TRIM(COALESCE(rd.qr_code, ''))) = ?
                     OR UPPER(TRIM(COALESCE(rd.damage_number, ''))) = ?
                     OR UPPER(TRIM(COALESCE(sr.qr_code, ''))) = ?
-                    OR UPPER(TRIM(COALESCE(sr.roll_number, ''))) = ?){$cidSql}
+                    OR UPPER(TRIM(COALESCE(sr.roll_number, ''))) = ?
+                    OR UPPER(TRIM(COALESCE(pv.variant_code, ''))) = ?){$cidSql}
              ORDER BY rd.id DESC
              LIMIT 1",
-            array_merge([$q, $q, $q, $q], $cidParams)
+            array_merge([$q, $q, $q, $q, $q], $cidParams)
         );
 
         if (!$row) {
-            Response::jsonError("'{$q}' was not found in Damage records for this concern. Only products scanned/logged in the Damage module can be outwarded.", 404);
+            Response::jsonError("'{$q}' was not found in Damage records for this concern. Only products scanned/logged in the Damage module can be outwarded.", [], 404);
             return;
         }
         $st = strtoupper((string)($row['status'] ?? ''));
         if ($st === 'OUTWARDED' || !empty($row['damage_outward_id'])) {
-            Response::jsonError("Damage item '{$row['damage_number']}' has already been outwarded.", 422);
+            Response::jsonError("Damage item '{$row['damage_number']}' has already been outwarded.", [], 422);
             return;
         }
         if (in_array($st, ['CANCELLED', 'REJECTED'], true)) {
-            Response::jsonError("Damage item '{$row['damage_number']}' is {$st} and cannot be outwarded.", 422);
+            Response::jsonError("Damage item '{$row['damage_number']}' is {$st} and cannot be outwarded.", [], 422);
             return;
         }
 
@@ -11803,14 +11806,36 @@ class AllmodulesController {
             return;
         }
 
+        $outwardImage = $_FILES['outward_image'] ?? null;
+        if (
+            !is_array($outwardImage)
+            || empty($outwardImage['name'])
+            || empty($outwardImage['tmp_name'])
+            || (int)($outwardImage['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
+        ) {
+            Response::redirect('allmodules/damages', 'error', 'Please upload a Damage Outward image before submitting.');
+            return;
+        }
+
+        $outwardPhotoUrl = null;
+        try {
+            $outwardPhotoUrl = CloudinaryService::upload($outwardImage, 'grm_inventory/damage_outwards', 'image');
+        } catch (\Throwable $uploadErr) {
+            error_log('Damage outward image upload error: ' . $uploadErr->getMessage());
+        }
+        if (empty($outwardPhotoUrl)) {
+            Response::redirect('allmodules/damages', 'error', 'Damage Outward image upload failed. Please upload a valid image file.');
+            return;
+        }
+
         Database::beginTransaction();
         try {
             $outwardNum = 'DMG-OUT-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(2)));
             Database::execute(
                 "INSERT INTO damage_outwards
-                 (outward_number, concern_id, destination_concern_id, vehicle_number, driver_name, notes, total_items, outward_date, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [$outwardNum, $activeCid, $destConcernId, $vehicleNumber ?: null, $driverName ?: null, $notes ?: null, count($damageIds), date('Y-m-d'), (int)(Auth::id() ?? 0) ?: null]
+                 (outward_number, concern_id, destination_concern_id, vehicle_number, driver_name, notes, photo_url, total_items, outward_date, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [$outwardNum, $activeCid, $destConcernId, $vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardPhotoUrl, count($damageIds), date('Y-m-d'), (int)(Auth::id() ?? 0) ?: null]
             );
             $outwardId = (int)Database::lastInsertId();
 
@@ -11945,30 +11970,43 @@ class AllmodulesController {
             return;
         }
 
-        // Optional photo uploads
+        // Required photo uploads for every damaged item
         $submittedPhotoFiles = $_FILES['damage_photos'] ?? [];
         $hasPerItemPhotos = isset($submittedPhotoFiles['name']) && is_array($submittedPhotoFiles['name']);
         $photoUrls = [];
-        if ($hasPerItemPhotos) {
-            foreach ($qrEntries as $entry) {
-                $sIdx = $entry['scan_index'];
-                $pName = $submittedPhotoFiles['name'][$sIdx] ?? '';
-                $pErr = (int)($submittedPhotoFiles['error'][$sIdx] ?? UPLOAD_ERR_NO_FILE);
-                $pTmp = $submittedPhotoFiles['tmp_name'][$sIdx] ?? '';
-                if ($pName !== '' && $pErr === UPLOAD_ERR_OK && $pTmp !== '') {
-                    try {
-                        $up = CloudinaryService::upload([
-                            'name'     => $pName,
-                            'type'     => $submittedPhotoFiles['type'][$sIdx] ?? '',
-                            'tmp_name' => $pTmp,
-                            'error'    => $pErr,
-                            'size'     => $submittedPhotoFiles['size'][$sIdx] ?? 0
-                        ], 'grm_inventory/damages', 'image');
-                        if ($up) $photoUrls[$sIdx] = $up;
-                    } catch (\Throwable $uploadErr) {
-                        error_log('Damage photo upload error: ' . $uploadErr->getMessage());
-                    }
+        if (!$hasPerItemPhotos) {
+            Session::flash('error', 'Defect Photo / Evidence image is required for every damaged item.');
+            Response::back();
+            return;
+        }
+        foreach ($qrEntries as $entry) {
+            $sIdx = $entry['scan_index'];
+            $pName = $submittedPhotoFiles['name'][$sIdx] ?? '';
+            $pErr = (int)($submittedPhotoFiles['error'][$sIdx] ?? UPLOAD_ERR_NO_FILE);
+            $pTmp = $submittedPhotoFiles['tmp_name'][$sIdx] ?? '';
+            if ($pName === '' || $pErr !== UPLOAD_ERR_OK || $pTmp === '') {
+                Session::flash('error', "Defect Photo / Evidence image is required for QR label '{$entry['code']}'.");
+                Response::back();
+                return;
+            }
+            try {
+                $up = CloudinaryService::upload([
+                    'name'     => $pName,
+                    'type'     => $submittedPhotoFiles['type'][$sIdx] ?? '',
+                    'tmp_name' => $pTmp,
+                    'error'    => $pErr,
+                    'size'     => $submittedPhotoFiles['size'][$sIdx] ?? 0
+                ], 'grm_inventory/damages', 'image');
+                if ($up) {
+                    $photoUrls[$sIdx] = $up;
                 }
+            } catch (\Throwable $uploadErr) {
+                error_log('Damage photo upload error: ' . $uploadErr->getMessage());
+            }
+            if (empty($photoUrls[$sIdx])) {
+                Session::flash('error', "Failed to upload Defect Photo / Evidence image for QR label '{$entry['code']}'. Please try again.");
+                Response::back();
+                return;
             }
         }
 
@@ -16244,7 +16282,7 @@ class AllmodulesController {
         self::ensureCuttingOutwardSchema();
         $q = strtoupper(trim((string)($_GET['q'] ?? '')));
         if ($q === '') {
-            Response::jsonError('Please scan or enter a Cutting Batch # or Name.', 422);
+            Response::jsonError('Please scan or enter a Cutting Batch # or Name.', [], 422);
             return;
         }
 
@@ -16276,16 +16314,16 @@ class AllmodulesController {
         );
 
         if (!$row) {
-            Response::jsonError("'{$q}' was not found in Cutting Batches for this concern.", 404);
+            Response::jsonError("'{$q}' was not found in Cutting Batches for this concern.", [], 404);
             return;
         }
         $st = strtoupper((string)($row['status'] ?? ''));
         if ($st === 'OUTWARDED' || !empty($row['cutting_outward_id'])) {
-            Response::jsonError("Cutting Batch '{$row['batch_number']}' has already been outwarded.", 422);
+            Response::jsonError("Cutting Batch '{$row['batch_number']}' has already been outwarded.", [], 422);
             return;
         }
         if ($st === 'CANCELLED') {
-            Response::jsonError("Cutting Batch '{$row['batch_number']}' is CANCELLED and cannot be outwarded.", 422);
+            Response::jsonError("Cutting Batch '{$row['batch_number']}' is CANCELLED and cannot be outwarded.", [], 422);
             return;
         }
         $stitched = Database::fetchOne(
@@ -16293,7 +16331,7 @@ class AllmodulesController {
             [(int)$row['id']]
         );
         if ($stitched) {
-            Response::jsonError("Cutting Batch '{$row['batch_number']}' is already assigned to Stitching Batch '{$stitched['batch_number']}' and cannot be outwarded.", 422);
+            Response::jsonError("Cutting Batch '{$row['batch_number']}' is already assigned to Stitching Batch '{$stitched['batch_number']}' and cannot be outwarded.", [], 422);
             return;
         }
 
@@ -20920,11 +20958,6 @@ class AllmodulesController {
         $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
         if ($warehouseId <= 0) {
             Session::flash('error', 'Please select a Destination Warehouse / Concern before dispatching.');
-            Response::back();
-            return;
-        }
-        if ($vehicleNumber === '') {
-            Session::flash('error', 'Please enter Vehicle / Transport Number or Courier reference before dispatching.');
             Response::back();
             return;
         }

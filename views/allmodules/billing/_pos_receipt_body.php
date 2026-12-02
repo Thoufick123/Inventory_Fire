@@ -65,6 +65,7 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
                     <?php if (!empty($item['size_name'])): ?>
                         <div class="text-muted" style="font-size: 11px;">Size: <?= htmlspecialchars($item['size_name']) ?></div>
                     <?php endif; ?>
+                    <div class="text-muted" style="font-size: 11px;">HSN Code: <?= htmlspecialchars(!empty($item['hsn_code']) ? (string)$item['hsn_code'] : '—') ?></div>
                     <?php if ($codes !== ''): ?>
                         <div class="text-muted" style="font-size: 11px;">Scanned code: <?= htmlspecialchars($codes) ?></div>
                     <?php endif; ?>

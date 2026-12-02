@@ -127,15 +127,6 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                         <span class="badge badge-info" style="font-size: 10px; margin-left: 4px;">Staff Filter: <?= htmlspecialchars((string)$selectedStaff['full_name']) ?></span>
                     <?php endif; ?>
                 </div>
-                <?php if (!empty($selectedModules)): ?>
-                    <div style="margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;">
-                        <span style="font-size: 10.5px; font-weight: 700; color: #0f172a; margin-right: 2px;">Selected Modules (<?= count($selectedModules) ?>):</span>
-                        <?php foreach ($selectedModules as $mKey): ?>
-                            <?php $mLabel = $selectedModuleLabels[$mKey] ?? ucwords(str_replace('_', ' ', (string)$mKey)); ?>
-                            <span class="badge badge-secondary" style="font-size: 9.5px;"><?= htmlspecialchars($mLabel) ?></span>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
             </div>
         </div>
         <div class="period-box">

@@ -245,20 +245,42 @@
 
             <!-- 1d. Staff / User Filter -->
             <div class="mb-4 pb-3 border-bottom">
-                <label for="exportStaffSelect" class="form-label fw-bold text-dark mb-2 fs-6">
+                <label class="form-label fw-bold text-dark mb-2 fs-6">
                     <i class="bi bi-person-badge me-1 text-primary"></i>
                     Filter by Staff / User
                 </label>
                 <div class="row g-2 align-items-center">
                     <div class="col-md-6">
-                        <select name="staff_id" id="exportStaffSelect" class="form-select fw-semibold" onchange="syncMainStaffToPreview(this.value)">
-                            <option value="0">All Staff / Users (No Staff Filter)</option>
-                            <?php foreach (($staffUsers ?? []) as $su): ?>
-                                <option value="<?= (int)$su['id'] ?>">
-                                    <?= e($su['full_name'] ?: $su['username']) ?><?= !empty($su['staff_role']) ? ' · ' . e($su['staff_role']) : (!empty($su['department']) ? ' · ' . e($su['department']) : '') ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
+                        <input type="hidden" name="staff_id" id="exportStaffSelect" value="0">
+                        <div class="dropdown staff-searchable-dropdown" id="mainStaffDropdown">
+                            <button type="button" class="form-select text-start d-flex align-items-center justify-content-between fw-semibold" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <span class="text-truncate staff-dd-label" id="mainStaffDropdownLabel">All Staff / Users (No Staff Filter)</span>
+                            </button>
+                            <div class="dropdown-menu shadow-lg p-2 w-100" style="z-index: 1060;">
+                                <div class="input-group input-group-sm mb-2">
+                                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" class="form-control border-start-0 staff-dd-search" placeholder="Search staff name, username or role..." autocomplete="off" oninput="filterStaffDropdownOptions('mainStaffDropdown', this.value)">
+                                </div>
+                                <div class="staff-dd-options list-group list-group-flush" style="max-height: 220px; overflow-y: auto;">
+                                    <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small fw-semibold staff-dd-opt active" data-id="0" data-label="All Staff / Users (No Staff Filter)" data-search="all staff users" onclick="selectStaffOption('main', 0, 'All Staff / Users (No Staff Filter)')">
+                                        All Staff / Users (No Staff Filter)
+                                    </button>
+                                    <?php foreach (($staffUsers ?? []) as $su):
+                                        $suName = $su['full_name'] ?: $su['username'];
+                                        $suRole = !empty($su['staff_role']) ? $su['staff_role'] : ($su['department'] ?? '');
+                                        $suDisplay = $suName . ($suRole !== '' ? ' · ' . $suRole : '');
+                                        $suSearch = strtolower($suName . ' ' . ($su['username'] ?? '') . ' ' . $suRole);
+                                    ?>
+                                        <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small staff-dd-opt d-flex align-items-center justify-content-between gap-2" data-id="<?= (int)$su['id'] ?>" data-label="<?= e($suDisplay) ?>" data-search="<?= e($suSearch) ?>" onclick='selectStaffOption("main", <?= (int)$su['id'] ?>, <?= json_encode($suDisplay, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                            <span class="fw-semibold text-truncate"><?= e($suName) ?></span>
+                                            <?php if ($suRole !== ''): ?>
+                                                <span class="badge bg-light text-secondary border" style="font-size: 10px;"><?= e($suRole) ?></span>
+                                            <?php endif; ?>
+                                        </button>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     <div class="col-md-6">
                         <div class="small text-muted">
@@ -431,44 +453,72 @@
                 </div>
             </div>
             <div class="modal-body p-0 position-relative bg-light d-flex flex-column" style="min-height: 70vh;">
-                <!-- Preview Filter Box: Table Selection + Staff Filter (Syncs to Export Form on Close) -->
-                <div id="previewFilterBox" class="bg-white border-bottom px-4 py-3">
-                    <div class="row g-2 align-items-end mb-2">
-                        <div class="col-md-4">
-                            <label for="previewStaffSelect" class="form-label small fw-bold text-dark mb-1">
+                <!-- Preview Filter Box: Searchable Staff + Optimized Table Selection (Syncs to Export Form on Close) -->
+                <div id="previewFilterBox" class="bg-white border-bottom px-4 py-2.5">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-lg-4 col-md-5">
+                            <label class="form-label small fw-bold text-dark mb-1">
                                 <i class="bi bi-person-badge me-1 text-primary"></i>Filter by Staff / User
                             </label>
-                            <select id="previewStaffSelect" class="form-select form-select-sm fw-semibold" onchange="onPreviewControlChanged(true)">
-                                <option value="0">All Staff / Users</option>
-                                <?php foreach (($staffUsers ?? []) as $su): ?>
-                                    <option value="<?= (int)$su['id'] ?>">
-                                        <?= e($su['full_name'] ?: $su['username']) ?><?= !empty($su['staff_role']) ? ' · ' . e($su['staff_role']) : (!empty($su['department']) ? ' · ' . e($su['department']) : '') ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                            <input type="hidden" id="previewStaffSelect" value="0">
+                            <div class="dropdown staff-searchable-dropdown" id="previewStaffDropdown">
+                                <button type="button" class="form-select form-select-sm text-start d-flex align-items-center justify-content-between fw-semibold" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                    <span class="text-truncate staff-dd-label" id="previewStaffDropdownLabel">All Staff / Users</span>
+                                </button>
+                                <div class="dropdown-menu shadow-lg p-2 w-100" style="z-index: 1080;">
+                                    <div class="input-group input-group-sm mb-2">
+                                        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                        <input type="text" class="form-control border-start-0 staff-dd-search" id="previewStaffSearchInput" placeholder="Search staff name or role..." autocomplete="off" oninput="filterStaffDropdownOptions('previewStaffDropdown', this.value)">
+                                    </div>
+                                    <div class="staff-dd-options list-group list-group-flush" style="max-height: 220px; overflow-y: auto;">
+                                        <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small fw-semibold staff-dd-opt active" data-id="0" data-label="All Staff / Users" data-search="all staff users" onclick="selectStaffOption('preview', 0, 'All Staff / Users')">
+                                            All Staff / Users
+                                        </button>
+                                        <?php foreach (($staffUsers ?? []) as $su):
+                                            $suName = $su['full_name'] ?: $su['username'];
+                                            $suRole = !empty($su['staff_role']) ? $su['staff_role'] : ($su['department'] ?? '');
+                                            $suDisplay = $suName . ($suRole !== '' ? ' · ' . $suRole : '');
+                                            $suSearch = strtolower($suName . ' ' . ($su['username'] ?? '') . ' ' . $suRole);
+                                        ?>
+                                            <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small staff-dd-opt d-flex align-items-center justify-content-between gap-2" data-id="<?= (int)$su['id'] ?>" data-label="<?= e($suDisplay) ?>" data-search="<?= e($suSearch) ?>" onclick='selectStaffOption("preview", <?= (int)$su['id'] ?>, <?= json_encode($suDisplay, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                                <span class="fw-semibold text-truncate"><?= e($suName) ?></span>
+                                                <?php if ($suRole !== ''): ?>
+                                                    <span class="badge bg-light text-secondary border" style="font-size: 10px;"><?= e($suRole) ?></span>
+                                                <?php endif; ?>
+                                            </button>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        <div class="col-md-8 d-flex align-items-center justify-content-md-end gap-2 flex-wrap">
-                            <span class="small fw-semibold text-muted me-auto" id="previewTableCountLabel">0 tables selected</span>
-                            <button type="button" class="btn btn-outline-secondary btn-sm py-0.5 px-2" style="font-size: 11px;" onclick="toggleAllPreviewTables(true)">
-                                Select All Tables
+
+                        <div class="col-lg-3 col-md-4">
+                            <label for="previewTableSearchInput" class="form-label small fw-bold text-dark mb-1">
+                                <i class="bi bi-search me-1 text-primary"></i>Search Table / Module
+                            </label>
+                            <input type="text" id="previewTableSearchInput" class="form-control form-control-sm" placeholder="Find module (e.g. billing, coupons)..." oninput="filterPreviewTablePills(this.value)">
+                        </div>
+
+                        <div class="col-lg-5 col-md-3 d-flex align-items-center justify-content-lg-end gap-1.5 flex-wrap">
+                            <span class="badge bg-primary-subtle text-primary border px-2 py-1.5 fw-semibold me-auto" id="previewTableCountLabel" style="font-size: 11px;">0 tables</span>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-2" style="font-size: 11.5px;" onclick="toggleAllPreviewTables(true)">All</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-2" style="font-size: 11.5px;" onclick="toggleAllPreviewTables(false)">Clear</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-2" id="btnTogglePreviewTables" style="font-size: 11.5px;" onclick="togglePreviewTablesDrawer()">
+                                <i class="bi bi-chevron-up me-1"></i>Hide Tables
                             </button>
-                            <button type="button" class="btn btn-outline-secondary btn-sm py-0.5 px-2" style="font-size: 11px;" onclick="toggleAllPreviewTables(false)">
-                                Clear
-                            </button>
-                            <button type="button" class="btn btn-primary btn-sm fw-semibold px-3" onclick="applyPreviewFiltersAndReload()">
-                                <i class="bi bi-funnel-fill me-1"></i>Apply &amp; Refresh Preview
+                            <button type="button" class="btn btn-primary btn-sm fw-semibold px-3 py-1" onclick="applyPreviewFiltersAndReload()">
+                                <i class="bi bi-funnel-fill me-1"></i>Apply &amp; Refresh
                             </button>
                         </div>
                     </div>
-                    <div class="border rounded-3 bg-light bg-opacity-50 p-2" style="max-height: 112px; overflow-y: auto;">
-                        <div class="small fw-bold text-dark mb-1">
-                            <i class="bi bi-table me-1 text-primary"></i>Table / Module Selection Options <span class="fw-normal text-muted">(Closing preview keeps only these selected tables &amp; staff for export)</span>
-                        </div>
-                        <div class="d-flex flex-wrap gap-1.5" id="previewTableSelectionGrid">
+
+                    <div id="previewTableSelectionWrap" class="mt-2 pt-2 border-top">
+                        <div class="preview-mod-grid" id="previewTableSelectionGrid">
                             <?php foreach ($modules as $modKey => $modInfo): ?>
-                                <label class="form-check form-check-inline mb-0 bg-white border rounded-2 px-2 py-1 d-inline-flex align-items-center gap-1" style="cursor: pointer; font-size: 11.5px;">
-                                    <input type="checkbox" class="form-check-input preview-mod-cb mt-0" value="<?= e($modKey) ?>" data-label="<?= e($modInfo['name']) ?>" onchange="onPreviewControlChanged(false)">
-                                    <span class="fw-semibold text-dark"><?= e($modInfo['name']) ?></span>
+                                <label class="preview-mod-chip" data-search="<?= e(strtolower($modInfo['name'] . ' ' . ($modInfo['category'] ?? ''))) ?>">
+                                    <input type="checkbox" class="form-check-input preview-mod-cb m-0" value="<?= e($modKey) ?>" data-label="<?= e($modInfo['name']) ?>" onchange="onPreviewControlChanged(false)">
+                                    <i class="<?= e($modInfo['icon']) ?> text-<?= e($modInfo['color']) ?> preview-mod-icon"></i>
+                                    <span class="preview-mod-name text-truncate"><?= e($modInfo['name']) ?></span>
                                 </label>
                             <?php endforeach; ?>
                         </div>
@@ -779,6 +829,83 @@ function buildExportPrintParams(includePreviewFlag) {
 
 let exportPreviewModalInstance = null;
 
+function filterStaffDropdownOptions(dropdownId, query) {
+    const wrap = document.getElementById(dropdownId);
+    if (!wrap) return;
+    const q = String(query || '').toLowerCase().trim();
+    wrap.querySelectorAll('.staff-dd-opt').forEach(btn => {
+        const hay = String(btn.dataset.search || btn.textContent || '').toLowerCase();
+        const show = !q || hay.includes(q);
+        btn.classList.toggle('d-none', !show);
+    });
+}
+
+function setStaffDropdownUi(target, staffId, explicitLabel) {
+    const isMain = target === 'main';
+    const inputEl = document.getElementById(isMain ? 'exportStaffSelect' : 'previewStaffSelect');
+    const wrapEl = document.getElementById(isMain ? 'mainStaffDropdown' : 'previewStaffDropdown');
+    const labelEl = document.getElementById(isMain ? 'mainStaffDropdownLabel' : 'previewStaffDropdownLabel');
+    const sVal = String(staffId || '0');
+    if (inputEl) inputEl.value = sVal;
+
+    let resolvedLabel = explicitLabel || (isMain ? 'All Staff / Users (No Staff Filter)' : 'All Staff / Users');
+    if (wrapEl) {
+        wrapEl.querySelectorAll('.staff-dd-opt').forEach(btn => {
+            const match = String(btn.dataset.id || '0') === sVal;
+            btn.classList.toggle('active', match);
+            if (match && !explicitLabel && btn.dataset.label) {
+                resolvedLabel = btn.dataset.label;
+            }
+        });
+    }
+    if (labelEl) labelEl.textContent = resolvedLabel;
+}
+
+function selectStaffOption(source, staffId, displayLabel) {
+    const wrapEl = document.getElementById(source === 'main' ? 'mainStaffDropdown' : 'previewStaffDropdown');
+    setStaffDropdownUi(source, staffId, displayLabel);
+    setStaffDropdownUi(source === 'main' ? 'preview' : 'main', staffId, displayLabel);
+
+    if (wrapEl) {
+        const toggleBtn = wrapEl.querySelector('[data-bs-toggle="dropdown"]');
+        if (toggleBtn && typeof bootstrap !== 'undefined' && bootstrap.Dropdown) {
+            bootstrap.Dropdown.getOrCreateInstance(toggleBtn).hide();
+        }
+    }
+
+    if (source === 'preview') {
+        onPreviewControlChanged(true);
+    } else {
+        markExportPreviewStale();
+    }
+}
+
+function filterPreviewTablePills(query) {
+    const q = String(query || '').toLowerCase().trim();
+    document.querySelectorAll('#previewTableSelectionGrid .preview-mod-chip').forEach(chip => {
+        const hay = String(chip.dataset.search || chip.textContent || '').toLowerCase();
+        chip.classList.toggle('d-none', q !== '' && !hay.includes(q));
+    });
+}
+
+function togglePreviewTablesDrawer() {
+    const wrap = document.getElementById('previewTableSelectionWrap');
+    const btn = document.getElementById('btnTogglePreviewTables');
+    if (!wrap || !btn) return;
+    const willHide = !wrap.classList.contains('d-none');
+    wrap.classList.toggle('d-none', willHide);
+    btn.innerHTML = willHide
+        ? '<i class="bi bi-chevron-down me-1"></i>Show Tables'
+        : '<i class="bi bi-chevron-up me-1"></i>Hide Tables';
+}
+
+function updatePreviewChipStates() {
+    document.querySelectorAll('#previewTableSelectionGrid .preview-mod-chip').forEach(chip => {
+        const cb = chip.querySelector('.preview-mod-cb');
+        chip.classList.toggle('is-selected', Boolean(cb && cb.checked));
+    });
+}
+
 function syncMainFiltersToPreviewControls() {
     const selectedSet = new Set(
         Array.from(document.querySelectorAll('.export-mod-cb:checked')).map(cb => cb.value)
@@ -786,11 +913,10 @@ function syncMainFiltersToPreviewControls() {
     document.querySelectorAll('.preview-mod-cb').forEach(pcb => {
         pcb.checked = selectedSet.has(pcb.value);
     });
+    updatePreviewChipStates();
     const mainStaff = document.getElementById('exportStaffSelect');
-    const prevStaff = document.getElementById('previewStaffSelect');
-    if (mainStaff && prevStaff) {
-        prevStaff.value = mainStaff.value || '0';
-    }
+    const mainLabel = document.getElementById('mainStaffDropdownLabel')?.textContent;
+    setStaffDropdownUi('preview', mainStaff ? mainStaff.value : '0', mainLabel);
     updatePreviewTableCountLabel();
 }
 
@@ -805,18 +931,16 @@ function syncPreviewFiltersToMainForm(showSyncedBadge = false) {
         });
     }
 
-    const prevStaff = document.getElementById('previewStaffSelect');
-    const mainStaff = document.getElementById('exportStaffSelect');
-    if (prevStaff && mainStaff) {
-        mainStaff.value = prevStaff.value || '0';
-    }
+    const prevStaffVal = document.getElementById('previewStaffSelect')?.value || '0';
+    const prevStaffLabel = document.getElementById('previewStaffDropdownLabel')?.textContent;
+    setStaffDropdownUi('main', prevStaffVal, parseInt(prevStaffVal, 10) > 0 ? prevStaffLabel : 'All Staff / Users (No Staff Filter)');
 
     if (showSyncedBadge) {
         const badge = document.getElementById('exportSyncedFilterBadge');
         if (badge) {
             const modCount = checkedPreviewValues.length;
-            const staffTxt = prevStaff && parseInt(prevStaff.value || 0, 10) > 0
-                ? ` · Staff: ${prevStaff.options[prevStaff.selectedIndex]?.textContent?.trim()}`
+            const staffTxt = parseInt(prevStaffVal, 10) > 0 && prevStaffLabel
+                ? ` · Staff: ${prevStaffLabel.trim()}`
                 : '';
             badge.textContent = `Active Export Filter: ${modCount} table(s)${staffTxt}`;
             badge.classList.remove('d-none');
@@ -825,16 +949,16 @@ function syncPreviewFiltersToMainForm(showSyncedBadge = false) {
 }
 
 function syncMainStaffToPreview(val) {
-    const prevStaff = document.getElementById('previewStaffSelect');
-    if (prevStaff) prevStaff.value = val || '0';
+    setStaffDropdownUi('preview', val || '0');
     markExportPreviewStale();
 }
 
 function updatePreviewTableCountLabel() {
+    const total = document.querySelectorAll('.preview-mod-cb').length;
     const cnt = document.querySelectorAll('.preview-mod-cb:checked').length;
     const lbl = document.getElementById('previewTableCountLabel');
     if (lbl) {
-        lbl.textContent = `${cnt} table${cnt === 1 ? '' : 's'} selected`;
+        lbl.textContent = `${cnt} / ${total} tables`;
     }
 }
 
@@ -844,6 +968,7 @@ function toggleAllPreviewTables(check) {
 }
 
 function onPreviewControlChanged(autoReload) {
+    updatePreviewChipStates();
     updatePreviewTableCountLabel();
     if (autoReload) {
         applyPreviewFiltersAndReload();
@@ -882,6 +1007,9 @@ function getExportPreviewModal() {
 
 function openExportPdfPreview() {
     syncMainFiltersToPreviewControls();
+    const tblSearch = document.getElementById('previewTableSearchInput');
+    if (tblSearch) tblSearch.value = '';
+    filterPreviewTablePills('');
     const checkedModules = Array.from(document.querySelectorAll('.export-mod-cb:checked'));
     if (checkedModules.length === 0) {
         alert('Please select at least one data module in Step 2 to preview.');
@@ -921,9 +1049,10 @@ function loadExportPreviewIframe() {
         ? modNames.join(', ')
         : `${modNames.slice(0, 4).join(', ')} +${modNames.length - 4} more`;
 
-    const staffSel = document.getElementById('exportStaffSelect');
-    const staffLabel = staffSel && parseInt(staffSel.value || 0, 10) > 0
-        ? ` · Staff: ${staffSel.options[staffSel.selectedIndex]?.textContent?.trim()}`
+    const staffVal = document.getElementById('exportStaffSelect')?.value || '0';
+    const staffDropdownLabel = document.getElementById('mainStaffDropdownLabel')?.textContent?.trim() || '';
+    const staffLabel = parseInt(staffVal, 10) > 0 && staffDropdownLabel
+        ? ` · Staff: ${staffDropdownLabel}`
         : '';
 
     if (scopeSummary) {
@@ -1028,5 +1157,53 @@ document.addEventListener('DOMContentLoaded', () => {
     .export-preview-dialog {
         max-width: min(94vw, 1320px);
     }
+}
+
+.preview-mod-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+    gap: 6px;
+    max-height: 118px;
+    overflow-y: auto;
+    padding: 2px;
+}
+
+.preview-mod-chip {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 9px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    transition: all .14s ease;
+    min-width: 0;
+}
+
+.preview-mod-chip:hover {
+    border-color: #93c5fd;
+    background: #f0f9ff;
+}
+
+.preview-mod-chip.is-selected {
+    background: #eff6ff;
+    border-color: #3b82f6;
+    color: #1e40af;
+    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.08);
+}
+
+.preview-mod-chip .preview-mod-icon {
+    font-size: 13px;
+    flex-shrink: 0;
+}
+
+.preview-mod-chip .preview-mod-name {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 </style>
