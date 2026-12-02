@@ -687,8 +687,13 @@ $inventoryVariantCount = array_sum(array_map(
 
                     <!-- Stock State -->
                     <td>
+                        <?php
+                        $lowStockThreshold = class_exists('SettingsService') ? max(1, (int)SettingsService::get('low_stock_threshold', 10)) : 10;
+                        ?>
                         <?php if ($totalInStock === 0): ?>
                             <span class="badge bg-secondary-subtle text-secondary border">Fully Outwarded</span>
+                        <?php elseif ($totalInStock <= $lowStockThreshold): ?>
+                            <span class="badge bg-danger-subtle text-danger border">Low Stock (≤ <?= $lowStockThreshold ?>)</span>
                         <?php elseif ($totalOutward > 0): ?>
                             <span class="badge bg-warning-subtle text-warning-emphasis border">Partially Outwarded</span>
                         <?php else: ?>
