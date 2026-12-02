@@ -13,6 +13,11 @@ $inventoryVariantCount = array_sum(array_map(
         <h2 class="mb-1"><i class="bi bi-box2-heart me-2 text-success"></i>Production Inventory &amp; Finished Goods</h2>
         <span class="text-muted">Production stitching goods, third-party vendor products, and active inventory valuation</span>
     </div>
+    <div>
+        <a href="<?= url('production/inventory?tab=ledger') ?>" class="btn <?= $activeTab === 'ledger' ? 'btn-primary' : 'btn-outline-primary' ?> shadow-sm fw-semibold">
+            <i class="bi bi-journal-text me-1"></i> Stock Ledger (+/-)
+        </a>
+    </div>
 </div>
 
 <!-- KPI Summary Cards -->
@@ -111,7 +116,232 @@ $inventoryVariantCount = array_sum(array_map(
             <i class="bi bi-box-seam me-1"></i> Third-Party Products (<?= $stats['third_party_count'] ?? 0 ?>)
         </a>
     </li>
+    <li class="nav-item">
+        <a class="nav-link <?= ($activeTab === 'ledger') ? 'active bg-secondary text-white shadow-sm' : 'bg-white text-dark border' ?> fw-semibold px-4 py-2 rounded-pill" href="<?= url('production/inventory?tab=ledger' . (!empty($categoryFilter) ? '&category_id=' . $categoryFilter : '') . (!empty($search) ? '&search=' . urlencode($search) : '')) ?>">
+            <i class="bi bi-journal-text me-1"></i> Stock Ledger (<?= number_format((int)($ledgerTotalCount ?? 0)) ?>)
+        </a>
+    </li>
 </ul>
+
+<?php if ($activeTab === 'ledger'): ?>
+<?php
+    $txLabelMap = [
+        'PRODUCTION_RECEIPT'   => ['Warehouse Inward', 'bg-success-subtle text-success border-success-subtle', 'bi-box-arrow-in-down'],
+        'PRODUCTION_SALE'      => ['POS Bill Sale', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-receipt'],
+        'OUTWARD_DISPATCH'     => ['Outward Dispatch', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-truck'],
+        'OUTWARD_CANCEL'       => ['Outward Cancelled', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-arrow-counterclockwise'],
+        'QC_INSPECTION_PASSED' => ['QC / Stock Added', 'bg-success-subtle text-success border-success-subtle', 'bi-patch-check'],
+        'PURCHASE_RECEIPT'     => ['Purchase / Mapping Added', 'bg-success-subtle text-success border-success-subtle', 'bi-bag-plus'],
+        'RETURN_RESTOCK'       => ['Customer Return Restock', 'bg-success-subtle text-success border-success-subtle', 'bi-arrow-return-left'],
+        'RETURN_DAMAGED'       => ['Return Damaged', 'bg-warning-subtle text-warning-emphasis border-warning-subtle', 'bi-exclamation-triangle'],
+        'DAMAGE_QUARANTINE'    => ['Damage Quarantine', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-exclamation-octagon'],
+        'INWARD_REVERSAL'      => ['Inward Deleted / Reversed', 'bg-warning-subtle text-warning-emphasis border-warning-subtle', 'bi-arrow-counterclockwise'],
+        'BILL_EDIT_REVERSAL'   => ['Bill Edit Restored', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-pencil-square'],
+        'BILL_DELETE_REVERSAL' => ['Bill Deleted Restored', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-trash'],
+        'STOCK_ADJUSTMENT'     => ['Stock Adjustment', 'bg-primary-subtle text-primary border-primary-subtle', 'bi-sliders'],
+    ];
+    $ledgerSum = $ledgerSummary ?? ['total_added' => 0, 'total_reduced' => 0, 'net_change' => 0, 'entry_count' => 0];
+?>
+<!-- Stock Ledger KPI Summary Strip -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3 col-6">
+        <div class="card border-0 border-start border-success border-4 shadow-sm p-3 h-100">
+            <div class="text-uppercase small fw-semibold text-muted">Total Added (+)</div>
+            <div class="fs-4 fw-bold text-success mt-1">+<?= number_format((float)$ledgerSum['total_added'], 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="card border-0 border-start border-danger border-4 shadow-sm p-3 h-100">
+            <div class="text-uppercase small fw-semibold text-muted">Total Reduced (-)</div>
+            <div class="fs-4 fw-bold text-danger mt-1">-<?= number_format((float)$ledgerSum['total_reduced'], 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="card border-0 border-start border-primary border-4 shadow-sm p-3 h-100">
+            <div class="text-uppercase small fw-semibold text-muted">Net Stock Movement</div>
+            <?php $netMov = (float)$ledgerSum['net_change']; ?>
+            <div class="fs-4 fw-bold <?= $netMov >= 0 ? 'text-primary' : 'text-danger' ?> mt-1">
+                <?= $netMov > 0 ? '+' : '' ?><?= number_format($netMov, 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="card border-0 border-start border-secondary border-4 shadow-sm p-3 h-100">
+            <div class="text-uppercase small fw-semibold text-muted">Ledger Entries</div>
+            <div class="fs-4 fw-bold text-dark mt-1"><?= number_format((int)$ledgerSum['entry_count']) ?></div>
+        </div>
+    </div>
+</div>
+
+<!-- Stock Ledger Filter Bar -->
+<div class="card mb-4 shadow-sm border">
+    <div class="card-body p-3">
+        <form method="GET" action="<?= url('production/inventory') ?>" class="row g-2 align-items-end">
+            <input type="hidden" name="tab" value="ledger">
+            <div class="col-lg-2 col-md-4">
+                <label class="form-label small text-muted fw-semibold mb-1">Movement</label>
+                <select name="tx_flow" class="form-select form-select-sm" style="height: 38px;" onchange="this.form.submit()">
+                    <option value="">All (+ / -)</option>
+                    <option value="IN" <?= ($ledgerFlow ?? '') === 'IN' ? 'selected' : '' ?>>Added (+) Only</option>
+                    <option value="OUT" <?= ($ledgerFlow ?? '') === 'OUT' ? 'selected' : '' ?>>Reduced (-) Only</option>
+                </select>
+            </div>
+            <div class="col-lg-3 col-md-4">
+                <label class="form-label small text-muted fw-semibold mb-1">Product / Variant</label>
+                <select name="variant_id" class="form-select form-select-sm" style="height: 38px;" onchange="this.form.submit()">
+                    <option value="">All Variants</option>
+                    <?php foreach ($ledgerVariantOptions ?? [] as $lv): ?>
+                        <option value="<?= (int)$lv['variant_id'] ?>" <?= (int)($ledgerVariantId ?? 0) === (int)$lv['variant_id'] ? 'selected' : '' ?>>
+                            <?= e($lv['variant_code']) ?> — <?= e($lv['product_name']) ?> (<?= e($lv['size_name']) ?>/<?= e($lv['color_name']) ?>)
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-lg-2 col-md-4">
+                <label class="form-label small text-muted fw-semibold mb-1">Action Type</label>
+                <select name="tx_type" class="form-select form-select-sm" style="height: 38px;" onchange="this.form.submit()">
+                    <option value="">All Actions</option>
+                    <?php foreach ($ledgerTypeOptions ?? [] as $lt): ?>
+                        <?php $lbl = $txLabelMap[$lt][0] ?? ucwords(strtolower(str_replace('_', ' ', $lt))); ?>
+                        <option value="<?= e($lt) ?>" <?= ($ledgerType ?? '') === $lt ? 'selected' : '' ?>><?= e($lbl) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-lg-2 col-md-4">
+                <label class="form-label small text-muted fw-semibold mb-1">From Date</label>
+                <input type="date" name="from_date" class="form-control form-control-sm" style="height: 38px;" value="<?= e($ledgerFromDate ?? '') ?>">
+            </div>
+            <div class="col-lg-2 col-md-4">
+                <label class="form-label small text-muted fw-semibold mb-1">To Date</label>
+                <input type="date" name="to_date" class="form-control form-control-sm" style="height: 38px;" value="<?= e($ledgerToDate ?? '') ?>">
+            </div>
+            <div class="col-lg-1 col-md-4 d-flex gap-1">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1 fw-semibold" style="height: 38px;" title="Apply Filter"><i class="bi bi-filter"></i></button>
+                <a href="<?= url('production/inventory?tab=ledger') ?>" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center justify-content-center" style="height: 38px; width: 38px;" title="Reset"><i class="bi bi-arrow-counterclockwise"></i></a>
+            </div>
+            <div class="col-12 mt-2">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" name="search" class="form-control" placeholder="Search Variant ID, SKU, product name, location, reference notes, staff..." value="<?= e($search ?? '') ?>">
+                    <button type="submit" class="btn btn-outline-primary fw-semibold px-3">Search Ledger</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Stock Ledger Table -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-journal-text me-2 text-primary"></i>Stock Movement Ledger (Additions &amp; Reductions)</h5>
+            <span class="badge bg-light text-dark border rounded-pill px-3 py-1"><?= count($ledgerEntries ?? []) ?> Shown</span>
+        </div>
+        <small class="text-muted">Latest 500 stock movements in active concern</small>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date &amp; Time</th>
+                        <th>Product &amp; Variant</th>
+                        <th>Action / Reason</th>
+                        <th>Location &amp; State</th>
+                        <th class="text-end text-success">Added (+)</th>
+                        <th class="text-end text-danger">Reduced (-)</th>
+                        <th class="text-end">Balance After</th>
+                        <th>Reference &amp; Staff</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($ledgerEntries)): ?>
+                        <tr>
+                            <td colspan="8" class="text-center py-5 text-muted">
+                                <i class="bi bi-journal-x fs-2 d-block mb-2"></i> No stock ledger transactions match the selected filters.
+                            </td>
+                        </tr>
+                    <?php else: ?>
+                        <?php foreach ($ledgerEntries as $le): ?>
+                            <?php
+                                $qtyVal = (float)($le['quantity'] ?? 0);
+                                $isAddition = $qtyVal > 0;
+                                $absQty = abs($qtyVal);
+                                $tType = strtoupper((string)($le['transaction_type'] ?? ''));
+                                $meta = $txLabelMap[$tType] ?? [ucwords(strtolower(str_replace('_', ' ', $tType))), $isAddition ? 'bg-success-subtle text-success border-success-subtle' : 'bg-danger-subtle text-danger border-danger-subtle', $isAddition ? 'bi-plus-circle' : 'bi-dash-circle'];
+                                $refType = (string)($le['reference_type'] ?? '');
+                                $refId = (int)($le['reference_id'] ?? 0);
+                                $refLink = '';
+                                if ($refType === 'production_bills' && $refId > 0) {
+                                    $refLink = url('allmodules/billing/view/' . $refId);
+                                } elseif ($refType === 'production_batches' && $refId > 0) {
+                                    $refLink = url('allmodules/inwards/view/' . $refId);
+                                } elseif ($refType === 'production_outwards') {
+                                    $refLink = url('allmodules/outward');
+                                } elseif ($refType === 'qc_items' && $refId > 0) {
+                                    $refLink = url('allmodules/inventory');
+                                }
+                            ?>
+                            <tr>
+                                <td class="text-nowrap">
+                                    <div class="fw-semibold text-dark small"><?= date('d M Y', strtotime($le['created_at'])) ?></div>
+                                    <small class="text-muted font-monospace"><?= date('h:i A', strtotime($le['created_at'])) ?></small>
+                                </td>
+                                <td>
+                                    <div class="fw-bold text-dark small"><?= e($le['product_name'] ?? 'Product') ?></div>
+                                    <div class="d-flex align-items-center gap-1 flex-wrap mt-1">
+                                        <a href="<?= url('production/inventory?tab=ledger&variant_id=' . (int)$le['variant_id']) ?>" class="badge bg-primary-subtle text-primary border font-monospace text-decoration-none" title="Filter ledger for <?= e($le['variant_code']) ?>">
+                                            <?= e($le['variant_code']) ?>
+                                        </a>
+                                        <small class="text-muted"><?= e($le['size_name'] ?? 'STD') ?> / <?= e($le['color_name'] ?? 'STD') ?></small>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge <?= $meta[1] ?> border px-2 py-1">
+                                        <i class="bi <?= $meta[2] ?> me-1"></i><?= e($meta[0]) ?>
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="small fw-semibold text-dark"><?= e($le['location_name'] ?? $le['location_type']) ?></div>
+                                    <span class="badge bg-light text-secondary border" style="font-size: 10px;"><?= e($le['location_type']) ?> · <?= e($le['stock_state']) ?></span>
+                                </td>
+                                <td class="text-end font-monospace fw-bold text-success">
+                                    <?= $isAddition ? ('+' . rtrim(rtrim(number_format($absQty, 2), '0'), '.')) : '—' ?>
+                                </td>
+                                <td class="text-end font-monospace fw-bold text-danger">
+                                    <?= !$isAddition ? ('-' . rtrim(rtrim(number_format($absQty, 2), '0'), '.')) : '—' ?>
+                                </td>
+                                <td class="text-end font-monospace fw-bold text-dark">
+                                    <?= rtrim(rtrim(number_format((float)($le['balance_after'] ?? 0), 2), '0'), '.') ?> pcs
+                                </td>
+                                <td>
+                                    <?php if ($refType !== '' || $refId > 0): ?>
+                                        <div class="small">
+                                            <?php if ($refLink !== ''): ?>
+                                                <a href="<?= e($refLink) ?>" class="fw-semibold text-primary text-decoration-none font-monospace">
+                                                    <?= e(ucwords(str_replace('_', ' ', $refType))) ?><?= $refId > 0 ? (' #' . $refId) : '' ?>
+                                                </a>
+                                            <?php else: ?>
+                                                <span class="fw-semibold text-dark font-monospace"><?= e(ucwords(str_replace('_', ' ', $refType))) ?><?= $refId > 0 ? (' #' . $refId) : '' ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                    <?php if (!empty($le['notes'])): ?>
+                                        <div class="small text-muted text-truncate" style="max-width: 240px;" title="<?= e($le['notes']) ?>"><?= e($le['notes']) ?></div>
+                                    <?php endif; ?>
+                                    <?php if (!empty($le['user_name'])): ?>
+                                        <div class="text-muted" style="font-size: 11px;"><i class="bi bi-person me-1"></i><?= e($le['user_name']) ?></div>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<?php else: ?>
 
 <!-- Filters & Search Bar (Image 2 style) -->
 <div class="card mb-4 shadow-sm border">
@@ -485,6 +715,12 @@ $inventoryVariantCount = array_sum(array_map(
                                 </button>
                             <?php endif; ?>
 
+                            <?php if ($primaryVariantId > 0): ?>
+                                <a href="<?= url('production/inventory?tab=ledger&variant_id=' . $primaryVariantId) ?>"
+                                   class="btn btn-outline-primary btn-action-icon" title="View Stock Ledger (+/- Counts)">
+                                    <i class="bi bi-journal-text"></i>
+                                </a>
+                            <?php endif; ?>
                             <?php if (!empty($batch['is_inward'])): ?>
                                 <a href="<?= url('production/inventory/batch/INW-' . ($batch['production_batch_id'] ?? $batch['qc_batch_id'])) ?>"
                                    class="btn btn-outline-secondary btn-action-icon" title="View Inwarded Batch Stock Ledger & Pieces">
@@ -674,6 +910,7 @@ $inventoryVariantCount = array_sum(array_map(
         </nav>
     </div>
 </div>
+<?php endif; ?>
 <?php endif; ?>
 
 <!-- ========================================== -->
