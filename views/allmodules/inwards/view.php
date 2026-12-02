@@ -2807,48 +2807,58 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
 
         if (type === 'good') {
             if (delta > 0) {
-                // Find tag to add as Good: prefer converting damaged tag or taking unused tag
-                let candidateTag = tags.find(t => DAMAGED_TAGS.has(t)) || tags.find(t => !SCANNED_TAGS.has(t) && !DAMAGED_TAGS.has(t));
-                if (!candidateTag && (currentGood + currentDmg < expected)) {
-                    candidateTag = tags.find(t => !SCANNED_TAGS.has(t));
+                // Only take from unselected/pending pieces (do not reduce Damaged count)
+                if (currentGood + currentDmg >= expected) {
+                    playBeep('error');
+                    showScanFeedback(`All ${expected} pieces are already accounted for (${currentGood} Good, ${currentDmg} Damaged). Decrease Damaged first to add more Good.`, 'warning');
+                    return;
                 }
+                const candidateTag = tags.find(t => !SCANNED_TAGS.has(t) && !DAMAGED_TAGS.has(t));
                 if (candidateTag) {
-                    DAMAGED_TAGS.delete(candidateTag);
                     SCANNED_TAGS.add(candidateTag);
-                    playBeep('success');
-                } else if (currentGood < expected) {
                     playBeep('success');
                 } else {
                     playBeep('error');
-                    showScanFeedback(`All ${expected} pieces for this product are already verified!`, 'warning');
+                    showScanFeedback(`No pending pieces left to mark as Good.`, 'warning');
                     return;
                 }
             } else if (delta < 0) {
-                const goodTag = [...tags].reverse().find(t => SCANNED_TAGS.has(t));
+                const goodTag = [...tags].reverse().find(t => SCANNED_TAGS.has(t) && !PERSISTED_INWARD_TAGS.has(t));
                 if (goodTag) {
                     SCANNED_TAGS.delete(goodTag);
                     playBeep('success');
+                } else if (currentGood > 0) {
+                    playBeep('error');
+                    showScanFeedback(`Already credited Good pieces cannot be reduced below ${currentGood} pcs.`, 'warning');
+                    return;
                 }
             }
         } else if (type === 'damage' || type === 'damaged') {
             if (delta > 0) {
-                let candidateTag = tags.find(t => SCANNED_TAGS.has(t)) || tags.find(t => !SCANNED_TAGS.has(t) && !DAMAGED_TAGS.has(t));
-                if (candidateTag) {
-                    SCANNED_TAGS.delete(candidateTag);
-                    DAMAGED_TAGS.add(candidateTag);
+                // Only take from unselected/pending pieces (do NOT reduce Good count)
+                if (currentGood + currentDmg >= expected) {
                     playBeep('error');
-                } else if (currentGood + currentDmg < expected) {
+                    showScanFeedback(`All ${expected} pieces are already accounted for (${currentGood} Good, ${currentDmg} Damaged). Decrease Good first to mark more as Damaged.`, 'warning');
+                    return;
+                }
+                const candidateTag = tags.find(t => !SCANNED_TAGS.has(t) && !DAMAGED_TAGS.has(t));
+                if (candidateTag) {
+                    DAMAGED_TAGS.add(candidateTag);
                     playBeep('error');
                 } else {
                     playBeep('error');
-                    showScanFeedback(`All ${expected} pieces for this product are already accounted for!`, 'warning');
+                    showScanFeedback(`No pending pieces left to mark as Damaged.`, 'warning');
                     return;
                 }
             } else if (delta < 0) {
-                const dmgTag = [...tags].reverse().find(t => DAMAGED_TAGS.has(t));
+                const dmgTag = [...tags].reverse().find(t => DAMAGED_TAGS.has(t) && !PERSISTED_DAMAGED_TAGS.has(t));
                 if (dmgTag) {
                     DAMAGED_TAGS.delete(dmgTag);
                     playBeep('success');
+                } else if (currentDmg > 0) {
+                    playBeep('error');
+                    showScanFeedback(`Already inwarded Damaged pieces cannot be reduced below ${currentDmg} pcs.`, 'warning');
+                    return;
                 }
             }
         }
