@@ -23560,6 +23560,55 @@ class AllmodulesController {
         // Fetch production units for facility filter
         $productionUnits = Database::fetchAll("SELECT id, name, code FROM production_units WHERE is_active = 1 ORDER BY name ASC");
 
+        // Fetch product + variant options for Monthly Stock-In & Bill Export modal
+        $exportProductOptions = [];
+        try {
+            $epSql = "SELECT p.id AS product_id,
+                             p.name AS product_name,
+                             p.code AS product_code,
+                             COALESCE(c.name, 'General') AS category_name,
+                             pv.id AS variant_id,
+                             COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                             pv.sku AS variant_sku,
+                             COALESCE(sz.name, 'STD') AS size_name,
+                             COALESCE(col.name, 'STD') AS color_name
+                      FROM products p
+                      JOIN product_variants pv ON pv.product_id = p.id
+                      LEFT JOIN categories c ON c.id = p.category_id
+                      LEFT JOIN sizes sz ON sz.id = pv.size_id
+                      LEFT JOIN colors col ON col.id = pv.color_id
+                      WHERE p.is_active = 1";
+            $epParams = [];
+            if ($cid) {
+                $epSql .= " AND (p.concern_id = ? OR p.concern_id IS NULL)";
+                $epParams[] = (int)$cid;
+            }
+            $epSql .= " ORDER BY p.name ASC, pv.id ASC";
+            $epRows = Database::fetchAll($epSql, $epParams) ?: [];
+            foreach ($epRows as $epRow) {
+                $pid = (int)$epRow['product_id'];
+                if (!isset($exportProductOptions[$pid])) {
+                    $exportProductOptions[$pid] = [
+                        'product_id'    => $pid,
+                        'product_name'  => (string)$epRow['product_name'],
+                        'product_code'  => (string)($epRow['product_code'] ?? ''),
+                        'category_name' => (string)($epRow['category_name'] ?? 'General'),
+                        'variants'      => [],
+                    ];
+                }
+                $exportProductOptions[$pid]['variants'][] = [
+                    'variant_id'   => (int)$epRow['variant_id'],
+                    'variant_code' => (string)$epRow['variant_code'],
+                    'variant_sku'  => (string)($epRow['variant_sku'] ?? ''),
+                    'size_name'    => (string)$epRow['size_name'],
+                    'color_name'   => (string)$epRow['color_name'],
+                ];
+            }
+            $exportProductOptions = array_values($exportProductOptions);
+        } catch (\Throwable $e) {
+            $exportProductOptions = [];
+        }
+
         Response::view('allmodules.inventory.index', [
             'pageTitle'            => 'Production Inventory & QC Outcomes',
             'activeModule'         => 'production',
@@ -23568,6 +23617,7 @@ class AllmodulesController {
             'stats'                => $stats,
             'categories'           => $categories,
             'productionUnits'      => $productionUnits,
+            'exportProductOptions' => $exportProductOptions,
             'search'               => $search,
             'categoryFilter'       => $categoryFilter,
             'activeTab'            => $activeTab,
@@ -23588,6 +23638,347 @@ class AllmodulesController {
                 ['label' => 'Inventory'],
             ],
         ]);
+    }
+
+    public function ajaxProductMonthlyExportData(): void {
+        $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $productId = max(0, (int)($_GET['product_id'] ?? 0));
+        $variantId = max(0, (int)($_GET['variant_id'] ?? 0));
+        $month     = max(1, min(12, (int)($_GET['month'] ?? date('n'))));
+        $year      = max(2020, min(2035, (int)($_GET['year'] ?? date('Y'))));
+
+        if ($productId <= 0 && $variantId <= 0) {
+            Response::jsonError('Please select a product or variant.', 400);
+            return;
+        }
+
+        $report = $this->fetchProductMonthlyReportData($cid ? (int)$cid : null, $productId, $variantId, $month, $year);
+        Response::jsonSuccess('Product monthly report loaded.', $report);
+    }
+
+    public function productMonthlyExport(): void {
+        $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $productId = max(0, (int)($_GET['product_id'] ?? 0));
+        $variantId = max(0, (int)($_GET['variant_id'] ?? 0));
+        $month     = max(1, min(12, (int)($_GET['month'] ?? date('n'))));
+        $year      = max(2020, min(2035, (int)($_GET['year'] ?? date('Y'))));
+        $format    = strtoupper(trim((string)($_GET['format'] ?? 'PRINT')));
+        $isPreview = !empty($_GET['preview']);
+
+        $report = $this->fetchProductMonthlyReportData($cid ? (int)$cid : null, $productId, $variantId, $month, $year);
+        $activeFacility = class_exists('ProductionUnit') ? ProductionUnit::getActiveFacility() : null;
+        $activeConcern  = function_exists('currentConcern') ? currentConcern() : null;
+
+        if ($format === 'CSV') {
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            $prodSlug = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string)($report['product']['name'] ?? 'product'));
+            $filename = sprintf('inventory_%s_%04d_%02d.csv', trim((string)$prodSlug, '_') ?: 'product', $year, $month);
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+
+            $out = fopen('php://output', 'w');
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
+            $summary = $report['summary'];
+            fputcsv($out, ['PRODUCT MONTHLY STOCK IN & BILL DETAILS REPORT']);
+            fputcsv($out, ['Product Name', $report['product']['name'] ?? '-']);
+            fputcsv($out, ['Product Code / Variant Scope', ($report['product']['code'] ?? '-') . ' | ' . ($report['variant_scope_label'] ?? 'All Variants')]);
+            fputcsv($out, ['Category', $report['product']['category_name'] ?? '-']);
+            fputcsv($out, ['Month Period', $report['period_label'] . ' (' . $report['start_date'] . ' to ' . $report['end_date'] . ')']);
+            fputcsv($out, []);
+
+            fputcsv($out, ['EXECUTIVE SUMMARY']);
+            fputcsv($out, ['Total Stock In (Month)', number_format((float)$summary['stock_in_qty'], 2, '.', ''), 'Entries: ' . (int)$summary['stock_in_count']]);
+            fputcsv($out, ['Total Stock Out / Reduced (Month)', number_format((float)$summary['stock_out_qty'], 2, '.', ''), '']);
+            fputcsv($out, ['Total Billed Qty (Month)', (int)$summary['billed_qty'], 'Bills: ' . (int)$summary['billed_count']]);
+            fputcsv($out, ['Total Billed Amount (INR)', number_format((float)$summary['billed_amount'], 2, '.', ''), '']);
+            fputcsv($out, ['Current Available Stock', number_format((float)$summary['current_stock'], 2, '.', ''), 'As of export time']);
+            fputcsv($out, []);
+
+            fputcsv($out, ['SECTION 1: MONTHLY STOCK IN MOVEMENTS']);
+            fputcsv($out, ['Date & Time', 'Variant Code', 'Size', 'Color', 'Location', 'Transaction Type', 'Stock In Qty', 'Balance After', 'Reference Type', 'Reference ID', 'Notes', 'Updated By']);
+            foreach ($report['stock_in_entries'] as $inRow) {
+                fputcsv($out, [
+                    !empty($inRow['created_at']) ? date('d M Y H:i', strtotime((string)$inRow['created_at'])) : '-',
+                    $inRow['variant_code'] ?? '-',
+                    $inRow['size_name'] ?? 'STD',
+                    $inRow['color_name'] ?? 'STD',
+                    $inRow['location_name'] ?? '-',
+                    $inRow['transaction_type'] ?? '-',
+                    number_format((float)($inRow['quantity'] ?? 0), 2, '.', ''),
+                    number_format((float)($inRow['balance_after'] ?? 0), 2, '.', ''),
+                    $inRow['reference_type'] ?? '-',
+                    !empty($inRow['reference_id']) ? (string)$inRow['reference_id'] : '-',
+                    $inRow['notes'] ?? '',
+                    $inRow['user_name'] ?? 'System',
+                ]);
+            }
+            fputcsv($out, []);
+
+            fputcsv($out, ['SECTION 2: MONTHLY BILL DETAILS']);
+            fputcsv($out, ['Bill #', 'Bill Date', 'Bill Type', 'Customer / Company', 'Phone', 'Variant Code', 'Size / Color', 'Billed Qty', 'MRP', 'Unit Price', 'Discount', 'Taxable', 'GST', 'Total Amount', 'Payment Method', 'Status']);
+            foreach ($report['bill_items'] as $bRow) {
+                $isDirect = !empty($bRow['is_direct_bill']);
+                fputcsv($out, [
+                    $bRow['bill_number'] ?? '-',
+                    !empty($bRow['bill_date']) ? date('d M Y', strtotime((string)$bRow['bill_date'])) : '-',
+                    $isDirect ? 'Direct Bill' : 'POS Bill',
+                    $bRow['customer_name'] ?? '-',
+                    $bRow['customer_phone'] ?? '-',
+                    $bRow['variant_code'] ?? '-',
+                    trim(($bRow['size_name'] ?? '') . ' / ' . ($bRow['color_name'] ?? ''), ' /'),
+                    (int)($bRow['quantity'] ?? 0),
+                    number_format((float)($bRow['mrp'] ?? 0), 2, '.', ''),
+                    number_format((float)($bRow['unit_price'] ?? 0), 2, '.', ''),
+                    number_format((float)($bRow['discount_amount'] ?? 0), 2, '.', ''),
+                    number_format((float)($bRow['taxable_amount'] ?? 0), 2, '.', ''),
+                    number_format((float)($bRow['tax_amount'] ?? 0), 2, '.', ''),
+                    number_format((float)($bRow['total_amount'] ?? 0), 2, '.', ''),
+                    $bRow['payment_method'] ?? '-',
+                    $bRow['payment_status'] ?? '-',
+                ]);
+            }
+            fclose($out);
+            exit;
+        }
+
+        Response::viewOnly('allmodules.inventory.product_monthly_print', [
+            'report'        => $report,
+            'prodUnit'      => $activeFacility,
+            'activeConcern' => $activeConcern,
+            'isPreview'     => $isPreview,
+        ]);
+    }
+
+    private function fetchProductMonthlyReportData(?int $cid, int $productId, int $variantId, int $month, int $year): array {
+        $startDate   = sprintf('%04d-%02d-01', $year, $month);
+        $endDate     = date('Y-m-t', strtotime($startDate));
+        $periodLabel = date('F Y', strtotime($startDate));
+
+        if ($variantId > 0 && $productId <= 0) {
+            $vLookup = Database::fetchOne("SELECT product_id FROM product_variants WHERE id = ?", [$variantId]);
+            $productId = (int)($vLookup['product_id'] ?? 0);
+        }
+
+        $product = null;
+        if ($productId > 0) {
+            $product = Database::fetchOne(
+                "SELECT p.id, p.name, p.code, p.category_id, COALESCE(c.name, 'General') AS category_name
+                 FROM products p
+                 LEFT JOIN categories c ON c.id = p.category_id
+                 WHERE p.id = ?",
+                [$productId]
+            );
+        }
+
+        $variants = [];
+        if ($productId > 0) {
+            $variants = Database::fetchAll(
+                "SELECT pv.id AS variant_id,
+                        COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                        pv.sku AS variant_sku,
+                        COALESCE(sz.name, 'STD') AS size_name,
+                        COALESCE(col.name, 'STD') AS color_name,
+                        pv.mrp, pv.selling_price
+                 FROM product_variants pv
+                 LEFT JOIN sizes sz ON sz.id = pv.size_id
+                 LEFT JOIN colors col ON col.id = pv.color_id
+                 WHERE pv.product_id = ?
+                 ORDER BY pv.id ASC",
+                [$productId]
+            ) ?: [];
+        }
+
+        $targetVariantIds = [];
+        $variantScopeLabel = 'All Variants';
+        if ($variantId > 0) {
+            $targetVariantIds = [$variantId];
+            foreach ($variants as $vr) {
+                if ((int)$vr['variant_id'] === $variantId) {
+                    $variantScopeLabel = $vr['variant_code'] . ' (' . $vr['size_name'] . ' / ' . $vr['color_name'] . ')';
+                    break;
+                }
+            }
+        } elseif (!empty($variants)) {
+            $targetVariantIds = array_values(array_map(static fn($r) => (int)$r['variant_id'], $variants));
+        }
+
+        $stockInEntries = [];
+        $stockOutQty    = 0.0;
+        $stockInQty     = 0.0;
+        $currentStock   = 0.0;
+
+        if (!empty($targetVariantIds)) {
+            $vPh = implode(',', array_fill(0, count($targetVariantIds), '?'));
+            $ledgerConcernWhere = '';
+            $ledgerConcernParams = [];
+            if ($cid) {
+                $ledgerConcernWhere = " AND (
+                    (st.location_type = 'WAREHOUSE' AND EXISTS (
+                        SELECT 1 FROM warehouses w_lc WHERE w_lc.id = st.location_id AND COALESCE(w_lc.concern_id, 1) = ?
+                    ))
+                    OR (st.location_type = 'PRODUCTION_UNIT' AND EXISTS (
+                        SELECT 1 FROM production_units pu_lc WHERE pu_lc.id = st.location_id AND COALESCE(pu_lc.concern_id, 1) = ?
+                    ))
+                    OR (st.location_type NOT IN ('WAREHOUSE', 'PRODUCTION_UNIT') AND ? = 1)
+                )";
+                $ledgerConcernParams = [(int)$cid, (int)$cid, (int)$cid];
+            }
+
+            try {
+                $stockInParams = array_merge($targetVariantIds, [$startDate, $endDate], $ledgerConcernParams);
+                $stockInEntries = Database::fetchAll(
+                    "SELECT st.id, st.variant_id, st.location_type, st.location_id, st.stock_state,
+                            st.transaction_type, st.quantity, st.balance_after, st.reference_type,
+                            st.reference_id, st.notes, st.created_at,
+                            COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                            pv.sku AS variant_sku,
+                            COALESCE(sz.name, 'STD') AS size_name,
+                            COALESCE(col.name, 'STD') AS color_name,
+                            COALESCE(w.name, pu.name, st.location_type) AS location_name,
+                            u.full_name AS user_name
+                     FROM stock_transactions st
+                     JOIN product_variants pv ON pv.id = st.variant_id
+                     LEFT JOIN sizes sz ON sz.id = pv.size_id
+                     LEFT JOIN colors col ON col.id = pv.color_id
+                     LEFT JOIN warehouses w ON st.location_type = 'WAREHOUSE' AND w.id = st.location_id
+                     LEFT JOIN production_units pu ON st.location_type = 'PRODUCTION_UNIT' AND pu.id = st.location_id
+                     LEFT JOIN users u ON u.id = st.user_id
+                     WHERE st.variant_id IN ({$vPh})
+                       AND st.quantity > 0
+                       AND DATE(st.created_at) >= ? AND DATE(st.created_at) <= ?{$ledgerConcernWhere}
+                     ORDER BY st.created_at DESC, st.id DESC",
+                    $stockInParams
+                ) ?: [];
+
+                $flowAgg = Database::fetchOne(
+                    "SELECT COALESCE(SUM(CASE WHEN st.quantity > 0 THEN st.quantity ELSE 0 END), 0) AS qty_in,
+                            COALESCE(SUM(CASE WHEN st.quantity < 0 THEN ABS(st.quantity) ELSE 0 END), 0) AS qty_out
+                     FROM stock_transactions st
+                     WHERE st.variant_id IN ({$vPh})
+                       AND DATE(st.created_at) >= ? AND DATE(st.created_at) <= ?{$ledgerConcernWhere}",
+                    $stockInParams
+                );
+                $stockInQty  = (float)($flowAgg['qty_in'] ?? 0);
+                $stockOutQty = (float)($flowAgg['qty_out'] ?? 0);
+            } catch (\Throwable $e) {
+                error_log('Product monthly stock-in query error: ' . $e->getMessage());
+            }
+
+            try {
+                $balWhere = '';
+                $balParams = $targetVariantIds;
+                if ($cid) {
+                    $balWhere = " AND (
+                        (sb.location_type = 'WAREHOUSE' AND EXISTS (
+                            SELECT 1 FROM warehouses w_sb WHERE w_sb.id = sb.location_id AND COALESCE(w_sb.concern_id, 1) = ?
+                        ))
+                        OR (sb.location_type = 'PRODUCTION_UNIT' AND EXISTS (
+                            SELECT 1 FROM production_units pu_sb WHERE pu_sb.id = sb.location_id AND COALESCE(pu_sb.concern_id, 1) = ?
+                        ))
+                        OR (sb.location_type NOT IN ('WAREHOUSE', 'PRODUCTION_UNIT') AND ? = 1)
+                    )";
+                    $balParams = array_merge($balParams, [(int)$cid, (int)$cid, (int)$cid]);
+                }
+                $balRow = Database::fetchOne(
+                    "SELECT COALESCE(SUM(sb.quantity), 0) AS total_bal
+                     FROM stock_balances sb
+                     WHERE sb.variant_id IN ({$vPh}) AND sb.stock_state = 'AVAILABLE'{$balWhere}",
+                    $balParams
+                );
+                $currentStock = (float)($balRow['total_bal'] ?? 0);
+            } catch (\Throwable $e) {
+                $currentStock = 0.0;
+            }
+        }
+
+        $billItems = [];
+        try {
+            $billMatchSql = '';
+            $billParams = [$startDate, $endDate];
+            if ($variantId > 0) {
+                $billMatchSql = " AND pbi.variant_id = ?";
+                $billParams[] = $variantId;
+            } elseif (!empty($targetVariantIds)) {
+                $bvPh = implode(',', array_fill(0, count($targetVariantIds), '?'));
+                $prodNameExact = (string)($product['name'] ?? '');
+                if ($prodNameExact !== '') {
+                    $billMatchSql = " AND (pbi.variant_id IN ({$bvPh}) OR (pbi.variant_id IS NULL AND pbi.product_name = ?))";
+                    $billParams = array_merge($billParams, $targetVariantIds, [$prodNameExact]);
+                } else {
+                    $billMatchSql = " AND pbi.variant_id IN ({$bvPh})";
+                    $billParams = array_merge($billParams, $targetVariantIds);
+                }
+            } elseif (!empty($product['name'])) {
+                $billMatchSql = " AND pbi.product_name = ?";
+                $billParams[] = (string)$product['name'];
+            } else {
+                $billMatchSql = " AND 1 = 0";
+            }
+
+            if ($cid) {
+                $billMatchSql .= " AND COALESCE(pb.concern_id, 1) = ?";
+                $billParams[] = (int)$cid;
+            }
+
+            $billItems = Database::fetchAll(
+                "SELECT pbi.id AS bill_item_id, pbi.bill_id, pbi.variant_id, pbi.product_name, pbi.sku,
+                        COALESCE(NULLIF(pv.variant_code, ''), pbi.sku, CONCAT('V', LPAD(COALESCE(pbi.variant_id, 0), 4, '0'))) AS variant_code,
+                        COALESCE(NULLIF(pbi.size_name, ''), sz.name, 'STD') AS size_name,
+                        COALESCE(NULLIF(pbi.color_name, ''), col.name, 'STD') AS color_name,
+                        pbi.quantity, pbi.mrp, pbi.unit_price, pbi.discount_amount,
+                        pbi.taxable_amount, pbi.tax_amount, pbi.total_amount, pbi.is_complementary,
+                        pb.bill_number, pb.bill_date, pb.buyer_type, pb.payment_method, pb.payment_status, pb.is_direct_bill,
+                        COALESCE(NULLIF(pb.customer_name, ''), NULLIF(pb.company_name, ''), 'Walk-in Customer') AS customer_name,
+                        COALESCE(NULLIF(pb.customer_phone, ''), pb.company_phone, '') AS customer_phone
+                 FROM production_bill_items pbi
+                 JOIN production_bills pb ON pb.id = pbi.bill_id
+                 LEFT JOIN product_variants pv ON pv.id = pbi.variant_id
+                 LEFT JOIN sizes sz ON sz.id = pv.size_id
+                 LEFT JOIN colors col ON col.id = pv.color_id
+                 WHERE pb.bill_date >= ? AND pb.bill_date <= ?{$billMatchSql}
+                 ORDER BY pb.bill_date DESC, pb.id DESC, pbi.id DESC",
+                $billParams
+            ) ?: [];
+        } catch (\Throwable $e) {
+            error_log('Product monthly bill query error: ' . $e->getMessage());
+        }
+
+        $distinctBills = [];
+        $billedQty     = 0;
+        $billedAmount  = 0.0;
+        foreach ($billItems as $bi) {
+            $distinctBills[(int)$bi['bill_id']] = true;
+            $billedQty    += (int)($bi['quantity'] ?? 0);
+            $billedAmount += (float)($bi['total_amount'] ?? 0);
+        }
+
+        return [
+            'product'             => $product ?: ['id' => $productId, 'name' => 'Selected Product', 'code' => '-', 'category_name' => '-'],
+            'variants'            => $variants,
+            'variant_id'          => $variantId,
+            'variant_scope_label' => $variantScopeLabel,
+            'month'               => $month,
+            'year'                => $year,
+            'start_date'          => $startDate,
+            'end_date'            => $endDate,
+            'period_label'        => $periodLabel,
+            'stock_in_entries'    => $stockInEntries,
+            'bill_items'          => $billItems,
+            'summary'             => [
+                'stock_in_count' => count($stockInEntries),
+                'stock_in_qty'   => $stockInQty,
+                'stock_out_qty'  => $stockOutQty,
+                'billed_count'   => count($distinctBills),
+                'billed_qty'     => $billedQty,
+                'billed_amount'  => $billedAmount,
+                'current_stock'  => $currentStock,
+            ],
+        ];
     }
 
     public function ajaxStockLedger(): void {

@@ -13,7 +13,10 @@ $inventoryVariantCount = array_sum(array_map(
         <h2 class="mb-1"><i class="bi bi-box2-heart me-2 text-success"></i>Production Inventory &amp; Finished Goods</h2>
         <span class="text-muted">Production stitching goods, third-party vendor products, and active inventory valuation</span>
     </div>
-    <div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <button type="button" class="btn btn-outline-success shadow-sm fw-semibold" onclick="openProductMonthlyExportModal(0, 0)">
+            <i class="bi bi-file-earmark-bar-graph me-1"></i> Product Monthly Export
+        </button>
         <button type="button" class="btn <?= $activeTab === 'ledger' ? 'btn-primary' : 'btn-outline-primary' ?> shadow-sm fw-semibold" onclick="openFloatingStockLedger(0)">
             <i class="bi bi-journal-text me-1"></i> Stock Ledger (+/-)
         </button>
@@ -724,6 +727,18 @@ $inventoryVariantCount = array_sum(array_map(
                                             ], array_filter($batchVariants, static fn($bv) => (int)($bv['variant_id'] ?? 0) > 0))),
                                         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                     <i class="bi bi-pencil-square"></i>
+                                </button>
+                            <?php endif; ?>
+
+                            <?php
+                                $rowProductId = (int)($batch['product_id'] ?? ($batchVariants[0]['product_id'] ?? 0));
+                            ?>
+                            <?php if ($rowProductId > 0 || $primaryVariantId > 0): ?>
+                                <button type="button"
+                                        class="btn btn-outline-info btn-action-icon"
+                                        onclick="openProductMonthlyExportModal(<?= $rowProductId ?>, <?= (int)$primaryVariantId ?>)"
+                                        title="Monthly Stock-In &amp; Bill Details Export / Preview">
+                                    <i class="bi bi-file-earmark-bar-graph"></i>
                                 </button>
                             <?php endif; ?>
 
@@ -2196,4 +2211,271 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 });
+</script>
+
+<!-- Floating Product Monthly Stock-In & Bill Details Export + Preview Modal -->
+<?php
+$pmeCurMonth = (int)date('n');
+$pmeCurYear  = (int)date('Y');
+$pmeOptions  = $exportProductOptions ?? [];
+?>
+<div class="modal fade" id="productMonthlyExportModal" tabindex="-1" aria-labelledby="productMonthlyExportModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: min(94vw, 1280px);">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-white border-bottom py-3 px-4">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="p-2 rounded-3 bg-success bg-opacity-10 text-success d-inline-flex align-items-center justify-content-center">
+                        <i class="bi bi-file-earmark-bar-graph-fill fs-5"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="productMonthlyExportModalLabel">Product Monthly Export — Stock In &amp; Bill Details</h5>
+                        <div class="small text-muted" id="pmeScopeSubtitle">Select a product and month to preview exact PDF report or download CSV.</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="closeProductMonthlyExportModal()"></button>
+            </div>
+
+            <div class="modal-body p-0 d-flex flex-column" style="background: #f8fafc;">
+                <!-- Controls / Filters Bar -->
+                <div class="p-3 bg-white border-bottom">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-dark mb-1">Particular Product</label>
+                            <select id="pmeProductSelect" class="form-select form-select-sm fw-semibold" onchange="onPmeProductChange(0)">
+                                <?php if (empty($pmeOptions)): ?>
+                                    <option value="">No products available</option>
+                                <?php else: ?>
+                                    <?php foreach ($pmeOptions as $po): ?>
+                                        <option value="<?= (int)$po['product_id'] ?>">
+                                            <?= e($po['product_name']) ?><?= !empty($po['product_code']) ? ' (' . e($po['product_code']) . ')' : '' ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-dark mb-1">Variant (Size / Color)</label>
+                            <select id="pmeVariantSelect" class="form-select form-select-sm">
+                                <option value="0">All Variants of Product</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold text-dark mb-1">Month</label>
+                            <select id="pmeMonthSelect" class="form-select form-select-sm fw-semibold">
+                                <?php for ($m = 1; $m <= 12; $m++): ?>
+                                    <option value="<?= $m ?>" <?= ($m === $pmeCurMonth) ? 'selected' : '' ?>>
+                                        <?= date('F', mktime(0, 0, 0, $m, 1)) ?>
+                                    </option>
+                                <?php endfor; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label small fw-bold text-dark mb-1">Year</label>
+                            <select id="pmeYearSelect" class="form-select form-select-sm fw-semibold">
+                                <?php for ($y = $pmeCurYear - 3; $y <= $pmeCurYear + 2; $y++): ?>
+                                    <option value="<?= $y ?>" <?= ($y === $pmeCurYear) ? 'selected' : '' ?>><?= $y ?></option>
+                                <?php endfor; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-2 d-flex gap-1">
+                            <button type="button" class="btn btn-primary btn-sm fw-semibold flex-grow-1" onclick="loadProductMonthlyPreview()" title="Preview exact Stock-In and Bill Details for selected product & month">
+                                <i class="bi bi-eye-fill me-1"></i> Preview
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Exact PDF Preview Iframe Stage -->
+                <div class="position-relative flex-grow-1" style="min-height: 62vh;">
+                    <div id="pmePreviewLoading" class="position-absolute top-0 start-0 w-100 h-100 d-none flex-column align-items-center justify-content-center bg-white bg-opacity-75" style="z-index: 5;">
+                        <div class="spinner-border text-primary mb-2" role="status"></div>
+                        <div class="small fw-semibold text-dark">Loading monthly stock-in &amp; bill details preview...</div>
+                    </div>
+                    <iframe id="pmePreviewFrame" title="Product Monthly Export Preview" style="width: 100%; height: 64vh; min-height: 520px; border: 0; display: block; background: #f8fafc;"></iframe>
+                </div>
+            </div>
+
+            <div class="modal-footer bg-white border-top py-2.5 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="small text-muted">
+                    <i class="bi bi-info-circle text-primary me-1"></i>Shows Stock-In quantities, ledger entries, and all POS/Direct bills for the selected product and month.
+                </span>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-success fw-semibold" onclick="downloadProductMonthlyCsv()">
+                        <i class="bi bi-file-earmark-excel-fill me-1"></i> Export CSV
+                    </button>
+                    <a href="#" target="_blank" class="btn btn-sm btn-outline-dark fw-semibold" id="pmeOpenTabLink">
+                        <i class="bi bi-box-arrow-up-right me-1"></i> Full Tab
+                    </a>
+                    <button type="button" class="btn btn-sm btn-primary fw-semibold" onclick="printProductMonthlyPreview()">
+                        <i class="bi bi-printer-fill me-1"></i> Print / Save PDF
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary fw-semibold" data-bs-dismiss="modal" onclick="closeProductMonthlyExportModal()">
+                        <i class="bi bi-x-circle me-1"></i> Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const PME_PRODUCT_CATALOG = <?= json_encode(array_values($pmeOptions), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+let pmeModalInstance = null;
+
+function getPmeModal() {
+    const el = document.getElementById('productMonthlyExportModal');
+    if (!el || typeof bootstrap === 'undefined' || !bootstrap.Modal) return null;
+    if (!pmeModalInstance) {
+        pmeModalInstance = bootstrap.Modal.getOrCreateInstance(el);
+        el.addEventListener('hidden.bs.modal', () => {
+            const frame = document.getElementById('pmePreviewFrame');
+            if (frame) frame.removeAttribute('src');
+        });
+    }
+    return pmeModalInstance;
+}
+
+function pmeEscapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+}
+
+function findProductByVariantId(variantId) {
+    const vNum = parseInt(variantId || 0, 10);
+    if (!vNum) return null;
+    for (const p of PME_PRODUCT_CATALOG) {
+        if ((p.variants || []).some(v => parseInt(v.variant_id || 0, 10) === vNum)) {
+            return p;
+        }
+    }
+    return null;
+}
+
+function onPmeProductChange(selectedVariantId = 0) {
+    const prodSel = document.getElementById('pmeProductSelect');
+    const varSel = document.getElementById('pmeVariantSelect');
+    if (!prodSel || !varSel) return;
+
+    const pid = parseInt(prodSel.value || 0, 10);
+    const prodObj = PME_PRODUCT_CATALOG.find(p => parseInt(p.product_id || 0, 10) === pid);
+    const variants = prodObj ? (prodObj.variants || []) : [];
+
+    let html = '<option value="0">All Variants of Product (' + variants.length + ')</option>';
+    variants.forEach(v => {
+        const vid = parseInt(v.variant_id || 0, 10);
+        const sel = vid > 0 && vid === parseInt(selectedVariantId || 0, 10) ? 'selected' : '';
+        html += `<option value="${vid}" ${sel}>${pmeEscapeHtml(v.variant_code)} · ${pmeEscapeHtml(v.size_name)} / ${pmeEscapeHtml(v.color_name)}</option>`;
+    });
+    varSel.innerHTML = html;
+}
+
+function openProductMonthlyExportModal(productId = 0, variantId = 0) {
+    const prodSel = document.getElementById('pmeProductSelect');
+    let targetProdId = parseInt(productId || 0, 10);
+    const targetVarId = parseInt(variantId || 0, 10);
+
+    if (!targetProdId && targetVarId > 0) {
+        const matched = findProductByVariantId(targetVarId);
+        if (matched) targetProdId = parseInt(matched.product_id || 0, 10);
+    }
+
+    if (prodSel && targetProdId > 0) {
+        const hasOption = Array.from(prodSel.options).some(opt => parseInt(opt.value || 0, 10) === targetProdId);
+        if (hasOption) {
+            prodSel.value = String(targetProdId);
+        }
+    }
+
+    onPmeProductChange(0);
+
+    const modal = getPmeModal();
+    if (modal) modal.show();
+    loadProductMonthlyPreview();
+}
+
+function closeProductMonthlyExportModal() {
+    const modal = getPmeModal();
+    if (modal) modal.hide();
+    const frame = document.getElementById('pmePreviewFrame');
+    if (frame) frame.removeAttribute('src');
+}
+
+function buildPmeQueryParams(format, isPreview) {
+    const params = new URLSearchParams();
+    params.set('product_id', document.getElementById('pmeProductSelect')?.value || '0');
+    params.set('variant_id', document.getElementById('pmeVariantSelect')?.value || '0');
+    params.set('month', document.getElementById('pmeMonthSelect')?.value || '<?= $pmeCurMonth ?>');
+    params.set('year', document.getElementById('pmeYearSelect')?.value || '<?= $pmeCurYear ?>');
+    params.set('format', format);
+    if (isPreview) params.set('preview', '1');
+    return params;
+}
+
+function loadProductMonthlyPreview() {
+    const prodSel = document.getElementById('pmeProductSelect');
+    const varSel  = document.getElementById('pmeVariantSelect');
+    const monthEl = document.getElementById('pmeMonthSelect');
+    const yearEl  = document.getElementById('pmeYearSelect');
+    const frame   = document.getElementById('pmePreviewFrame');
+    const loading = document.getElementById('pmePreviewLoading');
+    const sub     = document.getElementById('pmeScopeSubtitle');
+    const tabLink = document.getElementById('pmeOpenTabLink');
+
+    const pid = parseInt(prodSel?.value || 0, 10);
+    const vid = parseInt(varSel?.value || 0, 10);
+    if (!pid && !vid) {
+        if (sub) sub.textContent = 'No product selected.';
+        return;
+    }
+
+    const prodName  = prodSel?.options[prodSel.selectedIndex]?.text?.trim() || 'Product';
+    const monthName = monthEl?.options[monthEl.selectedIndex]?.text?.trim() || '';
+    const yearVal   = yearEl?.value || '';
+    if (sub) {
+        sub.textContent = `${prodName} · ${monthName} ${yearVal}`;
+    }
+
+    const baseExportUrl = `<?= url('allmodules/inventory/product-monthly-export') ?>`;
+    const fullParams = buildPmeQueryParams('PRINT', false);
+    if (tabLink) {
+        tabLink.href = `${baseExportUrl}?${fullParams.toString()}`;
+    }
+
+    const previewParams = buildPmeQueryParams('PRINT', true);
+    previewParams.set('_ts', String(Date.now()));
+    if (loading) {
+        loading.classList.remove('d-none');
+        loading.classList.add('d-flex');
+    }
+    if (frame) {
+        frame.onload = () => {
+            if (loading) {
+                loading.classList.add('d-none');
+                loading.classList.remove('d-flex');
+            }
+        };
+        frame.src = `${baseExportUrl}?${previewParams.toString()}`;
+    }
+}
+
+function printProductMonthlyPreview() {
+    const frame = document.getElementById('pmePreviewFrame');
+    if (frame && frame.contentWindow) {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+    }
+}
+
+function downloadProductMonthlyCsv() {
+    const pid = parseInt(document.getElementById('pmeProductSelect')?.value || 0, 10);
+    const vid = parseInt(document.getElementById('pmeVariantSelect')?.value || 0, 10);
+    if (!pid && !vid) {
+        alert('Please select a product to export.');
+        return;
+    }
+    const baseExportUrl = `<?= url('allmodules/inventory/product-monthly-export') ?>`;
+    const csvParams = buildPmeQueryParams('CSV', false);
+    window.location.href = `${baseExportUrl}?${csvParams.toString()}`;
+}
 </script>

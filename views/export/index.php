@@ -365,62 +365,63 @@
     </div>
 </form>
 
-<!-- Dynamic Exact PDF Format Preview Panel -->
-<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4 d-none" id="exportPreviewPanel">
-    <div class="card-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div>
-            <h5 class="card-title mb-1 fw-bold d-flex align-items-center gap-2">
-                <span class="p-1.5 bg-primary bg-opacity-10 text-primary rounded-2 d-inline-flex align-items-center justify-content-center">
-                    <i class="bi bi-file-earmark-pdf-fill"></i>
+<!-- Floating Exact PDF Format Preview Modal -->
+<div class="modal fade" id="exportPreviewModal" tabindex="-1" aria-labelledby="exportPreviewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable export-preview-dialog">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="me-auto">
+                    <h5 class="modal-title fw-bold d-flex align-items-center gap-2 mb-1" id="exportPreviewModalLabel">
+                        <span class="p-1.5 bg-primary bg-opacity-10 text-primary rounded-2 d-inline-flex align-items-center justify-content-center">
+                            <i class="bi bi-file-earmark-pdf-fill"></i>
+                        </span>
+                        <span>Live Report Preview (Exact Printable PDF Format)</span>
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-none" id="previewStaleBadge" style="font-size: 11px;">
+                            <i class="bi bi-arrow-repeat me-1"></i>Selection changed — click Refresh Preview
+                        </span>
+                    </h5>
+                    <div class="small text-muted" id="previewScopeSummary">Preparing PDF preview...</div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold d-flex align-items-center gap-1" onclick="scrollBackToExportModules()">
+                        <i class="bi bi-sliders"></i>
+                        <span>Change Modules</span>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold d-flex align-items-center gap-1" onclick="openExportPdfPreview()">
+                        <i class="bi bi-arrow-clockwise"></i>
+                        <span>Refresh</span>
+                    </button>
+                    <a href="#" target="_blank" class="btn btn-sm btn-outline-dark fw-semibold d-flex align-items-center gap-1" id="previewOpenTabLink">
+                        <i class="bi bi-box-arrow-up-right"></i>
+                        <span>Full Tab</span>
+                    </a>
+                    <button type="button" class="btn btn-sm btn-primary fw-semibold d-flex align-items-center gap-1" onclick="printExportPreviewFrame()">
+                        <i class="bi bi-printer-fill"></i>
+                        <span>Print / Save PDF</span>
+                    </button>
+                    <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close" onclick="closeExportPdfPreview()"></button>
+                </div>
+            </div>
+            <div class="modal-body p-0 position-relative bg-light" style="min-height: 70vh;">
+                <div id="exportPreviewLoading" class="position-absolute top-0 start-0 w-100 h-100 d-none flex-column align-items-center justify-content-center bg-white bg-opacity-75" style="z-index: 5;">
+                    <div class="spinner-border text-primary mb-2" role="status"></div>
+                    <div class="fw-semibold text-dark small">Rendering exact PDF layout for selected modules...</div>
+                </div>
+                <iframe id="exportPreviewFrame" title="PDF Report Preview" style="width: 100%; height: 74vh; min-height: 580px; border: 0; display: block; background: #f8fafc;"></iframe>
+            </div>
+            <div class="modal-footer bg-white py-2.5 px-4 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="small text-muted">
+                    <i class="bi bi-check2-circle text-success me-1"></i>Floating preview shows the exact printable PDF layout for your selected modules.
                 </span>
-                <span>Live Report Preview (Exact Printable PDF Format)</span>
-                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-none" id="previewStaleBadge" style="font-size: 11px;">
-                    <i class="bi bi-arrow-repeat me-1"></i>Selection changed — click Refresh Preview
-                </span>
-            </h5>
-            <div class="small text-muted" id="previewScopeSummary">Preparing PDF preview...</div>
-        </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold d-flex align-items-center gap-1" onclick="scrollBackToExportModules()">
-                <i class="bi bi-arrow-up-circle"></i>
-                <span>Change Modules</span>
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-primary fw-semibold d-flex align-items-center gap-1" onclick="openExportPdfPreview()">
-                <i class="bi bi-arrow-clockwise"></i>
-                <span>Refresh Preview</span>
-            </button>
-            <a href="#" target="_blank" class="btn btn-sm btn-outline-dark fw-semibold d-flex align-items-center gap-1" id="previewOpenTabLink">
-                <i class="bi bi-box-arrow-up-right"></i>
-                <span>Open Full Page</span>
-            </a>
-            <button type="button" class="btn btn-sm btn-primary fw-semibold d-flex align-items-center gap-1" onclick="printExportPreviewFrame()">
-                <i class="bi bi-printer-fill"></i>
-                <span>Print / Save PDF</span>
-            </button>
-            <button type="button" class="btn btn-sm btn-light border text-secondary fw-semibold d-flex align-items-center gap-1" onclick="closeExportPdfPreview()" title="Close preview panel">
-                <i class="bi bi-x-lg"></i>
-                <span>Close</span>
-            </button>
-        </div>
-    </div>
-    <div class="card-body p-0 position-relative bg-light" style="min-height: 640px;">
-        <div id="exportPreviewLoading" class="position-absolute top-0 start-0 w-100 h-100 d-none flex-column align-items-center justify-content-center bg-white bg-opacity-75" style="z-index: 5;">
-            <div class="spinner-border text-primary mb-2" role="status"></div>
-            <div class="fw-semibold text-dark small">Rendering exact PDF layout for selected modules...</div>
-        </div>
-        <iframe id="exportPreviewFrame" title="PDF Report Preview" style="width: 100%; height: 78vh; min-height: 640px; border: 0; display: block; background: #f8fafc;"></iframe>
-    </div>
-    <div class="card-footer bg-white py-2.5 px-4 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <span class="small text-muted">
-            <i class="bi bi-check2-circle text-success me-1"></i>Preview reflects the exact layout used for PDF printing.
-        </span>
-        <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="scrollBackToExportModules()">
-                <i class="bi bi-sliders me-1"></i>Back to Change Selection
-            </button>
-            <button type="button" class="btn btn-sm btn-light border text-secondary fw-semibold" onclick="closeExportPdfPreview()">
-                Close Preview
-            </button>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="scrollBackToExportModules()">
+                        <i class="bi bi-sliders me-1"></i>Back to Change Selection
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary fw-semibold" data-bs-dismiss="modal" onclick="closeExportPdfPreview()">
+                        <i class="bi bi-x-circle me-1"></i>Close
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -697,6 +698,23 @@ function buildExportPrintParams(includePreviewFlag) {
     return { params, checkedModules, isMonth };
 }
 
+let exportPreviewModalInstance = null;
+
+function getExportPreviewModal() {
+    const modalEl = document.getElementById('exportPreviewModal');
+    if (!modalEl || typeof bootstrap === 'undefined' || !bootstrap.Modal) return null;
+    if (!exportPreviewModalInstance) {
+        exportPreviewModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modalEl.addEventListener('hidden.bs.modal', () => {
+            const frame = document.getElementById('exportPreviewFrame');
+            const staleBadge = document.getElementById('previewStaleBadge');
+            if (staleBadge) staleBadge.classList.add('d-none');
+            if (frame) frame.removeAttribute('src');
+        });
+    }
+    return exportPreviewModalInstance;
+}
+
 function openExportPdfPreview() {
     const { params, checkedModules, isMonth } = buildExportPrintParams(true);
     if (checkedModules.length === 0) {
@@ -705,14 +723,12 @@ function openExportPdfPreview() {
         return;
     }
 
-    const panel = document.getElementById('exportPreviewPanel');
     const frame = document.getElementById('exportPreviewFrame');
     const loading = document.getElementById('exportPreviewLoading');
     const scopeSummary = document.getElementById('previewScopeSummary');
     const staleBadge = document.getElementById('previewStaleBadge');
     const openTabLink = document.getElementById('previewOpenTabLink');
 
-    if (panel) panel.classList.remove('d-none');
     if (staleBadge) staleBadge.classList.add('d-none');
     if (loading) {
         loading.classList.remove('d-none');
@@ -741,6 +757,11 @@ function openExportPdfPreview() {
         openTabLink.href = `${baseDownloadUrl}?${fullTabParams.toString()}`;
     }
 
+    const modal = getExportPreviewModal();
+    if (modal) {
+        modal.show();
+    }
+
     params.set('_ts', String(Date.now()));
     if (frame) {
         frame.onload = () => {
@@ -751,25 +772,28 @@ function openExportPdfPreview() {
         };
         frame.src = `${baseDownloadUrl}?${params.toString()}`;
     }
-
-    panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function closeExportPdfPreview() {
-    const panel = document.getElementById('exportPreviewPanel');
+    const modal = getExportPreviewModal();
+    if (modal) {
+        modal.hide();
+    }
     const frame = document.getElementById('exportPreviewFrame');
     const staleBadge = document.getElementById('previewStaleBadge');
-    if (panel) panel.classList.add('d-none');
     if (staleBadge) staleBadge.classList.add('d-none');
     if (frame) frame.removeAttribute('src');
 }
 
 function scrollBackToExportModules() {
-    const modSection = document.getElementById('exportModulesSection');
-    if (!modSection) return;
-    modSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    modSection.classList.add('ring-highlight-modules');
-    setTimeout(() => modSection.classList.remove('ring-highlight-modules'), 1600);
+    closeExportPdfPreview();
+    setTimeout(() => {
+        const modSection = document.getElementById('exportModulesSection');
+        if (!modSection) return;
+        modSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        modSection.classList.add('ring-highlight-modules');
+        setTimeout(() => modSection.classList.remove('ring-highlight-modules'), 1600);
+    }, 180);
 }
 
 function printExportPreviewFrame() {
@@ -781,9 +805,9 @@ function printExportPreviewFrame() {
 }
 
 function markExportPreviewStale() {
-    const panel = document.getElementById('exportPreviewPanel');
+    const modalEl = document.getElementById('exportPreviewModal');
     const staleBadge = document.getElementById('previewStaleBadge');
-    if (panel && !panel.classList.contains('d-none') && staleBadge) {
+    if (modalEl && modalEl.classList.contains('show') && staleBadge) {
         staleBadge.classList.remove('d-none');
     }
 }
@@ -822,5 +846,11 @@ document.addEventListener('DOMContentLoaded', () => {
     box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.25);
     border-radius: 0.75rem;
     transition: box-shadow .25s ease;
+}
+
+@media (min-width: 1200px) {
+    .export-preview-dialog {
+        max-width: min(94vw, 1320px);
+    }
 }
 </style>
