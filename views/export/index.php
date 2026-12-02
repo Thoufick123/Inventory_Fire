@@ -4,9 +4,8 @@
             <span class="p-2 bg-primary bg-opacity-10 text-primary rounded-3 d-inline-flex align-items-center justify-content-center">
                 <i class="bi bi-file-earmark-arrow-down-fill fs-4"></i>
             </span>
-            <span>Data Export Center</span>
+            <span>Data Export</span>
         </h2>
-        <span class="text-muted">Export comprehensive production pipelines, supplier procurement, financial P&amp;L, and warehouse logistics.</span>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
         <a href="<?= url('export/direct-bills-csv') ?>" class="btn btn-outline-warning text-dark btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" title="Export only Direct / Separated Sales Bills into a separate CSV file">

@@ -598,7 +598,13 @@ $canVerify = hasPermission('inward', 'verify');
                             <?php else: ?>
                                 <?php $canReceiveOutward = $canVerify || hasPermission('inward', 'create') || hasPermission('inward', 'edit'); ?>
                                 <?php foreach ($incomingDamageOutwards as $do): ?>
-                                    <?php $isRec = ($do['inward_status'] ?? 'PENDING') === 'RECEIVED'; ?>
+                                    <?php
+                                        $isRec = ($do['inward_status'] ?? 'PENDING') === 'RECEIVED';
+                                        $primaryPhoto = trim((string)($do['photo_url'] ?? ''));
+                                        $itemPhotos = is_array($do['item_photos'] ?? null) ? $do['item_photos'] : [];
+                                        $hasAnyPhoto = ($primaryPhoto !== '' || !empty($itemPhotos));
+                                        $itemPhotosJson = json_encode($itemPhotos, JSON_UNESCAPED_SLASHES) ?: '[]';
+                                    ?>
                                     <tr>
                                         <td>
                                             <div class="fw-bold font-monospace text-primary"><?= e($do['outward_number']) ?></div>
@@ -648,19 +654,30 @@ $canVerify = hasPermission('inward', 'verify');
                                                         </button>
                                                     </form>
                                                 <?php endif; ?>
+                                                <?php if ($hasAnyPhoto && (hasPermission('inward', 'view') || $canReceiveOutward)): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" title="View Uploaded Image"
+                                                            data-title="Damage Outward — <?= e($do['outward_number']) ?>"
+                                                            data-photo="<?= e($primaryPhoto) ?>"
+                                                            data-items-photos="<?= e($itemPhotosJson) ?>"
+                                                            onclick="openDamageOutwardImageModal(this)">
+                                                        <i class="bi bi-image me-1"></i>View Image
+                                                    </button>
+                                                <?php endif; ?>
                                                 <?php if (hasPermission('inward', 'view')): ?>
                                                     <button type="button" class="btn btn-sm btn-outline-info" title="View Details"
                                                             data-type="Damage Outward"
                                                             data-number="<?= e($do['outward_number']) ?>"
                                                             data-date="<?= !empty($do['outward_date']) ? e(date('d M Y', strtotime($do['outward_date']))) : '—' ?>"
-                                                            data-from="<?= e(($do['from_concern_name'] ?? 'Concern') . (!empty($do['from_concern_code']) ? ' (' . $do['from_concern_code'] . ')' : '')) ?>"
-                                                            data-items="<?= e($do['items_summary'] ?? '—') ?>"
+                                                            data-from="<?= e(($do['source_concern_name'] ?? 'Concern') . (!empty($do['source_concern_code']) ? ' (' . $do['source_concern_code'] . ')' : '')) ?>"
+                                                            data-items="<?= e(!empty($do['items_summary']) ? $do['items_summary'] : '—') ?>"
                                                             data-count="<?= (int)($do['total_items'] ?? 0) ?> item(s)"
                                                             data-vehicle="<?= e($do['vehicle_number'] ?? '') ?>"
                                                             data-driver="<?= e($do['driver_name'] ?? '') ?>"
                                                             data-notes="<?= e($do['notes'] ?? '') ?>"
                                                             data-status="<?= $isRec ? 'RECEIVED' : 'PENDING' ?>"
                                                             data-received-at="<?= !empty($do['inwarded_at']) ? e(date('d M Y H:i', strtotime($do['inwarded_at']))) : '—' ?>"
+                                                            data-photo="<?= e($primaryPhoto) ?>"
+                                                            data-items-photos="<?= e($itemPhotosJson) ?>"
                                                             onclick="openOutwardInwardViewModal(this)">
                                                         <i class="bi bi-eye"></i>
                                                     </button>
@@ -738,7 +755,164 @@ function openOutwardInwardViewModal(btn) {
     document.getElementById('oiViewVehicle').textContent = [btn.dataset.vehicle, btn.dataset.driver].filter(Boolean).join(' / ') || '—';
     document.getElementById('oiViewItems').textContent = btn.dataset.items || '—';
     document.getElementById('oiViewNotes').textContent = btn.dataset.notes || '—';
+
+    const photoSection = document.getElementById('oiViewPhotoSection');
+    const photoBtn = document.getElementById('oiViewPhotoBtn');
+    const photoThumb = document.getElementById('oiViewPhotoThumb');
+    const mainPhoto = (btn.dataset.photo || '').trim();
+    const rawItemsPhotos = btn.dataset.itemsPhotos || '[]';
+    let parsedItemPhotos = [];
+    try { parsedItemPhotos = JSON.parse(rawItemsPhotos); } catch (e) { parsedItemPhotos = []; }
+    const firstValidPhoto = mainPhoto || (Array.isArray(parsedItemPhotos) && parsedItemPhotos.length ? (parsedItemPhotos[0].photo_url || '') : '');
+
+    if (photoSection && photoBtn) {
+        if (firstValidPhoto) {
+            photoSection.classList.remove('d-none');
+            photoBtn.dataset.title = (btn.dataset.type || 'Damage Outward') + ' — ' + (btn.dataset.number || '');
+            photoBtn.dataset.photo = mainPhoto;
+            photoBtn.dataset.itemsPhotos = rawItemsPhotos;
+            if (photoThumb) {
+                photoThumb.src = firstValidPhoto;
+                photoThumb.classList.remove('d-none');
+            }
+        } else {
+            photoSection.classList.add('d-none');
+            if (photoThumb) {
+                photoThumb.removeAttribute('src');
+                photoThumb.classList.add('d-none');
+            }
+        }
+    }
+
     const modalEl = document.getElementById('outwardInwardViewModal');
+    if (modalEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+}
+
+function openDamageOutwardImageModal(btn) {
+    if (!btn) return;
+    const titleEl = document.getElementById('doImgModalTitle');
+    const bodyEl = document.getElementById('doImgModalBody');
+    const openLink = document.getElementById('doImgOpenOriginal');
+    if (!bodyEl) return;
+
+    if (titleEl) {
+        titleEl.textContent = btn.dataset.title || 'Damage Outward Uploaded Image';
+    }
+    bodyEl.innerHTML = '';
+
+    const mainPhoto = (btn.dataset.photo || '').trim();
+    let itemPhotos = [];
+    try {
+        itemPhotos = JSON.parse(btn.dataset.itemsPhotos || '[]');
+        if (!Array.isArray(itemPhotos)) itemPhotos = [];
+    } catch (e) {
+        itemPhotos = [];
+    }
+
+    const isSafeUrl = (u) => /^(https?:\/\/|\/)/i.test(String(u || '').trim());
+    let primaryLinkUrl = '';
+
+    const appendPhotoCard = (heading, subLabel, url, isPrimary) => {
+        if (!isSafeUrl(url)) return;
+        if (!primaryLinkUrl) primaryLinkUrl = url;
+
+        const card = document.createElement('div');
+        card.className = isPrimary
+            ? 'border rounded-3 p-3 bg-light-subtle mb-3'
+            : 'border rounded-3 p-2 bg-white';
+
+        const header = document.createElement('div');
+        header.className = 'd-flex align-items-center justify-content-between gap-2 mb-2';
+        const labelWrap = document.createElement('div');
+        const strong = document.createElement('div');
+        strong.className = 'fw-semibold small text-dark';
+        strong.textContent = heading;
+        labelWrap.appendChild(strong);
+        if (subLabel) {
+            const sub = document.createElement('div');
+            sub.className = 'text-muted';
+            sub.style.fontSize = '0.75rem';
+            sub.textContent = subLabel;
+            labelWrap.appendChild(sub);
+        }
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'btn btn-sm btn-outline-primary';
+        link.innerHTML = '<i class="bi bi-box-arrow-up-right me-1"></i>Open Full Size';
+        header.appendChild(labelWrap);
+        header.appendChild(link);
+        card.appendChild(header);
+
+        const imgWrap = document.createElement('div');
+        imgWrap.className = 'text-center bg-white border rounded p-2';
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = heading;
+        img.className = 'img-fluid rounded';
+        img.style.maxHeight = isPrimary ? '420px' : '240px';
+        img.style.objectFit = 'contain';
+        img.onerror = function () {
+            imgWrap.innerHTML = '<div class="text-danger small py-3"><i class="bi bi-exclamation-triangle me-1"></i>Unable to load image preview. Use Open Full Size to inspect.</div>';
+        };
+        imgWrap.appendChild(img);
+        card.appendChild(imgWrap);
+
+        return card;
+    };
+
+    if (isSafeUrl(mainPhoto)) {
+        const primaryCard = appendPhotoCard('Outward Dispatch Uploaded Image', 'Captured during Damage Outward dispatch', mainPhoto, true);
+        if (primaryCard) bodyEl.appendChild(primaryCard);
+    }
+
+    const validItemPhotos = itemPhotos.filter((it) => it && isSafeUrl(it.photo_url));
+    if (validItemPhotos.length > 0) {
+        const sectionTitle = document.createElement('div');
+        sectionTitle.className = 'fw-bold small text-uppercase text-muted mb-2 mt-2';
+        sectionTitle.textContent = 'Linked Damaged Item Defect Photo(s)';
+        bodyEl.appendChild(sectionTitle);
+
+        const grid = document.createElement('div');
+        grid.className = validItemPhotos.length > 1 ? 'row g-3' : '';
+        validItemPhotos.forEach((it) => {
+            const label = (it.damage_number ? it.damage_number + ' — ' : '') + (it.product_name || 'Damaged Item');
+            const card = appendPhotoCard(label, 'Recorded on Damage Entry', it.photo_url, false);
+            if (!card) return;
+            if (validItemPhotos.length > 1) {
+                const col = document.createElement('div');
+                col.className = 'col-md-6';
+                col.appendChild(card);
+                grid.appendChild(col);
+            } else {
+                grid.appendChild(card);
+            }
+        });
+        bodyEl.appendChild(grid);
+    }
+
+    if (!bodyEl.children.length) {
+        bodyEl.innerHTML = '<div class="text-center text-muted py-4"><i class="bi bi-image fs-2 d-block mb-2"></i>No uploaded image found for this Damage Outward.</div>';
+    }
+
+    if (openLink) {
+        if (primaryLinkUrl) {
+            openLink.href = primaryLinkUrl;
+            openLink.classList.remove('d-none');
+        } else {
+            openLink.classList.add('d-none');
+        }
+    }
+
+    const viewModalEl = document.getElementById('outwardInwardViewModal');
+    if (viewModalEl && viewModalEl.classList.contains('show') && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(viewModalEl).hide();
+    }
+
+    const modalEl = document.getElementById('damageOutwardImageModal');
     if (modalEl && typeof bootstrap !== 'undefined') {
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
@@ -777,9 +951,42 @@ function openOutwardInwardEditModal(btn) {
                     <div class="col-6"><div class="text-muted">Vehicle / Driver</div><div class="fw-semibold" id="oiViewVehicle">—</div></div>
                     <div class="col-12"><div class="text-muted">Items</div><div class="fw-semibold" id="oiViewItems">—</div></div>
                     <div class="col-12"><div class="text-muted">Notes</div><div class="text-dark" id="oiViewNotes">—</div></div>
+                    <div class="col-12 d-none" id="oiViewPhotoSection">
+                        <div class="text-muted mb-1">Uploaded Damage Outward Image</div>
+                        <div class="d-flex align-items-center gap-3 p-2 border rounded bg-light-subtle">
+                            <img id="oiViewPhotoThumb" src="" alt="Uploaded Image" class="rounded border d-none" style="width: 64px; height: 64px; object-fit: cover;">
+                            <div>
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" id="oiViewPhotoBtn" onclick="openDamageOutwardImageModal(this)">
+                                    <i class="bi bi-image me-1"></i>View Image
+                                </button>
+                                <div class="text-muted mt-1" style="font-size: 0.72rem;">Inspect full-size outward dispatch &amp; item defect images</div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
             <div class="modal-footer border-top">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: View Damage Outward Uploaded Image -->
+<div class="modal fade" id="damageOutwardImageModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light border-bottom">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="bi bi-image text-primary me-2"></i><span id="doImgModalTitle">Damage Outward Uploaded Image</span>
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="doImgModalBody"></div>
+            <div class="modal-footer border-top justify-content-between">
+                <a href="#" target="_blank" rel="noopener noreferrer" id="doImgOpenOriginal" class="btn btn-sm btn-outline-primary d-none">
+                    <i class="bi bi-box-arrow-up-right me-1"></i>Open in New Tab
+                </a>
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </div>

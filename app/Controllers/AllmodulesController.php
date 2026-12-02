@@ -23594,8 +23594,41 @@ class AllmodulesController {
         $productionUnits = Database::fetchAll("SELECT id, name, code FROM production_units WHERE is_active = 1 ORDER BY name ASC");
 
         // Fetch product + variant options for Monthly Stock-In & Bill Export modal
+        // Include products owned by the concern PLUS any product variants inwarded, stocked, transacted, or billed in this concern.
         $exportProductOptions = [];
         try {
+            $concernVariantIds = [];
+            foreach ($batches as $bRow) {
+                foreach (($bRow['variants'] ?? []) as $bv) {
+                    $bVid = (int)($bv['variant_id'] ?? 0);
+                    if ($bVid > 0) $concernVariantIds[$bVid] = $bVid;
+                }
+            }
+            if ($cid) {
+                $extraVarSql = "
+                    SELECT DISTINCT st.variant_id FROM stock_transactions st
+                    WHERE (
+                        (st.location_type = 'WAREHOUSE' AND EXISTS (SELECT 1 FROM warehouses w_v WHERE w_v.id = st.location_id AND COALESCE(w_v.concern_id, 1) = ?))
+                        OR (st.location_type = 'PRODUCTION_UNIT' AND EXISTS (SELECT 1 FROM production_units pu_v WHERE pu_v.id = st.location_id AND COALESCE(pu_v.concern_id, 1) = ?))
+                    )
+                    UNION
+                    SELECT DISTINCT sb.variant_id FROM stock_balances sb
+                    WHERE (
+                        (sb.location_type = 'WAREHOUSE' AND EXISTS (SELECT 1 FROM warehouses w_b WHERE w_b.id = sb.location_id AND COALESCE(w_b.concern_id, 1) = ?))
+                        OR (sb.location_type = 'PRODUCTION_UNIT' AND EXISTS (SELECT 1 FROM production_units pu_b WHERE pu_b.id = sb.location_id AND COALESCE(pu_b.concern_id, 1) = ?))
+                    )
+                    UNION
+                    SELECT DISTINCT pbi.variant_id FROM production_bill_items pbi
+                    JOIN production_bills pb ON pb.id = pbi.bill_id
+                    WHERE pbi.variant_id > 0 AND COALESCE(pb.concern_id, 1) = ?
+                ";
+                $extraVarRows = Database::fetchAll($extraVarSql, [(int)$cid, (int)$cid, (int)$cid, (int)$cid, (int)$cid]) ?: [];
+                foreach ($extraVarRows as $ev) {
+                    $eVid = (int)($ev['variant_id'] ?? 0);
+                    if ($eVid > 0) $concernVariantIds[$eVid] = $eVid;
+                }
+            }
+
             $epSql = "SELECT p.id AS product_id,
                              p.name AS product_name,
                              p.code AS product_code,
@@ -23610,11 +23643,20 @@ class AllmodulesController {
                       LEFT JOIN categories c ON c.id = p.category_id
                       LEFT JOIN sizes sz ON sz.id = pv.size_id
                       LEFT JOIN colors col ON col.id = pv.color_id
-                      WHERE p.is_active = 1";
+                      WHERE 1=1";
             $epParams = [];
             if ($cid) {
-                $epSql .= " AND (p.concern_id = ? OR p.concern_id IS NULL)";
-                $epParams[] = (int)$cid;
+                if (!empty($concernVariantIds)) {
+                    $cvPh = implode(',', array_fill(0, count($concernVariantIds), '?'));
+                    $epSql .= " AND ((p.is_active = 1 AND (p.concern_id = ? OR p.concern_id IS NULL)) OR pv.id IN ({$cvPh}))";
+                    $epParams[] = (int)$cid;
+                    $epParams = array_merge($epParams, array_values($concernVariantIds));
+                } else {
+                    $epSql .= " AND p.is_active = 1 AND (p.concern_id = ? OR p.concern_id IS NULL)";
+                    $epParams[] = (int)$cid;
+                }
+            } else {
+                $epSql .= " AND p.is_active = 1";
             }
             $epSql .= " ORDER BY p.name ASC, pv.id ASC";
             $epRows = Database::fetchAll($epSql, $epParams) ?: [];

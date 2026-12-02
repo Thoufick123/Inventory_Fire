@@ -248,6 +248,7 @@ class InwardController {
         }
 
         try {
+            Database::ensureColumn('damage_outwards', 'photo_url', 'VARCHAR(500) DEFAULT NULL');
             $doWhere = $cid !== null ? "WHERE do.destination_concern_id = ?" : "WHERE 1=1";
             $doParams = $cid !== null ? [(int)$cid] : [];
             $incomingDamageOutwards = Database::fetchAll(
@@ -268,7 +269,11 @@ class InwardController {
                 $doIds = array_column($incomingDamageOutwards, 'id');
                 $ph = implode(',', array_fill(0, count($doIds), '?'));
                 $doItems = Database::fetchAll(
-                    "SELECT * FROM damage_outward_items WHERE damage_outward_id IN ($ph) ORDER BY id ASC",
+                    "SELECT doi.*, rd.photo_url AS item_photo_url
+                     FROM damage_outward_items doi
+                     LEFT JOIN roll_damages rd ON rd.id = doi.roll_damage_id
+                     WHERE doi.damage_outward_id IN ($ph)
+                     ORDER BY doi.id ASC",
                     $doIds
                 );
                 $doItemMap = [];
@@ -276,7 +281,26 @@ class InwardController {
                     $doItemMap[(int)$di['damage_outward_id']][] = $di;
                 }
                 foreach ($incomingDamageOutwards as &$doRow) {
-                    $doRow['items'] = $doItemMap[(int)$doRow['id']] ?? [];
+                    $itemsList = $doItemMap[(int)$doRow['id']] ?? [];
+                    $doRow['items'] = $itemsList;
+                    $itemPhotos = [];
+                    $summaryParts = [];
+                    foreach ($itemsList as $it) {
+                        $qtyLabel = ((int)($it['damaged_quantity'] ?? 0) > 0)
+                            ? ((int)$it['damaged_quantity'] . ' pcs')
+                            : (number_format((float)($it['damaged_weight'] ?? 0), 2) . ' kg');
+                        $summaryParts[] = trim((string)($it['damage_number'] ?? '')) . ' • ' . trim((string)($it['product_name'] ?? '')) . ' (' . $qtyLabel . ')';
+                        $itPhoto = trim((string)($it['item_photo_url'] ?? ''));
+                        if ($itPhoto !== '') {
+                            $itemPhotos[] = [
+                                'damage_number' => (string)($it['damage_number'] ?? ''),
+                                'product_name'  => (string)($it['product_name'] ?? ''),
+                                'photo_url'     => $itPhoto,
+                            ];
+                        }
+                    }
+                    $doRow['item_photos'] = $itemPhotos;
+                    $doRow['items_summary'] = !empty($summaryParts) ? implode(', ', $summaryParts) : '';
                     if (($doRow['inward_status'] ?? 'PENDING') === 'PENDING') {
                         $pendingDamageOutwardsCount++;
                     }
@@ -517,7 +541,7 @@ class InwardController {
                         (float)($srcDmg['loss_amount'] ?? 0),
                         $srcDmg['damage_reason'] ?? 'Inward Damage Transfer',
                         $fullNotes,
-                        $srcDmg['photo_url'] ?? null,
+                        !empty($srcDmg['photo_url']) ? $srcDmg['photo_url'] : ($row['photo_url'] ?? null),
                         $userId,
                     ]
                 );

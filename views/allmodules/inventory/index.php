@@ -2398,7 +2398,10 @@ function closeProductMonthlyExportModal() {
     const modal = getPmeModal();
     if (modal) modal.hide();
     const frame = document.getElementById('pmePreviewFrame');
-    if (frame) frame.removeAttribute('src');
+    if (frame) {
+        frame.removeAttribute('src');
+        frame.removeAttribute('srcdoc');
+    }
 }
 
 function buildPmeQueryParams(format, isPreview) {
@@ -2426,7 +2429,18 @@ function loadProductMonthlyPreview() {
     const vid = parseInt(varSel?.value || 0, 10);
     if (!pid && !vid) {
         if (sub) sub.textContent = 'No product selected.';
+        if (loading) {
+            loading.classList.add('d-none');
+            loading.classList.remove('d-flex');
+        }
+        if (frame) {
+            frame.removeAttribute('src');
+            frame.srcdoc = '<!doctype html><html><body style="font-family:Segoe UI,Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:420px;margin:0;background:#f8fafc;color:#64748b;"><div style="text-align:center;padding:24px;"><div style="font-size:15px;font-weight:700;color:#334155;margin-bottom:6px;">No Product Selected</div><div style="font-size:13px;">Select a product above and click Preview to inspect monthly stock-in &amp; bill details.</div></div></body></html>';
+        }
         return;
+    }
+    if (frame && frame.hasAttribute('srcdoc')) {
+        frame.removeAttribute('srcdoc');
     }
 
     const prodName  = prodSel?.options[prodSel.selectedIndex]?.text?.trim() || 'Product';
