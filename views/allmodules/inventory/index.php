@@ -2308,7 +2308,7 @@ $pmeOptions  = $exportProductOptions ?? [];
                     <div class="row g-2 align-items-end">
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-dark mb-1">Particular Product</label>
-                            <select id="pmeProductSelect" class="form-select form-select-sm fw-semibold" onchange="onPmeProductChange(0)">
+                            <select id="pmeProductSelect" class="d-none" onchange="onPmeProductChange(0)">
                                 <?php if (empty($pmeOptions)): ?>
                                     <option value="">No products available</option>
                                 <?php else: ?>
@@ -2319,12 +2319,58 @@ $pmeOptions  = $exportProductOptions ?? [];
                                     <?php endforeach; ?>
                                 <?php endif; ?>
                             </select>
+                            <div class="dropdown position-relative pme-searchable-dropdown" id="pmeProductDropdown">
+                                <button type="button" id="pmeProductDropdownBtn" class="form-select form-select-sm fw-semibold text-start text-truncate" onclick="togglePmeDropdown('pmeProductDropdown', event)" aria-expanded="false">
+                                    <?= empty($pmeOptions) ? 'No products available' : e($pmeOptions[0]['product_name'] . (!empty($pmeOptions[0]['product_code']) ? ' (' . $pmeOptions[0]['product_code'] . ')' : '')) ?>
+                                </button>
+                                <div class="dropdown-menu shadow-lg p-2 w-100 pme-dd-menu" style="position: absolute; top: 100%; left: 0; z-index: 2600; margin-top: 2px; min-width: 280px;">
+                                    <div class="input-group input-group-sm mb-2">
+                                        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                        <input type="text" class="form-control border-start-0 pme-dd-search" id="pmeProductSearchInput" placeholder="Search product name, code, or variant ID..." autocomplete="off" oninput="filterPmeDropdownOptions('pmeProductDropdown', this.value)">
+                                    </div>
+                                    <div class="list-group list-group-flush pme-dd-options" id="pmeProductOptionsList" style="max-height: 240px; overflow-y: auto;">
+                                        <?php if (empty($pmeOptions)): ?>
+                                            <div class="text-center text-muted small py-2">No products available</div>
+                                        <?php else: ?>
+                                            <?php foreach ($pmeOptions as $pIdx => $po):
+                                                $pLabel = $po['product_name'] . (!empty($po['product_code']) ? ' (' . $po['product_code'] . ')' : '');
+                                                $varSearchParts = array_map(static fn($v) => ($v['variant_code'] ?? '') . ' ' . ($v['size_name'] ?? '') . ' ' . ($v['color_name'] ?? ''), $po['variants'] ?? []);
+                                                $pSearch = strtolower($pLabel . ' ' . implode(' ', $varSearchParts));
+                                            ?>
+                                                <button type="button"
+                                                        class="list-group-item list-group-item-action py-1.5 px-2 small pme-dd-opt <?= $pIdx === 0 ? 'active fw-semibold' : '' ?>"
+                                                        data-value="<?= (int)$po['product_id'] ?>"
+                                                        data-label="<?= e($pLabel) ?>"
+                                                        data-search="<?= e($pSearch) ?>"
+                                                        onclick='selectPmeProductOption(<?= (int)$po['product_id'] ?>, <?= json_encode($pLabel, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                                    <div class="text-truncate"><?= e($po['product_name']) ?></div>
+                                                    <?php if (!empty($po['product_code'])): ?>
+                                                        <small class="opacity-75 font-monospace"><?= e($po['product_code']) ?></small>
+                                                    <?php endif; ?>
+                                                </button>
+                                            <?php endforeach; ?>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-dark mb-1">Variant (Size / Color)</label>
-                            <select id="pmeVariantSelect" class="form-select form-select-sm">
+                            <select id="pmeVariantSelect" class="d-none">
                                 <option value="0">All Variants of Product</option>
                             </select>
+                            <div class="dropdown position-relative pme-searchable-dropdown" id="pmeVariantDropdown">
+                                <button type="button" id="pmeVariantDropdownBtn" class="form-select form-select-sm text-start text-truncate" onclick="togglePmeDropdown('pmeVariantDropdown', event)" aria-expanded="false">
+                                    All Variants of Product
+                                </button>
+                                <div class="dropdown-menu shadow-lg p-2 w-100 pme-dd-menu" style="position: absolute; top: 100%; left: 0; z-index: 2600; margin-top: 2px; min-width: 240px;">
+                                    <div class="input-group input-group-sm mb-2">
+                                        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                        <input type="text" class="form-control border-start-0 pme-dd-search" id="pmeVariantSearchInput" placeholder="Search variant ID, size, or color..." autocomplete="off" oninput="filterPmeDropdownOptions('pmeVariantDropdown', this.value)">
+                                    </div>
+                                    <div class="list-group list-group-flush pme-dd-options" id="pmeVariantOptionsList" style="max-height: 220px; overflow-y: auto;"></div>
+                                </div>
+                            </div>
                         </div>
                         <div class="col-md-2">
                             <label class="form-label small fw-bold text-dark mb-1">Month</label>
@@ -2419,22 +2465,149 @@ function findProductByVariantId(variantId) {
     return null;
 }
 
+function closeAllPmeDropdowns(exceptId = '') {
+    document.querySelectorAll('.pme-searchable-dropdown').forEach(dd => {
+        if (exceptId && dd.id === exceptId) return;
+        const menu = dd.querySelector('.pme-dd-menu');
+        const btn = dd.querySelector('button[aria-expanded]');
+        if (menu) menu.classList.remove('show');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    });
+}
+
+function togglePmeDropdown(dropdownId, evt) {
+    if (evt) evt.stopPropagation();
+    const dd = document.getElementById(dropdownId);
+    if (!dd) return;
+    const menu = dd.querySelector('.pme-dd-menu');
+    const btn = dd.querySelector('button[aria-expanded]');
+    const willOpen = menu ? !menu.classList.contains('show') : false;
+    closeAllPmeDropdowns(willOpen ? dropdownId : '');
+    if (menu) menu.classList.toggle('show', willOpen);
+    if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    if (willOpen) {
+        const searchInput = dd.querySelector('.pme-dd-search');
+        if (searchInput) {
+            searchInput.value = '';
+            filterPmeDropdownOptions(dropdownId, '');
+            setTimeout(() => searchInput.focus(), 20);
+        }
+    }
+}
+
+function filterPmeDropdownOptions(dropdownId, query) {
+    const dd = document.getElementById(dropdownId);
+    if (!dd) return;
+    const q = String(query || '').trim().toLowerCase();
+    dd.querySelectorAll('.pme-dd-opt').forEach(opt => {
+        const hay = (opt.getAttribute('data-search') || opt.textContent || '').toLowerCase();
+        opt.classList.toggle('d-none', q !== '' && !hay.includes(q));
+    });
+}
+
+function syncPmeProductDropdownUI(productId) {
+    const prodSel = document.getElementById('pmeProductSelect');
+    const ddBtn = document.getElementById('pmeProductDropdownBtn');
+    const list = document.getElementById('pmeProductOptionsList');
+    if (!prodSel) return;
+    const targetVal = String(productId || prodSel.value || '');
+    let chosenLabel = prodSel.options[prodSel.selectedIndex]?.text?.trim() || 'No products available';
+    if (list) {
+        list.querySelectorAll('.pme-dd-opt').forEach(opt => {
+            const match = opt.getAttribute('data-value') === targetVal;
+            opt.classList.toggle('active', match);
+            opt.classList.toggle('fw-semibold', match);
+            if (match && opt.getAttribute('data-label')) {
+                chosenLabel = opt.getAttribute('data-label');
+            }
+        });
+    }
+    if (ddBtn) ddBtn.textContent = chosenLabel;
+}
+
+function selectPmeProductOption(productId, label) {
+    const prodSel = document.getElementById('pmeProductSelect');
+    if (prodSel) {
+        prodSel.value = String(productId);
+    }
+    syncPmeProductDropdownUI(productId);
+    closeAllPmeDropdowns();
+    onPmeProductChange(0);
+    loadProductMonthlyPreview();
+}
+
+function selectPmeVariantOption(variantId, label) {
+    const varSel = document.getElementById('pmeVariantSelect');
+    const ddBtn = document.getElementById('pmeVariantDropdownBtn');
+    const list = document.getElementById('pmeVariantOptionsList');
+    const valStr = String(variantId || 0);
+    if (varSel) varSel.value = valStr;
+    if (ddBtn) ddBtn.textContent = label || 'All Variants of Product';
+    if (list) {
+        list.querySelectorAll('.pme-dd-opt').forEach(opt => {
+            const match = opt.getAttribute('data-value') === valStr;
+            opt.classList.toggle('active', match);
+            opt.classList.toggle('fw-semibold', match);
+        });
+    }
+    closeAllPmeDropdowns();
+    loadProductMonthlyPreview();
+}
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.pme-searchable-dropdown')) {
+        closeAllPmeDropdowns();
+    }
+});
+
 function onPmeProductChange(selectedVariantId = 0) {
     const prodSel = document.getElementById('pmeProductSelect');
     const varSel = document.getElementById('pmeVariantSelect');
+    const varList = document.getElementById('pmeVariantOptionsList');
+    const varBtn = document.getElementById('pmeVariantDropdownBtn');
     if (!prodSel || !varSel) return;
 
     const pid = parseInt(prodSel.value || 0, 10);
+    syncPmeProductDropdownUI(pid);
     const prodObj = PME_PRODUCT_CATALOG.find(p => parseInt(p.product_id || 0, 10) === pid);
     const variants = prodObj ? (prodObj.variants || []) : [];
 
-    let html = '<option value="0">All Variants of Product (' + variants.length + ')</option>';
+    const allLabel = `All Variants of Product (${variants.length})`;
+    let html = `<option value="0">${allLabel}</option>`;
+    let activeVarLabel = allLabel;
+    const targetVid = parseInt(selectedVariantId || 0, 10);
+
     variants.forEach(v => {
         const vid = parseInt(v.variant_id || 0, 10);
-        const sel = vid > 0 && vid === parseInt(selectedVariantId || 0, 10) ? 'selected' : '';
-        html += `<option value="${vid}" ${sel}>${pmeEscapeHtml(v.variant_code)} · ${pmeEscapeHtml(v.size_name)} / ${pmeEscapeHtml(v.color_name)}</option>`;
+        const vText = `${v.variant_code} · ${v.size_name} / ${v.color_name}`;
+        const sel = vid > 0 && vid === targetVid ? 'selected' : '';
+        if (sel) activeVarLabel = vText;
+        html += `<option value="${vid}" ${sel}>${pmeEscapeHtml(vText)}</option>`;
     });
     varSel.innerHTML = html;
+
+    if (varList) {
+        varList.innerHTML = '';
+        const makeOptBtn = (val, text, isActive) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `list-group-item list-group-item-action py-1.5 px-2 small pme-dd-opt ${isActive ? 'active fw-semibold' : ''}`;
+            btn.setAttribute('data-value', String(val));
+            btn.setAttribute('data-search', text.toLowerCase());
+            btn.textContent = text;
+            btn.addEventListener('click', () => selectPmeVariantOption(val, text));
+            return btn;
+        };
+        varList.appendChild(makeOptBtn(0, allLabel, targetVid === 0));
+        variants.forEach(v => {
+            const vid = parseInt(v.variant_id || 0, 10);
+            const vText = `${v.variant_code} · ${v.size_name} / ${v.color_name}`;
+            varList.appendChild(makeOptBtn(vid, vText, vid > 0 && vid === targetVid));
+        });
+    }
+    if (varBtn) {
+        varBtn.textContent = activeVarLabel;
+    }
 }
 
 function openProductMonthlyExportModal(productId = 0, variantId = 0) {
