@@ -1087,7 +1087,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function getAllocatedViewSubmodules() {
         const allocated = new Set();
-        document.querySelectorAll('.perm-checkbox[data-action="view"]:checked').forEach(cb => {
+        document.querySelectorAll('.perm-checkbox[data-action="view"]:checked, .perm-checkbox[data-submodule="outward"][data-action="create"]:checked').forEach(cb => {
             const sub = cb.getAttribute('data-submodule');
             if (sub) allocated.add(sub);
         });

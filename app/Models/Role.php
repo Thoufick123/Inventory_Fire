@@ -783,7 +783,7 @@ class Role {
                     'production_billing'        => ['name' => 'Billing / Pos', 'icon' => 'bi-receipt-cutoff', 'desc' => 'Production client orders, sales bills, GST invoicing, and payment receipts', 'department' => 'PRODUCTION'],
                     'coupons'                   => ['name' => 'Coupons', 'icon' => 'bi-ticket-perforated', 'desc' => 'Create and manage POS discount coupons and usage rules', 'department' => 'PRODUCTION'],
                     'production_returns'        => ['name' => 'Returns & Exchanges', 'icon' => 'bi-arrow-left-right', 'desc' => 'Production client customer returns, piece exchanges, and credit notes', 'department' => 'PRODUCTION'],
-                    'outward'                   => ['name' => 'Outward & Dispatch', 'icon' => 'bi-truck', 'desc' => 'Delivery challans and outward dispatch to Central Warehouses', 'department' => 'PRODUCTION'],
+                    'outward'                   => ['name' => 'Outward & Dispatch', 'icon' => 'bi-truck', 'desc' => 'Direct product outward, delivery challans, and dispatch to warehouses', 'department' => 'PRODUCTION'],
                     'production_stock_requests' => ['name' => 'Stock Request', 'icon' => 'bi-inbox', 'desc' => 'Warehouse stock requisitions and production fulfillment requests', 'department' => 'PRODUCTION'],
                     'production_hsn'            => ['name' => 'HSN Config', 'icon' => 'bi-hash', 'desc' => 'Production HSN codes, tax slabs, GST percentage, and category tax rates', 'department' => 'PRODUCTION'],
                 ]

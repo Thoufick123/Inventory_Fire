@@ -20485,6 +20485,24 @@ class AllmodulesController {
             );
         } catch (\Throwable $e) {}
 
+        $staffUsers = [];
+        try {
+            if ($cid) {
+                $staffUsers = Database::fetchAll(
+                    "SELECT DISTINCT u.id, u.full_name, u.username, u.department, u.staff_role
+                     FROM users u
+                     LEFT JOIN user_concerns uc ON uc.user_id = u.id
+                     WHERE u.is_active = 1 AND (uc.concern_id = ? OR u.concern_id = ? OR u.role_id = 1)
+                     ORDER BY u.full_name ASC",
+                    [(int)$cid, (int)$cid]
+                );
+            } else {
+                $staffUsers = Database::fetchAll("SELECT id, full_name, username, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC");
+            }
+        } catch (\Throwable $e) {
+            $staffUsers = Database::fetchAll("SELECT id, full_name, username, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC");
+        }
+
         Response::view('allmodules.outward.index', [
             'pageTitle'           => 'Production Outward & Dispatch',
             'activeModule'        => 'production',
@@ -20496,6 +20514,8 @@ class AllmodulesController {
             'preselectBillId'     => (int)($_GET['bill_id'] ?? 0),
             'warehouses'          => $warehouses,
             'otherConcerns'       => $otherConcerns,
+            'staffUsers'          => $staffUsers,
+            'currentUserId'       => Auth::id(),
             'search'              => $search,
             'scopedUnitId'        => $scopedUnitId,
             'breadcrumb'          => [
@@ -20746,6 +20766,19 @@ class AllmodulesController {
             return;
         }
 
+        $userId = (int)(Session::userId() ?? Auth::id() ?? 0);
+        $staffId = !empty($_POST['staff_id']) ? (int)$_POST['staff_id'] : $userId;
+        $staffName = '';
+        if ($staffId > 0) {
+            $stRow = Database::fetchOne("SELECT full_name FROM users WHERE id = ?", [$staffId]);
+            if ($stRow && !empty($stRow['full_name'])) {
+                $staffName = trim((string)$stRow['full_name']);
+            }
+        }
+        if ($staffName === '' && !empty(Auth::user()['full_name'])) {
+            $staffName = trim((string)Auth::user()['full_name']);
+        }
+
         $outwardMeta = [
             'concern_id'       => resolveSubmittedConcernId(),
             'warehouse_id'     => $warehouseId,
@@ -20757,9 +20790,10 @@ class AllmodulesController {
             'lr_number'        => trim((string)($_POST['lr_number'] ?? '')),
             'total_boxes'      => max(1, (int)($_POST['total_boxes'] ?? 1)),
             'notes'            => trim((string)($_POST['notes'] ?? '')),
+            'staff_id'         => $staffId ?: null,
+            'staff_name'       => $staffName ?: null,
         ];
 
-        $userId = (int)(Session::userId() ?? Auth::id() ?? 0);
         $outwardMode = strtolower(trim((string)($_POST['outward_mode'] ?? '')));
         $billId = (int)($_POST['production_bill_id'] ?? 0);
 
@@ -21093,6 +21127,14 @@ class AllmodulesController {
         $totalBoxes = isset($_POST['total_boxes']) ? (int)$_POST['total_boxes'] : (int)($outward['total_boxes'] ?? 0);
         $notes = trim($_POST['notes'] ?? '');
         $dispatchDate = !empty($_POST['dispatch_date']) ? date('Y-m-d H:i:s', strtotime($_POST['dispatch_date'])) : ($outward['dispatch_date'] ?? date('Y-m-d H:i:s'));
+        $editStaffId = !empty($_POST['staff_id']) ? (int)$_POST['staff_id'] : (int)($outward['staff_id'] ?? 0);
+        $editStaffName = $outward['staff_name'] ?? null;
+        if ($editStaffId > 0) {
+            $editStaffRow = Database::fetchOne("SELECT full_name FROM users WHERE id = ?", [$editStaffId]);
+            if ($editStaffRow && !empty($editStaffRow['full_name'])) {
+                $editStaffName = trim((string)$editStaffRow['full_name']);
+            }
+        }
 
         $updateData = [
             'vehicle_number'   => $vehicleNumber ?: null,
@@ -21103,6 +21145,8 @@ class AllmodulesController {
             'total_boxes'      => max(1, $totalBoxes),
             'notes'            => $notes ?: null,
             'dispatch_date'    => $dispatchDate,
+            'staff_id'         => $editStaffId ?: null,
+            'staff_name'       => $editStaffName ?: null,
         ];
 
         if ($warehouseId > 0) {

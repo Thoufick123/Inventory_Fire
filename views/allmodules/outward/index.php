@@ -168,7 +168,7 @@ $damageOutwards  = $damageOutwards ?? [];
                                     ($o['product_name'] ?? '') . ' ' . 
                                     ($o['warehouse_name'] ?? '') . ' ' . 
                                     ($o['vehicle_number'] ?? '') . ' ' . 
-                                    ($o['created_by_name'] ?? '') . ' ' . 
+                                    ($o['dispatched_staff_name'] ?? ($o['created_by_name'] ?? '')) . ' ' . 
                                     ($o['total_qty'] ?? '') . ' ' . 
                                     ($o['box_count'] ?? '') . ' ' . 
                                     ($o['concern_name'] ?? '') . ' ' . 
@@ -179,7 +179,7 @@ $damageOutwards  = $damageOutwards ?? [];
                             <tr class="outward-row" data-search-text="<?= e($searchData) ?>">
                                 <td>
                                     <div class="fw-bold text-primary font-monospace"><?= e($o['outward_number']) ?></div>
-                                    <small class="text-muted">Dispatched by <?= e($o['created_by_name'] ?? 'Staff') ?></small>
+                                    <small class="text-muted">Dispatched by <?= e($o['dispatched_staff_name'] ?? ($o['created_by_name'] ?? 'Staff')) ?></small>
                                 </td>
                                 <td>
                                     <?php if (!empty($o['bill_number'])): ?>
@@ -796,7 +796,19 @@ function openCdOutwardEditModal(btn) {
                             <input type="number" name="total_boxes" class="form-control" min="1" value="1">
                         </div>
 
-                        <div class="col-12">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Handled / Dispatched By Staff</label>
+                            <select name="staff_id" id="modal_staff_id" class="form-select">
+                                <option value="">Current User (<?= e(Auth::user()['full_name'] ?? 'Staff') ?>)</option>
+                                <?php foreach ($staffUsers ?? [] as $su): ?>
+                                    <option value="<?= (int)$su['id'] ?>" <?= ((int)($currentUserId ?? 0) === (int)$su['id']) ? 'selected' : '' ?>>
+                                        <?= e($su['full_name']) ?><?= !empty($su['department']) ? ' (' . e($su['department']) . ')' : '' ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
                             <label class="form-label fw-semibold">Delivery / Dispatch Notes</label>
                             <textarea name="notes" class="form-control" rows="2" placeholder="Gate pass #, delivery challan reference, remarks..."></textarea>
                         </div>
@@ -883,12 +895,24 @@ function openCdOutwardEditModal(btn) {
                             <input type="text" name="lr_number" id="editOutwardLrNumber" class="form-control" placeholder="e.g. LR-987654">
                         </div>
 
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label small fw-bold text-dark">Dispatch Date &amp; Time</label>
                             <input type="datetime-local" name="dispatch_date" id="editOutwardDispatchDate" class="form-control">
                         </div>
 
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-dark">Handled By Staff</label>
+                            <select name="staff_id" id="editOutwardStaffId" class="form-select">
+                                <option value="">Default / Creator</option>
+                                <?php foreach ($staffUsers ?? [] as $su): ?>
+                                    <option value="<?= (int)$su['id'] ?>">
+                                        <?= e($su['full_name']) ?><?= !empty($su['department']) ? ' (' . e($su['department']) . ')' : '' ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
                             <label class="form-label small fw-bold text-dark">Dispatch Notes / Gate Pass</label>
                             <textarea name="notes" id="editOutwardNotes" class="form-control" rows="2" placeholder="Gate pass #, delivery instructions, driver details..."></textarea>
                         </div>
@@ -957,6 +981,10 @@ function openEditOutwardModal(outward) {
     const notesInput = document.getElementById('editOutwardNotes');
     if (notesInput) {
         notesInput.value = outward.notes || '';
+    }
+    const staffSelect = document.getElementById('editOutwardStaffId');
+    if (staffSelect) {
+        staffSelect.value = outward.staff_id || outward.created_by || '';
     }
 
     const modalEl = document.getElementById('editOutwardModal');

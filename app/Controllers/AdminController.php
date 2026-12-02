@@ -519,7 +519,7 @@ class AdminController {
                 'production_billing'         => ['production/billing', 'production/billing/create'],
                 'coupons'                    => ['allmodules/coupons', 'allmodules/coupons/create'],
                 'production_returns'         => ['production/returns', 'production/returns/create'],
-                'outward'                    => ['production/outward', null],
+                'outward'                    => ['allmodules/outward', 'allmodules/outward'],
                 'production_stock_requests'  => ['production/stock-requests', 'production/stock-requests/create'],
                 'production_hsn'             => ['production/hsn-config', 'production/hsn-config/create'],
                 'asset_register'             => ['assets', 'assets/create'],

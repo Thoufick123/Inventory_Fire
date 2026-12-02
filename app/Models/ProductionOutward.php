@@ -5,11 +5,23 @@
  */
 
 class ProductionOutward {
+    private static function ensureStaffSchema(): void {
+        static $checked = false;
+        if ($checked) {
+            return;
+        }
+        $checked = true;
+        try {
+            Database::ensureColumn('production_outwards', 'staff_id', 'INT(10) UNSIGNED DEFAULT NULL');
+            Database::ensureColumn('production_outwards', 'staff_name', 'VARCHAR(150) DEFAULT NULL');
+        } catch (\Throwable $e) {}
+    }
 
     /**
      * Find outward dispatch by ID.
      */
     public static function find(int $id): ?array {
+        self::ensureStaffSchema();
         return Database::fetchOne(
             "SELECT po.*, 
                     pb.batch_number, pb.total_qty, pb.box_count, pb.status as batch_status,
@@ -30,7 +42,8 @@ class ProductionOutward {
                     COALESCE(w.id, pw.id) as warehouse_id,
                     COALESCE(w.name, pw.name) as warehouse_name,
                     COALESCE(w.code, pw.code) as warehouse_code,
-                    u.full_name as created_by_name
+                    u.full_name as created_by_name,
+                    COALESCE(NULLIF(po.staff_name, ''), u_staff.full_name, u.full_name) as dispatched_staff_name
              FROM production_outwards po
              LEFT JOIN production_batches pb ON po.production_batch_id = pb.id
              LEFT JOIN production_bills p_bill ON COALESCE(po.production_bill_id, pb.production_bill_id) = p_bill.id
@@ -39,6 +52,7 @@ class ProductionOutward {
              LEFT JOIN warehouses w ON po.warehouse_id = w.id
              LEFT JOIN warehouses pw ON pb.destination_warehouse_id = pw.id
              LEFT JOIN users u ON po.created_by = u.id
+             LEFT JOIN users u_staff ON po.staff_id = u_staff.id
              WHERE po.id = ?",
             [$id]
         );
@@ -139,6 +153,7 @@ class ProductionOutward {
      * Get all outward records with filters.
      */
     public static function getAll(array $filters = []): array {
+        self::ensureStaffSchema();
         $sql = "SELECT po.*, 
                        COALESCE(po.warehouse_id, pb.destination_warehouse_id) as warehouse_id,
                        pb.batch_number, pb.total_qty, pb.box_count, pb.status as batch_status,
@@ -157,6 +172,7 @@ class ProductionOutward {
                     ) as product_name,
                        COALESCE(w.name, pw.name) as warehouse_name,
                        u.full_name as created_by_name,
+                       COALESCE(NULLIF(po.staff_name, ''), u_staff.full_name, u.full_name) as dispatched_staff_name,
                        c_con.name as concern_name, c_con.code as concern_code,
                        COALESCE((
                            SELECT GROUP_CONCAT(DISTINCT pb_sub.batch_number ORDER BY pb_sub.id SEPARATOR ', ')
@@ -178,6 +194,7 @@ class ProductionOutward {
                 LEFT JOIN warehouses w ON po.warehouse_id = w.id
                 LEFT JOIN warehouses pw ON pb.destination_warehouse_id = pw.id
                 LEFT JOIN users u ON po.created_by = u.id
+                LEFT JOIN users u_staff ON po.staff_id = u_staff.id
                 WHERE 1=1";
         $params = [];
 
@@ -200,9 +217,9 @@ class ProductionOutward {
         }
 
         if (!empty($filters['search'])) {
-            $sql .= " AND (po.outward_number LIKE ? OR pb.batch_number LIKE ? OR po.vehicle_number LIKE ? OR w.name LIKE ? OR pw.name LIKE ?)";
+            $sql .= " AND (po.outward_number LIKE ? OR pb.batch_number LIKE ? OR po.vehicle_number LIKE ? OR w.name LIKE ? OR pw.name LIKE ? OR po.staff_name LIKE ? OR u.full_name LIKE ?)";
             $search = '%' . $filters['search'] . '%';
-            $params = array_merge($params, [$search, $search, $search, $search, $search]);
+            $params = array_merge($params, [$search, $search, $search, $search, $search, $search, $search]);
         }
 
         $sql .= " ORDER BY po.created_at DESC";
@@ -218,6 +235,7 @@ class ProductionOutward {
      * Create outward record.
      */
     public static function create(array $data): int {
+        self::ensureStaffSchema();
         if (empty($data['outward_number'])) {
             if (class_exists('ProductionService')) {
                 $data['outward_number'] = ProductionService::generateSequenceNumber('production_outwards', 'outward_number', 'OUT');
@@ -247,8 +265,8 @@ class ProductionOutward {
 
         Database::execute(
             "INSERT INTO production_outwards 
-             (concern_id, production_batch_id, batch_ids, is_multi_batch, production_unit_id, warehouse_id, outward_number, quantity, total_boxes, total_quantity, dispatch_date, vehicle_number, driver_name, transporter_name, lr_number, notes, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             (concern_id, production_batch_id, batch_ids, is_multi_batch, production_unit_id, warehouse_id, outward_number, quantity, total_boxes, total_quantity, dispatch_date, vehicle_number, driver_name, transporter_name, lr_number, notes, staff_id, staff_name, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 $concernId,
                 $data['production_batch_id'],
@@ -266,6 +284,8 @@ class ProductionOutward {
                 $data['transporter_name'] ?? null,
                 $data['lr_number'] ?? null,
                 $data['notes'] ?? null,
+                !empty($data['staff_id']) ? (int)$data['staff_id'] : null,
+                $data['staff_name'] ?? null,
                 $data['created_by'] ?? null,
             ]
         );
@@ -276,7 +296,8 @@ class ProductionOutward {
      * Update outward record fields.
      */
     public static function update(int $id, array $data): bool {
-        $allowed = ['warehouse_id', 'vehicle_number', 'driver_name', 'driver_contact', 'transporter_name', 'lr_number', 'total_boxes', 'quantity', 'total_quantity', 'dispatch_date', 'notes', 'status'];
+        self::ensureStaffSchema();
+        $allowed = ['warehouse_id', 'vehicle_number', 'driver_name', 'driver_contact', 'transporter_name', 'lr_number', 'total_boxes', 'quantity', 'total_quantity', 'dispatch_date', 'notes', 'status', 'staff_id', 'staff_name'];
         $fields = [];
         $params = [];
         foreach ($allowed as $f) {

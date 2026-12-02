@@ -607,11 +607,11 @@ class Router {
         $this->get('allmodules/batches/view-ajax/{id}', 'AllmodulesController', 'batchDetailsAjax', ['AuthMiddleware', ['PermissionMiddleware', 'batches', 'view']]);
         $this->post('allmodules/batches/update/{id}', 'AllmodulesController', 'updateBatch', ['AuthMiddleware', ['PermissionMiddleware', 'batches', 'edit']]);
         $this->post('allmodules/batches/delete/{id}', 'AllmodulesController', 'deleteBatch', ['AuthMiddleware', ['PermissionMiddleware', 'batches', 'delete']]);
-        $this->get('allmodules/outward', 'AllmodulesController', 'outwardList', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'view']]);
-        $this->get('api/allmodules/outward/products', 'AllmodulesController', 'ajaxLookupOutwardProducts', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'view']]);
+        $this->get('allmodules/outward', 'AllmodulesController', 'outwardList', ['AuthMiddleware', ['PermissionMiddleware', [['outward', 'view'], ['outward', 'create']]]]);
+        $this->get('api/allmodules/outward/products', 'AllmodulesController', 'ajaxLookupOutwardProducts', ['AuthMiddleware', ['PermissionMiddleware', [['outward', 'view'], ['outward', 'create']]]]);
         $this->post('allmodules/outward/store', 'AllmodulesController', 'storeOutward', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'create']]);
         $this->post('allmodules/outward/dispatch/{id}', 'AllmodulesController', 'dispatchOutward', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'create']]);
-        $this->get('allmodules/outward/view-ajax/{id}', 'AllmodulesController', 'outwardDetailsAjax', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'view']]);
+        $this->get('allmodules/outward/view-ajax/{id}', 'AllmodulesController', 'outwardDetailsAjax', ['AuthMiddleware', ['PermissionMiddleware', [['outward', 'view'], ['outward', 'create']]]]);
         $this->post('allmodules/outward/update/{id}', 'AllmodulesController', 'updateOutward', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'edit']]);
         $this->post('allmodules/outward/delete/{id}', 'AllmodulesController', 'deleteOutward', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'delete']]);
         $this->post('allmodules/outward/cutting/update/{id}', 'AllmodulesController', 'updateCuttingOutwardDispatch', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'edit']]);
