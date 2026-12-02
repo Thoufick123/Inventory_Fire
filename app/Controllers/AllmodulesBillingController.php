@@ -2774,17 +2774,16 @@ class AllmodulesBillingController
             $requiredTotal = max($minRedeem, $cType === 'FIXED' ? $cVal : 0.0);
 
             if ($couponApplyMode === 'PRODUCT_BUY') {
-                // Only items explicitly marked as New Product (Use Coupon) receive the coupon discount
+                // Only items marked as New Product (Use Coupon) receive the coupon discount;
+                // remaining balance (e.g. ₹600 product - ₹500 coupon = ₹100) stays added to the bill automatically.
                 $extraProductAmount = 0.0;
                 foreach ($itemPayload as $it) {
                     if (!empty($it['is_coupon_product'])) {
                         $extraProductAmount += (float)$it['amounts']['total_amount'];
                     }
                 }
-                $productBuyRequired = $cType === 'FIXED' ? $cVal : 0.0;
-                if ($extraProductAmount <= 0 || ($productBuyRequired > 0 && $extraProductAmount < $productBuyRequired)) {
-                    $needAmt = $productBuyRequired > 0 ? number_format($productBuyRequired, 2) : '0.01';
-                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', "Product Buy coupon '{$appliedCouponCode}' requires selecting/adding a new product worth at least ₹{$needAmt}.");
+                if ($extraProductAmount <= 0) {
+                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', "Product Buy coupon '{$appliedCouponCode}' requires scanning or selecting a New Product (Use Coupon).");
                     return;
                 }
                 if ($minRedeem > 0 && $totals['total_amount'] < $minRedeem) {

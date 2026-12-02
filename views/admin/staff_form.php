@@ -511,7 +511,7 @@ foreach ($hierarchicalModules as $m) {
         </button>
     </div>
 
-    <ul class="nav nav-pills gap-1.5 px-3 py-2 border-bottom bg-white flex-nowrap overflow-auto" id="sidebarConcernTabs"></ul>
+    <ul class="nav nav-pills gap-1.5 px-3 py-2 border-bottom bg-white flex-wrap" id="sidebarConcernTabs"></ul>
 
     <div class="card-body p-2.5">
         <div id="sidebarNoConcernHint" class="text-center text-muted small py-3 d-none">
@@ -1202,14 +1202,11 @@ document.addEventListener('DOMContentLoaded', function () {
             const isOpen = floatingPanel.classList.contains('is-open');
             setSidebarOrderPanelOpen(!isOpen);
         });
+        floatingPanel.addEventListener('click', function (e) {
+            e.stopPropagation();
+        });
         btnCloseSidebarBox?.addEventListener('click', () => setSidebarOrderPanelOpen(false));
         btnDoneSidebarBox?.addEventListener('click', () => setSidebarOrderPanelOpen(false));
-        document.addEventListener('click', function (e) {
-            if (!floatingPanel.classList.contains('is-open')) return;
-            if (!floatingPanel.contains(e.target) && !floatingLauncher.contains(e.target)) {
-                setSidebarOrderPanelOpen(false);
-            }
-        });
         document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape' && floatingPanel.classList.contains('is-open')) {
                 setSidebarOrderPanelOpen(false);
@@ -1240,9 +1237,11 @@ document.addEventListener('DOMContentLoaded', function () {
             li.className = 'nav-item';
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'nav-link btn-sm py-1.5 px-3 ' + (c.id === activeSidebarConcernId ? 'active fw-semibold' : 'bg-white border text-dark');
+            btn.className = 'nav-link btn-sm py-1 px-2.5 text-nowrap ' + (c.id === activeSidebarConcernId ? 'active fw-semibold' : 'bg-white border text-dark');
             btn.innerHTML = `<i class="bi bi-buildings me-1"></i>${c.label}`;
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
                 activeSidebarConcernId = c.id;
                 applyOrderToDOM(ensureConcernOrder(c.id));
                 window.refreshSidebarConcernTabs();
@@ -1411,8 +1410,9 @@ document.addEventListener('DOMContentLoaded', function () {
     position: fixed;
     right: 18px;
     top: 50%;
-    width: 485px;
-    max-width: calc(100vw - 28px);
+    width: fit-content;
+    min-width: 485px;
+    max-width: min(760px, calc(100vw - 28px));
     max-height: 84vh;
     z-index: 1051;
     border-radius: 16px;
@@ -1421,7 +1421,7 @@ document.addEventListener('DOMContentLoaded', function () {
     transform: translateY(-50%) translateX(28px) scale(0.94);
     transform-origin: right center;
     pointer-events: none;
-    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease;
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease, width 0.22s ease;
     border: 1px solid rgba(226, 232, 240, 0.9) !important;
 }
 .floating-sidebar-order-panel.is-open {
@@ -1459,6 +1459,8 @@ document.addEventListener('DOMContentLoaded', function () {
         right: 12px;
         top: auto;
         bottom: 16px;
+        width: calc(100vw - 24px);
+        min-width: 0;
         transform: translateY(18px) scale(0.95);
     }
     .floating-sidebar-order-panel.is-open {
