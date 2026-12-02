@@ -72,9 +72,6 @@ class AuthController {
             Response::redirect(url('login'));
         }
 
-        // Load permissions
-        $permissions = User::getPermissions($user['id']);
-
         // Regenerate session ID for security
         Session::regenerate();
 
@@ -91,6 +88,9 @@ class AuthController {
                 ) ?: 1;
             }
         }
+
+        // Load permissions (scoped to default concern when applicable)
+        $permissions = User::getPermissions($user['id'], $userDefaultConcern);
 
         // Store user in session
         Session::set('user', [
