@@ -22200,6 +22200,22 @@ class AllmodulesController {
             GROUP BY COALESCE(qi.qc_batch_id, 0), COALESCE(pbi.variant_id, qi.variant_id, 0)
         ";
         $allBilledCounts = Database::fetchAll($billedCountsSql, $billedParams);
+        $unlinkedCountsSql = "
+            SELECT COALESCE(qi.qc_batch_id, 0) as qc_batch_id,
+                   COALESCE(pbi.variant_id, qi.variant_id, 0) as variant_id,
+                   COALESCE(SUM(GREATEST(0, pbi.quantity - COALESCE(pbt.tag_cnt, 0))), 0) as unlinked_qty
+            FROM production_bill_items pbi
+            JOIN production_bills pb ON pbi.bill_id = pb.id
+            LEFT JOIN qc_items qi ON pbi.qc_item_id = qi.id
+            LEFT JOIN (
+                SELECT bill_item_id, COUNT(*) AS tag_cnt
+                FROM production_bill_item_tags
+                GROUP BY bill_item_id
+            ) pbt ON pbt.bill_item_id = pbi.id
+            WHERE 1=1{$billedConcernSql}
+            GROUP BY COALESCE(qi.qc_batch_id, 0), COALESCE(pbi.variant_id, qi.variant_id, 0)
+        ";
+        $allUnlinkedCounts = Database::fetchAll($unlinkedCountsSql, $billedParams);
         $billedByQC = [];
         $billedByVariant = [];
         $billedByVariantUnlinked = [];
@@ -22209,8 +22225,6 @@ class AllmodulesController {
             $bQty = (int)$bbc['billed_qty'];
             if ($qbId > 0) {
                 $billedByQC[$qbId] = ($billedByQC[$qbId] ?? 0) + $bQty;
-            } elseif ($vId > 0) {
-                $billedByVariantUnlinked[$vId] = ($billedByVariantUnlinked[$vId] ?? 0) + $bQty;
             }
             if ($vId > 0) {
                 $billedByVariant[$vId] = ($billedByVariant[$vId] ?? 0) + $bQty;
@@ -22820,6 +22834,35 @@ class AllmodulesController {
             $inwardBatchSql .= " ORDER BY pb.updated_at DESC, pb.id DESC";
             $inwardRows = Database::fetchAll($inwardBatchSql, $inwardParams);
 
+            foreach ($allUnlinkedCounts as $ulc) {
+                $ulQbId = (int)$ulc['qc_batch_id'];
+                $ulVarId = (int)$ulc['variant_id'];
+                $ulQty = (int)$ulc['unlinked_qty'];
+                if ($ulQty > 0 && $ulVarId > 0 && ($ulQbId === 0 || !isset($batches[$ulQbId]))) {
+                    $billedByVariantUnlinked[$ulVarId] = ($billedByVariantUnlinked[$ulVarId] ?? 0) + $ulQty;
+                }
+            }
+
+            $whStockMap = [];
+            $inwardWhIds = array_values(array_unique(array_filter(array_map(
+                static fn($r) => (int)($r['destination_warehouse_id'] ?? 0),
+                $inwardRows
+            ))));
+            if (!empty($inwardWhIds)) {
+                $whPh = implode(',', array_fill(0, count($inwardWhIds), '?'));
+                $whBalRows = Database::fetchAll(
+                    "SELECT location_id, variant_id, COALESCE(SUM(quantity), 0) AS qty
+                     FROM stock_balances
+                     WHERE location_type = 'WAREHOUSE' AND stock_state = 'AVAILABLE'
+                       AND location_id IN ($whPh)
+                     GROUP BY location_id, variant_id",
+                    $inwardWhIds
+                );
+                foreach ($whBalRows as $wbr) {
+                    $whStockMap[((int)$wbr['location_id']) . '_' . ((int)$wbr['variant_id'])] = max(0, (int)round((float)$wbr['qty']));
+                }
+            }
+
             foreach ($inwardRows as $row) {
                 $pbId = (int)$row['production_batch_id'];
                 $bKey = 'inward_' . $pbId;
@@ -22892,8 +22935,8 @@ class AllmodulesController {
                                        JOIN production_bills pb ON pbit.bill_id = pb.id
                                        WHERE pbit.tag_code IN ($inPlaceholders)";
                     if ($cid) {
-                        $billedCheckSql .= " AND pb.concern_id = ?";
-                        $billedParams[] = $cid;
+                        $billedCheckSql .= " AND COALESCE(pb.concern_id, 1) = ?";
+                        $billedParams[] = (int)$cid;
                     }
                     $bRow = Database::fetchOne($billedCheckSql, $billedParams);
                     $itemBilledQty = (int)($bRow['cnt'] ?? 0);
@@ -22904,6 +22947,15 @@ class AllmodulesController {
                     $billedByVariantUnlinked[$vId] -= $takeUnlinked;
                 }
                 $itemRemainingQty = max(0, $recQty - $itemBilledQty);
+                $whVarKey = ((int)($row['destination_warehouse_id'] ?? 0)) . '_' . $vId;
+                if ($vId > 0 && array_key_exists($whVarKey, $whStockMap)) {
+                    $whCap = (int)$whStockMap[$whVarKey];
+                    if ($itemRemainingQty > $whCap) {
+                        $itemRemainingQty = $whCap;
+                        $itemBilledQty = max($itemBilledQty, $recQty - $itemRemainingQty);
+                    }
+                    $whStockMap[$whVarKey] = max(0, $whCap - $itemRemainingQty);
+                }
 
                 $batches[$bKey]['total_passed_pieces'] += $recQty;
                 $batches[$bKey]['total_pieces']        += $recQty;
@@ -23587,14 +23639,16 @@ class AllmodulesController {
             }
         }
 
-        // Billed tags map scoped to current concern (or all if no concern)
+        // Billed tags map scoped to current concern (or warehouse's concern when viewing all concerns)
+        $billScopeCid = $cid ? (int)$cid : (int)($batch['warehouse_concern_id'] ?? 0);
         $billedTagsMap = [];
         $soldPiecesList = [];
         if (!empty($allTags)) {
             $tagList = array_values($allTags);
             $inPlaceholders = implode(',', array_fill(0, count($tagList), '?'));
             $billedParams = $tagList;
-            $billedSql = "SELECT pbit.tag_code, 
+            $billedSql = "SELECT pbit.tag_code,
+                                 pbit.bill_item_id,
                                  COALESCE(pbi.unit_price, 0) as price, 
                                  COALESCE(pbi.discount_amount, 0) as discount, 
                                  COALESCE(pbi.gst_percentage, 0) as tax_percent, 
@@ -23606,9 +23660,9 @@ class AllmodulesController {
                           JOIN production_bills pb ON pbit.bill_id = pb.id
                           LEFT JOIN production_bill_items pbi ON pbit.bill_item_id = pbi.id
                           WHERE pbit.tag_code IN ($inPlaceholders)";
-            if ($cid) {
-                $billedSql .= " AND pb.concern_id = ?";
-                $billedParams[] = $cid;
+            if ($billScopeCid > 0) {
+                $billedSql .= " AND COALESCE(pb.concern_id, 1) = ?";
+                $billedParams[] = $billScopeCid;
             }
             $billedRows = Database::fetchAll($billedSql, $billedParams);
             foreach ($billedRows as $bRow) {
@@ -23619,8 +23673,127 @@ class AllmodulesController {
         }
 
         // Damaged piece tracking from roll_damages and production_batch_items
-        $variantIds = array_filter(array_unique(array_map(fn($it) => (int)($it['variant_id'] ?? 0), $items)));
-        $productIds = array_filter(array_unique(array_map(fn($it) => (int)($it['product_id'] ?? 0), $items)));
+        $variantIds = array_values(array_filter(array_unique(array_map(fn($it) => (int)($it['variant_id'] ?? 0), $items))));
+        $productIds = array_values(array_filter(array_unique(array_map(fn($it) => (int)($it['product_id'] ?? 0), $items))));
+
+        // Collect unlinked / variant-only POS bill quantities (e.g. Qty > linked tags when billed by Variant ID)
+        $unlinkedBilledByVariant = [];
+        $allVarBillsByVariant = [];
+        $sbAvailByVar = [];
+        $earlierWhAvailableByVar = [];
+        $whId = (int)($batch['destination_warehouse_id'] ?? ($batch['warehouse_id'] ?? 0));
+
+        if (!empty($variantIds)) {
+            $vPlaceholders = implode(',', array_fill(0, count($variantIds), '?'));
+            $varBillParams = $variantIds;
+            $varBillSql = "SELECT pbi.id AS bill_item_id, pbi.variant_id, pbi.quantity,
+                                  COALESCE(pbi.unit_price, 0) AS price,
+                                  COALESCE(pbi.discount_amount, 0) AS discount,
+                                  COALESCE(pbi.gst_percentage, 0) AS tax_percent,
+                                  pbi.created_at AS sale_date,
+                                  pb.id AS bill_id, pb.bill_number, pb.bill_date, pb.payment_status,
+                                  COALESCE(pb.payment_method, 'CASH') AS payment_mode,
+                                  COALESCE(NULLIF(pb.customer_name, ''), pb.company_name, 'Customer') AS buyer_name,
+                                  COALESCE(NULLIF(pb.customer_phone, ''), pb.company_phone, '') AS buyer_phone
+                           FROM production_bill_items pbi
+                           JOIN production_bills pb ON pbi.bill_id = pb.id
+                           WHERE pbi.variant_id IN ($vPlaceholders)";
+            if ($billScopeCid > 0) {
+                $varBillSql .= " AND COALESCE(pb.concern_id, 1) = ?";
+                $varBillParams[] = $billScopeCid;
+            }
+            $varBillSql .= " ORDER BY pb.bill_date ASC, pbi.id ASC";
+            $varBillRows = Database::fetchAll($varBillSql, $varBillParams);
+
+            $linkedTagsByBillItem = [];
+            if (!empty($varBillRows)) {
+                $biIds = array_values(array_unique(array_map(static fn($r) => (int)$r['bill_item_id'], $varBillRows)));
+                $biPh = implode(',', array_fill(0, count($biIds), '?'));
+                $linkedTagRows = Database::fetchAll(
+                    "SELECT bill_item_id, tag_code FROM production_bill_item_tags WHERE bill_item_id IN ($biPh)",
+                    $biIds
+                );
+                foreach ($linkedTagRows as $ltr) {
+                    $biId = (int)$ltr['bill_item_id'];
+                    $linkedTagsByBillItem[$biId][] = strtoupper(trim((string)$ltr['tag_code']));
+                }
+
+                foreach ($varBillRows as $vbRow) {
+                    $biId = (int)$vbRow['bill_item_id'];
+                    $vId = (int)$vbRow['variant_id'];
+                    $bQty = max(0, (int)($vbRow['quantity'] ?? 0));
+                    $linkedList = $linkedTagsByBillItem[$biId] ?? [];
+                    $untaggedCount = max(0, $bQty - count($linkedList));
+                    for ($u = 0; $u < $untaggedCount; $u++) {
+                        $unlinkedBilledByVariant[$vId][] = $vbRow;
+                    }
+                    // Keep non-matched bill entries as candidate metadata for any synthetic tag fallback
+                    $matchedInThisBatch = 0;
+                    foreach ($linkedList as $lt) {
+                        if (isset($billedTagsMap[$lt])) {
+                            $matchedInThisBatch++;
+                        }
+                    }
+                    $unmatchedInThisBatch = max(0, $bQty - $matchedInThisBatch);
+                    for ($u = 0; $u < $unmatchedInThisBatch; $u++) {
+                        $allVarBillsByVariant[$vId][] = $vbRow;
+                    }
+                }
+            }
+
+            if ($whId > 0 && ($batch['status'] ?? '') === 'RECEIVED') {
+                $sbRows = Database::fetchAll(
+                    "SELECT variant_id, COALESCE(SUM(quantity), 0) AS qty
+                     FROM stock_balances
+                     WHERE location_type = 'WAREHOUSE' AND location_id = ? AND stock_state = 'AVAILABLE'
+                       AND variant_id IN ($vPlaceholders)
+                     GROUP BY variant_id",
+                    array_merge([$whId], $variantIds)
+                );
+                foreach ($sbRows as $sbRow) {
+                    $sbAvailByVar[(int)$sbRow['variant_id']] = max(0, (int)round((float)$sbRow['qty']));
+                }
+
+                // Estimate unbilled capacity of earlier received batches in the same warehouse (FIFO offset)
+                $earlierRows = Database::fetchAll(
+                    "SELECT pbi.variant_id, pbi.received_qty, pbi.piece_tags, pbi.received_qr_codes
+                     FROM production_batch_items pbi
+                     JOIN production_batches pb ON pb.id = pbi.production_batch_id
+                     WHERE pb.status = 'RECEIVED' AND pb.destination_warehouse_id = ? AND pb.id < ?
+                       AND pbi.variant_id IN ($vPlaceholders)",
+                    array_merge([$whId, $pbId], $variantIds)
+                );
+                foreach ($earlierRows as $er) {
+                    $evId = (int)$er['variant_id'];
+                    $eQty = max(0, (int)$er['received_qty']);
+                    $eTags = [];
+                    if (!empty($er['received_qr_codes'])) {
+                        $eTags = array_filter(array_map('trim', explode(',', $er['received_qr_codes'])));
+                    } elseif (!empty($er['piece_tags'])) {
+                        $dec = json_decode($er['piece_tags'], true);
+                        $eTags = is_array($dec) ? $dec : array_filter(array_map('trim', explode(',', $er['piece_tags'])));
+                    }
+                    $eTaggedSold = 0;
+                    if (!empty($eTags)) {
+                        $etPh = implode(',', array_fill(0, count($eTags), '?'));
+                        $etSql = "SELECT COUNT(pbit.id) AS cnt FROM production_bill_item_tags pbit JOIN production_bills pb ON pb.id = pbit.bill_id WHERE pbit.tag_code IN ($etPh)";
+                        $etParams = array_values($eTags);
+                        if ($billScopeCid > 0) {
+                            $etSql .= " AND COALESCE(pb.concern_id, 1) = ?";
+                            $etParams[] = $billScopeCid;
+                        }
+                        $etRow = Database::fetchOne($etSql, $etParams);
+                        $eTaggedSold = (int)($etRow['cnt'] ?? 0);
+                    }
+                    $earlierWhAvailableByVar[$evId] = ($earlierWhAvailableByVar[$evId] ?? 0) + max(0, $eQty - $eTaggedSold);
+                }
+                foreach ($earlierWhAvailableByVar as $evId => $eCap) {
+                    if ($eCap > 0 && !empty($unlinkedBilledByVariant[$evId])) {
+                        $unlinkedBilledByVariant[$evId] = array_slice($unlinkedBilledByVariant[$evId], $eCap);
+                    }
+                }
+            }
+        }
 
         $damagedTagsMap = [];
         $damagedPiecesList = [];
@@ -23786,12 +23959,75 @@ class AllmodulesController {
                 }
             }
 
+            // Apply any unlinked POS bill quantities for this variant (e.g. Qty > linked tags when billed by Variant ID)
+            foreach ($piecesForThisItem as &$pItemRef) {
+                if ($pItemRef['isBilled'] || $pItemRef['isDamaged']) {
+                    continue;
+                }
+                if (!empty($unlinkedBilledByVariant[$vId])) {
+                    $vbInfo = array_shift($unlinkedBilledByVariant[$vId]);
+                    if (!empty($allVarBillsByVariant[$vId])) {
+                        array_shift($allVarBillsByVariant[$vId]);
+                    }
+                    $pItemRef['isBilled'] = true;
+                    $pItemRef['billInfo'] = array_merge($vbInfo, ['tag_code' => $pItemRef['tagCode']]);
+                    $soldPiecesList[] = $pItemRef['billInfo'];
+                } else {
+                    break;
+                }
+            }
+            unset($pItemRef);
+
+            // Reconcile against live warehouse AVAILABLE stock_balances (cannot exceed warehouse AVAILABLE qty)
+            if ($whId > 0 && ($batch['status'] ?? '') === 'RECEIVED' && array_key_exists($vId, $sbAvailByVar)) {
+                $curRemForItem = 0;
+                foreach ($piecesForThisItem as $pChk) {
+                    if (!$pChk['isBilled'] && !$pChk['isDamaged']) {
+                        $curRemForItem++;
+                    }
+                }
+                $sbRemCap = (int)$sbAvailByVar[$vId];
+                if ($curRemForItem > $sbRemCap) {
+                    $shortfall = $curRemForItem - $sbRemCap;
+                    foreach ($piecesForThisItem as &$pItemRef) {
+                        if ($shortfall <= 0) {
+                            break;
+                        }
+                        if ($pItemRef['isBilled'] || $pItemRef['isDamaged']) {
+                            continue;
+                        }
+                        $fallbackBillInfo = !empty($allVarBillsByVariant[$vId])
+                            ? array_shift($allVarBillsByVariant[$vId])
+                            : [
+                                'bill_id'        => null,
+                                'bill_number'    => 'POS Sale',
+                                'bill_date'      => $batch['updated_at'] ?? $batch['created_at'],
+                                'sale_date'      => $batch['updated_at'] ?? $batch['created_at'],
+                                'buyer_name'     => 'POS Customer',
+                                'buyer_phone'    => '',
+                                'payment_status' => 'PAID',
+                                'payment_mode'   => 'CASH',
+                                'price'          => $price,
+                                'discount'       => 0,
+                                'tax_percent'    => 0,
+                            ];
+                        $pItemRef['isBilled'] = true;
+                        $pItemRef['billInfo'] = array_merge($fallbackBillInfo, ['tag_code' => $pItemRef['tagCode']]);
+                        $soldPiecesList[] = $pItemRef['billInfo'];
+                        $shortfall--;
+                    }
+                    unset($pItemRef);
+                    $curRemForItem = $sbRemCap;
+                }
+                $sbAvailByVar[$vId] = max(0, $sbRemCap - $curRemForItem);
+            }
+
             foreach ($piecesForThisItem as $pData) {
                 $tagCode = $pData['tagCode'];
                 $uTag = $pData['uTag'];
                 $isBilled = $pData['isBilled'];
                 $isDamaged = $pData['isDamaged'];
-                $bInfo = $isBilled ? ($billedTagsMap[$uTag] ?? null) : null;
+                $bInfo = $pData['billInfo'] ?? ($isBilled ? ($billedTagsMap[$uTag] ?? null) : null);
 
                 if ($isBilled) {
                     $totalBilledPieces++;

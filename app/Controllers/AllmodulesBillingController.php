@@ -1063,15 +1063,27 @@ class AllmodulesBillingController
                     $soldBalRows
                 ), true);
 
+                $damagedBalRows = Database::fetchAll(
+                    "SELECT DISTINCT qr_code FROM roll_damages
+                     WHERE qr_code IS NOT NULL AND TRIM(qr_code) <> ''
+                       AND status NOT IN ('CANCELLED', 'REJECTED')"
+                );
+                $damagedBalMap = array_fill_keys(array_map(
+                    static fn(array $r): string => strtoupper(trim((string)$r['qr_code'])),
+                    $damagedBalRows
+                ), true);
+
                 $qrBalRows = Database::fetchAll(
-                    "SELECT qr_code FROM qr_generation_items WHERE variant_id = ? ORDER BY sequence_num ASC, id ASC",
+                    "SELECT qr_code FROM qr_generation_items
+                     WHERE variant_id = ? AND COALESCE(status, 'ACTIVE') <> 'DAMAGED'
+                     ORDER BY sequence_num ASC, id ASC",
                     [$varId]
                 );
                 $vCode = $variantMatch['variant_code'] ?: ('V' . str_pad((string)$varId, 4, '0', STR_PAD_LEFT));
                 $vTags = [];
                 foreach ($qrBalRows as $qbRow) {
                     $cand = trim((string)($qbRow['qr_code'] ?? ''));
-                    if ($cand !== '' && !isset($soldBalMap[strtoupper($cand)])) {
+                    if ($cand !== '' && !isset($soldBalMap[strtoupper($cand)]) && !isset($damagedBalMap[strtoupper($cand)])) {
                         $vTags[] = $cand;
                         if (count($vTags) >= (int)$availableQty) {
                             break;
@@ -1080,7 +1092,7 @@ class AllmodulesBillingController
                 }
                 for ($t = 1; count($vTags) < (int)$availableQty && $t <= ((int)$availableQty * 2 + 20); $t++) {
                     $cand = $vCode . '-' . sprintf('%03d', $t);
-                    if (!isset($soldBalMap[strtoupper($cand)]) && !in_array($cand, $vTags, true)) {
+                    if (!isset($soldBalMap[strtoupper($cand)]) && !isset($damagedBalMap[strtoupper($cand)]) && !in_array($cand, $vTags, true)) {
                         $vTags[] = $cand;
                     }
                 }
@@ -1910,6 +1922,48 @@ class AllmodulesBillingController
             $soldRows
         ), true);
 
+        // Track billed quantities that have fewer linked piece tags than quantity (concern-scoped)
+        $unlinkedBillSql = "
+            SELECT COALESCE(pbi.qc_item_id, 0) AS qc_item_id,
+                   COALESCE(pbi.variant_id, 0) AS variant_id,
+                   SUM(GREATEST(0, pbi.quantity - COALESCE(pbt.tag_cnt, 0))) AS unlinked_qty
+            FROM production_bill_items pbi
+            JOIN production_bills pb ON pb.id = pbi.bill_id
+            LEFT JOIN (
+                SELECT bill_item_id, COUNT(*) AS tag_cnt
+                FROM production_bill_item_tags
+                GROUP BY bill_item_id
+            ) pbt ON pbt.bill_item_id = pbi.id
+            WHERE 1=1
+        ";
+        $unlinkedBillParams = [];
+        if ($excludeBillId > 0) {
+            $unlinkedBillSql .= " AND pbi.bill_id <> ?";
+            $unlinkedBillParams[] = $excludeBillId;
+        }
+        if ($cid) {
+            $unlinkedBillSql .= ((int)$cid === 1)
+                ? " AND (pb.concern_id = 1 OR pb.concern_id IS NULL)"
+                : " AND pb.concern_id = ?";
+            if ((int)$cid !== 1) {
+                $unlinkedBillParams[] = (int)$cid;
+            }
+        }
+        $unlinkedBillSql .= " GROUP BY COALESCE(pbi.qc_item_id, 0), COALESCE(pbi.variant_id, 0) HAVING unlinked_qty > 0";
+        $unlinkedBillRows = Database::fetchAll($unlinkedBillSql, $unlinkedBillParams);
+        $unlinkedByQcItem = [];
+        $unlinkedByVariantQc0 = [];
+        foreach ($unlinkedBillRows as $ubRow) {
+            $ubQcItem = (int)$ubRow['qc_item_id'];
+            $ubVarId = (int)$ubRow['variant_id'];
+            $ubQty = (int)$ubRow['unlinked_qty'];
+            if ($ubQcItem > 0) {
+                $unlinkedByQcItem[$ubQcItem] = ($unlinkedByQcItem[$ubQcItem] ?? 0) + $ubQty;
+            } elseif ($ubVarId > 0) {
+                $unlinkedByVariantQc0[$ubVarId] = ($unlinkedByVariantQc0[$ubVarId] ?? 0) + $ubQty;
+            }
+        }
+
         $damagedRows = Database::fetchAll(
             "SELECT DISTINCT qr_code FROM roll_damages 
              WHERE qr_code IS NOT NULL AND TRIM(qr_code) <> '' 
@@ -2001,12 +2055,29 @@ class AllmodulesBillingController
                 }
             }
 
-            if (!$tags) {
-                continue;
-            }
             $tags = array_values(array_unique($tags));
             natcasesort($tags);
             $tags = array_values($tags);
+
+            if (!empty($unlinkedByQcItem[$qcItemId]) && !empty($tags)) {
+                $trimCount = min(count($tags), (int)$unlinkedByQcItem[$qcItemId]);
+                if ($trimCount > 0) {
+                    $tags = array_slice($tags, $trimCount);
+                    $unlinkedByQcItem[$qcItemId] -= $trimCount;
+                }
+            }
+            $rowVarId = (int)($row['variant_id'] ?? 0);
+            if ($rowVarId > 0 && !empty($unlinkedByVariantQc0[$rowVarId]) && !empty($tags)) {
+                $trimCount = min(count($tags), (int)$unlinkedByVariantQc0[$rowVarId]);
+                if ($trimCount > 0) {
+                    $tags = array_slice($tags, $trimCount);
+                    $unlinkedByVariantQc0[$rowVarId] -= $trimCount;
+                }
+            }
+
+            if (!$tags) {
+                continue;
+            }
 
             $mrp = (float)($row['variant_mrp'] ?? 0);
             if ($mrp <= 0) {
@@ -2932,17 +3003,14 @@ class AllmodulesBillingController
                 );
                 $billItemId = (int)Database::lastInsertId();
                 $billTagCid = (int)(resolveSubmittedConcernId() ?: (currentConcernId() ?: 1));
-                $isSharedVariantTag = ((int)($stock['qc_item_id'] ?? 0) === 0 && (int)$item['quantity'] > count($item['tags']));
-                if (!$isSharedVariantTag) {
-                    foreach ($item['tags'] as $tag) {
-                        if (preg_match('/^V0*[1-9]\d*$/i', trim((string)$tag))) {
-                            continue;
-                        }
-                        Database::execute(
-                            "INSERT INTO production_bill_item_tags (bill_id, concern_id, bill_item_id, qc_item_id, tag_code) VALUES (?, ?, ?, ?, ?)",
-                            [$billId, $billTagCid, $billItemId, $stock['qc_item_id'], $tag]
-                        );
+                foreach ($item['tags'] as $tag) {
+                    if (preg_match('/^V0*[1-9]\d*$/i', trim((string)$tag))) {
+                        continue;
                     }
+                    Database::execute(
+                        "INSERT INTO production_bill_item_tags (bill_id, concern_id, bill_item_id, qc_item_id, tag_code) VALUES (?, ?, ?, ?, ?)",
+                        [$billId, $billTagCid, $billItemId, $stock['qc_item_id'], $tag]
+                    );
                 }
 
                 // Inventory integration: Deduct stock from stock_balances immediately for all POS bills (Customer, B2B Company, Direct)
