@@ -24,10 +24,13 @@ class ExportService
         array $selectedModules,
         ?int $productionUnitId = null,
         array $warehouseIds = [],
-        array $concernIds = []
+        array $concernIds = [],
+        int $staffId = 0
     ): array
     {
         $data = [];
+        $staffId = max(0, (int)$staffId);
+        $hasStaff = $staffId > 0;
         $warehouseIds = array_values(array_unique(array_filter(array_map('intval', $warehouseIds), static function (int $id): bool {
             return $id > 0;
         })));
@@ -41,6 +44,21 @@ class ExportService
         };
         $cParams = static function (array $base) use ($hasConcerns, $concernIds): array {
             return $hasConcerns ? array_merge($base, $concernIds) : $base;
+        };
+        $sWhere = static function (string $col) use ($hasStaff): string {
+            return $hasStaff ? " AND {$col} = ?" : '';
+        };
+        $s2Where = static function (string $colA, string $colB) use ($hasStaff): string {
+            return $hasStaff ? " AND ({$colA} = ? OR {$colB} = ?)" : '';
+        };
+        $csParams = static function (array $base, int $staffArgCount = 1) use ($hasConcerns, $concernIds, $hasStaff, $staffId): array {
+            $res = $hasConcerns ? array_merge($base, $concernIds) : $base;
+            if ($hasStaff) {
+                for ($i = 0; $i < $staffArgCount; $i++) {
+                    $res[] = $staffId;
+                }
+            }
+            return $res;
         };
 
         // Prepare optimized SARGable timestamp boundaries for MariaDB/MySQL index utilization
@@ -59,7 +77,8 @@ class ExportService
                 [$startDateOnly, $endDateOnly],
                 $hasConcerns ? $concernIds : [],
                 [$startDateOnly, $endDateOnly],
-                $hasConcerns ? $concernIds : []
+                $hasConcerns ? $concernIds : [],
+                $hasStaff ? [$staffId] : []
             );
             $data['purchases'] = Database::fetchAll(
                 "SELECT pp.id, pp.purchase_number, pp.purchase_type, pp.purchase_date, pp.invoice_number,
@@ -87,7 +106,7 @@ class ExportService
                      GROUP BY ppi.purchase_id
                  ) items_stat ON items_stat.purchase_id = pp.id
                  WHERE pp.purchase_date >= ? AND pp.purchase_date <= ?
-                 " . $cWhere('pp.concern_id') . "
+                 " . $cWhere('pp.concern_id') . $sWhere('pp.created_by') . "
                  ORDER BY pp.id DESC",
                 $purParams
             );
@@ -133,9 +152,9 @@ class ExportService
                  LEFT JOIN products p ON p.id = pp.product_id
                  LEFT JOIN concerns c ON c.id = pp.concern_id
                  WHERE pp.created_at >= ? AND pp.created_at <= ?
-                 " . $cWhere('pp.concern_id') . "
+                 " . $cWhere('pp.concern_id') . $sWhere('pp.created_by') . "
                  ORDER BY pp.id DESC",
-                $cParams([$startDateTime, $endDateTime])
+                $csParams([$startDateTime, $endDateTime])
             );
         }
 
@@ -150,9 +169,9 @@ class ExportService
                  LEFT JOIN production_programs pp ON pp.id = cb.program_id
                  LEFT JOIN concerns c ON c.id = cb.concern_id
                  WHERE cb.created_at >= ? AND cb.created_at <= ?
-                 " . $cWhere('cb.concern_id') . "
+                 " . $cWhere('cb.concern_id') . $sWhere('cb.created_by') . "
                  ORDER BY cb.id DESC",
-                $cParams([$startDateTime, $endDateTime])
+                $csParams([$startDateTime, $endDateTime])
             );
         }
 
@@ -167,9 +186,9 @@ class ExportService
                  LEFT JOIN production_programs pp ON pp.id = sb.program_id
                  LEFT JOIN concerns c ON c.id = sb.concern_id
                  WHERE sb.created_at >= ? AND sb.created_at <= ?
-                 " . $cWhere('sb.concern_id') . "
+                 " . $cWhere('sb.concern_id') . $sWhere('sb.created_by') . "
                  ORDER BY sb.id DESC",
-                $cParams([$startDateTime, $endDateTime])
+                $csParams([$startDateTime, $endDateTime])
             );
         }
 
@@ -187,9 +206,9 @@ class ExportService
                  LEFT JOIN production_programs pp ON pp.id = qb.program_id
                  LEFT JOIN concerns c ON c.id = qb.concern_id
                  WHERE qb.created_at >= ? AND qb.created_at <= ?
-                 " . $cWhere('qb.concern_id') . "
+                 " . $cWhere('qb.concern_id') . $sWhere('qb.inspector_id') . "
                  ORDER BY qb.id DESC",
-                $cParams([$startDateTime, $endDateTime])
+                $csParams([$startDateTime, $endDateTime])
             );
         }
 
@@ -214,9 +233,9 @@ class ExportService
                  LEFT JOIN concerns c ON c.id = pb.concern_id
                  WHERE ((pb.packed_date >= ? AND pb.packed_date <= ?)
                     OR (pb.packed_date IS NULL AND pb.created_at >= ? AND pb.created_at <= ?))
-                 " . $cWhere('pb.concern_id') . "
+                 " . $cWhere('pb.concern_id') . $sWhere('pb.created_by') . "
                  ORDER BY pb.id DESC",
-                $cParams([$startDateOnly, $endDateOnly, $startDateTime, $endDateTime])
+                $csParams([$startDateOnly, $endDateOnly, $startDateTime, $endDateTime])
             );
         }
 
@@ -231,6 +250,11 @@ class ExportService
             if ($hasConcerns) {
                 $outwardWarehouseFilter .= $cWhere('po.concern_id');
                 $outwardParams = array_merge($outwardParams, $concernIds);
+            }
+            if ($hasStaff) {
+                $outwardWarehouseFilter .= $s2Where('po.created_by', 'po.received_by');
+                $outwardParams[] = $staffId;
+                $outwardParams[] = $staffId;
             }
             $data['outward'] = Database::fetchAll(
                 "SELECT po.id, po.outward_number, pb.batch_number,
@@ -270,6 +294,10 @@ class ExportService
             if ($hasConcerns) {
                 $warehouseFilter .= $cWhere('st.concern_id');
                 $stockParams = array_merge($stockParams, $concernIds);
+            }
+            if ($hasStaff) {
+                $warehouseFilter .= $sWhere('st.user_id');
+                $stockParams[] = $staffId;
             }
 
             $data['stock_ledger'] = Database::fetchAll(
@@ -317,7 +345,8 @@ class ExportService
                 [$startDateOnly, $endDateOnly],
                 $hasConcerns ? $concernIds : [],
                 [$startDateOnly, $endDateOnly],
-                $hasConcerns ? $concernIds : []
+                $hasConcerns ? $concernIds : [],
+                $hasStaff ? [$staffId, $staffId] : []
             );
             $data['billing'] = Database::fetchAll(
                 "SELECT pb.bill_number, pb.bill_date, pb.buyer_type,
@@ -337,7 +366,7 @@ class ExportService
                      GROUP BY pbit.bill_id
                  ) tag_stats ON tag_stats.bill_id = pb.id
                  WHERE pb.bill_date >= ? AND pb.bill_date <= ? AND COALESCE(pb.is_direct_bill, 0) = 0
-                 " . $cWhere('pb.concern_id') . "
+                 " . $cWhere('pb.concern_id') . $s2Where('COALESCE(pb.staff_id, 0)', 'pb.created_by') . "
                  ORDER BY pb.id DESC",
                 $billParams
             );
@@ -349,7 +378,8 @@ class ExportService
                 [$startDateOnly, $endDateOnly],
                 $hasConcerns ? $concernIds : [],
                 [$startDateOnly, $endDateOnly],
-                $hasConcerns ? $concernIds : []
+                $hasConcerns ? $concernIds : [],
+                $hasStaff ? [$staffId, $staffId] : []
             );
             $data['direct_billing'] = Database::fetchAll(
                 "SELECT pb.bill_number, pb.bill_date, pb.buyer_type,
@@ -369,7 +399,7 @@ class ExportService
                      GROUP BY pbit.bill_id
                  ) tag_stats ON tag_stats.bill_id = pb.id
                  WHERE pb.bill_date >= ? AND pb.bill_date <= ? AND COALESCE(pb.is_direct_bill, 0) = 1
-                 " . $cWhere('pb.concern_id') . "
+                 " . $cWhere('pb.concern_id') . $s2Where('COALESCE(pb.staff_id, 0)', 'pb.created_by') . "
                  ORDER BY pb.id DESC",
                 $directBillParams
             );
@@ -386,9 +416,9 @@ class ExportService
                  FROM production_returns pr
                  LEFT JOIN concerns c ON c.id = pr.concern_id
                  WHERE pr.created_at >= ? AND pr.created_at <= ?
-                 " . $cWhere('pr.concern_id') . "
+                 " . $cWhere('pr.concern_id') . $sWhere('pr.created_by') . "
                  ORDER BY pr.id DESC",
-                $cParams([$startDateTime, $endDateTime])
+                $csParams([$startDateTime, $endDateTime])
             );
         }
 
@@ -402,9 +432,9 @@ class ExportService
                  FROM production_stock_requests psr
                  LEFT JOIN concerns c ON c.id = psr.concern_id
                  WHERE psr.created_at >= ? AND psr.created_at <= ?
-                 " . $cWhere('psr.concern_id') . "
+                 " . $cWhere('psr.concern_id') . $sWhere('psr.created_by') . "
                  ORDER BY psr.id DESC",
-                $cParams([$startDateTime, $endDateTime])
+                $csParams([$startDateTime, $endDateTime])
             );
         }
 
@@ -417,9 +447,9 @@ class ExportService
                  FROM wastage_sales ws
                  LEFT JOIN concerns c ON c.id = ws.concern_id
                  WHERE ws.sale_date >= ? AND ws.sale_date <= ?
-                 " . $cWhere('ws.concern_id') . "
+                 " . $cWhere('ws.concern_id') . $sWhere('ws.created_by') . "
                  ORDER BY ws.id DESC",
-                $cParams([$startDateOnly, $endDateOnly])
+                $csParams([$startDateOnly, $endDateOnly])
             );
 
             $stitchingWastage = Database::fetchAll(
@@ -429,9 +459,9 @@ class ExportService
                  FROM stitching_wastage_sales sws
                  LEFT JOIN concerns c ON c.id = sws.concern_id
                  WHERE sws.sale_date >= ? AND sws.sale_date <= ?
-                 " . $cWhere('sws.concern_id') . "
+                 " . $cWhere('sws.concern_id') . $sWhere('sws.created_by') . "
                  ORDER BY sws.id DESC",
-                $cParams([$startDateOnly, $endDateOnly])
+                $csParams([$startDateOnly, $endDateOnly])
             );
 
             $data['wastage'] = array_merge($cuttingWastage, $stitchingWastage);
@@ -448,9 +478,9 @@ class ExportService
                  FROM production_expenses pe
                  LEFT JOIN concerns c ON c.id = pe.concern_id
                  WHERE pe.expense_date >= ? AND pe.expense_date <= ?
-                 " . $cWhere('pe.concern_id') . "
+                 " . $cWhere('pe.concern_id') . $sWhere('pe.created_by') . "
                  ORDER BY pe.id DESC",
-                array_merge([$defaultUnitName, $startDateOnly, $endDateOnly], $hasConcerns ? $concernIds : [])
+                $csParams([$defaultUnitName, $startDateOnly, $endDateOnly])
             );
         }
 
@@ -469,9 +499,9 @@ class ExportService
                  LEFT JOIN concerns c ON c.id = pp.concern_id
                  WHERE ppi.item_type = 'RAW_MATERIAL'
                    AND pp.purchase_date >= ? AND pp.purchase_date <= ?
-                   " . $cWhere('pp.concern_id') . "
+                   " . $cWhere('pp.concern_id') . $sWhere('pp.created_by') . "
                  ORDER BY ppi.id DESC",
-                $cParams([$startDateOnly, $endDateOnly])
+                $csParams([$startDateOnly, $endDateOnly])
             );
         }
 
@@ -500,9 +530,9 @@ class ExportService
                  LEFT JOIN third_party_sub_subcategories tssc ON tssc.id = ppi.mapped_third_party_sub_subcategory_id
                  WHERE ppi.item_type = 'THIRD_PARTY'
                    AND pp.purchase_date >= ? AND pp.purchase_date <= ?
-                   " . $cWhere('pp.concern_id') . "
+                   " . $cWhere('pp.concern_id') . $sWhere('pp.created_by') . "
                  ORDER BY ppi.id DESC",
-                $cParams([$startDateOnly, $endDateOnly])
+                $csParams([$startDateOnly, $endDateOnly])
             );
         }
 
@@ -542,9 +572,9 @@ class ExportService
                  LEFT JOIN concerns c ON c.id = pi.concern_id
                  LEFT JOIN users u ON u.id = pi.received_by
                  WHERE pi.received_date >= ? AND pi.received_date <= ?
-                 " . $cWhere('pi.concern_id') . "
+                 " . $cWhere('pi.concern_id') . $sWhere('pi.received_by') . "
                  ORDER BY pi.id DESC",
-                $cParams([$startDateOnly, $endDateOnly])
+                $csParams([$startDateOnly, $endDateOnly])
             );
         }
 
@@ -635,9 +665,9 @@ class ExportService
                  LEFT JOIN concerns c ON c.id = qg.concern_id
                  LEFT JOIN users u ON u.id = qg.created_by
                  WHERE qg.created_at >= ? AND qg.created_at <= ?
-                 " . $cWhere('qg.concern_id') . "
+                 " . $cWhere('qg.concern_id') . $sWhere('qg.created_by') . "
                  ORDER BY qg.id DESC",
-                $cParams([$startDateTime, $endDateTime])
+                $csParams([$startDateTime, $endDateTime])
             );
         }
 
@@ -656,9 +686,9 @@ class ExportService
                      LEFT JOIN concerns c_dest ON c_dest.id = co.destination_concern_id
                      LEFT JOIN users u ON u.id = co.created_by
                      WHERE co.outward_date >= ? AND co.outward_date <= ?
-                     " . $cWhere('co.concern_id') . "
+                     " . $cWhere('co.concern_id') . $sWhere('co.created_by') . "
                      ORDER BY co.id DESC",
-                    $cParams([$startDateOnly, $endDateOnly])
+                    $csParams([$startDateOnly, $endDateOnly])
                 );
             } catch (\Throwable $e) {
                 $data['cutting_outwards'] = [];
@@ -682,9 +712,9 @@ class ExportService
                      LEFT JOIN concerns c_dest ON c_dest.id = do.destination_concern_id
                      LEFT JOIN users u ON u.id = do.created_by
                      WHERE do.outward_date >= ? AND do.outward_date <= ?
-                     " . $cWhere('do.concern_id') . "
+                     " . $cWhere('do.concern_id') . $sWhere('do.created_by') . "
                      ORDER BY do.id DESC",
-                    $cParams([$startDateOnly, $endDateOnly])
+                    $csParams([$startDateOnly, $endDateOnly])
                 );
             } catch (\Throwable $e) {
                 $data['damage_outwards'] = [];
@@ -708,9 +738,9 @@ class ExportService
                      LEFT JOIN production_bills pb_red ON pb_red.id = pc.redeemed_bill_id
                      LEFT JOIN users u ON u.id = pc.created_by
                      WHERE pc.created_at >= ? AND pc.created_at <= ?
-                     " . $cWhere('pc.concern_id') . "
+                     " . $cWhere('pc.concern_id') . $sWhere('pc.created_by') . "
                      ORDER BY pc.id DESC",
-                    $cParams([$startDateTime, $endDateTime])
+                    $csParams([$startDateTime, $endDateTime])
                 );
             } catch (\Throwable $e) {
                 $data['coupons'] = [];
@@ -755,9 +785,9 @@ class ExportService
                  LEFT JOIN product_variants pv ON pv.id = pwr.variant_id
                  LEFT JOIN concerns c ON c.id = pwr.concern_id
                  WHERE pwr.created_at >= ? AND pwr.created_at <= ?
-                 " . $cWhere('pwr.concern_id') . "
+                 " . $cWhere('pwr.concern_id') . $s2Where('pwr.created_by', 'pwr.received_by') . "
                  ORDER BY pwr.id DESC",
-                $cParams([$startDateTime, $endDateTime])
+                $csParams([$startDateTime, $endDateTime], 2)
             );
         }
 
@@ -773,9 +803,9 @@ class ExportService
                  LEFT JOIN asset_categories ac ON ac.id = a.category_id
                  LEFT JOIN concerns c ON c.id = a.concern_id
                  WHERE ((a.purchase_date >= ? AND a.purchase_date <= ?) OR a.created_at >= ?)
-                 " . $cWhere('a.concern_id') . "
+                 " . $cWhere('a.concern_id') . $sWhere('a.created_by') . "
                  ORDER BY a.id DESC",
-                $cParams([$startDateOnly, $endDateOnly, $startDateTime])
+                $csParams([$startDateOnly, $endDateOnly, $startDateTime])
             );
         }
 
@@ -792,9 +822,9 @@ class ExportService
                  JOIN assets a ON a.id = aml.asset_id
                  LEFT JOIN concerns c ON c.id = aml.concern_id
                  WHERE aml.service_date >= ? AND aml.service_date <= ?
-                 " . $cWhere('aml.concern_id') . "
+                 " . $cWhere('aml.concern_id') . $sWhere('aml.created_by') . "
                  ORDER BY aml.id DESC",
-                $cParams([$startDateOnly, $endDateOnly])
+                $csParams([$startDateOnly, $endDateOnly])
             );
         }
 
@@ -810,9 +840,9 @@ class ExportService
                  LEFT JOIN users cu ON cu.id = s.closed_by
                  LEFT JOIN concerns con ON con.id = COALESCE(s.concern_id, 1)
                  WHERE s.opened_at >= ? AND s.opened_at <= ?
-                 " . $cWhere('s.concern_id') . "
+                 " . $cWhere('s.concern_id') . $s2Where('s.cashier_id', 's.closed_by') . "
                  ORDER BY s.id DESC",
-                $cParams([$startDateTime, $endDateTime])
+                $csParams([$startDateTime, $endDateTime], 2)
             );
 
             $data['cash_flow'] = Database::fetchAll(
@@ -825,9 +855,9 @@ class ExportService
                  LEFT JOIN users u ON u.id = c.created_by
                  LEFT JOIN concerns con ON con.id = COALESCE(c.concern_id, 1)
                  WHERE c.created_at >= ? AND c.created_at <= ?
-                 " . $cWhere('c.concern_id') . "
+                 " . $cWhere('c.concern_id') . $sWhere('c.created_by') . "
                  ORDER BY c.id DESC",
-                $cParams([$startDateTime, $endDateTime])
+                $csParams([$startDateTime, $endDateTime])
             );
         }
 
@@ -843,15 +873,15 @@ class ExportService
                     COALESCE(SUM(pb.tax_amount), 0) AS gst_amt,
                     COALESCE(SUM(pb.total_amount), 0) AS total_revenue
              FROM production_bills pb
-             WHERE pb.bill_date >= ? AND pb.bill_date <= ? AND COALESCE(pb.is_direct_bill, 0) = 0" . $cWhere('pb.concern_id'),
-            $cParams([$startDateOnly, $endDateOnly])
+             WHERE pb.bill_date >= ? AND pb.bill_date <= ? AND COALESCE(pb.is_direct_bill, 0) = 0" . $cWhere('pb.concern_id') . $s2Where('COALESCE(pb.staff_id, 0)', 'pb.created_by'),
+            $csParams([$startDateOnly, $endDateOnly], 2)
         );
         $billPcs = Database::fetchOne(
             "SELECT COUNT(*) AS total_pcs
              FROM production_bill_item_tags pbit
              JOIN production_bills pb ON pb.id = pbit.bill_id
-             WHERE pb.bill_date >= ? AND pb.bill_date <= ? AND COALESCE(pb.is_direct_bill, 0) = 0" . $cWhere('pb.concern_id'),
-            $cParams([$startDateOnly, $endDateOnly])
+             WHERE pb.bill_date >= ? AND pb.bill_date <= ? AND COALESCE(pb.is_direct_bill, 0) = 0" . $cWhere('pb.concern_id') . $s2Where('COALESCE(pb.staff_id, 0)', 'pb.created_by'),
+            $csParams([$startDateOnly, $endDateOnly], 2)
         );
         $billingPieces  = (int)($billPcs['total_pcs'] ?? 0);
         $billingTotal   = (float)($billStat['total_revenue'] ?? 0);
@@ -866,15 +896,15 @@ class ExportService
                     COALESCE(SUM(pb.tax_amount), 0) AS gst_amt,
                     COALESCE(SUM(pb.total_amount), 0) AS total_revenue
              FROM production_bills pb
-             WHERE pb.bill_date >= ? AND pb.bill_date <= ? AND COALESCE(pb.is_direct_bill, 0) = 1" . $cWhere('pb.concern_id'),
-            $cParams([$startDateOnly, $endDateOnly])
+             WHERE pb.bill_date >= ? AND pb.bill_date <= ? AND COALESCE(pb.is_direct_bill, 0) = 1" . $cWhere('pb.concern_id') . $s2Where('COALESCE(pb.staff_id, 0)', 'pb.created_by'),
+            $csParams([$startDateOnly, $endDateOnly], 2)
         );
         $directBillPcs = Database::fetchOne(
             "SELECT COUNT(*) AS total_pcs
              FROM production_bill_item_tags pbit
              JOIN production_bills pb ON pb.id = pbit.bill_id
-             WHERE pb.bill_date >= ? AND pb.bill_date <= ? AND COALESCE(pb.is_direct_bill, 0) = 1" . $cWhere('pb.concern_id'),
-            $cParams([$startDateOnly, $endDateOnly])
+             WHERE pb.bill_date >= ? AND pb.bill_date <= ? AND COALESCE(pb.is_direct_bill, 0) = 1" . $cWhere('pb.concern_id') . $s2Where('COALESCE(pb.staff_id, 0)', 'pb.created_by'),
+            $csParams([$startDateOnly, $endDateOnly], 2)
         );
         $directBillingPieces  = (int)($directBillPcs['total_pcs'] ?? 0);
         $directBillingTotal   = (float)($directBillStat['total_revenue'] ?? 0);
@@ -886,14 +916,14 @@ class ExportService
         $cWastage = Database::fetchOne(
             "SELECT COALESCE(SUM(weight), 0) AS weight, COALESCE(SUM(total_amount), 0) AS rev
              FROM wastage_sales
-             WHERE sale_date >= ? AND sale_date <= ?" . $cWhere('concern_id'),
-            $cParams([$startDateOnly, $endDateOnly])
+             WHERE sale_date >= ? AND sale_date <= ?" . $cWhere('concern_id') . $sWhere('created_by'),
+            $csParams([$startDateOnly, $endDateOnly])
         );
         $sWastage = Database::fetchOne(
             "SELECT COALESCE(SUM(quantity), 0) AS weight, COALESCE(SUM(total_amount), 0) AS rev
              FROM stitching_wastage_sales
-             WHERE sale_date >= ? AND sale_date <= ?" . $cWhere('concern_id'),
-            $cParams([$startDateOnly, $endDateOnly])
+             WHERE sale_date >= ? AND sale_date <= ?" . $cWhere('concern_id') . $sWhere('created_by'),
+            $csParams([$startDateOnly, $endDateOnly])
         );
         $wastageCuttingRev   = (float)($cWastage['rev'] ?? 0);
         $wastageStitchingRev = (float)($sWastage['rev'] ?? 0);
@@ -906,8 +936,8 @@ class ExportService
         $purStat = Database::fetchOne(
             "SELECT COUNT(*) AS count, COALESCE(SUM(total_amount), 0) AS total_cost
              FROM production_purchases
-             WHERE purchase_date >= ? AND purchase_date <= ?" . $cWhere('concern_id'),
-            $cParams([$startDateOnly, $endDateOnly])
+             WHERE purchase_date >= ? AND purchase_date <= ?" . $cWhere('concern_id') . $sWhere('created_by'),
+            $csParams([$startDateOnly, $endDateOnly])
         );
         $purchasesCost  = (float)($purStat['total_cost'] ?? 0);
         $purchasesCount = (int)($purStat['count'] ?? 0);
@@ -918,8 +948,8 @@ class ExportService
                     COALESCE(SUM(total_cost), 0) AS total_cost,
                     COALESCE(SUM(paid_amount), 0) AS paid_amount
              FROM production_expenses
-             WHERE expense_date >= ? AND expense_date <= ?" . $cWhere('concern_id'),
-            $cParams([$startDateOnly, $endDateOnly])
+             WHERE expense_date >= ? AND expense_date <= ?" . $cWhere('concern_id') . $sWhere('created_by'),
+            $csParams([$startDateOnly, $endDateOnly])
         );
         $expensesCost    = (float)($expStat['total_cost'] ?? 0);
         $expensesPaid    = (float)($expStat['paid_amount'] ?? 0);
@@ -934,8 +964,8 @@ class ExportService
                     COALESCE(SUM(gst_reversal_amount), 0) AS gst_reversal,
                     COALESCE(SUM(net_amount), 0) AS net_refund
              FROM production_returns
-             WHERE created_at >= ? AND created_at <= ?" . $cWhere('concern_id'),
-            $cParams([$startDateTime, $endDateTime])
+             WHERE created_at >= ? AND created_at <= ?" . $cWhere('concern_id') . $sWhere('created_by'),
+            $csParams([$startDateTime, $endDateTime])
         );
         $returnsRefund  = (float)($retStat['net_refund'] ?? 0);
         $returnsCount   = (int)($retStat['count'] ?? 0);
@@ -956,46 +986,46 @@ class ExportService
         $cutStat = Database::fetchOne(
             "SELECT COUNT(*) as batches_count, COALESCE(SUM(cut_qty), 0) as cut_pieces, COALESCE(SUM(wastage_qty), 0) as wastage_kg
              FROM cutting_batches
-             WHERE created_at >= ? AND created_at <= ?" . $cWhere('concern_id'),
-            $cParams([$startDateTime, $endDateTime])
+             WHERE created_at >= ? AND created_at <= ?" . $cWhere('concern_id') . $sWhere('created_by'),
+            $csParams([$startDateTime, $endDateTime])
         );
         $stitchStat = Database::fetchOne(
             "SELECT COUNT(*) as batches_count, COALESCE(SUM(stitched_qty), 0) as stitched_pieces,
                     COALESCE(SUM(rework_qty), 0) as rework_pieces, COALESCE(SUM(rejected_qty), 0) as rejected_pieces
              FROM stitching_batches
-             WHERE created_at >= ? AND created_at <= ?" . $cWhere('concern_id'),
-            $cParams([$startDateTime, $endDateTime])
+             WHERE created_at >= ? AND created_at <= ?" . $cWhere('concern_id') . $sWhere('created_by'),
+            $csParams([$startDateTime, $endDateTime])
         );
         $qcStat = Database::fetchOne(
             "SELECT COUNT(*) as batches_count, COALESCE(SUM(total_qty), 0) as inspected_pieces,
                     COALESCE(SUM(passed_qty), 0) as passed_pieces, COALESCE(SUM(rework_qty), 0) as rework_pieces,
                     COALESCE(SUM(rejected_qty), 0) as rejected_pieces
              FROM qc_batches
-             WHERE created_at >= ? AND created_at <= ?" . $cWhere('concern_id'),
-            $cParams([$startDateTime, $endDateTime])
+             WHERE created_at >= ? AND created_at <= ?" . $cWhere('concern_id') . $sWhere('inspector_id'),
+            $csParams([$startDateTime, $endDateTime])
         );
         $batchStat = Database::fetchOne(
             "SELECT COUNT(*) as batches_count, COALESCE(SUM(box_count), 0) as box_count,
                     COALESCE(SUM(CASE WHEN total_qty > 0 THEN total_qty ELSE quantity END), 0) as packed_pieces
              FROM production_batches
              WHERE ((packed_date >= ? AND packed_date <= ?)
-                OR (packed_date IS NULL AND created_at >= ? AND created_at <= ?))" . $cWhere('concern_id'),
-            $cParams([$startDateOnly, $endDateOnly, $startDateTime, $endDateTime])
+                OR (packed_date IS NULL AND created_at >= ? AND created_at <= ?))" . $cWhere('concern_id') . $sWhere('created_by'),
+            $csParams([$startDateOnly, $endDateOnly, $startDateTime, $endDateTime])
         );
         $outwardStat = Database::fetchOne(
             "SELECT COUNT(*) as outward_count, COALESCE(SUM(total_boxes), 0) as total_boxes,
                     COALESCE(SUM(CASE WHEN total_quantity > 0 THEN total_quantity ELSE quantity END), 0) as dispatched_pieces
              FROM production_outwards
              WHERE ((dispatch_date >= ? AND dispatch_date <= ?)
-                OR (dispatch_date IS NULL AND created_at >= ? AND created_at <= ?))" . $cWhere('concern_id'),
-            $cParams([$startDateOnly, $endDateOnly, $startDateTime, $endDateTime])
+                OR (dispatch_date IS NULL AND created_at >= ? AND created_at <= ?))" . $cWhere('concern_id') . $s2Where('created_by', 'received_by'),
+            $csParams([$startDateOnly, $endDateOnly, $startDateTime, $endDateTime], 2)
         );
         $stockReqStat = Database::fetchOne(
             "SELECT COUNT(*) as req_count, COALESCE(SUM(total_requested_pieces), 0) as requested_pieces,
                     COALESCE(SUM(fulfilled_pieces), 0) as fulfilled_pieces
              FROM production_stock_requests
-             WHERE created_at >= ? AND created_at <= ?" . $cWhere('concern_id'),
-            $cParams([$startDateTime, $endDateTime])
+             WHERE created_at >= ? AND created_at <= ?" . $cWhere('concern_id') . $sWhere('created_by'),
+            $csParams([$startDateTime, $endDateTime])
         );
 
         $qcInspected     = (int)($qcStat['inspected_pieces'] ?? 0);
@@ -1073,7 +1103,7 @@ class ExportService
      * Formats all numbers with pure decimal notation (no comma thousands separators)
      * so Microsoft Excel interprets all values natively as numeric data.
      */
-    public static function streamCsv(string $periodLabel, string $startDate, string $endDate, array $data, ?array $facility = null, array $selectedConcerns = []): void
+    public static function streamCsv(string $periodLabel, string $startDate, string $endDate, array $data, ?array $facility = null, array $selectedConcerns = [], ?array $selectedStaff = null): void
     {
         $facility = $facility ?? (class_exists('ProductionUnit') ? \ProductionUnit::getActiveFacility() : []);
         $facilityName = !empty($facility['name']) ? strtoupper($facility['name']) : 'PRODUCTION MANUFACTURING FACILITY';
@@ -1090,6 +1120,9 @@ class ExportService
 
         // 1. Facility Header
         fputcsv($out, [$facilityName . ' — COMPREHENSIVE DATA EXPORT REPORT']);
+        if (!empty($selectedStaff['full_name'])) {
+            fputcsv($out, ['Staff Filter:', $selectedStaff['full_name'] . (!empty($selectedStaff['username']) ? ' (@' . $selectedStaff['username'] . ')' : '')]);
+        }
         if (!empty($facility['address'])) {
             fputcsv($out, ['Facility Address:', str_replace(["\r\n", "\n", "\r"], ' ', (string)$facility['address'])]);
         }

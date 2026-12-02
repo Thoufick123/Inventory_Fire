@@ -243,6 +243,31 @@
                 </div>
             </div>
 
+            <!-- 1d. Staff / User Filter -->
+            <div class="mb-4 pb-3 border-bottom">
+                <label for="exportStaffSelect" class="form-label fw-bold text-dark mb-2 fs-6">
+                    <i class="bi bi-person-badge me-1 text-primary"></i>
+                    Filter by Staff / User
+                </label>
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-6">
+                        <select name="staff_id" id="exportStaffSelect" class="form-select fw-semibold" onchange="syncMainStaffToPreview(this.value)">
+                            <option value="0">All Staff / Users (No Staff Filter)</option>
+                            <?php foreach (($staffUsers ?? []) as $su): ?>
+                                <option value="<?= (int)$su['id'] ?>">
+                                    <?= e($su['full_name'] ?: $su['username']) ?><?= !empty($su['staff_role']) ? ' · ' . e($su['staff_role']) : (!empty($su['department']) ? ' · ' . e($su['department']) : '') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="small text-muted">
+                            <i class="bi bi-info-circle me-1 text-primary"></i>Restricts exported bills, stock movements, QC, cutting, stitching, outward, expenses, coupons &amp; cash entries to the chosen staff member.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- 2. Data Modules Selection -->
             <div class="mb-4 pb-3 border-bottom" id="exportModulesSection">
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
@@ -348,9 +373,12 @@
         </div>
 
         <div class="card-footer bg-light py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <span class="text-muted small">
-                <i class="bi bi-info-circle me-1 text-primary"></i> Data is retrieved with high-speed indexed range scans.
-            </span>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="text-muted small">
+                    <i class="bi bi-info-circle me-1 text-primary"></i> Data is retrieved with high-speed indexed range scans.
+                </span>
+                <span id="exportSyncedFilterBadge" class="badge bg-success-subtle text-success border border-success-subtle d-none" style="font-size: 11px;"></span>
+            </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <button type="button" class="btn btn-outline-primary px-4 py-2.5 fw-semibold shadow-sm d-flex align-items-center gap-2" id="btnPreviewExportPdf" onclick="openExportPdfPreview()">
                     <i class="bi bi-eye-fill"></i>
@@ -377,7 +405,7 @@
                         </span>
                         <span>Live Report Preview (Exact Printable PDF Format)</span>
                         <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-none" id="previewStaleBadge" style="font-size: 11px;">
-                            <i class="bi bi-arrow-repeat me-1"></i>Selection changed — click Refresh Preview
+                            <i class="bi bi-arrow-repeat me-1"></i>Selection changed — click Apply &amp; Refresh
                         </span>
                     </h5>
                     <div class="small text-muted" id="previewScopeSummary">Preparing PDF preview...</div>
@@ -387,7 +415,7 @@
                         <i class="bi bi-sliders"></i>
                         <span>Change Modules</span>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold d-flex align-items-center gap-1" onclick="openExportPdfPreview()">
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold d-flex align-items-center gap-1" onclick="applyPreviewFiltersAndReload()">
                         <i class="bi bi-arrow-clockwise"></i>
                         <span>Refresh</span>
                     </button>
@@ -402,16 +430,62 @@
                     <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close" onclick="closeExportPdfPreview()"></button>
                 </div>
             </div>
-            <div class="modal-body p-0 position-relative bg-light" style="min-height: 70vh;">
-                <div id="exportPreviewLoading" class="position-absolute top-0 start-0 w-100 h-100 d-none flex-column align-items-center justify-content-center bg-white bg-opacity-75" style="z-index: 5;">
-                    <div class="spinner-border text-primary mb-2" role="status"></div>
-                    <div class="fw-semibold text-dark small">Rendering exact PDF layout for selected modules...</div>
+            <div class="modal-body p-0 position-relative bg-light d-flex flex-column" style="min-height: 70vh;">
+                <!-- Preview Filter Box: Table Selection + Staff Filter (Syncs to Export Form on Close) -->
+                <div id="previewFilterBox" class="bg-white border-bottom px-4 py-3">
+                    <div class="row g-2 align-items-end mb-2">
+                        <div class="col-md-4">
+                            <label for="previewStaffSelect" class="form-label small fw-bold text-dark mb-1">
+                                <i class="bi bi-person-badge me-1 text-primary"></i>Filter by Staff / User
+                            </label>
+                            <select id="previewStaffSelect" class="form-select form-select-sm fw-semibold" onchange="onPreviewControlChanged(true)">
+                                <option value="0">All Staff / Users</option>
+                                <?php foreach (($staffUsers ?? []) as $su): ?>
+                                    <option value="<?= (int)$su['id'] ?>">
+                                        <?= e($su['full_name'] ?: $su['username']) ?><?= !empty($su['staff_role']) ? ' · ' . e($su['staff_role']) : (!empty($su['department']) ? ' · ' . e($su['department']) : '') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-8 d-flex align-items-center justify-content-md-end gap-2 flex-wrap">
+                            <span class="small fw-semibold text-muted me-auto" id="previewTableCountLabel">0 tables selected</span>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0.5 px-2" style="font-size: 11px;" onclick="toggleAllPreviewTables(true)">
+                                Select All Tables
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0.5 px-2" style="font-size: 11px;" onclick="toggleAllPreviewTables(false)">
+                                Clear
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm fw-semibold px-3" onclick="applyPreviewFiltersAndReload()">
+                                <i class="bi bi-funnel-fill me-1"></i>Apply &amp; Refresh Preview
+                            </button>
+                        </div>
+                    </div>
+                    <div class="border rounded-3 bg-light bg-opacity-50 p-2" style="max-height: 112px; overflow-y: auto;">
+                        <div class="small fw-bold text-dark mb-1">
+                            <i class="bi bi-table me-1 text-primary"></i>Table / Module Selection Options <span class="fw-normal text-muted">(Closing preview keeps only these selected tables &amp; staff for export)</span>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1.5" id="previewTableSelectionGrid">
+                            <?php foreach ($modules as $modKey => $modInfo): ?>
+                                <label class="form-check form-check-inline mb-0 bg-white border rounded-2 px-2 py-1 d-inline-flex align-items-center gap-1" style="cursor: pointer; font-size: 11.5px;">
+                                    <input type="checkbox" class="form-check-input preview-mod-cb mt-0" value="<?= e($modKey) ?>" data-label="<?= e($modInfo['name']) ?>" onchange="onPreviewControlChanged(false)">
+                                    <span class="fw-semibold text-dark"><?= e($modInfo['name']) ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
                 </div>
-                <iframe id="exportPreviewFrame" title="PDF Report Preview" style="width: 100%; height: 74vh; min-height: 580px; border: 0; display: block; background: #f8fafc;"></iframe>
+
+                <div class="position-relative flex-grow-1" style="min-height: 58vh;">
+                    <div id="exportPreviewLoading" class="position-absolute top-0 start-0 w-100 h-100 d-none flex-column align-items-center justify-content-center bg-white bg-opacity-75" style="z-index: 5;">
+                        <div class="spinner-border text-primary mb-2" role="status"></div>
+                        <div class="fw-semibold text-dark small">Rendering exact PDF layout for selected tables &amp; staff...</div>
+                    </div>
+                    <iframe id="exportPreviewFrame" title="PDF Report Preview" style="width: 100%; height: 60vh; min-height: 500px; border: 0; display: block; background: #f8fafc;"></iframe>
+                </div>
             </div>
             <div class="modal-footer bg-white py-2.5 px-4 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <span class="small text-muted">
-                    <i class="bi bi-check2-circle text-success me-1"></i>Floating preview shows the exact printable PDF layout for your selected modules.
+                    <i class="bi bi-check2-circle text-success me-1"></i>When you close preview, your selected tables &amp; staff filter automatically stay applied for export.
                 </span>
                 <div class="d-flex align-items-center gap-2">
                     <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="scrollBackToExportModules()">
@@ -686,6 +760,11 @@ function buildExportPrintParams(includePreviewFlag) {
         });
     }
 
+    const staffVal = document.getElementById('exportStaffSelect')?.value || '0';
+    if (parseInt(staffVal, 10) > 0) {
+        params.set('staff_id', staffVal);
+    }
+
     const checkedModules = Array.from(document.querySelectorAll('.export-mod-cb:checked'));
     checkedModules.forEach(cb => {
         if (cb.value) params.append('modules[]', cb.value);
@@ -700,12 +779,98 @@ function buildExportPrintParams(includePreviewFlag) {
 
 let exportPreviewModalInstance = null;
 
+function syncMainFiltersToPreviewControls() {
+    const selectedSet = new Set(
+        Array.from(document.querySelectorAll('.export-mod-cb:checked')).map(cb => cb.value)
+    );
+    document.querySelectorAll('.preview-mod-cb').forEach(pcb => {
+        pcb.checked = selectedSet.has(pcb.value);
+    });
+    const mainStaff = document.getElementById('exportStaffSelect');
+    const prevStaff = document.getElementById('previewStaffSelect');
+    if (mainStaff && prevStaff) {
+        prevStaff.value = mainStaff.value || '0';
+    }
+    updatePreviewTableCountLabel();
+}
+
+function syncPreviewFiltersToMainForm(showSyncedBadge = false) {
+    const previewCbs = Array.from(document.querySelectorAll('.preview-mod-cb'));
+    const checkedPreviewValues = previewCbs.filter(cb => cb.checked).map(cb => cb.value);
+
+    if (checkedPreviewValues.length > 0) {
+        const previewSet = new Set(checkedPreviewValues);
+        document.querySelectorAll('.export-mod-cb').forEach(cb => {
+            cb.checked = previewSet.has(cb.value);
+        });
+    }
+
+    const prevStaff = document.getElementById('previewStaffSelect');
+    const mainStaff = document.getElementById('exportStaffSelect');
+    if (prevStaff && mainStaff) {
+        mainStaff.value = prevStaff.value || '0';
+    }
+
+    if (showSyncedBadge) {
+        const badge = document.getElementById('exportSyncedFilterBadge');
+        if (badge) {
+            const modCount = checkedPreviewValues.length;
+            const staffTxt = prevStaff && parseInt(prevStaff.value || 0, 10) > 0
+                ? ` · Staff: ${prevStaff.options[prevStaff.selectedIndex]?.textContent?.trim()}`
+                : '';
+            badge.textContent = `Active Export Filter: ${modCount} table(s)${staffTxt}`;
+            badge.classList.remove('d-none');
+        }
+    }
+}
+
+function syncMainStaffToPreview(val) {
+    const prevStaff = document.getElementById('previewStaffSelect');
+    if (prevStaff) prevStaff.value = val || '0';
+    markExportPreviewStale();
+}
+
+function updatePreviewTableCountLabel() {
+    const cnt = document.querySelectorAll('.preview-mod-cb:checked').length;
+    const lbl = document.getElementById('previewTableCountLabel');
+    if (lbl) {
+        lbl.textContent = `${cnt} table${cnt === 1 ? '' : 's'} selected`;
+    }
+}
+
+function toggleAllPreviewTables(check) {
+    document.querySelectorAll('.preview-mod-cb').forEach(cb => { cb.checked = check; });
+    onPreviewControlChanged(false);
+}
+
+function onPreviewControlChanged(autoReload) {
+    updatePreviewTableCountLabel();
+    if (autoReload) {
+        applyPreviewFiltersAndReload();
+    } else {
+        const staleBadge = document.getElementById('previewStaleBadge');
+        if (staleBadge) staleBadge.classList.remove('d-none');
+        syncPreviewFiltersToMainForm(true);
+    }
+}
+
+function applyPreviewFiltersAndReload() {
+    const checkedPreview = document.querySelectorAll('.preview-mod-cb:checked');
+    if (checkedPreview.length === 0) {
+        alert('Please select at least one table / module in the preview filter box.');
+        return;
+    }
+    syncPreviewFiltersToMainForm(true);
+    loadExportPreviewIframe();
+}
+
 function getExportPreviewModal() {
     const modalEl = document.getElementById('exportPreviewModal');
     if (!modalEl || typeof bootstrap === 'undefined' || !bootstrap.Modal) return null;
     if (!exportPreviewModalInstance) {
         exportPreviewModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
         modalEl.addEventListener('hidden.bs.modal', () => {
+            syncPreviewFiltersToMainForm(true);
             const frame = document.getElementById('exportPreviewFrame');
             const staleBadge = document.getElementById('previewStaleBadge');
             if (staleBadge) staleBadge.classList.add('d-none');
@@ -716,13 +881,23 @@ function getExportPreviewModal() {
 }
 
 function openExportPdfPreview() {
-    const { params, checkedModules, isMonth } = buildExportPrintParams(true);
+    syncMainFiltersToPreviewControls();
+    const checkedModules = Array.from(document.querySelectorAll('.export-mod-cb:checked'));
     if (checkedModules.length === 0) {
         alert('Please select at least one data module in Step 2 to preview.');
         scrollBackToExportModules();
         return;
     }
 
+    const modal = getExportPreviewModal();
+    if (modal) {
+        modal.show();
+    }
+    loadExportPreviewIframe();
+}
+
+function loadExportPreviewIframe() {
+    const { params, checkedModules, isMonth } = buildExportPrintParams(true);
     const frame = document.getElementById('exportPreviewFrame');
     const loading = document.getElementById('exportPreviewLoading');
     const scopeSummary = document.getElementById('previewScopeSummary');
@@ -746,8 +921,13 @@ function openExportPdfPreview() {
         ? modNames.join(', ')
         : `${modNames.slice(0, 4).join(', ')} +${modNames.length - 4} more`;
 
+    const staffSel = document.getElementById('exportStaffSelect');
+    const staffLabel = staffSel && parseInt(staffSel.value || 0, 10) > 0
+        ? ` · Staff: ${staffSel.options[staffSel.selectedIndex]?.textContent?.trim()}`
+        : '';
+
     if (scopeSummary) {
-        scopeSummary.textContent = `Period: ${periodTxt} · ${checkedModules.length} module(s): ${previewNames}`;
+        scopeSummary.textContent = `Period: ${periodTxt} · ${checkedModules.length} table(s): ${previewNames}${staffLabel}`;
     }
 
     const fullTabParams = new URLSearchParams(params.toString());
@@ -755,11 +935,6 @@ function openExportPdfPreview() {
     const baseDownloadUrl = `<?= url('export/download') ?>`;
     if (openTabLink) {
         openTabLink.href = `${baseDownloadUrl}?${fullTabParams.toString()}`;
-    }
-
-    const modal = getExportPreviewModal();
-    if (modal) {
-        modal.show();
     }
 
     params.set('_ts', String(Date.now()));
@@ -775,6 +950,7 @@ function openExportPdfPreview() {
 }
 
 function closeExportPdfPreview() {
+    syncPreviewFiltersToMainForm(true);
     const modal = getExportPreviewModal();
     if (modal) {
         modal.hide();

@@ -58,6 +58,25 @@ class ExportController {
             ORDER BY w.name ASC
         ", $scopedParams);
 
+        $staffUsers = [];
+        try {
+            if (!$isAdminUser && !empty($allowedConcernIds)) {
+                $stPh = implode(',', array_fill(0, count($allowedConcernIds), '?'));
+                $staffUsers = Database::fetchAll(
+                    "SELECT DISTINCT u.id, u.full_name, u.username, u.department, u.staff_role
+                     FROM users u
+                     LEFT JOIN user_concerns uc ON uc.user_id = u.id
+                     WHERE u.is_active = 1 AND (uc.concern_id IN ($stPh) OR u.concern_id IN ($stPh) OR u.role_id = 1)
+                     ORDER BY u.full_name ASC",
+                    array_merge($allowedConcernIds, $allowedConcernIds)
+                ) ?: [];
+            } else {
+                $staffUsers = Database::fetchAll("SELECT id, full_name, username, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC") ?: [];
+            }
+        } catch (\Throwable $e) {
+            $staffUsers = Database::fetchAll("SELECT id, full_name, username FROM users WHERE is_active = 1 ORDER BY full_name ASC") ?: [];
+        }
+
         Response::view('export.index', [
             'pageTitle'         => 'Data Export Center',
             'activeModule'      => 'export',
@@ -71,12 +90,13 @@ class ExportController {
             'isAdminUser'       => $isAdminUser,
             'showConcernFilter' => $showConcernFilter,
             'facilities'        => $facilities,
-            'warehouses'       => $warehouses,
-            'activeFacility'   => $activeFacility,
-            'curMonth'         => $curMonth,
-            'curYear'          => $curYear,
-            'firstDayOfMonth'  => $firstDayOfMonth,
-            'today'            => $today,
+            'warehouses'        => $warehouses,
+            'staffUsers'        => $staffUsers,
+            'activeFacility'    => $activeFacility,
+            'curMonth'          => $curMonth,
+            'curYear'           => $curYear,
+            'firstDayOfMonth'   => $firstDayOfMonth,
+            'today'             => $today,
         ]);
     }
 
@@ -153,7 +173,16 @@ class ExportController {
             })))
             : [];
 
-        $data = ExportService::getReportData($startDate, $endDate, $selectedModules, null, $selectedWarehouseIds, $selectedConcernIds);
+        $staffId = max(0, (int)($_REQUEST['staff_id'] ?? 0));
+        $selectedStaff = null;
+        if ($staffId > 0) {
+            $selectedStaff = Database::fetchOne("SELECT id, full_name, username FROM users WHERE id = ?", [$staffId]) ?: null;
+            if (!$selectedStaff) {
+                $staffId = 0;
+            }
+        }
+
+        $data = ExportService::getReportData($startDate, $endDate, $selectedModules, null, $selectedWarehouseIds, $selectedConcernIds, $staffId);
 
         if ($format === 'PRINT') {
             $moduleMeta = $this->getAvailableModulesMetadata();
@@ -171,6 +200,8 @@ class ExportController {
                 'selectedWarehouseIds' => $selectedWarehouseIds,
                 'selectedConcernIds'   => $selectedConcernIds,
                 'selectedConcerns'     => $selectedConcerns,
+                'selectedStaff'        => $selectedStaff,
+                'staffId'              => $staffId,
                 'data'                 => $data,
                 'prodUnit'             => $activeFacility,
                 'sellerCompany'        => SettingsService::getGroup('company'),
@@ -179,7 +210,7 @@ class ExportController {
             return;
         }
 
-        ExportService::streamCsv($periodLabel, $startDate, $endDate, $data, $activeFacility, $selectedConcerns);
+        ExportService::streamCsv($periodLabel, $startDate, $endDate, $data, $activeFacility, $selectedConcerns, $selectedStaff);
     }
 
     /**
