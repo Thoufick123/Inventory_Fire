@@ -243,7 +243,7 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                     : 'Save ₹' . number_format($cpVal, 0) . " with '" . $cp['coupon_code'] . "'";
                                 $isCurrentlyApplied = ($bill['applied_coupon_code'] ?? '') === $cp['coupon_code'];
                                 ?>
-                                <div class="coupon-offer-item py-2 <?= $cIdx > 0 ? 'border-top border-dashed' : '' ?> <?= $cIdx >= 2 ? 'd-none extra-coupon-item' : '' ?>"
+                                <div class="coupon-offer-item py-2 <?= $cIdx > 0 ? 'border-top border-dashed' : '' ?> <?= $cIdx >= 4 ? 'd-none' : '' ?>"
                                      data-id="<?= (int)$cp['id'] ?>"
                                      data-code="<?= e($cp['coupon_code']) ?>"
                                      data-type="<?= e($cpType) ?>"
@@ -276,13 +276,6 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                 </div>
                             <?php endforeach; ?>
                         </div>
-                        <?php if (count($availableCoupons) > 2): ?>
-                            <div class="pt-1 pb-1 border-top mt-1 d-none" id="viewAllCouponsWrap">
-                                <a href="javascript:void(0)" id="viewAllCouponsLink" class="small fw-semibold text-secondary text-decoration-none" onclick="toggleAllCouponsList()">
-                                    View all coupons (<?= count($availableCoupons) ?>) <i class="bi bi-caret-right-fill"></i>
-                                </a>
-                            </div>
-                        <?php endif; ?>
                     <?php endif; ?>
 
                     <input type="hidden" name="applied_coupon_id" id="appliedCouponId" value="<?= (int)($bill['applied_coupon_id'] ?? 0) ?: '' ?>">
@@ -1078,8 +1071,6 @@ function onCouponModeChange(mode) {
     if (typeof window.__recalcBillingTotals === 'function') window.__recalcBillingTotals();
 }
 
-let showAllCouponsExpanded = false;
-
 function computeCouponRequiredAmount(itemEl, mode) {
     const dType = String(itemEl.dataset.type || 'FIXED').toUpperCase();
     const dVal = parseFloat(itemEl.dataset.value || '0') || 0;
@@ -1099,8 +1090,19 @@ function computeCouponShowThreshold(itemEl, requiredTotal) {
     return Math.round(Math.max(requiredTotal * 0.80, requiredTotal - 50) * 100) / 100;
 }
 
+function computeCouponEstimatedSavings(itemEl, preCouponTotal, mode) {
+    const dType = String(itemEl.dataset.type || 'FIXED').toUpperCase();
+    const dVal = parseFloat(itemEl.dataset.value || '0') || 0;
+    const baseAmt = mode === 'PRODUCT_BUY' ? (typeof lastExtraProductTotal === 'number' && lastExtraProductTotal > 0 ? lastExtraProductTotal : preCouponTotal) : preCouponTotal;
+    if (dType === 'PERCENT') {
+        return Math.round((baseAmt * (dVal / 100)) * 100) / 100;
+    }
+    return Math.min(Math.max(0, baseAmt), dVal);
+}
+
 function updateCouponCardVisibility(preCouponTotal, isCompanyBuyer) {
     const savedCouponsCard = document.getElementById('savedCouponsCard');
+    const couponCardList = document.getElementById('couponCardList');
     if (!savedCouponsCard) return;
 
     if (typeof cart !== 'undefined' ? (cart.size === 0 || isCompanyBuyer) : isCompanyBuyer) {
@@ -1111,7 +1113,8 @@ function updateCouponCardVisibility(preCouponTotal, isCompanyBuyer) {
     const mode = getSelectedCouponMode();
     const activeCode = appliedCouponState ? String(appliedCouponState.coupon_code || '') : '';
     const items = Array.from(document.querySelectorAll('#couponCardList .coupon-offer-item'));
-    const eligibleOrNearItems = [];
+    const rankedMatches = [];
+    const hiddenItems = [];
 
     items.forEach(itemEl => {
         const code = String(itemEl.dataset.code || '');
@@ -1151,39 +1154,52 @@ function updateCouponCardVisibility(preCouponTotal, isCompanyBuyer) {
         }
 
         if (shouldShow) {
-            eligibleOrNearItems.push(itemEl);
+            rankedMatches.push({
+                el: itemEl,
+                isThisApplied,
+                isReached,
+                requiredTotal,
+                shortfall: Math.max(0, requiredTotal - preCouponTotal),
+                savings: computeCouponEstimatedSavings(itemEl, preCouponTotal, mode),
+                id: parseInt(itemEl.dataset.id || '0', 10)
+            });
         } else {
             itemEl.classList.add('d-none');
+            hiddenItems.push(itemEl);
         }
     });
 
-    eligibleOrNearItems.forEach((itemEl, idx) => {
-        itemEl.classList.toggle('border-top', idx > 0);
-        itemEl.classList.toggle('border-dashed', idx > 0);
-        const isCollapsedExtra = (!showAllCouponsExpanded && idx >= 2);
-        itemEl.classList.toggle('d-none', isCollapsedExtra);
+    // Rank matching coupons by bill-amount fit: applied first, then unlocked (highest tier & savings), then closest near-unlocks
+    rankedMatches.sort((a, b) => {
+        if (a.isThisApplied !== b.isThisApplied) return a.isThisApplied ? -1 : 1;
+        if (a.isReached !== b.isReached) return a.isReached ? -1 : 1;
+        if (a.isReached) {
+            if (b.requiredTotal !== a.requiredTotal) return b.requiredTotal - a.requiredTotal;
+            if (b.savings !== a.savings) return b.savings - a.savings;
+            return b.id - a.id;
+        }
+        if (a.shortfall !== b.shortfall) return a.shortfall - b.shortfall;
+        if (b.savings !== a.savings) return b.savings - a.savings;
+        return b.id - a.id;
     });
 
-    const viewAllWrap = document.getElementById('viewAllCouponsWrap');
-    const viewAllLink = document.getElementById('viewAllCouponsLink');
-    if (viewAllWrap && viewAllLink) {
-        if (eligibleOrNearItems.length > 2) {
-            viewAllWrap.classList.remove('d-none');
-            viewAllLink.innerHTML = showAllCouponsExpanded
-                ? 'Show fewer coupons <i class="bi bi-caret-up-fill"></i>'
-                : `View all coupons (${eligibleOrNearItems.length}) <i class="bi bi-caret-right-fill"></i>`;
-        } else {
-            viewAllWrap.classList.add('d-none');
-        }
+    // Keep DOM order synced and display ONLY the top 4 matching coupons
+    const MAX_VISIBLE_COUPONS = 4;
+    if (couponCardList) {
+        rankedMatches.forEach(entry => couponCardList.appendChild(entry.el));
+        hiddenItems.forEach(el => couponCardList.appendChild(el));
     }
 
-    savedCouponsCard.classList.toggle('d-none', eligibleOrNearItems.length === 0);
-}
+    let visibleCount = 0;
+    rankedMatches.forEach((entry, idx) => {
+        const showTop = idx < MAX_VISIBLE_COUPONS;
+        entry.el.classList.toggle('border-top', idx > 0);
+        entry.el.classList.toggle('border-dashed', idx > 0);
+        entry.el.classList.toggle('d-none', !showTop);
+        if (showTop) visibleCount++;
+    });
 
-function toggleAllCouponsList() {
-    showAllCouponsExpanded = !showAllCouponsExpanded;
-    const isCompanyBuyer = (document.getElementById('buyerType')?.value || 'CUSTOMER') === 'COMPANY';
-    updateCouponCardVisibility(lastPreCouponTotal, isCompanyBuyer);
+    savedCouponsCard.classList.toggle('d-none', visibleCount === 0);
 }
 
 function refreshCouponButtonsUI() {
