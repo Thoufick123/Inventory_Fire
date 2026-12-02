@@ -18985,10 +18985,28 @@ class AllmodulesController {
 
         $newSellingPrice = (float)($input['selling_price'] ?? 0);
         $newMrp = (float)($input['mrp'] ?? 0);
+        $newCostPrice = (isset($input['cost_price']) && trim((string)$input['cost_price']) !== '')
+            ? max(0.0, (float)$input['cost_price'])
+            : null;
+        $newProductName = trim((string)($input['product_name'] ?? ''));
+        $allowProductRename = !empty($input['allow_product_rename']) && $input['allow_product_rename'] !== '0';
         $notes = trim($input['revision_notes'] ?? '');
         $dontAffectOldQr = !empty($input['dont_affect_old_qr']) && $input['dont_affect_old_qr'] !== '0' && $input['dont_affect_old_qr'] !== 'false';
         $reduceStockQty = max(0.0, (float)($input['reduce_stock_qty'] ?? 0));
         $reduceStockReason = trim($input['reduce_stock_reason'] ?? 'Price revision stock reduction');
+        $stockAction = strtolower(trim((string)($input['stock_action'] ?? '')));
+        $stockAdjustQty = max(0.0, (float)($input['stock_adjust_qty'] ?? 0));
+        $stockAdjustReason = trim((string)($input['stock_adjust_reason'] ?? ''));
+        if ($stockAction === '' && $reduceStockQty > 0) {
+            $stockAction = 'reduce';
+            $stockAdjustQty = $reduceStockQty;
+            $stockAdjustReason = $reduceStockReason;
+        }
+        if ($stockAdjustReason === '') {
+            $stockAdjustReason = $stockAction === 'add' ? 'Manual stock addition in Inventory' : 'Manual stock reduction in Inventory';
+        }
+        $sourceType = strtolower(trim((string)($input['source_type'] ?? '')));
+        $sourceId = (int)($input['source_id'] ?? 0);
 
         if (empty($variantIds)) {
             echo json_encode(['success' => false, 'message' => 'Please select at least one product variant to edit price.']);
@@ -19054,15 +19072,25 @@ class AllmodulesController {
                 (!empty($variant['production_cost']) && (float)$variant['production_cost'] > 0) ? $variant['production_cost'] :
                 ((!empty($variant['purchase_price']) && (float)$variant['purchase_price'] > 0) ? $variant['purchase_price'] : 0.0)
             );
+            if ($newCostPrice !== null) {
+                $costPrice = $newCostPrice;
+            }
 
             $markupPercentage = $costPrice > 0 ? (($newSellingPrice - $costPrice) / $costPrice) * 100 : null;
             $discountPercentage = $newMrp > 0 ? (($newMrp - $newSellingPrice) / $newMrp) * 100 : 0.0;
 
-            // 1. Update product_variants
-            Database::execute(
-                "UPDATE product_variants SET selling_price = ?, mrp = ?, updated_at = NOW() WHERE id = ?",
-                [$newSellingPrice, $newMrp, $vId]
-            );
+            // 1. Update product_variants prices (and cost price when submitted)
+            if ($newCostPrice !== null) {
+                Database::execute(
+                    "UPDATE product_variants SET selling_price = ?, mrp = ?, production_cost = ?, purchase_price = ?, updated_at = NOW() WHERE id = ?",
+                    [$newSellingPrice, $newMrp, $newCostPrice, $newCostPrice, $vId]
+                );
+            } else {
+                Database::execute(
+                    "UPDATE product_variants SET selling_price = ?, mrp = ?, updated_at = NOW() WHERE id = ?",
+                    [$newSellingPrice, $newMrp, $vId]
+                );
+            }
 
             // 2. Update qc_items (when base_price/discount_price columns exist)
             try {
@@ -19104,58 +19132,186 @@ class AllmodulesController {
                 } catch (\Throwable $e) {}
             }
 
-            // 5. Handle stock reduction if specified
-            if ($reduceStockQty > 0) {
-                try {
-                    $sbRows = Database::fetchAll(
-                        "SELECT id, location_type, location_id, quantity FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE' AND quantity > 0",
-                        [$vId]
-                    );
-                    $remReduce = $reduceStockQty;
-                    foreach ($sbRows as $sb) {
-                        if ($remReduce <= 0) break;
-                        $deduct = min((float)$sb['quantity'], $remReduce);
-                        StockService::decrease(
-                            $vId,
-                            $sb['location_type'],
-                            (int)$sb['location_id'],
-                            'AVAILABLE',
-                            $deduct,
-                            'ADJUSTMENT',
-                            'PRICE_EDIT_REDUCTION',
-                            null,
-                            $userId,
-                            $reduceStockReason ?: 'Stock reduced during price edit'
-                        );
-                        $remReduce -= $deduct;
-                    }
-                } catch (\Throwable $e) {
-                    error_log("Error reducing stock balance for variant {$vId}: " . $e->getMessage());
-                }
+            // 5. Handle stock addition / reduction if specified (logged to Stock Ledger via StockService)
+            $activeAdjustDelta = 0.0;
+            if ($stockAdjustQty > 0 && in_array($stockAction, ['add', 'reduce'], true)) {
+                require_once BASE_PATH . '/app/Services/StockService.php';
+                $adjCid = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
 
-                try {
-                    $qcItem = Database::fetchOne(
-                        "SELECT id, passed_qty FROM qc_items WHERE variant_id = ? AND passed_qty > 0 ORDER BY id DESC LIMIT 1",
-                        [$vId]
-                    );
-                    if ($qcItem) {
-                        $deductQc = min((int)$qcItem['passed_qty'], (int)$reduceStockQty);
-                        $newPassed = max(0, (int)$qcItem['passed_qty'] - $deductQc);
-                        Database::execute("UPDATE qc_items SET passed_qty = ? WHERE id = ?", [$newPassed, (int)$qcItem['id']]);
+                if ($stockAction === 'add') {
+                    $targetLocType = 'WAREHOUSE';
+                    $targetLocId = 0;
+                    $refType = 'inventory_adjustment';
+                    $refId = $sourceId > 0 ? $sourceId : null;
+
+                    if ($sourceType === 'inward' && $sourceId > 0) {
+                        $inwBatch = Database::fetchOne("SELECT destination_warehouse_id FROM production_batches WHERE id = ?", [$sourceId]);
+                        if ($inwBatch && !empty($inwBatch['destination_warehouse_id'])) {
+                            $targetLocType = 'WAREHOUSE';
+                            $targetLocId = (int)$inwBatch['destination_warehouse_id'];
+                            $refType = 'production_batches';
+                        }
+                    } elseif ($sourceType === 'supply' && $sourceId > 0) {
+                        $refType = 'production_purchases';
+                        $supRow = Database::fetchOne("SELECT purchase_id FROM production_purchase_items WHERE id = ?", [$sourceId]);
+                        if ($supRow && !empty($supRow['purchase_id'])) {
+                            $refId = (int)$supRow['purchase_id'];
+                        }
+                    } elseif ($sourceType === 'qc' && $sourceId > 0) {
+                        $refType = 'qc_batches';
                     }
-                } catch (\Throwable $e) {
-                    error_log("Error adjusting qc_items for variant {$vId}: " . $e->getMessage());
+
+                    if ($targetLocId <= 0) {
+                        $existingSb = Database::fetchOne(
+                            "SELECT sb.location_type, sb.location_id
+                             FROM stock_balances sb
+                             WHERE sb.variant_id = ? AND sb.stock_state = 'AVAILABLE'
+                             ORDER BY sb.quantity DESC, sb.id ASC LIMIT 1",
+                            [$vId]
+                        );
+                        if ($existingSb && !empty($existingSb['location_id'])) {
+                            $targetLocType = (string)$existingSb['location_type'];
+                            $targetLocId = (int)$existingSb['location_id'];
+                        } elseif ($sourceType === 'qc') {
+                            $puRow = Database::fetchOne(
+                                "SELECT id FROM production_units WHERE is_active = 1" . ($adjCid > 0 ? " AND COALESCE(concern_id, 1) = " . $adjCid : "") . " ORDER BY id ASC LIMIT 1"
+                            );
+                            if ($puRow) {
+                                $targetLocType = 'PRODUCTION_UNIT';
+                                $targetLocId = (int)$puRow['id'];
+                            }
+                        }
+                        if ($targetLocId <= 0) {
+                            $whRow = Database::fetchOne(
+                                "SELECT id FROM warehouses WHERE is_active = 1" . ($adjCid > 0 ? " AND COALESCE(concern_id, 1) = " . $adjCid : "") . " ORDER BY id ASC LIMIT 1"
+                            );
+                            if (!$whRow) {
+                                $whRow = Database::fetchOne("SELECT id FROM warehouses WHERE is_active = 1 ORDER BY id ASC LIMIT 1");
+                            }
+                            $targetLocType = 'WAREHOUSE';
+                            $targetLocId = (int)($whRow['id'] ?? 1);
+                        }
+                    }
+
+                    try {
+                        StockService::increase(
+                            $vId,
+                            $targetLocType,
+                            $targetLocId,
+                            'AVAILABLE',
+                            $stockAdjustQty,
+                            'STOCK_ADJUSTMENT',
+                            $refType,
+                            $refId,
+                            $userId,
+                            "Inventory Add Stock (+{$stockAdjustQty} pcs): {$stockAdjustReason}"
+                        );
+                        $activeAdjustDelta = $stockAdjustQty;
+
+                        // Keep source batch/QC/supply counts in sync with Inventory display
+                        if ($sourceType === 'inward' && $sourceId > 0) {
+                            Database::execute(
+                                "UPDATE production_batch_items SET received_qty = received_qty + ? WHERE production_batch_id = ? AND variant_id = ?",
+                                [(int)round($stockAdjustQty), $sourceId, $vId]
+                            );
+                            Database::execute(
+                                "UPDATE production_batches SET total_qty = total_qty + ?, updated_at = NOW() WHERE id = ?",
+                                [(int)round($stockAdjustQty), $sourceId]
+                            );
+                        } elseif ($sourceType === 'supply' && $sourceId > 0) {
+                            Database::execute(
+                                "UPDATE production_purchase_items SET inwarded_qty = inwarded_qty + ?, is_inwarded = 1 WHERE id = ?",
+                                [$stockAdjustQty, $sourceId]
+                            );
+                        } else {
+                            $qcCond = ($sourceType === 'qc' && $sourceId > 0) ? " AND qc_batch_id = ?" : "";
+                            $qcRow = Database::fetchOne(
+                                "SELECT id FROM qc_items WHERE variant_id = ?{$qcCond} ORDER BY id DESC LIMIT 1",
+                                ($sourceType === 'qc' && $sourceId > 0) ? [$vId, $sourceId] : [$vId]
+                            );
+                            if ($qcRow) {
+                                Database::execute(
+                                    "UPDATE qc_items SET passed_qty = passed_qty + ? WHERE id = ?",
+                                    [(int)round($stockAdjustQty), (int)$qcRow['id']]
+                                );
+                            }
+                        }
+                    } catch (\Throwable $e) {
+                        error_log("Error increasing stock for variant {$vId}: " . $e->getMessage());
+                    }
+                } else {
+                    try {
+                        $sbRows = Database::fetchAll(
+                            "SELECT id, location_type, location_id, quantity FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE' AND quantity > 0 ORDER BY quantity DESC",
+                            [$vId]
+                        );
+                        $remReduce = $stockAdjustQty;
+                        foreach ($sbRows as $sb) {
+                            if ($remReduce <= 0) break;
+                            $deduct = min((float)$sb['quantity'], $remReduce);
+                            StockService::decrease(
+                                $vId,
+                                $sb['location_type'],
+                                (int)$sb['location_id'],
+                                'AVAILABLE',
+                                $deduct,
+                                'STOCK_ADJUSTMENT',
+                                ($sourceType === 'inward' && $sourceId > 0) ? 'production_batches' : (($sourceType === 'qc' && $sourceId > 0) ? 'qc_batches' : 'PRICE_EDIT_REDUCTION'),
+                                $sourceId > 0 ? $sourceId : null,
+                                $userId,
+                                "Inventory Reduce Stock (-{$deduct} pcs): {$stockAdjustReason}"
+                            );
+                            $remReduce -= $deduct;
+                        }
+                        $activeAdjustDelta = -$stockAdjustQty;
+                    } catch (\Throwable $e) {
+                        error_log("Error reducing stock balance for variant {$vId}: " . $e->getMessage());
+                    }
+
+                    if ($sourceType === 'inward' && $sourceId > 0) {
+                        Database::execute(
+                            "UPDATE production_batch_items SET received_qty = GREATEST(0, received_qty - ?) WHERE production_batch_id = ? AND variant_id = ?",
+                            [(int)round($stockAdjustQty), $sourceId, $vId]
+                        );
+                    } elseif ($sourceType === 'supply' && $sourceId > 0) {
+                        Database::execute(
+                            "UPDATE production_purchase_items SET inwarded_qty = GREATEST(0, inwarded_qty - ?) WHERE id = ?",
+                            [$stockAdjustQty, $sourceId]
+                        );
+                    } else {
+                        try {
+                            $qcItem = Database::fetchOne(
+                                "SELECT id, passed_qty FROM qc_items WHERE variant_id = ? AND passed_qty > 0"
+                                . (($sourceType === 'qc' && $sourceId > 0) ? " AND qc_batch_id = " . (int)$sourceId : "")
+                                . " ORDER BY id DESC LIMIT 1",
+                                [$vId]
+                            );
+                            if ($qcItem) {
+                                $deductQc = min((int)$qcItem['passed_qty'], (int)round($stockAdjustQty));
+                                $newPassed = max(0, (int)$qcItem['passed_qty'] - $deductQc);
+                                Database::execute("UPDATE qc_items SET passed_qty = ? WHERE id = ?", [$newPassed, (int)$qcItem['id']]);
+                            }
+                        } catch (\Throwable $e) {
+                            error_log("Error adjusting qc_items for variant {$vId}: " . $e->getMessage());
+                        }
+                    }
                 }
             }
 
             // 6. Log price adjustment
-            $logNotes = $notes ?: 'Price adjustment via Inventory';
+            $logNotes = $notes ?: 'Product / price update via Inventory';
             if ($dontAffectOldQr) {
                 $logNotes .= ' [Protected Old QR Tags]';
             }
-            if ($reduceStockQty > 0) {
-                $logNotes .= " [Stock Reduced: {$reduceStockQty} pcs ({$reduceStockReason})]";
+            if ($activeAdjustDelta > 0) {
+                $logNotes .= " [Stock Added: +{$activeAdjustDelta} pcs ({$stockAdjustReason})]";
+            } elseif ($activeAdjustDelta < 0) {
+                $absDed = abs($activeAdjustDelta);
+                $logNotes .= " [Stock Reduced: -{$absDed} pcs ({$stockAdjustReason})]";
             }
+
+            $loggedReduceQty = $activeAdjustDelta < 0 ? abs($activeAdjustDelta) : 0.0;
+            $loggedReduceReason = $activeAdjustDelta != 0 ? $stockAdjustReason : $reduceStockReason;
 
             try {
                 Database::execute(
@@ -19175,8 +19331,8 @@ class AllmodulesController {
                         $discountPercentage,
                         $logNotes,
                         $dontAffectOldQr ? 1 : 0,
-                        $reduceStockQty,
-                        $reduceStockReason,
+                        $loggedReduceQty,
+                        $loggedReduceReason,
                         $userId,
                         $userName
                     ]
@@ -19189,7 +19345,7 @@ class AllmodulesController {
             $updatedVariants[] = [
                 'variant_id'              => $vId,
                 'variant_code'            => $variant['variant_code'] ?? '',
-                'product_name'            => $variant['product_name'],
+                'product_name'            => ($allowProductRename && $newProductName !== '') ? $newProductName : $variant['product_name'],
                 'new_selling_price'       => $newSellingPrice,
                 'new_mrp'                 => $newMrp,
                 'old_selling_price'       => $oldSellingPrice,
@@ -19198,14 +19354,20 @@ class AllmodulesController {
                 'formatted_selling_price' => formatCurrency((float)($newSellingPrice)),
                 'formatted_mrp'           => formatCurrency((float)($newMrp)),
                 'discount_percentage'     => round($discountPercentage, 1),
-                'stock_reduced'           => $reduceStockQty,
+                'stock_reduced'           => $activeAdjustDelta < 0 ? abs($activeAdjustDelta) : 0,
+                'stock_added'             => $activeAdjustDelta > 0 ? $activeAdjustDelta : 0,
             ];
         }
 
-        // Update base_price on parent products when column exists
+        // Update product name (when explicitly edited without changing category/subcategory) and base_price on parent products
+        $productIdsList = array_keys($affectedProductIds);
+        if ($allowProductRename && $newProductName !== '' && count($productIdsList) === 1) {
+            $renamePid = (int)$productIdsList[0];
+            Database::execute("UPDATE products SET name = ?, updated_at = NOW() WHERE id = ?", [$newProductName, $renamePid]);
+        }
         try {
             if (Database::fetchOne("SHOW COLUMNS FROM products LIKE 'base_price'")) {
-                foreach (array_keys($affectedProductIds) as $pid) {
+                foreach ($productIdsList as $pid) {
                     Database::execute("UPDATE products SET base_price = ?, updated_at = NOW() WHERE id = ?", [$newSellingPrice, $pid]);
                 }
             }
@@ -19214,13 +19376,14 @@ class AllmodulesController {
         $cnt = count($updatedVariants);
         echo json_encode([
             'success'          => true,
-            'message'          => $cnt > 1 ? "Price updated successfully for {$cnt} items." : "Price updated successfully.",
+            'message'          => $cnt > 1 ? "Updated {$cnt} inventory items successfully." : "Product, stock, and prices updated successfully.",
             'count'            => $cnt,
             'updated_variants' => $updatedVariants,
             'new_selling_price'=> $newSellingPrice,
             'new_mrp'          => $newMrp,
             'dont_affect_old_qr' => $dontAffectOldQr,
-            'stock_reduced'    => $reduceStockQty,
+            'stock_reduced'    => ($stockAction === 'reduce' ? $stockAdjustQty : 0),
+            'stock_added'      => ($stockAction === 'add' ? $stockAdjustQty : 0),
         ]);
         exit;
     }

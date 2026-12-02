@@ -689,18 +689,28 @@ $inventoryVariantCount = array_sum(array_map(
                     <td class="text-end">
                         <div class="action-btns-group justify-content-end">
                             <?php if (hasPermission('inventory', 'edit') || (function_exists('isAdmin') && isAdmin())): ?>
+                                <?php
+                                    $rowSourceType = !empty($batch['is_inward']) ? 'inward' : (!empty($batch['is_supply']) ? 'supply' : 'qc');
+                                    $rowSourceId = !empty($batch['is_inward'])
+                                        ? (int)($batch['production_batch_id'] ?? $batch['qc_batch_id'])
+                                        : (!empty($batch['is_supply']) ? (int)$batch['supply_item_id'] : (int)$batch['qc_batch_id']);
+                                ?>
                                 <button type="button" 
                                         class="btn btn-outline-success btn-action-icon" 
-                                        title="Edit Batch / Variant Price"
+                                        title="Edit Product Name, Stock Qty (+/-) &amp; Prices"
                                         onclick='openEditPriceModal(<?= json_encode([
-                                            'variant_id'   => $allVariantIdsStr ?: $primaryVariantId,
-                                            'sku'          => $firstVariantCode,
-                                            'product_name' => (string)$batch['product_name'] . " (Batch #" . $batch['qc_batch_id'] . ")",
-                                            'cost_price'   => $firstCost,
-                                            'selling_price'=> $minPrice,
-                                            'mrp'          => $minMrp,
-                                            'remaining_qty'=> $totalInStock,
-                                            'variants'     => array_values(array_map(static fn($bv) => [
+                                            'variant_id'       => $allVariantIdsStr ?: $primaryVariantId,
+                                            'sku'              => $firstVariantCode,
+                                            'product_name'     => (string)$batch['product_name'] . " (Batch #" . $batch['qc_batch_id'] . ")",
+                                            'raw_product_name' => (string)$batch['product_name'],
+                                            'category_name'    => (string)($batch['category_name'] ?? 'General'),
+                                            'source_type'      => $rowSourceType,
+                                            'source_id'        => $rowSourceId,
+                                            'cost_price'       => $firstCost,
+                                            'selling_price'    => $minPrice,
+                                            'mrp'              => $minMrp,
+                                            'remaining_qty'    => $totalInStock,
+                                            'variants'         => array_values(array_map(static fn($bv) => [
                                                 'variant_id'    => (int)($bv['variant_id'] ?? 0),
                                                 'sku'           => (string)($bv['sku'] ?? ($bv['variant_code'] ?? '')),
                                                 'size_name'     => (string)($bv['size_name'] ?? 'STD'),
@@ -914,7 +924,7 @@ $inventoryVariantCount = array_sum(array_map(
 <?php endif; ?>
 
 <!-- ========================================== -->
-<!-- MODAL: Edit Product Price (Images 2 & 3)   -->
+<!-- MODAL: Edit Product, Stock & Prices        -->
 <!-- ========================================== -->
 <div class="modal fade" id="editProductPriceModal" tabindex="-1" aria-labelledby="editProductPriceModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -922,24 +932,37 @@ $inventoryVariantCount = array_sum(array_map(
             <div class="modal-header bg-success text-white py-3 px-4 border-0">
                 <div>
                     <h5 class="modal-title fw-bold mb-0" id="editProductPriceModalLabel">
-                        <i class="bi bi-tag-fill me-2"></i>Edit Product Price
+                        <i class="bi bi-pencil-square me-2"></i>Edit Product, Stock &amp; Prices
                     </h5>
                     <small class="opacity-75 font-monospace" id="modalPriceHeaderSku">SKU: —</small>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
-                <!-- Product Summary Box (Image 3) -->
+                <!-- Product Summary Box -->
                 <div class="p-3 bg-light rounded-3 mb-3 border">
                     <h6 class="fw-bold text-dark mb-1" id="modalPriceProductName">—</h6>
                     <div class="d-flex align-items-center gap-2 flex-wrap mt-2">
                         <span class="badge bg-dark font-monospace" id="modalPriceBadgeSku">—</span>
                         <span class="badge bg-light text-dark border font-monospace" id="modalPriceBadgeCost">Cost: ₹0.00</span>
+                        <span class="badge bg-secondary-subtle text-secondary border" id="modalCategoryReadOnlyBadge"><i class="bi bi-lock-fill me-1"></i>Category: —</span>
                     </div>
                 </div>
 
                 <form id="editProductPriceForm" onsubmit="submitProductPriceEdit(event)">
                     <input type="hidden" id="modalVariantIdsInput" name="variant_ids" value="">
+                    <input type="hidden" id="modalSourceTypeInput" name="source_type" value="">
+                    <input type="hidden" id="modalSourceIdInput" name="source_id" value="0">
+                    <input type="hidden" id="modalAllowRenameInput" name="allow_product_rename" value="0">
+
+                    <!-- Editable Product Name (Single product edit only; Category/Subcategory remain locked) -->
+                    <div class="mb-3" id="modalProductNameEditWrap">
+                        <label for="modalProductNameInput" class="form-label small fw-bold text-uppercase text-muted">
+                            PRODUCT NAME <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" class="form-control fw-semibold" id="modalProductNameInput" name="product_name" maxlength="200" placeholder="Enter product name">
+                        <small class="text-muted d-block mt-1" style="font-size: 0.74rem;">Only the Product Name updates — Category &amp; Subcategory remain unchanged.</small>
+                    </div>
 
                     <!-- Attribute / Variant Selector (shown when batch has multiple attributes) -->
                     <div class="mb-3 d-none" id="modalAttributeSelectorWrap">
@@ -948,30 +971,40 @@ $inventoryVariantCount = array_sum(array_map(
                         </label>
                         <select id="modalVariantAttributeSelect" class="form-select form-select-sm fw-semibold border-primary-subtle" onchange="onModalVariantAttributeChange()">
                         </select>
-                        <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Choose a single attribute (e.g. Size/Color) to set a different price for it, or keep All Attributes.</small>
+                        <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Choose a single attribute (e.g. Size/Color) to adjust its stock Qty or set a specific price.</small>
                     </div>
 
-                    <!-- Price Inputs (Image 3) -->
-                    <div class="row g-3 mb-3">
-                        <div class="col-sm-6">
-                            <label for="modalMrpInput" class="form-label small fw-bold text-uppercase text-muted">
-                                MAXIMUM RETAIL PRICE (MRP ₹) <span class="text-danger">*</span>
+                    <!-- Price Inputs -->
+                    <div class="row g-2 mb-3">
+                        <div class="col-sm-4">
+                            <label for="modalCostPriceInput" class="form-label small fw-bold text-uppercase text-muted">
+                                COST PRICE (₹)
                             </label>
-                            <div class="input-group">
+                            <div class="input-group input-group-sm">
                                 <span class="input-group-text bg-white fw-bold">₹</span>
-                                <input type="number" step="0.01" min="0.01" class="form-control form-control-lg fw-bold" id="modalMrpInput" name="mrp" required oninput="calculatePriceMargins()">
+                                <input type="number" step="0.01" min="0" class="form-control fw-bold" id="modalCostPriceInput" name="cost_price" oninput="calculatePriceMargins()">
                             </div>
-                            <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Printed sticker / catalog MRP</small>
+                            <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">Cost per pc</small>
                         </div>
-                        <div class="col-sm-6">
-                            <label for="modalSellingPriceInput" class="form-label small fw-bold text-uppercase text-muted">
-                                DISCOUNT PRICE (₹) <span class="text-danger">*</span>
+                        <div class="col-sm-4">
+                            <label for="modalMrpInput" class="form-label small fw-bold text-uppercase text-muted">
+                                MRP (₹) <span class="text-danger">*</span>
                             </label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-white fw-bold text-success">₹</span>
-                                <input type="number" step="0.01" min="0.01" class="form-control form-control-lg fw-bold text-success" id="modalSellingPriceInput" name="selling_price" required oninput="calculatePriceMargins()">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-white fw-bold">₹</span>
+                                <input type="number" step="0.01" min="0.01" class="form-control fw-bold" id="modalMrpInput" name="mrp" required oninput="calculatePriceMargins()">
                             </div>
-                            <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Active retail selling rate at POS</small>
+                            <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">Catalog MRP</small>
+                        </div>
+                        <div class="col-sm-4">
+                            <label for="modalSellingPriceInput" class="form-label small fw-bold text-uppercase text-muted">
+                                DISCOUNT / SELL (₹) <span class="text-danger">*</span>
+                            </label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-white fw-bold text-success">₹</span>
+                                <input type="number" step="0.01" min="0.01" class="form-control fw-bold text-success" id="modalSellingPriceInput" name="selling_price" required oninput="calculatePriceMargins()">
+                            </div>
+                            <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">POS selling rate</small>
                         </div>
                     </div>
 
@@ -979,7 +1012,7 @@ $inventoryVariantCount = array_sum(array_map(
                         <i class="bi bi-exclamation-triangle-fill me-1"></i> MRP must be greater than or equal to the Discount selling price.
                     </div>
 
-                    <!-- Price Dynamics & Margin Box (Image 3) -->
+                    <!-- Price Dynamics & Margin Box -->
                     <div class="p-3 bg-light rounded-3 mb-3 border">
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <span class="small fw-bold text-uppercase text-muted" style="letter-spacing: 0.5px;">PRICE DYNAMICS &amp; MARGIN</span>
@@ -991,7 +1024,7 @@ $inventoryVariantCount = array_sum(array_map(
                         </div>
                     </div>
 
-                    <!-- Safeguard Checkbox: Old QR Code Price Protection (Requested Feature) -->
+                    <!-- Safeguard Checkbox: Old QR Code Price Protection -->
                     <div class="card border-warning-subtle bg-warning bg-opacity-10 mb-3">
                         <div class="card-body p-3">
                             <div class="form-check">
@@ -1001,34 +1034,45 @@ $inventoryVariantCount = array_sum(array_map(
                                 </label>
                             </div>
                             <small class="text-muted d-block mt-1 ms-4" style="font-size: 0.76rem;">
-                                If enabled, already tagged/printed QR stickers keep their original stamped price. When scanned at POS, they will retain their printed price. If disabled, scanning the old QR automatically bills at the new price.
+                                If enabled, already tagged/printed QR stickers keep their original stamped price. When scanned at POS, they will retain their printed price.
                             </small>
                         </div>
                     </div>
 
-                    <!-- Stock Reduction Option (Requested Feature) -->
-                    <div class="card border-primary-subtle bg-primary bg-opacity-10 mb-3">
+                    <!-- Stock Quantity Adjustment (Add + or Reduce -, logged to Stock Ledger) -->
+                    <div class="card border-primary-subtle bg-primary bg-opacity-10 mb-3" id="modalStockAdjustCard">
                         <div class="card-body p-3">
                             <div class="form-check mb-1">
                                 <input class="form-check-input" type="checkbox" id="modalEnableStockReduction" onchange="toggleStockReductionFields(this.checked)">
                                 <label class="form-check-label fw-bold text-dark small" for="modalEnableStockReduction">
-                                    <i class="bi bi-dash-circle-fill me-1 text-danger"></i> Reduce In-Stock Quantity (Optional Stock Adjustment)
+                                    <i class="bi bi-plus-slash-minus me-1 text-primary"></i> Adjust Stock Quantity (+ Add / - Reduce in Stock Ledger)
                                 </label>
                             </div>
                             <div id="modalStockReductionContainer" style="display: none;" class="mt-2 pt-2 border-top">
+                                <div class="btn-group btn-group-sm w-100 mb-2" role="group">
+                                    <input type="radio" class="btn-check" name="stock_action" id="stockActionAdd" value="add" checked onchange="updateStockAdjustPreview()">
+                                    <label class="btn btn-outline-success fw-semibold" for="stockActionAdd">
+                                        <i class="bi bi-plus-circle me-1"></i>Add Stock (+)
+                                    </label>
+                                    <input type="radio" class="btn-check" name="stock_action" id="stockActionReduce" value="reduce" onchange="updateStockAdjustPreview()">
+                                    <label class="btn btn-outline-danger fw-semibold" for="stockActionReduce">
+                                        <i class="bi bi-dash-circle me-1"></i>Reduce Stock (-)
+                                    </label>
+                                </div>
                                 <div class="row g-2">
                                     <div class="col-sm-5">
-                                        <label for="modalReduceQtyInput" class="form-label small fw-semibold text-muted mb-1">Deduct Qty (Pcs)</label>
-                                        <input type="number" step="1" min="0" class="form-control form-control-sm" id="modalReduceQtyInput" name="reduce_stock_qty" value="0" placeholder="0">
-                                        <small class="text-muted d-block mt-0.5" id="modalCurrentStockNotice" style="font-size: 0.72rem;">Available: 0 pcs</small>
+                                        <label for="modalReduceQtyInput" class="form-label small fw-semibold text-muted mb-1" id="modalStockQtyLabel">Add Qty (Pcs)</label>
+                                        <input type="number" step="1" min="0" class="form-control form-control-sm fw-bold" id="modalReduceQtyInput" name="stock_adjust_qty" value="0" placeholder="0" oninput="updateStockAdjustPreview()">
+                                        <small class="text-muted d-block mt-1" id="modalCurrentStockNotice" style="font-size: 0.72rem;">Available: 0 pcs</small>
                                     </div>
                                     <div class="col-sm-7">
-                                        <label for="modalReduceReasonSelect" class="form-label small fw-semibold text-muted mb-1">Reduction Reason</label>
-                                        <select class="form-select form-select-sm" id="modalReduceReasonSelect" name="reduce_stock_reason">
+                                        <label for="modalReduceReasonSelect" class="form-label small fw-semibold text-muted mb-1">Reason (Logged in Stock Ledger)</label>
+                                        <select class="form-select form-select-sm" id="modalReduceReasonSelect" name="stock_adjust_reason">
+                                            <option value="New Stock / Physical Count Addition">New Stock / Count Addition</option>
+                                            <option value="Opening Stock Adjustment">Opening Stock Adjustment</option>
+                                            <option value="Inventory Audit Count Correction">Inventory Audit Correction</option>
                                             <option value="Damaged / Quarantined during price revision">Damaged / Quarantined</option>
                                             <option value="Promotional Sample / Giveaway">Promotional Sample</option>
-                                            <option value="Inventory Audit Count Correction">Inventory Audit Correction</option>
-                                            <option value="Defective / Discarded">Defective / Discarded</option>
                                             <option value="Manual Quantity Adjustment">Manual Adjustment</option>
                                         </select>
                                     </div>
@@ -1040,14 +1084,14 @@ $inventoryVariantCount = array_sum(array_map(
                     <!-- Revision Notes -->
                     <div class="mb-3">
                         <label for="modalRevisionNotesInput" class="form-label small fw-bold text-uppercase text-muted">REVISION NOTES / REASON (OPTIONAL)</label>
-                        <input type="text" class="form-control" id="modalRevisionNotesInput" name="revision_notes" placeholder="e.g. Bulk price revision, seasonal promotion">
+                        <input type="text" class="form-control" id="modalRevisionNotesInput" name="revision_notes" placeholder="e.g. Stock top-up, product rename, price revision">
                     </div>
 
                     <!-- Footer Buttons -->
                     <div class="d-flex justify-content-end gap-2 pt-2 border-top">
                         <button type="button" class="btn btn-light px-4 border" data-bs-dismiss="modal">Cancel</button>
                         <button type="submit" class="btn btn-success px-4 fw-bold shadow-sm" id="btnApplyPriceChanges">
-                            <i class="bi bi-check-circle-fill me-1"></i> Apply Price Changes
+                            <i class="bi bi-check-circle-fill me-1"></i> Save Changes
                         </button>
                     </div>
                 </form>
@@ -1192,6 +1236,34 @@ function clearPriceSelection() {
 
 let currentModalVariantsList = [];
 let currentModalBatchAllIds = '';
+let currentModalBaseStock = 0;
+
+function updateStockAdjustPreview() {
+    const noticeEl = document.getElementById('modalCurrentStockNotice');
+    const qtyLabel = document.getElementById('modalStockQtyLabel');
+    const qtyInput = document.getElementById('modalReduceQtyInput');
+    const isReduce = document.getElementById('stockActionReduce')?.checked;
+    const adjQty = Math.max(0, parseInt(qtyInput?.value || '0', 10) || 0);
+
+    if (qtyLabel) {
+        qtyLabel.textContent = isReduce ? 'Deduct Qty (Pcs)' : 'Add Qty (Pcs)';
+    }
+    if (qtyInput) {
+        if (isReduce) {
+            qtyInput.max = Math.max(0, currentModalBaseStock);
+        } else {
+            qtyInput.removeAttribute('max');
+        }
+    }
+    if (noticeEl) {
+        const nextQty = isReduce
+            ? Math.max(0, currentModalBaseStock - adjQty)
+            : (currentModalBaseStock + adjQty);
+        noticeEl.innerHTML = adjQty > 0
+            ? `Available: <strong>${currentModalBaseStock}</strong> &rarr; New: <strong class="${isReduce ? 'text-danger' : 'text-success'}">${nextQty} pcs</strong>`
+            : `Available in stock: <strong>${currentModalBaseStock} pcs</strong>`;
+    }
+}
 
 function onModalVariantAttributeChange() {
     const sel = document.getElementById('modalVariantAttributeSelect');
@@ -1204,17 +1276,20 @@ function onModalVariantAttributeChange() {
         document.getElementById('modalPriceBadgeSku').textContent = match.sku || 'SKU';
         currentModalCostPrice = parseFloat(match.cost_price || 0);
         document.getElementById('modalPriceBadgeCost').textContent = 'Cost: ₹' + currentModalCostPrice.toFixed(2);
+        const costInput = document.getElementById('modalCostPriceInput');
+        if (costInput) costInput.value = currentModalCostPrice > 0 ? currentModalCostPrice.toFixed(2) : '0.00';
         document.getElementById('modalMrpInput').value = match.mrp > 0 ? parseFloat(match.mrp).toFixed(2) : '';
         document.getElementById('modalSellingPriceInput').value = match.selling_price > 0 ? parseFloat(match.selling_price).toFixed(2) : '';
-        const noticeEl = document.getElementById('modalCurrentStockNotice');
-        if (noticeEl) noticeEl.textContent = 'Available in stock: ' + (parseInt(match.remaining_qty || 0, 10)) + ' pcs';
-        const reduceInput = document.getElementById('modalReduceQtyInput');
-        if (reduceInput) reduceInput.max = parseInt(match.remaining_qty || 0, 10);
+        currentModalBaseStock = parseInt(match.remaining_qty || 0, 10);
+        updateStockAdjustPreview();
         calculatePriceMargins();
+    } else if (currentModalVariantsList.length > 0) {
+        currentModalBaseStock = currentModalVariantsList.reduce((acc, v) => acc + parseInt(v.remaining_qty || 0, 10), 0);
+        updateStockAdjustPreview();
     }
 }
 
-// Open modal for a single product (Image 3)
+// Open modal for a single product
 function openEditPriceModal(data) {
     if (!data) return;
     const modalEl = document.getElementById('editProductPriceModal');
@@ -1250,12 +1325,32 @@ function openEditPriceModal(data) {
     }
 
     document.getElementById('modalVariantIdsInput').value = data.variant_id || '';
+    document.getElementById('modalSourceTypeInput').value = data.source_type || '';
+    document.getElementById('modalSourceIdInput').value = data.source_id || '0';
+    document.getElementById('modalAllowRenameInput').value = '1';
+
+    const nameWrap = document.getElementById('modalProductNameEditWrap');
+    const nameInput = document.getElementById('modalProductNameInput');
+    if (nameWrap && nameInput) {
+        nameWrap.classList.remove('d-none');
+        nameInput.value = data.raw_product_name || data.product_name || '';
+        nameInput.disabled = false;
+    }
+
+    const catBadge = document.getElementById('modalCategoryReadOnlyBadge');
+    if (catBadge) {
+        catBadge.innerHTML = `<i class="bi bi-lock-fill me-1"></i>Category: ${data.category_name || 'Locked'}`;
+        catBadge.classList.remove('d-none');
+    }
+
     document.getElementById('modalPriceHeaderSku').textContent = 'SKU: ' + (data.sku || '—');
     document.getElementById('modalPriceProductName').textContent = data.product_name || 'Product';
     document.getElementById('modalPriceBadgeSku').textContent = data.sku || 'SKU';
     
     currentModalCostPrice = parseFloat(data.cost_price || 0);
     document.getElementById('modalPriceBadgeCost').textContent = 'Cost: ₹' + currentModalCostPrice.toFixed(2);
+    const costInput = document.getElementById('modalCostPriceInput');
+    if (costInput) costInput.value = currentModalCostPrice > 0 ? currentModalCostPrice.toFixed(2) : '0.00';
 
     const mrp = parseFloat(data.mrp || 0);
     const sellingPrice = parseFloat(data.selling_price || 0);
@@ -1263,13 +1358,12 @@ function openEditPriceModal(data) {
     document.getElementById('modalSellingPriceInput').value = sellingPrice > 0 ? sellingPrice.toFixed(2) : '';
     document.getElementById('modalRevisionNotesInput').value = '';
 
-    // Stock reduction
-    const stockQty = parseInt(data.remaining_qty || 0, 10);
-    const noticeEl = document.getElementById('modalCurrentStockNotice');
-    if (noticeEl) noticeEl.textContent = 'Available in stock: ' + stockQty + ' pcs';
+    // Stock adjustment
+    currentModalBaseStock = parseInt(data.remaining_qty || 0, 10);
+    const addRadio = document.getElementById('stockActionAdd');
+    if (addRadio) addRadio.checked = true;
     const reduceInput = document.getElementById('modalReduceQtyInput');
     if (reduceInput) {
-        reduceInput.max = stockQty;
         reduceInput.value = '0';
     }
     const reduceCheck = document.getElementById('modalEnableStockReduction');
@@ -1277,6 +1371,7 @@ function openEditPriceModal(data) {
         reduceCheck.checked = false;
         toggleStockReductionFields(false);
     }
+    updateStockAdjustPreview();
 
     calculatePriceMargins();
 
@@ -1296,9 +1391,30 @@ function openBulkPriceModal() {
 
     const variantIds = checked.map(c => c.value);
     document.getElementById('modalVariantIdsInput').value = variantIds.join(',');
+    document.getElementById('modalSourceTypeInput').value = '';
+    document.getElementById('modalSourceIdInput').value = '0';
 
     const first = checked[0];
     const count = checked.length;
+    document.getElementById('modalAllowRenameInput').value = count === 1 ? '1' : '0';
+
+    const nameWrap = document.getElementById('modalProductNameEditWrap');
+    const nameInput = document.getElementById('modalProductNameInput');
+    if (nameWrap && nameInput) {
+        if (count === 1) {
+            nameWrap.classList.remove('d-none');
+            nameInput.value = first.getAttribute('data-product-name') || '';
+            nameInput.disabled = false;
+        } else {
+            nameWrap.classList.add('d-none');
+            nameInput.value = '';
+            nameInput.disabled = true;
+        }
+    }
+
+    const catBadge = document.getElementById('modalCategoryReadOnlyBadge');
+    if (catBadge) catBadge.classList.add('d-none');
+
     document.getElementById('modalPriceHeaderSku').textContent = count > 1 
         ? `${count} Products Selected` 
         : ('SKU: ' + (first.getAttribute('data-sku') || '—'));
@@ -1311,6 +1427,8 @@ function openBulkPriceModal() {
 
     currentModalCostPrice = parseFloat(first.getAttribute('data-cost-price') || 0);
     document.getElementById('modalPriceBadgeCost').textContent = 'Cost: ₹' + currentModalCostPrice.toFixed(2);
+    const costInput = document.getElementById('modalCostPriceInput');
+    if (costInput) costInput.value = currentModalCostPrice > 0 ? currentModalCostPrice.toFixed(2) : '0.00';
 
     const mrp = parseFloat(first.getAttribute('data-mrp') || 0);
     const sellingPrice = parseFloat(first.getAttribute('data-selling-price') || 0);
@@ -1318,12 +1436,11 @@ function openBulkPriceModal() {
     document.getElementById('modalSellingPriceInput').value = sellingPrice > 0 ? sellingPrice.toFixed(2) : '';
     document.getElementById('modalRevisionNotesInput').value = '';
 
-    const totalStock = checked.reduce((acc, c) => acc + parseInt(c.getAttribute('data-stock') || 0, 10), 0);
-    const noticeEl = document.getElementById('modalCurrentStockNotice');
-    if (noticeEl) noticeEl.textContent = 'Total selected in stock: ' + totalStock + ' pcs';
+    currentModalBaseStock = checked.reduce((acc, c) => acc + parseInt(c.getAttribute('data-stock') || 0, 10), 0);
+    const addRadio = document.getElementById('stockActionAdd');
+    if (addRadio) addRadio.checked = true;
     const reduceInput = document.getElementById('modalReduceQtyInput');
     if (reduceInput) {
-        reduceInput.max = totalStock;
         reduceInput.value = '0';
     }
     const reduceCheck = document.getElementById('modalEnableStockReduction');
@@ -1331,6 +1448,7 @@ function openBulkPriceModal() {
         reduceCheck.checked = false;
         toggleStockReductionFields(false);
     }
+    updateStockAdjustPreview();
 
     calculatePriceMargins();
 
@@ -1342,18 +1460,26 @@ function openBulkPriceModal() {
 
 function toggleStockReductionFields(checked) {
     const container = document.getElementById('modalStockReductionContainer');
+    const qtyInput = document.getElementById('modalReduceQtyInput');
     if (container) {
         container.style.display = checked ? 'block' : 'none';
     }
+    if (!checked && qtyInput) {
+        qtyInput.value = '0';
+        updateStockAdjustPreview();
+    }
 }
 
-// Live calculation of markup and discount percentage (Image 3)
+// Live calculation of markup and discount percentage
 function calculatePriceMargins() {
+    const costInput = document.getElementById('modalCostPriceInput');
     const mrpInput = document.getElementById('modalMrpInput');
     const sellingInput = document.getElementById('modalSellingPriceInput');
     const mrp = parseFloat(mrpInput.value || 0);
     const selling = parseFloat(sellingInput.value || 0);
-    const cost = currentModalCostPrice;
+    const cost = costInput && costInput.value !== '' ? (parseFloat(costInput.value) || 0) : currentModalCostPrice;
+    const costBadge = document.getElementById('modalPriceBadgeCost');
+    if (costBadge) costBadge.textContent = 'Cost: ₹' + cost.toFixed(2);
 
     const validationMsg = document.getElementById('modalPriceValidationMessage');
     const isInvalid = selling > 0 && mrp > 0 && mrp < selling;
@@ -1400,6 +1526,11 @@ function submitProductPriceEdit(e) {
 
     const form = document.getElementById('editProductPriceForm');
     const formData = new FormData(form);
+    const stockAdjCheck = document.getElementById('modalEnableStockReduction');
+    if (!stockAdjCheck || !stockAdjCheck.checked) {
+        formData.set('stock_adjust_qty', '0');
+        formData.set('stock_action', '');
+    }
 
     fetch('<?= url('production/inventory/update-price') ?>', {
         method: 'POST',
@@ -1412,7 +1543,7 @@ function submitProductPriceEdit(e) {
     .then(data => {
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Apply Price Changes';
+            btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Save Changes';
         }
 
         if (data.success) {
@@ -1465,8 +1596,8 @@ function submitProductPriceEdit(e) {
                 <div class="d-flex align-items-center">
                     <i class="bi bi-check-circle-fill fs-4 me-2 text-success"></i>
                     <div>
-                        <strong>Price Updated!</strong>
-                        <div class="small">${data.message || 'Product prices and stock updated successfully.'}</div>
+                        <strong>Updated!</strong>
+                        <div class="small">${data.message || 'Product name, stock, and prices updated successfully.'}</div>
                         ${data.dont_affect_old_qr ? '<div class="small text-muted mt-1"><i class="bi bi-shield-check me-1"></i>Existing printed QR stickers will retain their original price.</div>' : ''}
                     </div>
                 </div>
@@ -1483,7 +1614,7 @@ function submitProductPriceEdit(e) {
     .catch(err => {
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Apply Price Changes';
+            btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Save Changes';
         }
         alert('An error occurred while saving price changes: ' + err.message);
     });
