@@ -172,10 +172,11 @@ document.addEventListener('DOMContentLoaded', function() {
     initGlobalLiveTableSearch();
 
     // ============================================
-    // CONFIRM DIALOGS
+    // CONFIRM DIALOGS (Fallback only when modern confirm modal is absent)
     // ============================================
     document.querySelectorAll('[data-confirm]').forEach(el => {
         el.addEventListener('click', function(e) {
+            if (typeof window.showModernConfirm === 'function') return;
             const message = this.getAttribute('data-confirm') || 'Are you sure?';
             if (!confirm(message)) {
                 e.preventDefault();

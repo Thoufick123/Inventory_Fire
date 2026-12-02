@@ -1429,6 +1429,18 @@ class AllmodulesBillingController
         }
     }
 
+    private function canEditBillingPrice(): bool
+    {
+        if (class_exists('Role') && method_exists('Role', 'ensureRequiredPermissions')) {
+            static $ensured = false;
+            if (!$ensured) {
+                Role::ensureRequiredPermissions();
+                $ensured = true;
+            }
+        }
+        return function_exists('hasPermission') ? hasPermission('production_billing', 'price_edit') : true;
+    }
+
     private function renderForm(?array $bill, array $preloadedItems = [], ?int $overrideUnitId = null): void
     {
         $billItems = $bill ? $this->loadBillItems((int)$bill['id']) : $preloadedItems;
@@ -1538,6 +1550,7 @@ class AllmodulesBillingController
             'availablePackingBatches' => $availablePackingBatches,
             'availableCoupons'        => $availableCoupons,
             'currentUserId'           => Auth::id(),
+            'canEditPrice'            => $this->canEditBillingPrice(),
         ]);
     }
 
@@ -2350,6 +2363,7 @@ class AllmodulesBillingController
             $inventory[(int)$entry['qc_item_id']] = $entry;
         }
 
+        $canEditBillingPrice = $this->canEditBillingPrice();
         $itemPayload = [];
         $usedTags = [];
         $variantRequestedQuantities = [];
@@ -2598,9 +2612,36 @@ class AllmodulesBillingController
                 $igstRate = 0.0;
             }
 
-            $isComplementary = !empty($submitted['is_complementary']) || !empty($stock['is_complementary']);
+            $isComplementary = $canEditBillingPrice
+                ? (!empty($submitted['is_complementary']) || !empty($stock['is_complementary']))
+                : !empty($stock['is_complementary']);
             if ($isComplementary) {
                 $unitPrice = 0.00;
+            } elseif (!$canEditBillingPrice) {
+                $lockedPrice = (float)($stock['unit_price'] ?? 0);
+                $firstTagCode = !empty($tags[0]) ? strtoupper(trim((string)$tags[0])) : '';
+                if ($firstTagCode !== '') {
+                    try {
+                        Database::ensureColumn('product_price_logs', 'dont_affect_old_qr', 'TINYINT(1) DEFAULT 0');
+                        $qrStamped = Database::fetchOne(
+                            "SELECT COALESCE(NULLIF(qri.selling_price, 0), qrg.selling_price) AS selling_price
+                             FROM qr_generation_items qri
+                             JOIN qr_generations qrg ON qrg.id = qri.generation_id
+                             WHERE UPPER(TRIM(qri.qr_code)) = ? LIMIT 1",
+                            [$firstTagCode]
+                        );
+                        $vIdForLock = (int)($stock['variant_id'] ?? $variantId ?? 0);
+                        $latestPriceLog = $vIdForLock > 0
+                            ? Database::fetchOne("SELECT dont_affect_old_qr FROM product_price_logs WHERE variant_id = ? ORDER BY id DESC LIMIT 1", [$vIdForLock])
+                            : null;
+                        if ($qrStamped && !empty($qrStamped['selling_price']) && $latestPriceLog && !empty($latestPriceLog['dont_affect_old_qr'])) {
+                            $lockedPrice = (float)$qrStamped['selling_price'];
+                        }
+                    } catch (\Throwable $e) {
+                        // Fall back to catalog/stock unit_price
+                    }
+                }
+                $unitPrice = $lockedPrice;
             }
 
             $itemPayload[] = [

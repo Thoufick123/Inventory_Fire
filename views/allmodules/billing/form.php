@@ -1,5 +1,8 @@
 <?php
 $isEdit = !empty($bill);
+$canEditPrice = isset($canEditPrice)
+    ? (bool)$canEditPrice
+    : (function_exists('hasPermission') ? hasPermission('production_billing', 'price_edit') : true);
 $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 $existingItems = array_map(static function (array $item): array {
     return [
@@ -403,8 +406,8 @@ $defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $d
                                 <th style="min-width: 220px;">Product &amp; Details</th>
                                 <th class="text-center" style="min-width: 138px;">Qty</th>
                                 <th class="text-end text-nowrap" style="min-width: 90px;">MRP</th>
-                                <th class="text-end text-nowrap" style="min-width: 90px;">Disc %</th>
-                                <th class="text-end text-nowrap" style="min-width: 112px;">Price / Pc<br><small class="text-muted fw-normal">incl. tax</small></th>
+                                <th class="text-end text-nowrap" style="min-width: 90px;">Disc %<?php if (!$canEditPrice): ?><br><small class="text-warning fw-semibold" title="Restricted in Staff Permissions"><i class="bi bi-lock-fill me-1"></i>Locked</small><?php endif; ?></th>
+                                <th class="text-end text-nowrap" style="min-width: 112px;">Price / Pc<br><small class="<?= $canEditPrice ? 'text-muted fw-normal' : 'text-warning fw-semibold' ?>"><?= $canEditPrice ? 'incl. tax' : '<i class="bi bi-lock-fill me-1"></i>Price Locked' ?></small></th>
                                 <th class="text-center text-nowrap" style="min-width: 96px;">HSN</th>
                                 <th style="min-width: 168px;">GST Details</th>
                                 <th class="text-end text-nowrap" style="min-width: 88px;">Tax</th>
@@ -1449,6 +1452,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('DOMContentLoaded', () => {
     const form = document.getElementById('productionBillForm');
     const initialItems = <?= json_encode($existingItems, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const canEditBillingPrice = <?= $canEditPrice ? 'true' : 'false' ?>;
     const billId = <?= (int)($bill['id'] ?? 0) ?>;
     const cart = new Map();
     const search = document.getElementById('inventorySearch');
@@ -2054,30 +2058,35 @@ document.addEventListener('DOMContentLoaded', () => {
             item.discount_percentage = isComp ? 100 : resolveDiscountPercentage(item);
             discountInput.value = item.discount_percentage.toFixed(2);
             discountInput.name = `items[${index}][discount_percentage]`;
-            if (isComp) {
+            if (isComp || !canEditBillingPrice) {
                 discountInput.readOnly = true;
+                if (!isComp) {
+                    discountInput.classList.add('bg-light', 'text-muted');
+                    discountInput.title = 'Discount / price editing is restricted for your staff role';
+                }
+            } else {
+                const applyDiscountValue = (rawDiscount) => {
+                    if (isComp || !canEditBillingPrice) return;
+                    const parsed = parseFloat(rawDiscount);
+                    const discount = Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 0;
+                    item.discount_percentage = discount;
+                    item.unit_price = Number(item.mrp || 0) * (1 - discount / 100);
+                    priceInput.value = item.unit_price.toFixed(2);
+                    updateRowTotals(itemKey);
+                };
+                bindNumericInputValidation(discountInput, {
+                    allowDecimal: true,
+                    maxDecimals: 2,
+                    min: 0,
+                    max: 100,
+                    allowEmpty: false,
+                    defaultValue: '0.00',
+                    onNormalize: (val) => applyDiscountValue(val)
+                });
+                discountInput.addEventListener('input', () => {
+                    applyDiscountValue(discountInput.value);
+                });
             }
-            const applyDiscountValue = (rawDiscount) => {
-                if (isComp) return;
-                const parsed = parseFloat(rawDiscount);
-                const discount = Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 0;
-                item.discount_percentage = discount;
-                item.unit_price = Number(item.mrp || 0) * (1 - discount / 100);
-                priceInput.value = item.unit_price.toFixed(2);
-                updateRowTotals(itemKey);
-            };
-            bindNumericInputValidation(discountInput, {
-                allowDecimal: true,
-                maxDecimals: 2,
-                min: 0,
-                max: 100,
-                allowEmpty: false,
-                defaultValue: '0.00',
-                onNormalize: (val) => applyDiscountValue(val)
-            });
-            discountInput.addEventListener('input', () => {
-                applyDiscountValue(discountInput.value);
-            });
             discountCell.append(discountInput);
 
             // 5. Price / piece cell
@@ -2102,6 +2111,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 hiddenComp.name = `items[${index}][is_complementary]`;
                 hiddenComp.value = '1';
                 priceCell.append(hiddenComp);
+            } else if (!canEditBillingPrice) {
+                priceInput.readOnly = true;
+                priceInput.classList.add('bg-light', 'text-muted');
+                priceInput.title = 'POS billing price editing is restricted for your staff role';
+                priceCell.append(priceInput);
             } else {
                 const applyPriceValue = (rawPrice) => {
                     const parsed = parseFloat(rawPrice);
