@@ -24057,7 +24057,8 @@ class AllmodulesController {
     }
 
     public function ajaxStockLedger(): void {
-        $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $isOverallAdmin = (!empty($_GET['overall']) && ((function_exists('isSuperAdmin') && isSuperAdmin()) || (function_exists('isAdmin') && isAdmin())));
+        $cid = $isOverallAdmin ? null : (function_exists('currentConcernId') ? currentConcernId() : null);
         $fromDate = trim((string)($_GET['from_date'] ?? ''));
         $toDate = trim((string)($_GET['to_date'] ?? ''));
         if ($fromDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)) {
@@ -24076,9 +24077,162 @@ class AllmodulesController {
             'from_date'   => $fromDate,
             'to_date'     => $toDate,
             'search'      => trim((string)($_GET['search'] ?? '')),
+            'limit'       => 500,
         ]);
 
         Response::jsonSuccess('Stock ledger loaded.', $data);
+    }
+
+    public function exportStockLedger(): void {
+        if (!hasPermission('inventory', 'view') && !hasPermission('reports', 'view')) {
+            Response::error(403, 'Access denied: You do not have permission to export Stock Ledger.');
+        }
+
+        $format = strtoupper(trim((string)($_GET['format'] ?? 'CSV')));
+        if (!in_array($format, ['CSV', 'PRINT'], true)) {
+            $format = 'CSV';
+        }
+
+        $isOverallAdmin = (!empty($_GET['overall']) && ((function_exists('isSuperAdmin') && isSuperAdmin()) || (function_exists('isAdmin') && isAdmin())));
+        $cid = $isOverallAdmin ? null : (function_exists('currentConcernId') ? currentConcernId() : null);
+
+        $fromDate = trim((string)($_GET['from_date'] ?? ''));
+        $toDate = trim((string)($_GET['to_date'] ?? ''));
+        if ($fromDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)) {
+            $fromDate = '';
+        }
+        if ($toDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+            $toDate = '';
+        }
+
+        $txFlow = strtoupper(trim((string)($_GET['tx_flow'] ?? '')));
+        $txType = strtoupper(trim((string)($_GET['tx_type'] ?? '')));
+        $variantId = max(0, (int)($_GET['variant_id'] ?? 0));
+        $categoryId = max(0, (int)($_GET['category_id'] ?? 0));
+        $search = trim((string)($_GET['search'] ?? ''));
+
+        $data = $this->fetchStockLedgerData($cid ? (int)$cid : null, [
+            'load_rows'   => true,
+            'tx_flow'     => $txFlow,
+            'tx_type'     => $txType,
+            'variant_id'  => $variantId,
+            'category_id' => $categoryId,
+            'from_date'   => $fromDate,
+            'to_date'     => $toDate,
+            'search'      => $search,
+            'limit'       => 0,
+        ]);
+
+        $entries = $data['entries'] ?? [];
+        $summary = $data['summary'] ?? [
+            'total_added'   => 0.0,
+            'total_reduced' => 0.0,
+            'net_change'    => 0.0,
+            'entry_count'   => 0,
+        ];
+        $activeConcern = $isOverallAdmin ? null : (function_exists('currentConcern') ? currentConcern() : null);
+        $scopeLabel = $isOverallAdmin
+            ? 'Overall Consolidated (All Concerns)'
+            : (($activeConcern['name'] ?? 'Active Concern') . (!empty($activeConcern['code']) ? ' (' . $activeConcern['code'] . ')' : ''));
+
+        if ($format === 'PRINT') {
+            $activeFacility = class_exists('ProductionUnit') ? ProductionUnit::getActiveFacility() : null;
+            Response::viewOnly('allmodules.inventory.stock_ledger_print', [
+                'entries'       => $entries,
+                'summary'       => $summary,
+                'scopeLabel'    => $scopeLabel,
+                'isOverall'     => $isOverallAdmin,
+                'filters'       => [
+                    'tx_flow'    => $txFlow,
+                    'tx_type'    => $txType,
+                    'variant_id' => $variantId,
+                    'from_date'  => $fromDate,
+                    'to_date'    => $toDate,
+                    'search'     => $search,
+                ],
+                'prodUnit'      => $activeFacility,
+                'sellerCompany' => class_exists('SettingsService') ? SettingsService::getGroup('company') : [],
+                'autoprint'     => !empty($_GET['autoprint']),
+            ]);
+            return;
+        }
+
+        if (ob_get_level()) {
+            ob_end_clean();
+        }
+        $safeDate = date('Ymd_His');
+        $prefix = $isOverallAdmin ? 'overall_stock_ledger' : 'stock_ledger';
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $prefix . '_' . $safeDate . '.csv"');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, ['STOCK LEDGER EXPORT (ADDED & REDUCED COUNTS)']);
+        fputcsv($out, ['Scope', $scopeLabel, 'Generated At', date('d M Y, h:i A')]);
+        fputcsv($out, [
+            'Total Added (+)',
+            number_format((float)$summary['total_added'], 2, '.', ''),
+            'Total Reduced (-)',
+            number_format((float)$summary['total_reduced'], 2, '.', ''),
+            'Net Movement',
+            number_format((float)$summary['net_change'], 2, '.', ''),
+            'Entries',
+            (int)$summary['entry_count'],
+        ]);
+        fputcsv($out, []);
+        fputcsv($out, [
+            'Date & Time',
+            'Product Name',
+            'Product Code',
+            'Variant Code',
+            'SKU',
+            'Category',
+            'Size',
+            'Color',
+            'Action / Transaction Type',
+            'Location',
+            'Location Type',
+            'Stock State',
+            'Added (+)',
+            'Reduced (-)',
+            'Net Movement',
+            'Balance After',
+            'Reference Type',
+            'Reference ID',
+            'Updated By',
+            'Notes',
+        ]);
+        foreach ($entries as $le) {
+            $q = (float)($le['quantity'] ?? 0);
+            $added = $q > 0 ? $q : 0.0;
+            $reduced = $q < 0 ? abs($q) : 0.0;
+            fputcsv($out, [
+                $le['created_at'] ?? '',
+                $le['product_name'] ?? '',
+                $le['product_code'] ?? '',
+                $le['variant_code'] ?? '',
+                $le['variant_sku'] ?? '',
+                $le['category_name'] ?? '',
+                $le['size_name'] ?? 'STD',
+                $le['color_name'] ?? 'STD',
+                $le['transaction_type'] ?? '',
+                $le['location_name'] ?? ($le['location_type'] ?? ''),
+                $le['location_type'] ?? '',
+                $le['stock_state'] ?? '',
+                number_format($added, 2, '.', ''),
+                number_format($reduced, 2, '.', ''),
+                number_format($q, 2, '.', ''),
+                number_format((float)($le['balance_after'] ?? 0), 2, '.', ''),
+                $le['reference_type'] ?? '',
+                !empty($le['reference_id']) ? (int)$le['reference_id'] : '',
+                $le['user_name'] ?? '',
+                str_replace(["\r\n", "\n", "\r"], ' ', (string)($le['notes'] ?? '')),
+            ]);
+        }
+        fclose($out);
+        exit;
     }
 
     private function fetchStockLedgerData(?int $cid, array $filters): array {
@@ -24225,6 +24379,12 @@ class AllmodulesController {
                 ];
             }
 
+            $limitSql = '';
+            $rowLimit = array_key_exists('limit', $filters) ? (int)$filters['limit'] : 500;
+            if ($rowLimit > 0) {
+                $limitSql = ' LIMIT ' . $rowLimit;
+            }
+
             $result['entries'] = Database::fetchAll(
                 "SELECT st.*,
                         COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
@@ -24247,8 +24407,7 @@ class AllmodulesController {
                  LEFT JOIN production_units pu ON st.location_type = 'PRODUCTION_UNIT' AND pu.id = st.location_id
                  LEFT JOIN users u ON u.id = st.user_id
                  WHERE 1=1{$ledgerFilterSql}
-                 ORDER BY st.created_at DESC, st.id DESC
-                 LIMIT 500",
+                 ORDER BY st.created_at DESC, st.id DESC{$limitSql}",
                 $ledgerFilterParams
             );
         } catch (\Throwable $e) {

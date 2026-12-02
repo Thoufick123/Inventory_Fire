@@ -594,12 +594,12 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
         ?>
         <div class="section">
             <div class="section-header">
-                <h3 class="section-title">Detailed Warehouse Stock Movement Ledger</h3>
+                <h3 class="section-title">Detailed Stock Movement Ledger (Overall)</h3>
                 <span class="section-count"><?= count($data['stock_ledger'] ?? []) ?> movements</span>
             </div>
             <p>Each month is shown as a separate table. Positive movements add stock; negative movements remove stock. Balance is recorded after each movement.</p>
             <?php if (!$ledgerByMonth): ?>
-                <p>No warehouse stock movements found for the selected period and warehouses.</p>
+                <p>No stock movements found for the selected period and filters.</p>
             <?php else: ?>
                 <?php foreach ($ledgerByMonth as $monthKey => $movements): ?>
                     <h4><?= htmlspecialchars(date('F Y', strtotime($monthKey . '-01'))) ?></h4>
@@ -608,7 +608,7 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                         <thead>
                             <tr>
                                 <th>Date</th>
-                                <th>Warehouse</th>
+                                <th>Location / Warehouse</th>
                                 <th>QR / Variant / SKU</th>
                                 <th>Product / Material / Category</th>
                                 <th>Size</th>
@@ -631,7 +631,12 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                             <?php foreach ($movements as $movement): ?>
                                 <tr>
                                     <td><?= htmlspecialchars(date('d M Y H:i', strtotime($movement['transaction_date']))) ?></td>
-                                    <td><?= htmlspecialchars($movement['warehouse_name'] ?? '-') ?></td>
+                                    <td>
+                                        <?= htmlspecialchars($movement['warehouse_name'] ?? '-') ?>
+                                        <?php if (!empty($movement['location_type'])): ?>
+                                            <br><small><?= htmlspecialchars($movement['location_type']) ?></small>
+                                        <?php endif; ?>
+                                    </td>
                                     <td>
                                         <?= htmlspecialchars($movement['qr_code'] ?? '-') ?><br>
                                         <small><?= htmlspecialchars($movement['variant_code'] ?? '-') ?></small>

@@ -491,7 +491,7 @@ document.addEventListener('DOMContentLoaded', function() {
     buildInventoryPieceCards();
     buildPieceLabelCards();
     buildInventoryPieceList();
-    switchView((window.inventoryPieceItems && window.inventoryPieceItems.length > 0) ? 'pieces' : 'card');
+    switchView('card');
 });
 
 function formatLabelAttributes(sizeName, colorName) {

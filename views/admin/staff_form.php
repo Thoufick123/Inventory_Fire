@@ -1411,9 +1411,9 @@ document.addEventListener('DOMContentLoaded', function () {
     position: fixed;
     right: 18px;
     top: 50%;
-    width: 375px;
+    width: 485px;
     max-width: calc(100vw - 28px);
-    max-height: 82vh;
+    max-height: 84vh;
     z-index: 1051;
     border-radius: 16px;
     overflow: hidden;
@@ -1430,8 +1430,9 @@ document.addEventListener('DOMContentLoaded', function () {
     pointer-events: auto;
 }
 .floating-sidebar-order-list {
-    max-height: 44vh;
+    max-height: 46vh;
     overflow-y: auto;
+    overflow-x: hidden;
     padding-right: 2px;
 }
 .floating-sidebar-order-list .sidebar-order-item {

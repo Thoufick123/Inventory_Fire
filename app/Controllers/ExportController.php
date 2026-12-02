@@ -147,7 +147,9 @@ class ExportController {
             return $id > 0;
         })));
 
-        if (!function_exists('isAdmin') || !isAdmin()) {
+        if (!empty($_REQUEST['overall']) && function_exists('isAdmin') && isAdmin()) {
+            $selectedConcernIds = [];
+        } elseif (!function_exists('isAdmin') || !isAdmin()) {
             $allowedConcernIds = array_values(array_unique(array_filter(array_map('intval', array_column($this->getScopedConcernsForExport(), 'id')))));
             if (!empty($allowedConcernIds)) {
                 $selectedConcernIds = !empty($selectedConcernIds)
@@ -350,8 +352,8 @@ class ExportController {
                 'category' => 'Logistics & Warehousing'
             ],
             'stock_ledger' => [
-                'name' => 'Detailed Warehouse Stock Ledger',
-                'desc' => 'Monthly stock-in/out history with QR, variant, size, color, design, and pricing details',
+                'name' => 'Stock Ledger (Overall Warehouse & Plant)',
+                'desc' => 'Overall monthly stock-in/out history across warehouses and plant units with QR, variant, size, color, and pricing details',
                 'icon' => 'bi bi-arrow-left-right',
                 'color' => 'success',
                 'category' => 'Logistics & Warehousing'
@@ -604,6 +606,51 @@ class ExportController {
         if (function_exists('currentConcernId')) {
             $curCid = currentConcernId();
             if ($curCid > 0 && !isset($_REQUEST['concern_ids'])) {
+                $_REQUEST['concern_ids'] = [$curCid];
+            }
+        }
+        $this->download();
+    }
+
+    /**
+     * Dedicated export for Overall Stock Ledger only (CSV)
+     */
+    public function stockLedgerCsv(): void {
+        $_REQUEST['period_type'] = $_REQUEST['period_type'] ?? 'MONTH';
+        $_REQUEST['selected_month'] = $_REQUEST['selected_month'] ?? date('n');
+        $_REQUEST['selected_year'] = $_REQUEST['selected_year'] ?? date('Y');
+        $_REQUEST['format'] = 'CSV';
+        $_REQUEST['modules'] = ['stock_ledger'];
+        $isOverall = (!empty($_REQUEST['overall']) || (function_exists('isAdmin') && isAdmin() && empty($_REQUEST['concern_ids'])));
+        if ($isOverall && function_exists('isAdmin') && isAdmin()) {
+            $_REQUEST['overall'] = '1';
+            $_REQUEST['concern_ids'] = [];
+        } elseif (function_exists('currentConcernId') && empty($_REQUEST['concern_ids'])) {
+            $curCid = currentConcernId();
+            if ($curCid > 0) {
+                $_REQUEST['concern_ids'] = [$curCid];
+            }
+        }
+        $_REQUEST['custom_filename'] = $isOverall ? 'admin_overall_stock_ledger_export' : 'stock_ledger_only_export';
+        $this->download();
+    }
+
+    /**
+     * Dedicated export for Overall Stock Ledger only (Printable PDF)
+     */
+    public function stockLedgerPrint(): void {
+        $_REQUEST['period_type'] = $_REQUEST['period_type'] ?? 'MONTH';
+        $_REQUEST['selected_month'] = $_REQUEST['selected_month'] ?? date('n');
+        $_REQUEST['selected_year'] = $_REQUEST['selected_year'] ?? date('Y');
+        $_REQUEST['format'] = 'PRINT';
+        $_REQUEST['modules'] = ['stock_ledger'];
+        $isOverall = (!empty($_REQUEST['overall']) || (function_exists('isAdmin') && isAdmin() && empty($_REQUEST['concern_ids'])));
+        if ($isOverall && function_exists('isAdmin') && isAdmin()) {
+            $_REQUEST['overall'] = '1';
+            $_REQUEST['concern_ids'] = [];
+        } elseif (function_exists('currentConcernId') && empty($_REQUEST['concern_ids'])) {
+            $curCid = currentConcernId();
+            if ($curCid > 0) {
                 $_REQUEST['concern_ids'] = [$curCid];
             }
         }

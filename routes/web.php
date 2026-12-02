@@ -586,6 +586,7 @@ class Router {
         // Production Inventory (Post-QC Passed Inventory)
         $this->get('allmodules/inventory', 'AllmodulesController', 'productionInventory', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'view']]);
         $this->get('api/allmodules/inventory/stock-ledger', 'AllmodulesController', 'ajaxStockLedger', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'view']]);
+        $this->get('allmodules/inventory/stock-ledger-export', 'AllmodulesController', 'exportStockLedger', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'view']]);
         $this->get('allmodules/inventory/product-monthly-export', 'AllmodulesController', 'productMonthlyExport', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'view']]);
         $this->get('api/allmodules/inventory/product-monthly-data', 'AllmodulesController', 'ajaxProductMonthlyExportData', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'view']]);
         $this->post('allmodules/inventory/update-price', 'AllmodulesController', 'updateProductPrice', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'edit']]);
@@ -649,6 +650,8 @@ class Router {
         $this->get('export/quick-csv', 'ExportController', 'quickCsv', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
         $this->get('export/direct-bills-csv', 'ExportController', 'directBillsCsv', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
         $this->get('export/normal-bills-csv', 'ExportController', 'normalBillsCsv', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
+        $this->get('export/stock-ledger-csv', 'ExportController', 'stockLedgerCsv', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
+        $this->get('export/stock-ledger-print', 'ExportController', 'stockLedgerPrint', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
         $this->get('api/export/concern-summary', 'ExportController', 'ajaxConcernSummary', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
 
         // ==========================================

@@ -282,28 +282,31 @@ class ExportService
             );
         }
 
-        // Detailed warehouse stock ledger. StockService records increases as
-        // positive quantities and decreases as negative quantities.
+        // Overall detailed stock ledger (Warehouse, Production Unit & all locations).
+        // StockService records increases as positive quantities and decreases as negative quantities.
         if (in_array('stock_ledger', $selectedModules, true)) {
-            $warehouseFilter = '';
+            $ledgerFilter = '';
             $stockParams = [$startDateTime, $endDateTime];
             if ($warehouseIds) {
-                $warehouseFilter = ' AND st.location_id IN (' . implode(',', array_fill(0, count($warehouseIds), '?')) . ')';
+                $ledgerFilter .= " AND st.location_type = 'WAREHOUSE' AND st.location_id IN (" . implode(',', array_fill(0, count($warehouseIds), '?')) . ')';
                 $stockParams = array_merge($stockParams, $warehouseIds);
             }
             if ($hasConcerns) {
-                $warehouseFilter .= $cWhere('st.concern_id');
-                $stockParams = array_merge($stockParams, $concernIds);
+                $ledgerFilter .= " AND (st.concern_id IN ({$concernPlaceholders}) OR (st.concern_id IS NULL AND (w.concern_id IN ({$concernPlaceholders}) OR pu.concern_id IN ({$concernPlaceholders}))))";
+                $stockParams = array_merge($stockParams, $concernIds, $concernIds, $concernIds);
             }
             if ($hasStaff) {
-                $warehouseFilter .= $sWhere('st.user_id');
+                $ledgerFilter .= $sWhere('st.user_id');
                 $stockParams[] = $staffId;
             }
 
             $data['stock_ledger'] = Database::fetchAll(
                 "SELECT st.id AS transaction_id, st.created_at AS transaction_date,
-                        st.location_id AS warehouse_id, w.name AS warehouse_name, w.code AS warehouse_code,
-                        c.code AS concern_code, c.name AS concern_name,
+                        st.location_type, st.location_id AS warehouse_id,
+                        COALESCE(w.name, pu.name, CONCAT(st.location_type, ' #', st.location_id)) AS warehouse_name,
+                        COALESCE(w.code, pu.code, '') AS warehouse_code,
+                        COALESCE(c.code, wc.code, puc.code, '') AS concern_code,
+                        COALESCE(c.name, wc.name, puc.name, 'Main / Consolidated') AS concern_name,
                         st.stock_state, st.transaction_type, st.quantity AS movement_quantity,
                         CASE WHEN st.quantity > 0 THEN st.quantity ELSE 0 END AS stock_in,
                         CASE WHEN st.quantity < 0 THEN -st.quantity ELSE 0 END AS stock_out,
@@ -328,12 +331,14 @@ class ExportService
                  LEFT JOIN sizes sz ON sz.id = pv.size_id
                  LEFT JOIN colors col ON col.id = pv.color_id
                  LEFT JOIN designs d ON d.id = pv.design_id
-                 LEFT JOIN warehouses w ON w.id = st.location_id
+                 LEFT JOIN warehouses w ON st.location_type = 'WAREHOUSE' AND w.id = st.location_id
+                 LEFT JOIN production_units pu ON st.location_type = 'PRODUCTION_UNIT' AND pu.id = st.location_id
                  LEFT JOIN concerns c ON c.id = st.concern_id
+                 LEFT JOIN concerns wc ON wc.id = w.concern_id
+                 LEFT JOIN concerns puc ON puc.id = pu.concern_id
                  LEFT JOIN users u ON u.id = st.user_id
-                 WHERE st.location_type = 'WAREHOUSE'
-                   AND st.created_at >= ? AND st.created_at <= ?
-                   $warehouseFilter
+                 WHERE st.created_at >= ? AND st.created_at <= ?
+                   $ledgerFilter
                  ORDER BY st.created_at ASC, st.id ASC",
                 $stockParams
             );
@@ -1355,7 +1360,7 @@ class ExportService
         }
 
         if (array_key_exists('stock_ledger', $data)) {
-            fputcsv($out, ['=== DETAILED WAREHOUSE STOCK MOVEMENT LEDGER ===']);
+            fputcsv($out, ['=== DETAILED STOCK MOVEMENT LEDGER (OVERALL) ===']);
             fputcsv($out, ['Each month is a separate table. Positive movements are stock added; negative movements are stock removed. Balance is the recorded balance after each transaction.']);
 
             $monthlyLedger = [];
@@ -1365,14 +1370,14 @@ class ExportService
             }
 
             if (!$monthlyLedger) {
-                fputcsv($out, ['No warehouse stock movements found for the selected period and warehouses.']);
+                fputcsv($out, ['No stock movements found for the selected period and filters.']);
             }
 
             foreach ($monthlyLedger as $monthKey => $movements) {
                 fputcsv($out, []);
-                fputcsv($out, ['=== ' . date('F Y', strtotime($monthKey . '-01')) . ' — WAREHOUSE STOCK MOVEMENTS ===']);
+                fputcsv($out, ['=== ' . date('F Y', strtotime($monthKey . '-01')) . ' — OVERALL STOCK MOVEMENTS ===']);
                 fputcsv($out, [
-                    'Date & Time', 'Transaction ID', 'Warehouse', 'Stock State', 'Transaction Type',
+                    'Date & Time', 'Transaction ID', 'Location / Warehouse', 'Location Type', 'Stock State', 'Transaction Type',
                     'QR Code', 'QR Type', 'QR Series Start', 'QR Series End', 'Variant ID', 'Variant Code',
                     'Product', 'Material', 'Description', 'Category', 'Subcategory', 'Sub-Subcategory',
                     'Size', 'Color', 'Design / Pattern', 'Design Code', 'HSN', 'GST %', 'Weight',
@@ -1386,6 +1391,7 @@ class ExportService
                         $movement['transaction_date'],
                         (int)$movement['transaction_id'],
                         $movement['warehouse_name'] ?? '-',
+                        $movement['location_type'] ?? '-',
                         $movement['stock_state'],
                         $movement['transaction_type'],
                         $movement['qr_code'] ?? '-',

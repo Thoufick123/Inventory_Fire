@@ -238,11 +238,39 @@ $inventoryVariantCount = array_sum(array_map(
 <!-- Stock Ledger Table -->
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
             <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-journal-text me-2 text-primary"></i>Stock Movement Ledger (Additions &amp; Reductions)</h5>
             <span class="badge bg-light text-dark border rounded-pill px-3 py-1"><?= count($ledgerEntries ?? []) ?> Shown</span>
         </div>
-        <small class="text-muted">Latest 500 stock movements in active concern</small>
+        <?php
+            $tabLedgerExportParams = [
+                'tx_flow'     => $ledgerFlow ?? '',
+                'variant_id'  => (int)($ledgerVariantId ?? 0),
+                'tx_type'     => $ledgerType ?? '',
+                'category_id' => (int)($categoryFilter ?? 0),
+                'from_date'   => $ledgerFromDate ?? '',
+                'to_date'     => $ledgerToDate ?? '',
+                'search'      => $search ?? '',
+            ];
+            $tabLedgerExportQs = http_build_query(array_filter($tabLedgerExportParams, static fn($v) => $v !== '' && $v !== 0));
+            $tabLedgerExportBase = url('allmodules/inventory/stock-ledger-export');
+            $tabLedgerCsvUrl = $tabLedgerExportBase . '?format=CSV' . ($tabLedgerExportQs ? '&' . $tabLedgerExportQs : '');
+            $tabLedgerPrintUrl = $tabLedgerExportBase . '?format=PRINT' . ($tabLedgerExportQs ? '&' . $tabLedgerExportQs : '');
+        ?>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <small class="text-muted d-none d-md-inline">Latest 500 stock movements</small>
+            <a href="<?= e($tabLedgerCsvUrl) ?>" class="btn btn-sm btn-outline-success fw-semibold">
+                <i class="bi bi-file-earmark-excel me-1"></i>Export CSV
+            </a>
+            <a href="<?= e($tabLedgerPrintUrl) ?>" target="_blank" class="btn btn-sm btn-outline-primary fw-semibold">
+                <i class="bi bi-printer me-1"></i>Print / PDF
+            </a>
+            <?php if ((function_exists('isSuperAdmin') && isSuperAdmin()) || (function_exists('isAdmin') && isAdmin())): ?>
+                <a href="<?= e($tabLedgerCsvUrl . '&overall=1') ?>" class="btn btn-sm btn-outline-dark fw-semibold" title="Admin Overall Stock Ledger across all concerns">
+                    <i class="bi bi-globe me-1"></i>Overall CSV
+                </a>
+            <?php endif; ?>
+        </div>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
@@ -1973,11 +2001,27 @@ function confirmDeleteInventoryRow(btn, label) {
                     </div>
                 </div>
             </div>
-            <div class="modal-footer bg-white py-2 px-4 d-flex justify-content-between align-items-center">
-                <small class="text-muted">Showing latest 500 stock movements in active concern</small>
-                <button type="button" class="btn btn-secondary px-4 fw-semibold" data-bs-dismiss="modal" onclick="closeFloatingStockLedger()">
-                    <i class="bi bi-x-circle me-1"></i> Close
-                </button>
+            <div class="modal-footer bg-white py-2.5 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    <small class="text-muted" id="flLedgerScopeNote">Showing latest 500 stock movements in active concern</small>
+                    <?php if ((function_exists('isSuperAdmin') && isSuperAdmin()) || (function_exists('isAdmin') && isAdmin())): ?>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input cursor-pointer" type="checkbox" id="flLedgerOverall" onchange="loadFloatingStockLedger()">
+                            <label class="form-check-label small fw-semibold cursor-pointer text-dark" for="flLedgerOverall">Admin Overall (All Concerns)</label>
+                        </div>
+                    <?php endif; ?>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-success fw-semibold" onclick="exportFloatingStockLedger('CSV')">
+                        <i class="bi bi-file-earmark-excel-fill me-1"></i>Export CSV
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" onclick="exportFloatingStockLedger('PRINT')">
+                        <i class="bi bi-printer-fill me-1"></i>Print / Save PDF
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary px-3 fw-semibold" data-bs-dismiss="modal" onclick="closeFloatingStockLedger()">
+                        <i class="bi bi-x-circle me-1"></i>Close
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -2070,19 +2114,42 @@ function resetFloatingStockLedgerFilters() {
     loadFloatingStockLedger();
 }
 
-function loadFloatingStockLedger() {
-    const tbody = document.getElementById('flLedgerTableBody');
-    if (!tbody) return;
-    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div> Loading stock ledger...</td></tr>`;
-
-    const params = new URLSearchParams({
+function getFloatingStockLedgerFilterParams() {
+    const overallEl = document.getElementById('flLedgerOverall');
+    return new URLSearchParams({
         tx_flow: document.getElementById('flLedgerFlow')?.value || '',
         variant_id: document.getElementById('flLedgerVariant')?.value || '0',
         tx_type: document.getElementById('flLedgerType')?.value || '',
         from_date: document.getElementById('flLedgerFromDate')?.value || '',
         to_date: document.getElementById('flLedgerToDate')?.value || '',
-        search: (document.getElementById('flLedgerSearch')?.value || '').trim()
+        search: (document.getElementById('flLedgerSearch')?.value || '').trim(),
+        overall: (overallEl && overallEl.checked) ? '1' : '0'
     });
+}
+
+function exportFloatingStockLedger(format = 'CSV') {
+    const params = getFloatingStockLedgerFilterParams();
+    params.set('format', format === 'PRINT' ? 'PRINT' : 'CSV');
+    const url = `<?= url('allmodules/inventory/stock-ledger-export') ?>?${params.toString()}`;
+    if (format === 'PRINT') {
+        window.open(url, '_blank');
+    } else {
+        window.location.href = url;
+    }
+}
+
+function loadFloatingStockLedger() {
+    const tbody = document.getElementById('flLedgerTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div> Loading stock ledger...</td></tr>`;
+
+    const params = getFloatingStockLedgerFilterParams();
+    const scopeNote = document.getElementById('flLedgerScopeNote');
+    if (scopeNote) {
+        scopeNote.textContent = params.get('overall') === '1'
+            ? 'Showing latest 500 overall movements across ALL concerns (exports include all rows)'
+            : 'Showing latest 500 stock movements in active concern (exports include all rows)';
+    }
 
     fetch(`<?= url('api/allmodules/inventory/stock-ledger') ?>?${params.toString()}`)
         .then(r => r.json())

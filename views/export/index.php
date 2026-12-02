@@ -8,17 +8,13 @@
         </h2>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        <a href="<?= url('export/direct-bills-csv') ?>" class="btn btn-outline-warning text-dark btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" title="Export only Direct / Separated Sales Bills into a separate CSV file">
-            <i class="bi bi-box-arrow-up-right"></i>
-            <span>Direct Bills CSV</span>
-        </a>
-        <a href="<?= url('export/quick-csv') ?>" class="btn btn-outline-primary btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" title="Instantly download full CSV for current month">
-            <i class="bi bi-file-earmark-excel"></i>
-            <span>Current Month CSV</span>
-        </a>
-        <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitQuickPrint()">
-            <i class="bi bi-printer"></i>
-            <span>Print Current Month</span>
+        <button type="button" class="btn btn-outline-success btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitStockLedgerOnlyExport('CSV')" title="Export Stock Ledger only as CSV (uses selected period &amp; overall admin scope)">
+            <i class="bi bi-journal-arrow-down"></i>
+            <span>Stock Ledger CSV<?= (function_exists('isAdmin') && isAdmin()) ? ' (Overall)' : '' ?></span>
+        </button>
+        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitStockLedgerOnlyExport('PRINT')" title="Open printable PDF view for Stock Ledger only">
+            <i class="bi bi-journal-text"></i>
+            <span>Stock Ledger PDF<?= (function_exists('isAdmin') && isAdmin()) ? ' (Overall)' : '' ?></span>
         </button>
     </div>
 </div>
@@ -301,6 +297,9 @@
                             <input class="form-check-input cursor-pointer" type="checkbox" id="toggleOnlyWithData" onchange="applyExportModuleVisibility()">
                             <label class="form-check-label small fw-semibold cursor-pointer" for="toggleOnlyWithData">Only With Data</label>
                         </div>
+                        <button type="button" class="btn btn-sm btn-outline-success py-0.5 px-2.5 fw-semibold fs-7" onclick="selectStockLedgerOnly()" title="Select only Stock Ledger for export or live preview">
+                            <i class="bi bi-arrow-left-right me-1"></i>Stock Ledger Only
+                        </button>
                         <button type="button" class="btn btn-sm btn-outline-primary py-0.5 px-2.5 fw-semibold fs-7" onclick="selectEnabledConcernModules()" id="btnAutoConcernModules" title="Automatically check only modules authorized for the selected concern(s)">
                             <i class="bi bi-shield-check me-1"></i>Select Concern Modules
                         </button>
@@ -598,6 +597,59 @@ function submitQuickPrint() {
     setTimeout(() => {
         document.getElementById('format' + (oldFormat === 'CSV' ? 'Csv' : 'Print')).checked = true;
     }, 100);
+}
+
+function selectStockLedgerOnly() {
+    document.querySelectorAll('.module-checkbox').forEach(cb => {
+        cb.checked = (cb.value === 'stock_ledger');
+    });
+    markExportPreviewStale();
+    const modSection = document.getElementById('exportModulesSection');
+    if (modSection) {
+        modSection.classList.add('ring-highlight-modules');
+        setTimeout(() => modSection.classList.remove('ring-highlight-modules'), 1200);
+    }
+}
+
+function submitStockLedgerOnlyExport(format = 'CSV') {
+    const params = new URLSearchParams();
+    const isMonth = document.getElementById('periodTypeMonth')?.checked;
+    params.set('period_type', isMonth ? 'MONTH' : 'CUSTOM');
+    if (isMonth) {
+        params.set('selected_month', document.querySelector('select[name="selected_month"]')?.value || '');
+        params.set('selected_year', document.querySelector('select[name="selected_year"]')?.value || '');
+    } else {
+        params.set('date_from', document.querySelector('input[name="date_from"]')?.value || '');
+        params.set('date_to', document.querySelector('input[name="date_to"]')?.value || '');
+    }
+
+    const staffId = document.getElementById('exportStaffSelect')?.value || '0';
+    if (parseInt(staffId, 10) > 0) {
+        params.set('staff_id', staffId);
+    }
+
+    document.querySelectorAll('.warehouse-filter-checkbox:checked').forEach(cb => {
+        if (cb.value) params.append('warehouse_ids[]', cb.value);
+    });
+
+    const selectedConcerns = Array.from(document.querySelectorAll('.concern-filter-checkbox:checked'))
+        .map(cb => cb.value)
+        .filter(v => v && v !== '0');
+    if (selectedConcerns.length > 0) {
+        selectedConcerns.forEach(cid => params.append('concern_ids[]', cid));
+    } else {
+        params.set('overall', '1');
+    }
+
+    const targetBase = format === 'PRINT'
+        ? `<?= url('export/stock-ledger-print') ?>`
+        : `<?= url('export/stock-ledger-csv') ?>`;
+    const targetUrl = `${targetBase}?${params.toString()}`;
+    if (format === 'PRINT') {
+        window.open(targetUrl, '_blank');
+    } else {
+        window.location.href = targetUrl;
+    }
 }
 
 function handleConcernSelectionChange() {
