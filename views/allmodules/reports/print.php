@@ -128,7 +128,7 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                         <span class="badge badge-secondary" style="font-size: 10px;">All Concerns (Consolidated Enterprise)</span>
                     <?php endif; ?>
                     <?php if (!empty($selectedStaff['full_name'])): ?>
-                        <span class="badge badge-info" style="font-size: 10px; margin-left: 4px;">Staff Filter: <?= htmlspecialchars((string)$selectedStaff['full_name']) ?></span>
+                        <span class="badge badge-info" style="font-size: 10px; margin-left: 4px;">Staff Filter: <?= htmlspecialchars((string)$selectedStaff['full_name'] . (!empty($selectedStaff['emp_id']) ? ' [' . $selectedStaff['emp_id'] . ']' : '')) ?></span>
                     <?php endif; ?>
                 </div>
             </div>

@@ -363,7 +363,7 @@ $inventoryVariantCount = array_sum(array_map(
                                         <div class="small text-muted text-truncate" style="max-width: 240px;" title="<?= e($le['notes']) ?>"><?= e($le['notes']) ?></div>
                                     <?php endif; ?>
                                     <?php if (!empty($le['user_name'])): ?>
-                                        <div class="text-muted" style="font-size: 11px;"><i class="bi bi-person me-1"></i><?= e($le['user_name']) ?></div>
+                                        <div class="text-muted" style="font-size: 11px;"><i class="bi bi-person me-1"></i><?= e($le['user_name']) ?><?= !empty($le['user_emp_id']) ? ' [' . e($le['user_emp_id']) . ']' : '' ?></div>
                                     <?php endif; ?>
                                 </td>
                             </tr>
@@ -2257,7 +2257,7 @@ function loadFloatingStockLedger() {
                         <td class="pe-3">
                             ${refLabel ? `<div class="small">${refUrl ? `<a href="${refUrl}" class="fw-semibold text-primary text-decoration-none font-monospace">${flEscapeHtml(refLabel)}</a>` : `<span class="fw-semibold text-dark font-monospace">${flEscapeHtml(refLabel)}</span>`}</div>` : ''}
                             ${le.notes ? `<div class="small text-muted text-truncate" style="max-width: 220px;" title="${flEscapeHtml(le.notes)}">${flEscapeHtml(le.notes)}</div>` : ''}
-                            ${le.user_name ? `<div class="text-muted" style="font-size: 11px;"><i class="bi bi-person me-1"></i>${flEscapeHtml(le.user_name)}</div>` : ''}
+                            ${le.user_name ? `<div class="text-muted" style="font-size: 11px;"><i class="bi bi-person me-1"></i>${flEscapeHtml(le.user_name)}${le.user_emp_id ? ` [${flEscapeHtml(le.user_emp_id)}]` : ''}</div>` : ''}
                         </td>
                     </tr>
                 `;

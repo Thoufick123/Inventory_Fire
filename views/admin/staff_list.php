@@ -100,7 +100,7 @@ if (empty($currentDept)) $currentDept = 'all';
                 <div class="col-12 col-lg-3 col-md-4">
                     <div class="input-group">
                         <span class="input-group-text bg-white text-muted border-end-0"><i class="bi bi-search"></i></span>
-                        <input type="text" name="search" id="searchInput" class="form-control border-start-0 ps-0" placeholder="Search by name, username, or email..." value="<?= e($filters['search'] ?? '') ?>" autocomplete="off">
+                        <input type="text" name="search" id="searchInput" class="form-control border-start-0 ps-0" placeholder="Search by name, employee ID, username, or email..." value="<?= e($filters['search'] ?? '') ?>" autocomplete="off">
                     </div>
                 </div>
 
@@ -216,7 +216,12 @@ if (empty($currentDept)) $currentDept = 'all';
                                                 <?= strtoupper(substr($s['full_name'] ?? $s['username'], 0, 2)) ?>
                                             </div>
                                             <div>
-                                                <div class="fw-bold text-dark"><?= e($s['full_name']) ?></div>
+                                                <div class="fw-bold text-dark d-flex align-items-center gap-2 flex-wrap">
+                                                    <span><?= e($s['full_name']) ?></span>
+                                                    <?php if (!empty($s['emp_id'])): ?>
+                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace" style="font-size: 0.72rem;"><?= e($s['emp_id']) ?></span>
+                                                    <?php endif; ?>
+                                                </div>
                                                 <div class="text-muted small">@<?= e($s['username']) ?> &bull; <?= e($s['email'] ?: 'No email') ?></div>
                                             </div>
                                         </div>

@@ -1505,7 +1505,7 @@ class AllmodulesBillingController
             $productionUnits[] = $savedUnit;
         }
 
-        $staffUsers = Database::fetchAll("SELECT id, full_name, username, phone, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC");
+        $staffUsers = Database::fetchAll("SELECT id, full_name, username, emp_id, phone, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC");
         $targetConcerns = Database::fetchAll("SELECT id, name, legal_name, code, address, phone, email, gst_number FROM concerns WHERE is_active = 1 ORDER BY name ASC");
         $availablePackingBatches = [];
 

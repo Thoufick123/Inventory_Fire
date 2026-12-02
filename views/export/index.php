@@ -238,14 +238,14 @@
                 </div>
             </div>
 
-            <!-- 1d. Staff / User Filter -->
+            <!-- 1d. Staff / User & Employee ID Filter -->
             <div class="mb-4 pb-3 border-bottom">
                 <label class="form-label fw-bold text-dark mb-2 fs-6">
                     <i class="bi bi-person-badge me-1 text-primary"></i>
-                    Filter by Staff / User
+                    Filter by Staff / Employee ID
                 </label>
                 <div class="row g-2 align-items-center">
-                    <div class="col-md-6">
+                    <div class="col-md-5">
                         <input type="hidden" name="staff_id" id="exportStaffSelect" value="0">
                         <div class="dropdown staff-searchable-dropdown position-relative" id="mainStaffDropdown">
                             <button type="button" class="form-select text-start d-flex align-items-center justify-content-between fw-semibold" onclick="toggleStaffDropdown('mainStaffDropdown', event)" aria-expanded="false">
@@ -254,32 +254,47 @@
                             <div class="dropdown-menu staff-dd-menu shadow-lg p-2 w-100" style="position: absolute; top: 100%; left: 0; z-index: 2500; margin-top: 2px;">
                                 <div class="input-group input-group-sm mb-2">
                                     <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                                    <input type="text" class="form-control border-start-0 staff-dd-search" placeholder="Search staff name, username or role..." autocomplete="off" oninput="filterStaffDropdownOptions('mainStaffDropdown', this.value)">
+                                    <input type="text" class="form-control border-start-0 staff-dd-search" placeholder="Search staff name, employee ID, username or role..." autocomplete="off" oninput="filterStaffDropdownOptions('mainStaffDropdown', this.value)">
                                 </div>
                                 <div class="staff-dd-options list-group list-group-flush" style="max-height: 220px; overflow-y: auto;">
-                                    <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small fw-semibold staff-dd-opt active" data-id="0" data-label="All Staff / Users (No Staff Filter)" data-search="all staff users" onclick="selectStaffOption('main', 0, 'All Staff / Users (No Staff Filter)')">
+                                    <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small fw-semibold staff-dd-opt active" data-id="0" data-emp-id="" data-label="All Staff / Users (No Staff Filter)" data-search="all staff users" onclick="selectStaffOption('main', 0, 'All Staff / Users (No Staff Filter)')">
                                         All Staff / Users (No Staff Filter)
                                     </button>
                                     <?php foreach (($staffUsers ?? []) as $su):
                                         $suName = $su['full_name'] ?: $su['username'];
+                                        $suEmpId = trim((string)($su['emp_id'] ?? ''));
                                         $suRole = !empty($su['staff_role']) ? $su['staff_role'] : ($su['department'] ?? '');
-                                        $suDisplay = $suName . ($suRole !== '' ? ' · ' . $suRole : '');
-                                        $suSearch = strtolower($suName . ' ' . ($su['username'] ?? '') . ' ' . $suRole);
+                                        $suDisplay = $suName . ($suEmpId !== '' ? ' [' . $suEmpId . ']' : '') . ($suRole !== '' ? ' · ' . $suRole : '');
+                                        $suSearch = strtolower($suName . ' ' . $suEmpId . ' ' . ($su['username'] ?? '') . ' ' . $suRole);
                                     ?>
-                                        <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small staff-dd-opt d-flex align-items-center justify-content-between gap-2" data-id="<?= (int)$su['id'] ?>" data-label="<?= e($suDisplay) ?>" data-search="<?= e($suSearch) ?>" onclick='selectStaffOption("main", <?= (int)$su['id'] ?>, <?= json_encode($suDisplay, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                        <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small staff-dd-opt d-flex align-items-center justify-content-between gap-2" data-id="<?= (int)$su['id'] ?>" data-emp-id="<?= e(strtoupper($suEmpId)) ?>" data-label="<?= e($suDisplay) ?>" data-search="<?= e($suSearch) ?>" onclick='selectStaffOption("main", <?= (int)$su['id'] ?>, <?= json_encode($suDisplay, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                             <span class="fw-semibold text-truncate"><?= e($suName) ?></span>
-                                            <?php if ($suRole !== ''): ?>
-                                                <span class="badge bg-light text-secondary border" style="font-size: 10px;"><?= e($suRole) ?></span>
-                                            <?php endif; ?>
+                                            <span class="d-inline-flex align-items-center gap-1 flex-shrink-0">
+                                                <?php if ($suEmpId !== ''): ?>
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace" style="font-size: 10px;"><?= e($suEmpId) ?></span>
+                                                <?php endif; ?>
+                                                <?php if ($suRole !== ''): ?>
+                                                    <span class="badge bg-light text-secondary border" style="font-size: 10px;"><?= e($suRole) ?></span>
+                                                <?php endif; ?>
+                                            </span>
                                         </button>
                                     <?php endforeach; ?>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-3">
+                        <div class="input-group">
+                            <span class="input-group-text bg-light text-primary fw-semibold" title="Filter directly by Employee ID"><i class="bi bi-hash"></i></span>
+                            <input type="text" name="emp_id" id="exportEmpIdQuickInput" class="form-control text-uppercase font-monospace" placeholder="Emp ID (e.g. EMP0001)" autocomplete="off" oninput="applyEmpIdQuickFilter(this.value)">
+                            <button type="button" class="btn btn-outline-secondary" title="Clear Employee ID filter" onclick="applyEmpIdQuickFilter('', true)">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
                         <div class="small text-muted">
-                            <i class="bi bi-info-circle me-1 text-primary"></i>Restricts exported bills, stock movements, QC, cutting, stitching, outward, expenses, coupons &amp; cash entries to the chosen staff member.
+                            <i class="bi bi-info-circle me-1 text-primary"></i>Select a staff member or type an Employee ID to filter bills, stock movements, QC, cutting, stitching, outward, expenses, coupons &amp; cash entries.
                         </div>
                     </div>
                 </div>
@@ -456,7 +471,7 @@
                     <div class="row g-2 align-items-end">
                         <div class="col-lg-4 col-md-5">
                             <label class="form-label small fw-bold text-dark mb-1">
-                                <i class="bi bi-person-badge me-1 text-primary"></i>Filter by Staff / User
+                                <i class="bi bi-person-badge me-1 text-primary"></i>Filter by Staff / Employee ID
                             </label>
                             <input type="hidden" id="previewStaffSelect" value="0">
                             <div class="dropdown staff-searchable-dropdown position-relative" id="previewStaffDropdown">
@@ -466,23 +481,29 @@
                                 <div class="dropdown-menu staff-dd-menu shadow-lg p-2 w-100" style="position: absolute; top: 100%; left: 0; z-index: 2500; margin-top: 2px;">
                                     <div class="input-group input-group-sm mb-2">
                                         <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                                        <input type="text" class="form-control border-start-0 staff-dd-search" id="previewStaffSearchInput" placeholder="Search staff name or role..." autocomplete="off" oninput="filterStaffDropdownOptions('previewStaffDropdown', this.value)">
+                                        <input type="text" class="form-control border-start-0 staff-dd-search" id="previewStaffSearchInput" placeholder="Search name, emp ID, username or role..." autocomplete="off" oninput="filterStaffDropdownOptions('previewStaffDropdown', this.value)">
                                     </div>
                                     <div class="staff-dd-options list-group list-group-flush" style="max-height: 220px; overflow-y: auto;">
-                                        <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small fw-semibold staff-dd-opt active" data-id="0" data-label="All Staff / Users" data-search="all staff users" onclick="selectStaffOption('preview', 0, 'All Staff / Users')">
+                                        <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small fw-semibold staff-dd-opt active" data-id="0" data-emp-id="" data-label="All Staff / Users" data-search="all staff users" onclick="selectStaffOption('preview', 0, 'All Staff / Users')">
                                             All Staff / Users
                                         </button>
                                         <?php foreach (($staffUsers ?? []) as $su):
                                             $suName = $su['full_name'] ?: $su['username'];
+                                            $suEmpId = trim((string)($su['emp_id'] ?? ''));
                                             $suRole = !empty($su['staff_role']) ? $su['staff_role'] : ($su['department'] ?? '');
-                                            $suDisplay = $suName . ($suRole !== '' ? ' · ' . $suRole : '');
-                                            $suSearch = strtolower($suName . ' ' . ($su['username'] ?? '') . ' ' . $suRole);
+                                            $suDisplay = $suName . ($suEmpId !== '' ? ' [' . $suEmpId . ']' : '') . ($suRole !== '' ? ' · ' . $suRole : '');
+                                            $suSearch = strtolower($suName . ' ' . $suEmpId . ' ' . ($su['username'] ?? '') . ' ' . $suRole);
                                         ?>
-                                            <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small staff-dd-opt d-flex align-items-center justify-content-between gap-2" data-id="<?= (int)$su['id'] ?>" data-label="<?= e($suDisplay) ?>" data-search="<?= e($suSearch) ?>" onclick='selectStaffOption("preview", <?= (int)$su['id'] ?>, <?= json_encode($suDisplay, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                            <button type="button" class="list-group-item list-group-item-action py-1.5 px-2 small staff-dd-opt d-flex align-items-center justify-content-between gap-2" data-id="<?= (int)$su['id'] ?>" data-emp-id="<?= e(strtoupper($suEmpId)) ?>" data-label="<?= e($suDisplay) ?>" data-search="<?= e($suSearch) ?>" onclick='selectStaffOption("preview", <?= (int)$su['id'] ?>, <?= json_encode($suDisplay, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                 <span class="fw-semibold text-truncate"><?= e($suName) ?></span>
-                                                <?php if ($suRole !== ''): ?>
-                                                    <span class="badge bg-light text-secondary border" style="font-size: 10px;"><?= e($suRole) ?></span>
-                                                <?php endif; ?>
+                                                <span class="d-inline-flex align-items-center gap-1 flex-shrink-0">
+                                                    <?php if ($suEmpId !== ''): ?>
+                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace" style="font-size: 10px;"><?= e($suEmpId) ?></span>
+                                                    <?php endif; ?>
+                                                    <?php if ($suRole !== ''): ?>
+                                                        <span class="badge bg-light text-secondary border" style="font-size: 10px;"><?= e($suRole) ?></span>
+                                                    <?php endif; ?>
+                                                </span>
                                             </button>
                                         <?php endforeach; ?>
                                     </div>
@@ -865,6 +886,10 @@ function buildExportPrintParams(includePreviewFlag) {
     if (parseInt(staffVal, 10) > 0) {
         params.set('staff_id', staffVal);
     }
+    const empIdVal = (document.getElementById('exportEmpIdQuickInput')?.value || '').trim();
+    if (empIdVal !== '') {
+        params.set('emp_id', empIdVal);
+    }
 
     const checkedModules = Array.from(document.querySelectorAll('.export-mod-cb:checked'));
     checkedModules.forEach(cb => {
@@ -936,20 +961,54 @@ function setStaffDropdownUi(target, staffId, explicitLabel) {
     const inputEl = document.getElementById(isMain ? 'exportStaffSelect' : 'previewStaffSelect');
     const wrapEl = document.getElementById(isMain ? 'mainStaffDropdown' : 'previewStaffDropdown');
     const labelEl = document.getElementById(isMain ? 'mainStaffDropdownLabel' : 'previewStaffDropdownLabel');
+    const empInputEl = document.getElementById('exportEmpIdQuickInput');
     const sVal = String(staffId || '0');
     if (inputEl) inputEl.value = sVal;
 
     let resolvedLabel = explicitLabel || (isMain ? 'All Staff / Users (No Staff Filter)' : 'All Staff / Users');
+    let resolvedEmpId = '';
     if (wrapEl) {
         wrapEl.querySelectorAll('.staff-dd-opt').forEach(btn => {
             const match = String(btn.dataset.id || '0') === sVal;
             btn.classList.toggle('active', match);
-            if (match && !explicitLabel && btn.dataset.label) {
-                resolvedLabel = btn.dataset.label;
+            if (match) {
+                resolvedEmpId = String(btn.dataset.empId || '');
+                if (!explicitLabel && btn.dataset.label) {
+                    resolvedLabel = btn.dataset.label;
+                }
             }
         });
     }
     if (labelEl) labelEl.textContent = resolvedLabel;
+    if (isMain && empInputEl && document.activeElement !== empInputEl) {
+        empInputEl.value = parseInt(sVal, 10) > 0 ? resolvedEmpId : '';
+    }
+}
+
+function applyEmpIdQuickFilter(rawEmpId, clearField = false) {
+    const empInputEl = document.getElementById('exportEmpIdQuickInput');
+    const norm = String(rawEmpId || '').trim().toUpperCase();
+    if (clearField && empInputEl) {
+        empInputEl.value = '';
+    }
+    if (norm === '') {
+        setStaffDropdownUi('main', '0', 'All Staff / Users (No Staff Filter)');
+        setStaffDropdownUi('preview', '0', 'All Staff / Users');
+        markExportPreviewStale();
+        return;
+    }
+    const opts = Array.from(document.querySelectorAll('#mainStaffDropdown .staff-dd-opt[data-emp-id]'));
+    const exactMatch = opts.find(btn => String(btn.dataset.empId || '').toUpperCase() === norm && String(btn.dataset.id || '0') !== '0');
+    if (exactMatch) {
+        const sid = exactMatch.dataset.id || '0';
+        const lbl = exactMatch.dataset.label || '';
+        setStaffDropdownUi('main', sid, lbl);
+        setStaffDropdownUi('preview', sid, lbl);
+    } else {
+        setStaffDropdownUi('main', '0', 'All Staff / Users (No Staff Filter)');
+        setStaffDropdownUi('preview', '0', 'All Staff / Users');
+    }
+    markExportPreviewStale();
 }
 
 function selectStaffOption(source, staffId, displayLabel) {

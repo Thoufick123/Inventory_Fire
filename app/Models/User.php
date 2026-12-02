@@ -36,6 +36,11 @@ class User {
             if (!$empCol) {
                 Database::execute("ALTER TABLE users ADD COLUMN emp_id VARCHAR(50) NULL AFTER username");
             }
+            try {
+                if (!Database::fetchOne("SHOW INDEX FROM users WHERE Key_name = 'idx_users_emp_id'")) {
+                    Database::execute("ALTER TABLE users ADD INDEX idx_users_emp_id (emp_id)");
+                }
+            } catch (Throwable $idxEx) {}
             $chanCol = Database::fetchOne("SHOW COLUMNS FROM users LIKE 'channel_id'");
             if (!$chanCol) {
                 Database::execute("ALTER TABLE users ADD COLUMN channel_id INT UNSIGNED NULL AFTER shop_id");
@@ -153,10 +158,11 @@ class User {
     }
 
     /**
-     * Find user by username or email.
+     * Find user by username, email, or employee ID.
      */
     public static function findByUsername(string $username): ?array {
         self::ensureSchema();
+        $clean = trim($username);
         return Database::fetchOne(
             "SELECT u.*, r.name as role_name, r.slug as role_slug,
                     pu.name as production_unit_name, w.name as warehouse_name, s.name as shop_name,
@@ -167,9 +173,35 @@ class User {
              LEFT JOIN warehouses w ON u.warehouse_id = w.id
              LEFT JOIN shops s ON u.shop_id = s.id
              LEFT JOIN sales_channels sc ON u.channel_id = sc.id
-             WHERE u.username = ? OR u.email = ?",
-            [$username, $username]
+             WHERE u.username = ?
+                OR u.email = ?
+                OR (u.emp_id IS NOT NULL AND u.emp_id != '' AND LOWER(TRIM(u.emp_id)) = LOWER(?))",
+            [$clean, $clean, $clean]
         );
+    }
+
+    /**
+     * Generate the next collision-safe Employee ID (e.g., EMP0001).
+     */
+    public static function generateNextEmpId(): string {
+        self::ensureSchema();
+        $rows = Database::fetchAll("SELECT emp_id FROM users WHERE emp_id IS NOT NULL AND emp_id != ''") ?: [];
+        $maxNum = 0;
+        foreach ($rows as $r) {
+            if (preg_match('/^EMP[-_]?(\d+)$/i', trim((string)$r['emp_id']), $m)) {
+                $val = (int)$m[1];
+                if ($val > $maxNum) $maxNum = $val;
+            }
+        }
+        $maxId = (int)(Database::fetchOne("SELECT COALESCE(MAX(id), 0) AS m FROM users")['m'] ?? 0);
+        $next = max($maxNum, $maxId) + 1;
+        do {
+            $candidate = 'EMP' . str_pad((string)$next, 4, '0', STR_PAD_LEFT);
+            if (!Database::fetchOne("SELECT id FROM users WHERE emp_id = ? LIMIT 1", [$candidate])) {
+                return $candidate;
+            }
+            $next++;
+        } while (true);
     }
 
     /**
@@ -257,10 +289,14 @@ class User {
             $sql .= " AND u.is_active = ?";
             $params[] = $filters['is_active'];
         }
+        if (!empty($filters['emp_id'])) {
+            $sql .= " AND LOWER(TRIM(COALESCE(u.emp_id, ''))) = LOWER(TRIM(?))";
+            $params[] = trim((string)$filters['emp_id']);
+        }
         if (!empty($filters['search'])) {
-            $sql .= " AND (u.full_name LIKE ? OR u.username LIKE ? OR u.email LIKE ?)";
+            $sql .= " AND (u.full_name LIKE ? OR u.username LIKE ? OR u.email LIKE ? OR u.emp_id LIKE ?)";
             $search = '%' . $filters['search'] . '%';
-            $params = array_merge($params, [$search, $search, $search]);
+            $params = array_merge($params, [$search, $search, $search, $search]);
         }
 
         $sql .= " ORDER BY u.created_at DESC";
@@ -274,6 +310,7 @@ class User {
         self::ensureSchema();
         $phone = !empty(trim((string)($data['phone'] ?? ''))) ? trim((string)$data['phone']) : null;
         $email = !empty(trim((string)($data['email'] ?? ''))) ? trim((string)$data['email']) : null;
+        $empId = !empty(trim((string)($data['emp_id'] ?? ''))) ? strtoupper(trim((string)$data['emp_id'])) : null;
         $dept = !empty($data['department']) ? strtoupper($data['department']) : 'GENERAL';
         
         $rawChannel = $data['channel_id'] ?? ($data['whatsapp_channel_id'] ?? ($data['website_channel_id'] ?? null));
@@ -285,10 +322,11 @@ class User {
         $defaultConcernId = !empty($data['default_concern_id']) ? (int)$data['default_concern_id'] : null;
 
         Database::execute(
-            "INSERT INTO users (username, email, password_hash, full_name, phone, role_id, department, staff_role, production_unit_id, warehouse_id, shop_id, channel_id, default_concern_id, reports_access, is_active, created_at, updated_at) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW())",
+            "INSERT INTO users (username, emp_id, email, password_hash, full_name, phone, role_id, department, staff_role, production_unit_id, warehouse_id, shop_id, channel_id, default_concern_id, reports_access, is_active, created_at, updated_at) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW())",
             [
                 $data['username'],
+                $empId,
                 $email,
                 password_hash($data['password'], PASSWORD_DEFAULT),
                 $data['full_name'],
@@ -360,11 +398,15 @@ class User {
         $fields = [];
         $params = [];
 
-        foreach (['full_name', 'email', 'phone', 'role_id', 'department', 'staff_role', 'production_unit_id', 'warehouse_id', 'shop_id', 'channel_id', 'reports_access', 'is_active', 'default_concern_id'] as $field) {
+        foreach (['full_name', 'emp_id', 'email', 'phone', 'role_id', 'department', 'staff_role', 'production_unit_id', 'warehouse_id', 'shop_id', 'channel_id', 'reports_access', 'is_active', 'default_concern_id'] as $field) {
             if (array_key_exists($field, $data)) {
                 $fields[] = "$field = ?";
                 $val = $data[$field];
                 if ($field === 'department' && !empty($val)) $val = strtoupper($val);
+                if ($field === 'emp_id') {
+                    $trimmedEmp = trim((string)$val);
+                    $val = $trimmedEmp !== '' ? strtoupper($trimmedEmp) : null;
+                }
                 if (in_array($field, ['email', 'phone']) && empty(trim((string)$val))) $val = null;
                 if (in_array($field, ['production_unit_id', 'warehouse_id', 'shop_id', 'channel_id', 'default_concern_id']) && empty($val)) $val = null;
                 $params[] = $val;

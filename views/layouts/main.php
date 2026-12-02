@@ -486,10 +486,20 @@ if (!empty($authUser['production_unit_name'])) {
                             <div class="user-avatar bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 28px; height: 28px; font-size: 13px; font-weight: 600;">
                                 <?= strtoupper(substr($authUser['full_name'] ?? $authUser['username'] ?? 'A', 0, 1)) ?>
                             </div>
-                            <span class="d-none d-md-inline fw-semibold text-dark small"><?= e($authUser['full_name'] ?? $authUser['username'] ?? 'Admin') ?></span>
+                            <span class="d-none d-md-inline fw-semibold text-dark small">
+                                <?= e($authUser['full_name'] ?? $authUser['username'] ?? 'Admin') ?>
+                                <?php if (!empty($authUser['emp_id'])): ?>
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace ms-1" style="font-size: 0.68rem;"><?= e($authUser['emp_id']) ?></span>
+                                <?php endif; ?>
+                            </span>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow border py-1.5 mt-1">
-                            <li><h6 class="dropdown-header text-uppercase small fw-bold text-muted"><?= e($userRoleName) ?></h6></li>
+                            <li>
+                                <h6 class="dropdown-header text-uppercase small fw-bold text-muted mb-0"><?= e($userRoleName) ?></h6>
+                                <?php if (!empty($authUser['emp_id'])): ?>
+                                    <div class="px-3 pb-1 small text-muted font-monospace">Emp ID: <strong class="text-dark"><?= e($authUser['emp_id']) ?></strong></div>
+                                <?php endif; ?>
+                            </li>
                             <li><a class="dropdown-item py-1.5" href="<?= url('admin/change-password') ?>"><i class="bi bi-key me-2 text-primary"></i>Change Password</a></li>
                             <li><hr class="dropdown-divider my-1"></li>
                             <li><a class="dropdown-item py-1.5 text-danger" href="<?= url('logout') ?>"><i class="bi bi-box-arrow-right me-2"></i>Sign Out</a></li>

@@ -37,15 +37,19 @@ $concernBrand = function_exists('getConcernBranding')
 $activeLogo = !empty($concernBrand['logo_url']) ? $concernBrand['logo_url'] : (!empty($prodUnit['logo_url']) ? $prodUnit['logo_url'] : '');
 $defaultStaffId = (int)($bill['staff_id'] ?? $currentUserId ?? (Auth::user()['id'] ?? 0));
 $defaultStaffName = (string)($bill['staff_name'] ?? (Auth::user()['full_name'] ?? ''));
+$defaultStaffEmpId = (string)(Auth::user()['emp_id'] ?? '');
 $defaultStaffRole = '';
 foreach ($staffUsers ?? [] as $st) {
     if ((int)$st['id'] === $defaultStaffId) {
         $defaultStaffName = (string)($st['full_name'] ?? $defaultStaffName);
+        $defaultStaffEmpId = (string)($st['emp_id'] ?? $defaultStaffEmpId);
         $defaultStaffRole = (string)($st['staff_role'] ?: $st['department'] ?: $st['username'] ?? '');
         break;
     }
 }
-$defaultStaffDisplay = $defaultStaffName . ($defaultStaffRole !== '' ? ' (' . $defaultStaffRole . ')' : '');
+$defaultStaffDisplay = $defaultStaffName
+    . ($defaultStaffEmpId !== '' ? ' [' . $defaultStaffEmpId . ']' : '')
+    . ($defaultStaffRole !== '' ? ' (' . $defaultStaffRole . ')' : '');
 ?>
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>

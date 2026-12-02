@@ -98,6 +98,9 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                                 <?php endif; ?>
                             </div>
                             <div class="text-muted small mt-1 d-flex flex-wrap align-items-center gap-3">
+                                <?php if (!empty($selectedStaff['emp_id'])): ?>
+                                    <span><i class="bi bi-person-badge me-1 text-primary"></i>Employee ID: <strong class="text-dark font-monospace"><?= e($selectedStaff['emp_id']) ?></strong></span>
+                                <?php endif; ?>
                                 <span><i class="bi bi-person me-1"></i>Username: <strong>@<?= e($selectedStaff['username']) ?></strong></span>
                                 <?php if (!empty($selectedStaff['email'])): ?>
                                     <span><i class="bi bi-envelope me-1"></i><?= e($selectedStaff['email']) ?></span>
@@ -371,8 +374,11 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                                                     <?= $initial ?>
                                                 </div>
                                                 <div>
-                                                    <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                                                    <div class="fw-bold text-dark d-flex align-items-center gap-2 flex-wrap">
                                                         <span><?= e($sp['full_name']) ?></span>
+                                                        <?php if (!empty($sp['emp_id'])): ?>
+                                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace" style="font-size: 9px;"><?= e($sp['emp_id']) ?></span>
+                                                        <?php endif; ?>
                                                         <?php if ($sp['is_active']): ?>
                                                             <span class="badge bg-success-subtle text-success rounded-pill" style="font-size: 9px;">Active</span>
                                                         <?php else: ?>
@@ -475,7 +481,7 @@ $viewMode = $_GET['view'] ?? ($selectedUserId ? 'detail' : 'profiles');
                                 <option value="">All Staff Profiles</option>
                                 <?php foreach ($staffProfiles as $usr): ?>
                                     <option value="<?= $usr['id'] ?>" <?= ($filters['user_id'] ?? '') == $usr['id'] ? 'selected' : '' ?>>
-                                        <?= e($usr['full_name']) ?> (@<?= e($usr['username']) ?>) — <?= $usr['log_count'] ?> changes
+                                        <?= e($usr['full_name']) ?><?= !empty($usr['emp_id']) ? ' [' . e($usr['emp_id']) . ']' : '' ?> (@<?= e($usr['username']) ?>) — <?= $usr['log_count'] ?> changes
                                     </option>
                                 <?php endforeach; ?>
                             </select>

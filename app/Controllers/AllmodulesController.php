@@ -20692,7 +20692,7 @@ class AllmodulesController {
         try {
             if ($cid) {
                 $staffUsers = Database::fetchAll(
-                    "SELECT DISTINCT u.id, u.full_name, u.username, u.department, u.staff_role
+                    "SELECT DISTINCT u.id, u.full_name, u.username, u.emp_id, u.department, u.staff_role
                      FROM users u
                      LEFT JOIN user_concerns uc ON uc.user_id = u.id
                      WHERE u.is_active = 1 AND (uc.concern_id = ? OR u.concern_id = ? OR u.role_id = 1)
@@ -20700,10 +20700,10 @@ class AllmodulesController {
                     [(int)$cid, (int)$cid]
                 );
             } else {
-                $staffUsers = Database::fetchAll("SELECT id, full_name, username, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC");
+                $staffUsers = Database::fetchAll("SELECT id, full_name, username, emp_id, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC");
             }
         } catch (\Throwable $e) {
-            $staffUsers = Database::fetchAll("SELECT id, full_name, username, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC");
+            $staffUsers = Database::fetchAll("SELECT id, full_name, username, emp_id, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC");
         }
 
         Response::view('allmodules.outward.index', [
@@ -24351,11 +24351,12 @@ class AllmodulesController {
                     OR st.reference_type LIKE ?
                     OR st.notes LIKE ?
                     OR u.full_name LIKE ?
+                    OR u.emp_id LIKE ?
                     OR w.name LIKE ?
                     OR pu.name LIKE ?
                 )";
                 $lsp = '%' . $search . '%';
-                $ledgerFilterParams = array_merge($ledgerFilterParams, [$lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp]);
+                $ledgerFilterParams = array_merge($ledgerFilterParams, [$lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp, $lsp]);
             }
 
             $sumRow = Database::fetchOne(
@@ -24398,7 +24399,8 @@ class AllmodulesController {
                         COALESCE(col.name, 'STD') AS color_name,
                         COALESCE(w.name, pu.name, st.location_type) AS location_name,
                         COALESCE(w.code, pu.code, '') AS location_code,
-                        u.full_name AS user_name
+                        u.full_name AS user_name,
+                        u.emp_id AS user_emp_id
                  FROM stock_transactions st
                  JOIN product_variants pv ON pv.id = st.variant_id
                  JOIN products p ON p.id = pv.product_id

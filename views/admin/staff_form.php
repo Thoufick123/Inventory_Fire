@@ -108,6 +108,34 @@ foreach ($hierarchicalModules as $m) {
                                 </div>
                             </div>
 
+                            <!-- Employee ID -->
+                            <div class="col-12 col-md-6">
+                                <label for="emp_id" class="form-label fw-semibold">
+                                    Employee ID
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1" style="font-size: 0.7rem;">Login & Export Filter</span>
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-person-badge text-primary"></i></span>
+                                    <input type="text"
+                                           id="emp_id"
+                                           name="emp_id"
+                                           class="form-control text-uppercase font-monospace fw-semibold"
+                                           placeholder="e.g. EMP0001"
+                                           maxlength="50"
+                                           autocomplete="off"
+                                           value="<?= e($staff['emp_id'] ?? (!$isEdit ? ($suggestedEmpId ?? '') : '')) ?>">
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            title="Fill next available Employee ID"
+                                            onclick="var inp = document.getElementById('emp_id'); if (inp) { inp.value = <?= json_encode((string)($suggestedEmpId ?? '')) ?>; inp.focus(); }">
+                                        <i class="bi bi-magic me-1"></i>Auto
+                                    </button>
+                                </div>
+                                <div class="form-text text-muted small">
+                                    Unique code across staff. Users can sign in with Username, Email, or Employee ID, and filter exports by it.
+                                </div>
+                            </div>
+
                             <!-- Phone -->
                             <div class="col-12 col-md-6">
                                 <div class="d-flex justify-content-between align-items-center mb-1">

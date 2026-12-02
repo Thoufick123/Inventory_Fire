@@ -321,7 +321,10 @@ class ExportService
                         subsub.name AS sub_subcategory_name,
                         sz.name AS size_name, col.name AS color_name,
                         d.name AS design_name, d.code AS design_code,
-                        u.full_name AS performed_by
+                        CASE
+                            WHEN u.emp_id IS NOT NULL AND TRIM(u.emp_id) <> '' THEN CONCAT(u.full_name, ' [', u.emp_id, ']')
+                            ELSE u.full_name
+                        END AS performed_by
                  FROM stock_transactions st
                  INNER JOIN product_variants pv ON pv.id = st.variant_id
                  LEFT JOIN products p ON p.id = pv.product_id
@@ -1126,7 +1129,10 @@ class ExportService
         // 1. Facility Header
         fputcsv($out, [$facilityName . ' — COMPREHENSIVE DATA EXPORT REPORT']);
         if (!empty($selectedStaff['full_name'])) {
-            fputcsv($out, ['Staff Filter:', $selectedStaff['full_name'] . (!empty($selectedStaff['username']) ? ' (@' . $selectedStaff['username'] . ')' : '')]);
+            $staffLabel = $selectedStaff['full_name']
+                . (!empty($selectedStaff['emp_id']) ? ' [' . $selectedStaff['emp_id'] . ']' : '')
+                . (!empty($selectedStaff['username']) ? ' (@' . $selectedStaff['username'] . ')' : '');
+            fputcsv($out, ['Staff Filter:', $staffLabel]);
         }
         if (!empty($facility['address'])) {
             fputcsv($out, ['Facility Address:', str_replace(["\r\n", "\n", "\r"], ' ', (string)$facility['address'])]);

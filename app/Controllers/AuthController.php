@@ -34,7 +34,7 @@ class AuthController {
 
         // Validate input
         $validator = Validator::make($_POST)
-            ->required('username', 'Username')
+            ->required('username', 'Username, Email or Employee ID')
             ->required('password', 'Password');
 
         if ($validator->fails()) {
@@ -59,7 +59,7 @@ class AuthController {
         }
 
         if (!$user || !$passwordValid) {
-            Session::flash('error', 'Invalid username or password.');
+            Session::flash('error', 'Invalid username, email, employee ID or password.');
             Response::redirect(url('login'));
         }
 
@@ -96,6 +96,7 @@ class AuthController {
         Session::set('user', [
             'id'                   => (int) $user['id'],
             'username'             => $user['username'],
+            'emp_id'               => $user['emp_id'] ?? null,
             'full_name'            => $user['full_name'],
             'email'                => $user['email'],
             'role_id'              => (int) $user['role_id'],

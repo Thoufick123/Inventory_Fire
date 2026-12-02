@@ -63,7 +63,7 @@ class ExportController {
             if (!$isAdminUser && !empty($allowedConcernIds)) {
                 $stPh = implode(',', array_fill(0, count($allowedConcernIds), '?'));
                 $staffUsers = Database::fetchAll(
-                    "SELECT DISTINCT u.id, u.full_name, u.username, u.department, u.staff_role
+                    "SELECT DISTINCT u.id, u.full_name, u.username, u.emp_id, u.department, u.staff_role
                      FROM users u
                      LEFT JOIN user_concerns uc ON uc.user_id = u.id
                      WHERE u.is_active = 1 AND (uc.concern_id IN ($stPh) OR u.concern_id IN ($stPh) OR u.role_id = 1)
@@ -71,10 +71,10 @@ class ExportController {
                     array_merge($allowedConcernIds, $allowedConcernIds)
                 ) ?: [];
             } else {
-                $staffUsers = Database::fetchAll("SELECT id, full_name, username, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC") ?: [];
+                $staffUsers = Database::fetchAll("SELECT id, full_name, username, emp_id, department, staff_role FROM users WHERE is_active = 1 ORDER BY full_name ASC") ?: [];
             }
         } catch (\Throwable $e) {
-            $staffUsers = Database::fetchAll("SELECT id, full_name, username FROM users WHERE is_active = 1 ORDER BY full_name ASC") ?: [];
+            $staffUsers = Database::fetchAll("SELECT id, full_name, username, emp_id FROM users WHERE is_active = 1 ORDER BY full_name ASC") ?: [];
         }
 
         Response::view('export.index', [
@@ -176,11 +176,20 @@ class ExportController {
             : [];
 
         $staffId = max(0, (int)($_REQUEST['staff_id'] ?? 0));
+        $empIdFilter = trim((string)($_REQUEST['emp_id'] ?? ''));
         $selectedStaff = null;
         if ($staffId > 0) {
-            $selectedStaff = Database::fetchOne("SELECT id, full_name, username FROM users WHERE id = ?", [$staffId]) ?: null;
+            $selectedStaff = Database::fetchOne("SELECT id, full_name, username, emp_id FROM users WHERE id = ?", [$staffId]) ?: null;
             if (!$selectedStaff) {
                 $staffId = 0;
+            }
+        } elseif ($empIdFilter !== '') {
+            $selectedStaff = Database::fetchOne(
+                "SELECT id, full_name, username, emp_id FROM users WHERE LOWER(TRIM(emp_id)) = LOWER(TRIM(?)) LIMIT 1",
+                [$empIdFilter]
+            ) ?: null;
+            if ($selectedStaff) {
+                $staffId = (int)$selectedStaff['id'];
             }
         }
 

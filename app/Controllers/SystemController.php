@@ -34,7 +34,7 @@ class SystemController {
         $logs = AuditService::getLogs($filters, $limit, $offset);
         $totalLogs = AuditService::count($filters);
         $stats = AuditService::getStats();
-        $users = Database::fetchAll("SELECT id, full_name, username FROM users ORDER BY full_name ASC");
+        $users = Database::fetchAll("SELECT id, full_name, username, emp_id FROM users ORDER BY full_name ASC");
 
         $staffProfiles = Database::fetchAll(
             "SELECT u.id, u.username, u.emp_id, u.full_name, u.email, u.phone, u.department, u.is_active, u.last_login,

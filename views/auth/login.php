@@ -145,8 +145,8 @@ $activeTheme = class_exists('SettingsService') ? SettingsService::getThemeConfig
                 
                 <div class="form-floating mb-3">
                     <input type="text" class="form-control" id="username" name="username" 
-                           placeholder="Username or Email" value="<?= e(old('username')) ?>" required autofocus>
-                    <label for="username"><i class="bi bi-person me-1"></i>Username or Email</label>
+                           placeholder="Username, Email or Employee ID" value="<?= e(old('username')) ?>" required autofocus>
+                    <label for="username"><i class="bi bi-person me-1"></i>Username, Email or Employee ID</label>
                 </div>
                 
                 <div class="form-floating mb-4 position-relative">

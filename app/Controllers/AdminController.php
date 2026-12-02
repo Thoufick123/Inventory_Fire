@@ -818,6 +818,7 @@ class AdminController {
             'staffPermissions'         => [],
             'staffPermissionsByConcern'=> [],
             'staffRolesByConcern'      => [],
+            'suggestedEmpId'           => User::generateNextEmpId(),
             'sidebarItems'             => SidebarMenu::allModuleItems(),
             'savedSidebarOrder'   => SidebarMenu::getOrderForUser(null),
             'savedSidebarOrderMap'=> [],
@@ -848,6 +849,11 @@ class AdminController {
 
         if (!empty($_POST['email'])) {
             $validator->email('email');
+        }
+
+        $_POST['emp_id'] = strtoupper(trim((string)($_POST['emp_id'] ?? '')));
+        if ($_POST['emp_id'] !== '') {
+            $validator->unique('emp_id', 'users', 'emp_id', null, 'Employee ID');
         }
 
         if (!empty($_POST['phone'])) {
@@ -988,6 +994,7 @@ class AdminController {
         $snapshot = [
             'Staff Name'        => $data['full_name'] ?? ($userRecord['full_name'] ?? ''),
             'Username'          => $data['username'] ?? ($userRecord['username'] ?? ''),
+            'Employee ID'       => !empty($data['emp_id']) ? $data['emp_id'] : ($userRecord['emp_id'] ?? '-'),
             'Role'              => $roleName ?: 'Staff',
             'Department'        => $data['department'] ?? ($userRecord['department'] ?? 'PRODUCTION'),
             'Email'             => !empty($data['email']) ? $data['email'] : ($userRecord['email'] ?? '-'),
@@ -1092,6 +1099,7 @@ class AdminController {
             'staffPermissions'         => User::getPermissionIds($staffId),
             'staffPermissionsByConcern'=> User::getPermissionMapByConcern($staffId),
             'staffRolesByConcern'      => User::getRoleMapByConcern($staffId),
+            'suggestedEmpId'           => User::generateNextEmpId(),
             'sidebarItems'             => SidebarMenu::allModuleItems(),
             'savedSidebarOrder'   => SidebarMenu::getOrderForUser($staffId),
             'savedSidebarOrderMap'=> SidebarMenu::getOrderMapForUser($staffId),
@@ -1130,6 +1138,11 @@ class AdminController {
 
         if (!empty($_POST['email'])) {
             $validator->email('email');
+        }
+
+        $_POST['emp_id'] = strtoupper(trim((string)($_POST['emp_id'] ?? '')));
+        if ($_POST['emp_id'] !== '') {
+            $validator->unique('emp_id', 'users', 'emp_id', $staffId, 'Employee ID');
         }
 
         if (!empty($_POST['phone'])) {

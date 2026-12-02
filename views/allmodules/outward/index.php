@@ -802,7 +802,7 @@ function openCdOutwardEditModal(btn) {
                                 <option value="">Current User (<?= e(Auth::user()['full_name'] ?? 'Staff') ?>)</option>
                                 <?php foreach ($staffUsers ?? [] as $su): ?>
                                     <option value="<?= (int)$su['id'] ?>" <?= ((int)($currentUserId ?? 0) === (int)$su['id']) ? 'selected' : '' ?>>
-                                        <?= e($su['full_name']) ?><?= !empty($su['department']) ? ' (' . e($su['department']) . ')' : '' ?>
+                                        <?= e($su['full_name']) ?><?= !empty($su['emp_id']) ? ' [' . e($su['emp_id']) . ']' : '' ?><?= !empty($su['department']) ? ' (' . e($su['department']) . ')' : '' ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -906,7 +906,7 @@ function openCdOutwardEditModal(btn) {
                                 <option value="">Default / Creator</option>
                                 <?php foreach ($staffUsers ?? [] as $su): ?>
                                     <option value="<?= (int)$su['id'] ?>">
-                                        <?= e($su['full_name']) ?><?= !empty($su['department']) ? ' (' . e($su['department']) . ')' : '' ?>
+                                        <?= e($su['full_name']) ?><?= !empty($su['emp_id']) ? ' [' . e($su['emp_id']) . ']' : '' ?><?= !empty($su['department']) ? ' (' . e($su['department']) . ')' : '' ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
