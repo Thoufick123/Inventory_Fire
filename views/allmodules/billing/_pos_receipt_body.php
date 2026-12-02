@@ -57,7 +57,11 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
             <?php foreach ($billItems as $item):
                 $rowMrp = (float)$item['mrp'] * (int)$item['quantity'];
                 $rowAmt = (float)$item['taxable_amount'];
-                $codes = !empty($item['tags']) ? implode(', ', $item['tags']) : ($item['sku'] ?? '');
+                $variantDisplay = trim((string)($item['display_variant_id'] ?? ($item['variant_code'] ?? '')));
+                if ($variantDisplay === '') {
+                    $fallbackCode = !empty($item['tags'][0]) ? (string)$item['tags'][0] : (string)($item['sku'] ?? '');
+                    $variantDisplay = trim((string)(preg_replace('/-\d+$/', '', trim($fallbackCode)) ?? $fallbackCode));
+                }
             ?>
             <tr>
                 <td class="ps-0 py-1">
@@ -66,8 +70,8 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
                         <div class="text-muted" style="font-size: 11px;">Size: <?= htmlspecialchars($item['size_name']) ?></div>
                     <?php endif; ?>
                     <div class="text-muted" style="font-size: 11px;">HSN Code: <?= htmlspecialchars(!empty($item['hsn_code']) ? (string)$item['hsn_code'] : '—') ?></div>
-                    <?php if ($codes !== ''): ?>
-                        <div class="text-muted" style="font-size: 11px;">Scanned code: <?= htmlspecialchars($codes) ?></div>
+                    <?php if ($variantDisplay !== ''): ?>
+                        <div class="text-muted" style="font-size: 11px;">Variant ID: <?= htmlspecialchars($variantDisplay) ?></div>
                     <?php endif; ?>
                 </td>
                 <td class="text-center py-1 align-middle"><?= (int)$item['quantity'] ?></td>

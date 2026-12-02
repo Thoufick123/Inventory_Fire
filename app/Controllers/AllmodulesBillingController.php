@@ -1761,9 +1761,19 @@ class AllmodulesBillingController
         foreach ($items as &$item) {
             $item['tags'] = $tagsByItem[(int)$item['id']] ?? [];
             $item['is_complementary'] = (int)($item['is_complementary'] ?? 0);
-            if (empty($item['variant_code']) && !empty($item['tags'][0]) && preg_match('/^([A-Z0-9]+)-\d+$/i', (string)$item['tags'][0], $m)) {
+            if (empty($item['variant_code']) && !empty($item['tags'][0]) && preg_match('/^([A-Z0-9-]+?)-\d+$/i', (string)$item['tags'][0], $m)) {
                 $item['variant_code'] = strtoupper($m[1]);
             }
+            $baseVariant = trim((string)($item['variant_code'] ?? ''));
+            if ($baseVariant === '' && !empty($item['tags'])) {
+                $firstTag = trim((string)$item['tags'][0]);
+                $baseVariant = preg_replace('/-\d+$/', '', $firstTag) ?? $firstTag;
+            }
+            if ($baseVariant === '' && !empty($item['sku'])) {
+                $rawSku = trim((string)$item['sku']);
+                $baseVariant = preg_replace('/-\d+$/', '', $rawSku) ?? $rawSku;
+            }
+            $item['display_variant_id'] = $baseVariant;
         }
         unset($item);
         return $items;

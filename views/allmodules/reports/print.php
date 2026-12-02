@@ -14,8 +14,8 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
     <title><?= htmlspecialchars($prodUnit['name'] ?? 'Production Unit') ?> — Master Performance &amp; Financial Report (<?= htmlspecialchars($periodLabel) ?>)</title>
     <style>
         * { box-sizing: border-box; }
-        body { font: 12px/1.4 "Segoe UI", Arial, sans-serif; color: #1e293b; background: #f8fafc; margin: 0; padding: 24px; }
-        .report-wrap { max-width: 1200px; margin: 0 auto; background: #fff; padding: 32px; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+        body { font: 12px/1.4 "Segoe UI", Arial, sans-serif; color: #1e293b; background: #f8fafc; margin: 0; padding: <?= !empty($isPreview) ? '12px' : '24px' ?>; }
+        .report-wrap { max-width: <?= !empty($isPreview) ? '100%' : '1200px' ?>; margin: 0 auto; background: #fff; padding: <?= !empty($isPreview) ? '22px' : '32px' ?>; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); overflow-x: hidden; }
         .actions { max-width: 1200px; margin: 0 auto 16px; text-align: right; }
         .btn-print { padding: 9px 20px; background: #2563eb; color: #fff; font-weight: 600; font-size: 13px; border: none; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background .15s; }
         .btn-print:hover { background: #1d4ed8; }
@@ -53,14 +53,16 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
         .summary-table tr.total-row td { border-top: 2px solid #cbd5e1; border-bottom: 2px solid #cbd5e1; font-weight: 800; background: #f8fafc; padding: 7px 4px; }
 
         /* Section Headings */
-        .section { margin: 26px 0; page-break-inside: avoid; }
+        .section { margin: 26px 0; page-break-inside: avoid; max-width: 100%; overflow-x: auto; }
         .section-header { display: flex; justify-content: space-between; align-items: center; background: #f1f5f9; padding: 8px 12px; border-left: 4px solid #2563eb; border-radius: 0 4px 4px 0; margin-bottom: 10px; }
         .section-title { font-size: 13.5px; font-weight: 700; color: #0f172a; margin: 0; }
         .section-count { font-size: 11px; font-weight: 600; color: #64748b; }
 
         /* Data Tables */
+        .table-scroll-wrap { width: 100%; max-width: 100%; overflow-x: auto; }
         table.data-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 11px; }
-        table.data-table th, table.data-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+        table.data-table th, table.data-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; word-break: break-word; overflow-wrap: anywhere; }
+        table.data-table.compact-table th, table.data-table.compact-table td { padding: 4px 5px; font-size: 9.5px; }
         table.data-table th { background: #f8fafc; font-weight: 700; color: #334155; text-transform: uppercase; font-size: 10px; letter-spacing: 0.03em; }
         table.data-table tbody tr:nth-child(even) { background: #fcfcfd; }
         table.data-table tbody tr:hover { background: #f1f5f9; }
@@ -79,9 +81,11 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
         /* Print media styles */
         @media print {
             body { margin: 0; padding: 0; background: #fff; font-size: 10.5px; color: #000; }
-            .report-wrap { max-width: none; width: 100%; padding: 0; box-shadow: none; border-radius: 0; }
+            .report-wrap { max-width: none; width: 100%; padding: 0; box-shadow: none; border-radius: 0; overflow: visible; }
             .actions { display: none !important; }
-            .section { page-break-inside: avoid; }
+            .section { page-break-inside: avoid; overflow: visible; }
+            .table-scroll-wrap { overflow: visible; }
+            table.data-table.compact-table th, table.data-table.compact-table td { padding: 3px 4px; font-size: 8px; }
             table.data-table th { background: #eee !important; color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             .kpi-card { -webkit-print-color-adjust: exact; print-color-adjust: exact; border: 1px solid #ccc !important; }
             .panel { -webkit-print-color-adjust: exact; print-color-adjust: exact; border: 1px solid #ccc !important; }
@@ -599,7 +603,8 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
             <?php else: ?>
                 <?php foreach ($ledgerByMonth as $monthKey => $movements): ?>
                     <h4><?= htmlspecialchars(date('F Y', strtotime($monthKey . '-01'))) ?></h4>
-                    <table class="data-table">
+                    <div class="table-scroll-wrap">
+                    <table class="data-table compact-table">
                         <thead>
                             <tr>
                                 <th>Date</th>
@@ -678,6 +683,7 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                    </div>
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>

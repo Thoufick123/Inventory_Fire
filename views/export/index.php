@@ -252,11 +252,11 @@
                 <div class="row g-2 align-items-center">
                     <div class="col-md-6">
                         <input type="hidden" name="staff_id" id="exportStaffSelect" value="0">
-                        <div class="dropdown staff-searchable-dropdown" id="mainStaffDropdown">
-                            <button type="button" class="form-select text-start d-flex align-items-center justify-content-between fw-semibold" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                        <div class="dropdown staff-searchable-dropdown position-relative" id="mainStaffDropdown">
+                            <button type="button" class="form-select text-start d-flex align-items-center justify-content-between fw-semibold" onclick="toggleStaffDropdown('mainStaffDropdown', event)" aria-expanded="false">
                                 <span class="text-truncate staff-dd-label" id="mainStaffDropdownLabel">All Staff / Users (No Staff Filter)</span>
                             </button>
-                            <div class="dropdown-menu shadow-lg p-2 w-100" style="z-index: 1060;">
+                            <div class="dropdown-menu staff-dd-menu shadow-lg p-2 w-100" style="position: absolute; top: 100%; left: 0; z-index: 2500; margin-top: 2px;">
                                 <div class="input-group input-group-sm mb-2">
                                     <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
                                     <input type="text" class="form-control border-start-0 staff-dd-search" placeholder="Search staff name, username or role..." autocomplete="off" oninput="filterStaffDropdownOptions('mainStaffDropdown', this.value)">
@@ -417,9 +417,9 @@
 
 <!-- Floating Exact PDF Format Preview Modal -->
 <div class="modal fade" id="exportPreviewModal" tabindex="-1" aria-labelledby="exportPreviewModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable export-preview-dialog">
-        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-            <div class="modal-header bg-white py-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="modal-dialog modal-xl modal-dialog-centered export-preview-dialog">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-white py-3 px-4 border-bottom rounded-top-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div class="me-auto">
                     <h5 class="modal-title fw-bold d-flex align-items-center gap-2 mb-1" id="exportPreviewModalLabel">
                         <span class="p-1.5 bg-primary bg-opacity-10 text-primary rounded-2 d-inline-flex align-items-center justify-content-center">
@@ -452,20 +452,20 @@
                     <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close" onclick="closeExportPdfPreview()"></button>
                 </div>
             </div>
-            <div class="modal-body p-0 position-relative bg-light d-flex flex-column" style="min-height: 70vh;">
+            <div class="modal-body p-0 position-relative bg-light d-flex flex-column" style="overflow: visible;">
                 <!-- Preview Filter Box: Searchable Staff + Optimized Table Selection (Syncs to Export Form on Close) -->
-                <div id="previewFilterBox" class="bg-white border-bottom px-4 py-2.5">
+                <div id="previewFilterBox" class="bg-white border-bottom px-4 py-2.5" style="position: relative; z-index: 50;">
                     <div class="row g-2 align-items-end">
                         <div class="col-lg-4 col-md-5">
                             <label class="form-label small fw-bold text-dark mb-1">
                                 <i class="bi bi-person-badge me-1 text-primary"></i>Filter by Staff / User
                             </label>
                             <input type="hidden" id="previewStaffSelect" value="0">
-                            <div class="dropdown staff-searchable-dropdown" id="previewStaffDropdown">
-                                <button type="button" class="form-select form-select-sm text-start d-flex align-items-center justify-content-between fw-semibold" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                            <div class="dropdown staff-searchable-dropdown position-relative" id="previewStaffDropdown">
+                                <button type="button" class="form-select form-select-sm text-start d-flex align-items-center justify-content-between fw-semibold" onclick="toggleStaffDropdown('previewStaffDropdown', event)" aria-expanded="false">
                                     <span class="text-truncate staff-dd-label" id="previewStaffDropdownLabel">All Staff / Users</span>
                                 </button>
-                                <div class="dropdown-menu shadow-lg p-2 w-100" style="z-index: 1080;">
+                                <div class="dropdown-menu staff-dd-menu shadow-lg p-2 w-100" style="position: absolute; top: 100%; left: 0; z-index: 2500; margin-top: 2px;">
                                     <div class="input-group input-group-sm mb-2">
                                         <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
                                         <input type="text" class="form-control border-start-0 staff-dd-search" id="previewStaffSearchInput" placeholder="Search staff name or role..." autocomplete="off" oninput="filterStaffDropdownOptions('previewStaffDropdown', this.value)">
@@ -525,15 +525,15 @@
                     </div>
                 </div>
 
-                <div class="position-relative flex-grow-1" style="min-height: 58vh;">
+                <div class="position-relative flex-grow-1" style="min-height: 380px;">
                     <div id="exportPreviewLoading" class="position-absolute top-0 start-0 w-100 h-100 d-none flex-column align-items-center justify-content-center bg-white bg-opacity-75" style="z-index: 5;">
                         <div class="spinner-border text-primary mb-2" role="status"></div>
                         <div class="fw-semibold text-dark small">Rendering exact PDF layout for selected tables &amp; staff...</div>
                     </div>
-                    <iframe id="exportPreviewFrame" title="PDF Report Preview" style="width: 100%; height: 60vh; min-height: 500px; border: 0; display: block; background: #f8fafc;"></iframe>
+                    <iframe id="exportPreviewFrame" title="PDF Report Preview" style="width: 100%; height: 58vh; min-height: 380px; border: 0; display: block; background: #f8fafc;"></iframe>
                 </div>
             </div>
-            <div class="modal-footer bg-white py-2.5 px-4 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="modal-footer bg-white py-2.5 px-4 border-top rounded-bottom-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <span class="small text-muted">
                     <i class="bi bi-check2-circle text-success me-1"></i>When you close preview, your selected tables &amp; staff filter automatically stay applied for export.
                 </span>
@@ -829,6 +829,46 @@ function buildExportPrintParams(includePreviewFlag) {
 
 let exportPreviewModalInstance = null;
 
+function closeAllStaffDropdowns(exceptId = null) {
+    document.querySelectorAll('.staff-searchable-dropdown').forEach(dd => {
+        if (exceptId && dd.id === exceptId) return;
+        const menu = dd.querySelector('.staff-dd-menu');
+        const btn = dd.querySelector('button[aria-expanded]');
+        if (menu) menu.classList.remove('show');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    });
+}
+
+function toggleStaffDropdown(dropdownId, evt) {
+    if (evt) {
+        evt.preventDefault();
+        evt.stopPropagation();
+    }
+    const wrap = document.getElementById(dropdownId);
+    if (!wrap) return;
+    const menu = wrap.querySelector('.staff-dd-menu');
+    const btn = wrap.querySelector('button[aria-expanded]');
+    const searchInput = wrap.querySelector('.staff-dd-search');
+    if (!menu) return;
+
+    const willOpen = !menu.classList.contains('show');
+    closeAllStaffDropdowns(willOpen ? dropdownId : null);
+    menu.classList.toggle('show', willOpen);
+    if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+
+    if (willOpen && searchInput) {
+        searchInput.value = '';
+        filterStaffDropdownOptions(dropdownId, '');
+        setTimeout(() => searchInput.focus(), 20);
+    }
+}
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.staff-searchable-dropdown')) {
+        closeAllStaffDropdowns();
+    }
+});
+
 function filterStaffDropdownOptions(dropdownId, query) {
     const wrap = document.getElementById(dropdownId);
     if (!wrap) return;
@@ -862,16 +902,9 @@ function setStaffDropdownUi(target, staffId, explicitLabel) {
 }
 
 function selectStaffOption(source, staffId, displayLabel) {
-    const wrapEl = document.getElementById(source === 'main' ? 'mainStaffDropdown' : 'previewStaffDropdown');
     setStaffDropdownUi(source, staffId, displayLabel);
     setStaffDropdownUi(source === 'main' ? 'preview' : 'main', staffId, displayLabel);
-
-    if (wrapEl) {
-        const toggleBtn = wrapEl.querySelector('[data-bs-toggle="dropdown"]');
-        if (toggleBtn && typeof bootstrap !== 'undefined' && bootstrap.Dropdown) {
-            bootstrap.Dropdown.getOrCreateInstance(toggleBtn).hide();
-        }
-    }
+    closeAllStaffDropdowns();
 
     if (source === 'preview') {
         onPreviewControlChanged(true);

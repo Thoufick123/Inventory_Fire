@@ -349,12 +349,15 @@ $totalAmount = (float)($bill['total_amount'] ?? 0);
                     $rowTaxable = (float)($item['taxable_amount'] ?? 0);
                     $rowTax = (float)($item['tax_amount'] ?? 0);
                     $rowTotal = (float)($item['total_amount'] ?? 0);
+                    $variantDisplay = trim((string)($item['display_variant_id'] ?? ($item['variant_code'] ?? '')));
+                    if ($variantDisplay === '') {
+                        $fallbackCode = !empty($item['tags'][0]) ? (string)$item['tags'][0] : (string)($item['sku'] ?? '');
+                        $variantDisplay = trim((string)(preg_replace('/-\d+$/', '', trim($fallbackCode)) ?? $fallbackCode));
+                    }
                     $metaParts = array_filter([
                         !empty($item['size_name']) ? 'Size: ' . $item['size_name'] : '',
                         !empty($item['color_name']) ? 'Color: ' . $item['color_name'] : '',
-                        !empty($item['sku']) ? 'SKU: ' . $item['sku'] : '',
                     ]);
-                    $tags = !empty($item['tags']) ? implode(', ', $item['tags']) : '';
                 ?>
                 <tr>
                     <td><?= $idx + 1 ?></td>
@@ -363,8 +366,8 @@ $totalAmount = (float)($bill['total_amount'] ?? 0);
                         <?php if (!empty($metaParts)): ?>
                             <div class="small muted"><?= htmlspecialchars(implode(' · ', $metaParts)) ?></div>
                         <?php endif; ?>
-                        <?php if ($tags !== ''): ?>
-                            <div class="small muted" style="font-family: ui-monospace, monospace;">QR: <?= htmlspecialchars($tags) ?></div>
+                        <?php if ($variantDisplay !== ''): ?>
+                            <div class="small muted" style="font-family: ui-monospace, monospace;">Variant ID: <?= htmlspecialchars($variantDisplay) ?></div>
                         <?php endif; ?>
                     </td>
                     <td><?= htmlspecialchars(!empty($item['hsn_code']) ? (string)$item['hsn_code'] : '—') ?></td>
