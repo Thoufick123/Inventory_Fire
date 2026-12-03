@@ -435,6 +435,12 @@ class AllmodulesController {
                           AND (rd.replacement_roll_id IS NOT NULL 
                                OR rd.resolution_type = 'REPLACEMENT' 
                                OR rd.status = 'REPLACEMENT_RECEIVED'
+                    OR rd.status = 'REPLACEMENT_THIRD_PARTY'
+                    OR rd.resolution_type = 'SUPPLIER_REPLACEMENT_THIRD_PARTY'
+                       OR rd.status = 'REPLACEMENT_THIRD_PARTY'
+                       OR rd.resolution_type = 'SUPPLIER_REPLACEMENT_THIRD_PARTY'
+                               OR rd.status = 'REPLACEMENT_THIRD_PARTY'
+                               OR rd.resolution_type = 'SUPPLIER_REPLACEMENT_THIRD_PARTY'
                                OR (rd.replacement_roll_number IS NOT NULL AND rd.replacement_roll_number != ''))
                        ) AS replaced_count
                 FROM sellers s 
@@ -565,6 +571,10 @@ class AllmodulesController {
                 WHERE (rd.replacement_roll_id IS NOT NULL 
                        OR rd.resolution_type = 'REPLACEMENT' 
                        OR rd.status = 'REPLACEMENT_RECEIVED'
+                    OR rd.status = 'REPLACEMENT_THIRD_PARTY'
+                    OR rd.resolution_type = 'SUPPLIER_REPLACEMENT_THIRD_PARTY'
+                       OR rd.status = 'REPLACEMENT_THIRD_PARTY'
+                       OR rd.resolution_type = 'SUPPLIER_REPLACEMENT_THIRD_PARTY'
                        OR (rd.replacement_roll_number IS NOT NULL AND rd.replacement_roll_number != ''))";
         $params = [];
         if ($sellerId) {
@@ -859,6 +869,8 @@ class AllmodulesController {
                AND (rd.replacement_roll_id IS NOT NULL 
                     OR rd.resolution_type = 'REPLACEMENT' 
                     OR rd.status = 'REPLACEMENT_RECEIVED'
+                    OR rd.status = 'REPLACEMENT_THIRD_PARTY'
+                    OR rd.resolution_type = 'SUPPLIER_REPLACEMENT_THIRD_PARTY'
                     OR (rd.replacement_roll_number IS NOT NULL AND rd.replacement_roll_number != ''))
              ORDER BY COALESCE(rd.resolved_at, rd.updated_at, rd.created_at) DESC",
             [$sellerId, $sellerId, $sellerId]
@@ -1936,6 +1948,17 @@ class AllmodulesController {
             [(int)$purchase['id']]
         );
         $hsnCodes = Database::fetchAll("SELECT id, hsn_code, description, gst_rate FROM hsn_codes ORDER BY hsn_code ASC");
+
+        $tpCategories = [];
+        $tpSubCategories = [];
+        $tpSubSubCategories = [];
+        try {
+            $tpCategories = Database::fetchAll("SELECT id, name FROM categories WHERE is_active = 1 ORDER BY name ASC");
+            $tpSubCategories = Database::fetchAll("SELECT id, category_id, name FROM subcategories WHERE is_active = 1 ORDER BY name ASC");
+            $tpSubSubCategories = Database::fetchAll("SELECT id, subcategory_id, name FROM sub_subcategories WHERE is_active = 1 ORDER BY name ASC");
+        } catch (Throwable $e) {
+            // Catalog tables optional
+        }
         $documents = self::getPurchaseDocuments((int)$purchase['id'], $purchase['document_url'] ?? null, $purchase['document_urls'] ?? null);
         $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
         $sellerWhere = "WHERE production_deleted_at IS NULL";
@@ -11741,6 +11764,17 @@ class AllmodulesController {
         $sellers = Database::fetchAll("SELECT id, name, company FROM sellers $damSellerWhere ORDER BY name ASC", $damSellerParams);
         $hsnCodes = Database::fetchAll("SELECT id, hsn_code, description, gst_rate FROM hsn_codes ORDER BY hsn_code ASC");
 
+        $tpCategories = [];
+        $tpSubCategories = [];
+        $tpSubSubCategories = [];
+        try {
+            $tpCategories = Database::fetchAll("SELECT id, name FROM categories WHERE is_active = 1 ORDER BY name ASC");
+            $tpSubCategories = Database::fetchAll("SELECT id, category_id, name FROM subcategories WHERE is_active = 1 ORDER BY name ASC");
+            $tpSubSubCategories = Database::fetchAll("SELECT id, subcategory_id, name FROM sub_subcategories WHERE is_active = 1 ORDER BY name ASC");
+        } catch (Throwable $e) {
+            // Catalog tables optional
+        }
+
         self::ensureDamageOutwardSchema();
         $targetConcerns = Database::fetchAll(
             "SELECT id, name, code FROM concerns WHERE is_active = 1" . ($activeCid ? " AND id != " . (int)$activeCid : "") . " ORDER BY name ASC"
@@ -11770,7 +11804,10 @@ class AllmodulesController {
             'damages'        => $damages,
             'stats'          => $stats,
             'sellers'        => $sellers,
-            'hsnCodes'       => $hsnCodes,
+            'hsnCodes'           => $hsnCodes,
+            'tpCategories'       => $tpCategories,
+            'tpSubCategories'    => $tpSubCategories,
+            'tpSubSubCategories' => $tpSubSubCategories,
             'targetConcerns' => $targetConcerns,
             'damageOutwards' => $damageOutwards,
             'search'         => $search,
@@ -12701,8 +12738,11 @@ class AllmodulesController {
                 }
             }
 
+            $selectedSellerId = !empty($_POST['seller_id']) ? (int)$_POST['seller_id'] : (!empty($damage['seller_id']) ? (int)$damage['seller_id'] : null);
+
             Database::execute(
                 "UPDATE roll_damages SET
+                    seller_id = ?,
                     status = ?,
                     resolution_type = ?,
                     refund_amount = ?,
@@ -12715,6 +12755,7 @@ class AllmodulesController {
                     updated_at = NOW()
                  WHERE id = ?",
                 [
+                    $selectedSellerId,
                     $status,
                     $resolutionType,
                     $refundAmount,
@@ -12768,6 +12809,10 @@ class AllmodulesController {
         $gstType = trim($_POST['tp_gst_type'] ?? 'BOTH');
         $gstPercent = (float)($_POST['tp_gst_percent'] ?? 0);
         $gstMode = trim($_POST['tp_gst_mode'] ?? 'EXCL');
+        $size = trim($_POST['tp_size'] ?? '');
+        $color = trim($_POST['tp_color'] ?? '');
+        $quantity = trim($_POST['tp_quantity'] ?? '');
+        $price = trim($_POST['tp_price'] ?? '');
 
         $photoPath = null;
         if (!empty($_FILES['replacement_third_party_photo']['name']) && ($_FILES['replacement_third_party_photo']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
@@ -12792,6 +12837,10 @@ class AllmodulesController {
             $brand ? "Brand: {$brand}" : null,
             $unit ? "Unit: {$unit}" : null,
             $hsnCode ? "HSN: {$hsnCode}" : null,
+            $size ? "Size: {$size}" : null,
+            $color ? "Color: {$color}" : null,
+            $quantity !== '' ? "Qty: {$quantity}" : null,
+            $price !== '' ? "Price: ₹{$price}" : null,
             "GST: {$gstType} {$gstPercent}% ({$gstMode})",
             $photoPath ? "Photo: {$photoPath}" : null,
         ]);
@@ -13318,6 +13367,17 @@ class AllmodulesController {
         $sizes = Database::fetchAll("SELECT * FROM sizes WHERE is_active = 1 ORDER BY sort_order ASC, id ASC");
         $colors = Database::fetchAll("SELECT * FROM colors WHERE is_active = 1 ORDER BY name ASC");
         $hsnCodes = Database::fetchAll("SELECT id, hsn_code, description, gst_rate FROM hsn_codes ORDER BY hsn_code ASC");
+
+        $tpCategories = [];
+        $tpSubCategories = [];
+        $tpSubSubCategories = [];
+        try {
+            $tpCategories = Database::fetchAll("SELECT id, name FROM categories WHERE is_active = 1 ORDER BY name ASC");
+            $tpSubCategories = Database::fetchAll("SELECT id, category_id, name FROM subcategories WHERE is_active = 1 ORDER BY name ASC");
+            $tpSubSubCategories = Database::fetchAll("SELECT id, subcategory_id, name FROM sub_subcategories WHERE is_active = 1 ORDER BY name ASC");
+        } catch (Throwable $e) {
+            // Catalog tables optional
+        }
 
         // Generate auto style code suggestion
         $count = Database::fetchOne("SELECT COUNT(*) as c FROM products WHERE source_type = 'OWN_PRODUCTION'")['c'] ?? 0;

@@ -143,21 +143,21 @@
             <li class="nav-item" role="presentation">
                 <button class="nav-link active fw-semibold text-dark d-flex align-items-center gap-2 py-3 px-3" id="tab-audit-log" data-bs-toggle="tab" data-bs-target="#pane-audit-log" type="button" role="tab" aria-selected="true">
                     <i class="bi bi-clock-history text-primary"></i>
-                    <span>Rolls Audit Log</span>
+                    <span>Rolls &amp; Third Party Audit Log</span>
                     <span class="badge bg-primary text-white rounded-pill ms-1" style="font-size: 11px;"><?= count($auditLog) ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link fw-semibold text-dark d-flex align-items-center gap-2 py-3 px-3" id="tab-purchased-rolls" data-bs-toggle="tab" data-bs-target="#pane-purchased-rolls" type="button" role="tab" aria-selected="false">
                     <i class="bi bi-cart-check text-success"></i>
-                    <span>Rolls Bought</span>
+                    <span>Rolls &amp; Third Party Bought</span>
                     <span class="badge bg-success-subtle text-success rounded-pill ms-1" style="font-size: 11px;"><?= count($purchasedRolls) ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link fw-semibold text-dark d-flex align-items-center gap-2 py-3 px-3" id="tab-replaced-rolls" data-bs-toggle="tab" data-bs-target="#pane-replaced-rolls" type="button" role="tab" aria-selected="false">
                     <i class="bi bi-arrow-repeat text-info"></i>
-                    <span>Rolls Replaced</span>
+                    <span>Rolls &amp; Third Party Replaced</span>
                     <span class="badge bg-info text-dark rounded-pill ms-1" style="font-size: 11px;"><?= count($replacedRolls) ?></span>
                 </button>
             </li>
@@ -192,7 +192,7 @@
             <div class="tab-pane fade show active p-3 p-md-4" id="pane-audit-log" role="tabpanel">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                     <div>
-                        <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-journal-text me-1.5 text-primary"></i>Roll Buying &amp; Replacement Audit Log</h6>
+                        <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-journal-text me-1.5 text-primary"></i>Roll &amp; Third Party Buying &amp; Replacement Audit Log</h6>
                     </div>
                     <div class="d-flex gap-2 align-items-center">
                         <div class="input-group input-group-sm" style="max-width: 280px;">
@@ -500,15 +500,26 @@
                                     <tr>
                                         <td class="text-muted"><?= $idx + 1 ?></td>
                                         <td>
-                                            <div class="fw-bold text-info font-monospace fs-6">
-                                                <?= e($rr['repl_roll_number'] ?: ($rr['replacement_roll_number'] ?: '—')) ?>
-                                            </div>
-                                            <div class="small text-muted">
-                                                Color: <strong><?= e($rr['repl_color'] ?: ($rr['damaged_color'] ?: '—')) ?></strong>
-                                                <?php if (!empty($rr['repl_design'])): ?>
-                                                    • Design: <strong><?= e($rr['repl_design']) ?></strong>
+                                            <?php if (($rr['status'] ?? '') === 'REPLACEMENT_THIRD_PARTY' || ($rr['resolution_type'] ?? '') === 'SUPPLIER_REPLACEMENT_THIRD_PARTY'): ?>
+                                                <div class="fw-bold text-primary fs-6">
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Third Party Replacement</span>
+                                                </div>
+                                                <?php if (!empty($rr['resolution_notes'])): ?>
+                                                    <div class="small text-muted mt-1" style="max-width: 280px; white-space: normal;">
+                                                        <?= nl2br(e($rr['resolution_notes'])) ?>
+                                                    </div>
                                                 <?php endif; ?>
-                                            </div>
+                                            <?php else: ?>
+                                                <div class="fw-bold text-info font-monospace fs-6">
+                                                    <?= e($rr['repl_roll_number'] ?: ($rr['replacement_roll_number'] ?: '—')) ?>
+                                                </div>
+                                                <div class="small text-muted">
+                                                    Color: <strong><?= e($rr['repl_color'] ?: ($rr['damaged_color'] ?: '—')) ?></strong>
+                                                    <?php if (!empty($rr['repl_design'])): ?>
+                                                        • Design: <strong><?= e($rr['repl_design']) ?></strong>
+                                                    <?php endif; ?>
+                                                </div>
+                                            <?php endif; ?>
                                         </td>
                                         <td>
                                             <div class="fw-bold text-danger font-monospace fs-6">

@@ -123,6 +123,7 @@
                     <option value="RETURNED_TO_SELLER" <?= $status === 'RETURNED_TO_SELLER' ? 'selected' : '' ?>>Returned to Supplier</option>
                     <option value="REFUND_RECEIVED" <?= $status === 'REFUND_RECEIVED' ? 'selected' : '' ?>>Refund Received</option>
                     <option value="REPLACEMENT_RECEIVED" <?= $status === 'REPLACEMENT_RECEIVED' ? 'selected' : '' ?>>Replacement Received</option>
+                    <option value="REPLACEMENT_THIRD_PARTY" <?= $status === 'REPLACEMENT_THIRD_PARTY' ? 'selected' : '' ?>>Replacement Third Party</option>
                     <option value="CLOSED" <?= $status === 'CLOSED' ? 'selected' : '' ?>>Closed / Resolved</option>
                 </select>
             </div>
@@ -289,6 +290,7 @@
                                         'RETURNED_TO_SELLER'   => 'bg-info-subtle text-info border-info-subtle',
                                         'REFUND_RECEIVED'      => 'bg-success-subtle text-success border-success-subtle',
                                         'REPLACEMENT_RECEIVED' => 'bg-primary-subtle text-primary border-primary-subtle',
+                                        'REPLACEMENT_THIRD_PARTY' => 'bg-primary-subtle text-primary border-primary-subtle',
                                         'CLOSED'               => 'bg-secondary-subtle text-secondary border-secondary-subtle',
                                         default                => 'bg-light text-dark border'
                                     };
@@ -298,6 +300,7 @@
                                         'RETURNED_TO_SELLER'   => 'Returned to Supplier',
                                         'REFUND_RECEIVED'      => 'Refund / Debit Claimed',
                                         'REPLACEMENT_RECEIVED' => 'Replacement Received',
+                                        'REPLACEMENT_THIRD_PARTY' => 'Replacement Third Party',
                                         'CLOSED'               => 'Closed / Resolved',
                                         default                => $d['status']
                                     };
@@ -310,6 +313,9 @@
                                     <?php endif; ?>
                                     <?php if (!empty($d['replacement_roll_number']) || !empty($d['replacement_roll_code'])): ?>
                                         <small class="text-primary d-block font-monospace">Repl: <?= e($d['replacement_roll_code'] ?? $d['replacement_roll_number']) ?></small>
+                                    <?php endif; ?>
+                                    <?php if (($d['status'] === 'REPLACEMENT_THIRD_PARTY' || ($d['resolution_type'] ?? '') === 'SUPPLIER_REPLACEMENT_THIRD_PARTY') && !empty($d['resolution_notes'])): ?>
+                                        <small class="text-muted d-block mt-1" style="max-width: 240px; white-space: normal;"><?= nl2br(e($d['resolution_notes'])) ?></small>
                                     <?php endif; ?>
                                 </td>
 
@@ -715,6 +721,17 @@
                             </select>
                         </div>
 
+                        <!-- Supplier / Seller (Optional) -->
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Supplier / Seller <small class="text-muted fw-normal">(Optional — link to supplier profile)</small></label>
+                            <select name="seller_id" id="resSellerSelect" class="form-select">
+                                <option value="">-- Keep Existing / Own Production --</option>
+                                <?php foreach (($sellers ?? []) as $s): ?>
+                                    <option value="<?= (int)$s['id'] ?>"><?= htmlspecialchars($s['name'] . (!empty($s['company']) ? ' (' . $s['company'] . ')' : '')) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
                         <!-- 1. Refund Fields (shown when Refund / Debit Note) -->
                         <div class="col-md-6 res-field-refund" id="fieldRefundAmount" style="display: none;">
                             <label class="form-label fw-bold text-success">Refund / Debit Amount Received (₹)</label>
@@ -874,27 +891,38 @@
                                 </div>
                                 <div class="card-body p-3">
                                     <div class="row g-3">
-                                        <div class="col-lg col-md-4">
+                                        <!-- Row 1 -->
+                                        <div class="col-lg-3 col-md-6">
                                             <label class="form-label small fw-bold text-nowrap">Category</label>
-                                            <input type="text" name="tp_category" id="inputTpCategory" class="form-control" placeholder="-- Category --" list="tpCategoryList">
+                                            <select name="tp_category" id="inputTpCategory" class="form-select" onchange="filterTpSubCategories()">
+                                                <option value="">-- Category --</option>
+                                                <?php foreach (($tpCategories ?? []) as $cat): ?>
+                                                    <option value="<?= htmlspecialchars($cat['name']) ?>" data-id="<?= (int)$cat['id'] ?>"><?= htmlspecialchars($cat['name']) ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
                                         </div>
-                                        <div class="col-lg col-md-4">
+                                        <div class="col-lg-3 col-md-6">
                                             <label class="form-label small fw-bold text-nowrap">Sub Category</label>
-                                            <input type="text" name="tp_sub_category" id="inputTpSubCategory" class="form-control" placeholder="-- Sub Category --">
+                                            <select name="tp_sub_category" id="inputTpSubCategory" class="form-select" onchange="filterTpSubSubCategories()">
+                                                <option value="">-- Sub Category --</option>
+                                            </select>
                                         </div>
-                                        <div class="col-lg col-md-4">
+                                        <div class="col-lg-3 col-md-6">
                                             <label class="form-label small fw-bold text-nowrap">Sub Sub Category</label>
-                                            <input type="text" name="tp_sub_sub_category" id="inputTpSubSubCategory" class="form-control" placeholder="-- Sub Sub --">
+                                            <select name="tp_sub_sub_category" id="inputTpSubSubCategory" class="form-select">
+                                                <option value="">-- Sub Sub --</option>
+                                            </select>
                                         </div>
                                         <div class="col-lg-3 col-md-6">
                                             <label class="form-label small fw-bold text-nowrap">Product / Style Name</label>
                                             <input type="text" name="tp_product_name" id="inputTpProductName" class="form-control" placeholder="e.g. Shirt, Pant...">
                                         </div>
-                                        <div class="col-lg-2 col-md-6">
+
+                                        <!-- Row 2 -->
+                                        <div class="col-lg-2 col-md-4">
                                             <label class="form-label small fw-bold text-nowrap">Brand</label>
                                             <input type="text" name="tp_brand" id="inputTpBrand" class="form-control" placeholder="E.G. GRM...">
                                         </div>
-
                                         <div class="col-lg-2 col-md-4">
                                             <label class="form-label small fw-bold">Unit</label>
                                             <select name="tp_unit" id="inputTpUnit" class="form-select">
@@ -926,7 +954,7 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="col-lg-3 col-md-4">
+                                        <div class="col-lg-3 col-md-6">
                                             <label class="form-label small fw-bold">GST Type</label>
                                             <select name="tp_gst_type" id="inputTpGstType" class="form-select">
                                                 <option value="BOTH">Both (CGST and SGST)</option>
@@ -934,11 +962,13 @@
                                                 <option value="EXEMPTED">Exempted</option>
                                             </select>
                                         </div>
-                                        <div class="col-lg-2 col-md-4">
+                                        <div class="col-lg-2 col-md-6">
                                             <label class="form-label small fw-bold">GST %</label>
                                             <input type="text" inputmode="decimal" name="tp_gst_percent" id="inputTpGstPercent" class="form-control" value="5" placeholder="5">
                                         </div>
-                                        <div class="col-lg-2 col-md-4">
+
+                                        <!-- Row 3 -->
+                                        <div class="col-lg-3 col-md-4">
                                             <label class="form-label small fw-bold">GST Mode</label>
                                             <div class="btn-group w-100" role="group">
                                                 <input type="radio" class="btn-check" name="tp_gst_mode" id="tpGstIncl" value="INCL" autocomplete="off">
@@ -951,6 +981,27 @@
                                         <div class="col-lg-6 col-md-8">
                                             <label class="form-label small fw-bold">Third Party Sample Photo <small class="text-muted fw-normal">(Optional — JPG, PNG, WEBP)</small></label>
                                             <input type="file" name="replacement_third_party_photo" id="inputTpPhoto" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+                                        </div>
+
+                                        <!-- Row 4: Product Attributes -->
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Size</label>
+                                            <input type="text" name="tp_size" id="inputTpSize" class="form-control" placeholder="e.g. M, L, XL">
+                                        </div>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Color</label>
+                                            <input type="text" name="tp_color" id="inputTpColor" class="form-control" placeholder="e.g. Navy Blue">
+                                        </div>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Quantity</label>
+                                            <input type="text" inputmode="numeric" data-integer="true" name="tp_quantity" id="inputTpQuantity" class="form-control" value="1" placeholder="1">
+                                        </div>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Price (₹)</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text">₹</span>
+                                                <input type="text" inputmode="decimal" name="tp_price" id="inputTpPrice" class="form-control" placeholder="0.00">
+                                            </div>
                                         </div>
 
                                         <div class="col-12 mt-2">
@@ -1856,8 +1907,10 @@ function openResolveModal(damageData) {
         damageData.replacement_roll_color || damageData.roll_color || 'STANDARD';
     document.getElementById('inputReplacementDesign').value =
         damageData.replacement_roll_design || damageData.roll_design || 'PLAIN';
-    document.getElementById('inputReplacementDesignCount').value =
-        damageData.replacement_roll_design_count || damageData.roll_design_count || '1';
+    const designCountEl = document.getElementById('inputReplacementDesignCount');
+    if (designCountEl) {
+        designCountEl.value = damageData.replacement_roll_design_count || damageData.roll_design_count || '1';
+    }
     document.getElementById('inputReplacementQuantity').value =
         damageData.replacement_roll_quantity || damageData.initial_roll_quantity || damageData.damaged_quantity || '1';
     const replacementWeight = Number(damageData.replacement_roll_weight) || sourceWeight;
@@ -2025,6 +2078,52 @@ function handleResolutionTypeChange(type) {
 }
 
 window.hsnCodesList = <?= json_encode($hsnCodes ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+window.tpSubCategoriesList = <?= json_encode($tpSubCategories ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+window.tpSubSubCategoriesList = <?= json_encode($tpSubSubCategories ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+
+function filterTpSubCategories() {
+    const catSelect = document.getElementById('inputTpCategory');
+    const subSelect = document.getElementById('inputTpSubCategory');
+    const subSubSelect = document.getElementById('inputTpSubSubCategory');
+    if (!catSelect || !subSelect || !subSubSelect) return;
+
+    const selectedOpt = catSelect.options[catSelect.selectedIndex];
+    const catId = selectedOpt ? selectedOpt.getAttribute('data-id') : '';
+    subSelect.innerHTML = '<option value="">-- Sub Category --</option>';
+    subSubSelect.innerHTML = '<option value="">-- Sub Sub --</option>';
+
+    if (!catId) return;
+    (window.tpSubCategoriesList || []).forEach(sub => {
+        if (String(sub.category_id) === String(catId)) {
+            const opt = document.createElement('option');
+            opt.value = sub.name;
+            opt.textContent = sub.name;
+            opt.setAttribute('data-id', sub.id);
+            subSelect.appendChild(opt);
+        }
+    });
+}
+
+function filterTpSubSubCategories() {
+    const subSelect = document.getElementById('inputTpSubCategory');
+    const subSubSelect = document.getElementById('inputTpSubSubCategory');
+    if (!subSelect || !subSubSelect) return;
+
+    const selectedOpt = subSelect.options[subSelect.selectedIndex];
+    const subId = selectedOpt ? selectedOpt.getAttribute('data-id') : '';
+    subSubSelect.innerHTML = '<option value="">-- Sub Sub --</option>';
+
+    if (!subId) return;
+    (window.tpSubSubCategoriesList || []).forEach(ss => {
+        if (String(ss.subcategory_id) === String(subId)) {
+            const opt = document.createElement('option');
+            opt.value = ss.name;
+            opt.textContent = ss.name;
+            opt.setAttribute('data-id', ss.id);
+            subSubSelect.appendChild(opt);
+        }
+    });
+}
 let activeHsnTarget = null;
 
 function safeHtml(str) {
