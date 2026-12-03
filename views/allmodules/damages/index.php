@@ -2077,7 +2077,7 @@ function filterTpSubSubCategories() {
 
     if (!subId) return;
     (window.tpSubSubCategoriesList || []).forEach(ss => {
-        if (String(ss.sub_category_id) === String(subId)) {
+        if (String(ss.subcategory_id) === String(subId)) {
             const opt = document.createElement('option');
             opt.value = ss.name;
             opt.textContent = ss.name;

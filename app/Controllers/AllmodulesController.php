@@ -1941,9 +1941,9 @@ class AllmodulesController {
         $tpSubCategories = [];
         $tpSubSubCategories = [];
         try {
-            $tpCategories = Database::fetchAll("SELECT id, name FROM categories ORDER BY name ASC");
-            $tpSubCategories = Database::fetchAll("SELECT id, category_id, name FROM sub_categories ORDER BY name ASC");
-            $tpSubSubCategories = Database::fetchAll("SELECT id, sub_category_id, name FROM sub_sub_categories ORDER BY name ASC");
+            $tpCategories = Database::fetchAll("SELECT id, name FROM categories WHERE is_active = 1 ORDER BY name ASC");
+            $tpSubCategories = Database::fetchAll("SELECT id, category_id, name FROM subcategories WHERE is_active = 1 ORDER BY name ASC");
+            $tpSubSubCategories = Database::fetchAll("SELECT id, subcategory_id, name FROM sub_subcategories WHERE is_active = 1 ORDER BY name ASC");
         } catch (Throwable $e) {
             // Catalog tables optional
         }
@@ -11693,9 +11693,9 @@ class AllmodulesController {
         $tpSubCategories = [];
         $tpSubSubCategories = [];
         try {
-            $tpCategories = Database::fetchAll("SELECT id, name FROM categories ORDER BY name ASC");
-            $tpSubCategories = Database::fetchAll("SELECT id, category_id, name FROM sub_categories ORDER BY name ASC");
-            $tpSubSubCategories = Database::fetchAll("SELECT id, sub_category_id, name FROM sub_sub_categories ORDER BY name ASC");
+            $tpCategories = Database::fetchAll("SELECT id, name FROM categories WHERE is_active = 1 ORDER BY name ASC");
+            $tpSubCategories = Database::fetchAll("SELECT id, category_id, name FROM subcategories WHERE is_active = 1 ORDER BY name ASC");
+            $tpSubSubCategories = Database::fetchAll("SELECT id, subcategory_id, name FROM sub_subcategories WHERE is_active = 1 ORDER BY name ASC");
         } catch (Throwable $e) {
             // Catalog tables optional
         }
@@ -13285,9 +13285,9 @@ class AllmodulesController {
         $tpSubCategories = [];
         $tpSubSubCategories = [];
         try {
-            $tpCategories = Database::fetchAll("SELECT id, name FROM categories ORDER BY name ASC");
-            $tpSubCategories = Database::fetchAll("SELECT id, category_id, name FROM sub_categories ORDER BY name ASC");
-            $tpSubSubCategories = Database::fetchAll("SELECT id, sub_category_id, name FROM sub_sub_categories ORDER BY name ASC");
+            $tpCategories = Database::fetchAll("SELECT id, name FROM categories WHERE is_active = 1 ORDER BY name ASC");
+            $tpSubCategories = Database::fetchAll("SELECT id, category_id, name FROM subcategories WHERE is_active = 1 ORDER BY name ASC");
+            $tpSubSubCategories = Database::fetchAll("SELECT id, subcategory_id, name FROM sub_subcategories WHERE is_active = 1 ORDER BY name ASC");
         } catch (Throwable $e) {
             // Catalog tables optional
         }
