@@ -338,13 +338,10 @@
                         }
                     }
                     if (dateLine) {
-                        const dFit = fitTsplText(dateLine, availRightDots, '1');
+                        const dFit = fitTsplText(dateLine, colWidthDots - qrX - 12, '1');
                         if (dFit) {
-                            const gapBetweenVarMrp = mrpY - varY;
-                            const dateY = gapBetweenVarMrp >= 34
-                                ? (varY + 24)
-                                : Math.min(heightDots - 16, Math.max(subY, spY) + 22);
-                            lines.push(`TEXT ${textX + offsetX},${dateY},"1",0,1,1,"${dFit.text}"`);
+                            const dateY = Math.min(heightDots - 18, Math.max(subY, spY) + 24);
+                            lines.push(`TEXT ${qrX + offsetX},${dateY},"1",0,1,1,"${dFit.text}"`);
                         }
                     }
                     if (mrpRaw) {
