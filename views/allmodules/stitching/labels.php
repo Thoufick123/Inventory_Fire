@@ -629,6 +629,20 @@ function printThermalHtmlViaFrame(htmlDoc) {
         }
     };
 
+    const directLabels = Array.from(cardsToPrint || []).map(card => {
+        const d = card.dataset || {};
+        const code = d.qrCode || d.code || card.querySelector('.tsc-qr-target')?.dataset.code || '';
+        const subtitle = d.vid || code;
+        return { code, subtitle };
+    }).filter(x => x.code);
+
+    if (window.TscWebUsb && directLabels.length > 0) {
+        window.TscWebUsb.printLabels(directLabels, cfg).catch(err => {
+            alert('TSC TE244 Direct Print Error: ' + (err?.message || err));
+        });
+        return true;
+    }
+
     const doc = frame.contentWindow.document;
     doc.open();
     doc.write(htmlDoc);
@@ -778,3 +792,5 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 </script>
+
+<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-webusb-print.js'); ?></script>
