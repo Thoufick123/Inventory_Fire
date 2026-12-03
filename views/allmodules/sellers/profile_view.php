@@ -500,15 +500,26 @@
                                     <tr>
                                         <td class="text-muted"><?= $idx + 1 ?></td>
                                         <td>
-                                            <div class="fw-bold text-info font-monospace fs-6">
-                                                <?= e($rr['repl_roll_number'] ?: ($rr['replacement_roll_number'] ?: '—')) ?>
-                                            </div>
-                                            <div class="small text-muted">
-                                                Color: <strong><?= e($rr['repl_color'] ?: ($rr['damaged_color'] ?: '—')) ?></strong>
-                                                <?php if (!empty($rr['repl_design'])): ?>
-                                                    • Design: <strong><?= e($rr['repl_design']) ?></strong>
+                                            <?php if (($rr['status'] ?? '') === 'REPLACEMENT_THIRD_PARTY' || ($rr['resolution_type'] ?? '') === 'SUPPLIER_REPLACEMENT_THIRD_PARTY'): ?>
+                                                <div class="fw-bold text-primary fs-6">
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Third Party Replacement</span>
+                                                </div>
+                                                <?php if (!empty($rr['resolution_notes'])): ?>
+                                                    <div class="small text-muted mt-1" style="max-width: 280px; white-space: normal;">
+                                                        <?= nl2br(e($rr['resolution_notes'])) ?>
+                                                    </div>
                                                 <?php endif; ?>
-                                            </div>
+                                            <?php else: ?>
+                                                <div class="fw-bold text-info font-monospace fs-6">
+                                                    <?= e($rr['repl_roll_number'] ?: ($rr['replacement_roll_number'] ?: '—')) ?>
+                                                </div>
+                                                <div class="small text-muted">
+                                                    Color: <strong><?= e($rr['repl_color'] ?: ($rr['damaged_color'] ?: '—')) ?></strong>
+                                                    <?php if (!empty($rr['repl_design'])): ?>
+                                                        • Design: <strong><?= e($rr['repl_design']) ?></strong>
+                                                    <?php endif; ?>
+                                                </div>
+                                            <?php endif; ?>
                                         </td>
                                         <td>
                                             <div class="fw-bold text-danger font-monospace fs-6">
