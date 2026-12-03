@@ -1885,7 +1885,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const batchLabels = cards.map(card => {
                 const d = card.dataset;
                 const code = d.qrCode || '';
-                const subtitle = (d.dateCaption ? d.dateCaption + ' - ' : '') + (d.vid || code);
+                const subtitle = d.vid || code;
                 return {
                     code,
                     subtitle,

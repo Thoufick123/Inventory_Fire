@@ -172,7 +172,7 @@
             const qty = Math.max(1, parseInt(<?= json_encode((int)$quantity) ?>, 10) || 1);
             const single = {
                 code: <?= json_encode((string)$vCode) ?>,
-                subtitle: <?= json_encode(($varDateCaption !== '' ? $varDateCaption . ' - ' : '') . $vCode) ?>,
+                subtitle: <?= json_encode((string)$vCode) ?>,
                 concern: <?= json_encode($concernName) ?>,
                 brand: <?= json_encode($brandCode) ?>,
                 productName: <?= json_encode($displayTitle) ?>,

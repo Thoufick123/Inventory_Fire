@@ -402,26 +402,26 @@ $totalVariants = count($variantCards);
 </div>
 
 <script>
-const TSC_CFG_STORAGE_KEY = 'grm_tsc_label_config_v1';
+const TSC_CFG_STORAGE_KEY = 'grm_tsc_label_config_v2';
 
 function getDefaultTscConfig() {
     return {
-        widthMm: 40,
-        heightMm: 25,
+        widthMm: 41,
+        heightMm: 24,
         columns: 2,
         gapMm: 2,
         col2Shift: 0,
-        qrX: 12,
-        qrY: 35,
+        qrX: 16,
+        qrY: 34,
         qrSize: 3,
-        subX: 12,
-        subY: 125,
-        textX: 115,
+        subX: 16,
+        subY: 128,
+        textX: 116,
         fontSize: 2,
-        titleY: 35,
-        varY: 62,
-        mrpY: 90,
-        spY: 118
+        titleY: 34,
+        varY: 58,
+        mrpY: 100,
+        spY: 120
     };
 }
 
@@ -483,50 +483,62 @@ function writeTscConfigToInputs(cfg) {
 }
 
 function renderTscStickerHtml(cfg, data, labelBadge = '') {
-    const scale = 0.82;
-    const stickerW = Math.max(180, Math.round(cfg.widthMm * 6.4));
-    const stickerH = Math.max(120, Math.round(cfg.heightMm * 6.4));
-    const qrPx = Math.max(36, Math.min(88, cfg.qrSize * 16));
-    const fontPx = Math.max(10, 7.5 + cfg.fontSize * 1.6);
+    const scale = 0.85;
+    const widthMm = Math.max(15, Number(cfg.widthMm || 41));
+    const heightMm = Math.max(15, Number(cfg.heightMm || 24));
+    const colDots = Math.round(widthMm * 8);
+    const heightDots = Math.round(heightMm * 8);
+    const stickerW = Math.round(colDots * scale);
+    const stickerH = Math.round(heightDots * scale);
+    const qrDots = Math.max(36, Math.min(130, (parseInt(cfg.qrSize, 10) || 3) * 25));
+    const qrPx = Math.round(qrDots * scale);
+    const fontNum = parseInt(cfg.fontSize, 10) || 2;
+    const fontPx = Math.round(({ 1: 11, 2: 14, 3: 17, 4: 21 }[fontNum] || 14) * scale);
+    const smallFontPx = Math.max(8, Math.round(10 * scale));
     const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-    const concern = esc((data.concern || '').slice(0, 24));
-    const title = esc((data.brand || data.productName || 'GRM APPARELS').slice(0, 24));
-    const subSub = esc((data.subSubcategory || '').slice(0, 24));
-    const attrs = esc((data.attributes || '').slice(0, 24));
-    const dateCap = esc((data.dateCaption || '').slice(0, 28));
+    const isCol2 = data.colIndex === 2;
+    const shiftPx = isCol2 ? Math.round((Number(cfg.col2Shift) || 0) * scale) : 0;
+    const qrLeft = Math.round((Number(cfg.qrX) || 0) * scale) + shiftPx;
+    const qrTop = Math.round((Number(cfg.qrY) || 0) * scale);
+    const subLeft = Math.round((Number(cfg.subX) || 0) * scale) + shiftPx;
+    const subTop = Math.round((Number(cfg.subY) || 0) * scale);
+    const txtLeft = Math.round((Number(cfg.textX) || 0) * scale) + shiftPx;
+    const txtMaxW = Math.max(40, stickerW - txtLeft - 6);
+    const titleTop = Math.round((Number(cfg.titleY) || 0) * scale);
+    const varTop = Math.round((Number(cfg.varY) || 0) * scale);
+    const mrpTop = Math.round((Number(cfg.mrpY) || 0) * scale);
+    const spTop = Math.round((Number(cfg.spY) || 0) * scale);
+    const dateDotsY = (cfg.mrpY - cfg.varY) >= 34
+        ? (cfg.varY + 24)
+        : Math.min(heightDots - 16, Math.max(cfg.subY, cfg.spY) + 22);
+    const dateTop = Math.round(dateDotsY * scale);
+
+    const concern = esc((data.concern || '').slice(0, 28));
+    const brandTxt = String(data.brand || '').trim();
+    const prodTxt = String(data.subSubcategory || data.productName || 'PRODUCT').trim();
+    const titleTxt = esc((brandTxt ? (brandTxt + ' ' + prodTxt) : prodTxt).slice(0, 22));
+    const attrs = esc((data.attributes || '').slice(0, 22));
+    const dateRaw = String(data.dateCaption || '').trim();
+    const purM = dateRaw.match(/Pur:\s*(\d{2})\/(\d{4})/i);
+    const expM = dateRaw.match(/Exp:\s*(\d{2})\/(\d{4})/i);
+    const dateCap = esc((purM && expM) ? `P:${purM[1]}/${purM[2].slice(2)} E:${expM[1]}/${expM[2].slice(2)}` : dateRaw.slice(0, 24));
     const mrp = esc(data.mrp || '');
     const sp = esc(data.sellingPrice || '');
     const code = esc(data.qrCode || '');
-    const isCol2 = data.colIndex === 2;
-    const shiftPx = isCol2 ? Math.round(cfg.col2Shift * scale) : 0;
-    const qrLeft = Math.round(cfg.qrX * scale) + shiftPx;
-    const qrTop = Math.round(cfg.qrY * scale);
-    const subLeft = Math.round(cfg.subX * scale) + shiftPx;
-    const subTop = Math.round(cfg.subY * scale);
-    const txtLeft = Math.round(cfg.textX * scale) + shiftPx;
-    const txtMaxW = Math.max(70, stickerW - txtLeft - 8);
-    const concernTop = 4;
-    const titleTop = Math.round(cfg.titleY * scale);
-    const varTop = Math.max(Math.round(cfg.varY * scale), titleTop + (subSub ? 21 : 12));
-    const dateTop = varTop + 12;
-    const mrpTop = Math.max(Math.round(cfg.mrpY * scale), dateTop + (dateCap ? 10 : 0));
-    const spTop = Math.max(Math.round(cfg.spY * scale), mrpTop + (mrp ? 11 : 0));
+    const showConcern = Boolean(concern) && cfg.qrY >= 30 && cfg.titleY >= 30;
 
     return `
-        <div class="border rounded bg-white position-relative overflow-hidden shadow-sm" style="width:${stickerW}px;height:${stickerH}px;">
-            ${labelBadge ? `<span class="badge bg-light text-secondary border position-absolute" style="top:4px;left:6px;font-size:9px;z-index:2;">${esc(labelBadge)}</span>` : ''}
-            ${concern ? `<div class="position-absolute fw-bold text-secondary text-uppercase text-truncate text-center px-2" style="left:0;right:0;top:${concernTop}px;font-size:${Math.max(8, fontPx - 2)}px;">${concern}</div>` : ''}
+        <div class="border rounded bg-white position-relative overflow-hidden shadow-sm" style="width:${stickerW}px;height:${stickerH}px;flex-shrink:0;">
+            ${labelBadge ? `<span class="badge bg-light text-secondary border position-absolute" style="top:2px;right:4px;font-size:8px;z-index:3;opacity:0.85;">${esc(labelBadge)}</span>` : ''}
+            ${showConcern ? `<div class="position-absolute fw-bold text-secondary text-uppercase text-truncate" style="left:${qrLeft}px;top:${Math.round(14 * scale)}px;max-width:${stickerW - Math.max(0, qrLeft) - 8}px;font-size:${smallFontPx}px;line-height:1.1;">${concern}</div>` : ''}
             <div class="position-absolute border rounded d-flex align-items-center justify-content-center bg-white tsc-qr-target" data-code="${code}" data-qr-px="${qrPx}" style="left:${qrLeft}px;top:${qrTop}px;width:${qrPx}px;height:${qrPx}px;"></div>
-            <div class="position-absolute font-monospace fw-bold text-dark" style="left:${subLeft}px;top:${subTop}px;font-size:9.5px;">${code}</div>
-            <div class="position-absolute" style="left:${txtLeft}px;top:${titleTop}px;max-width:${txtMaxW}px;line-height:1.12;">
-                <div class="fw-bold text-uppercase text-truncate" style="font-size:${fontPx}px;color:#881337;">${title}</div>
-                ${subSub ? `<div class="fw-semibold text-dark text-truncate" style="font-size:${Math.max(8, fontPx - 1.5)}px;">${subSub}</div>` : ''}
-            </div>
-            <div class="position-absolute fw-semibold text-dark text-truncate" style="left:${txtLeft}px;top:${varTop}px;font-size:${fontPx}px;max-width:${txtMaxW}px;">${attrs}</div>
-            ${dateCap ? `<div class="position-absolute fw-semibold text-secondary text-truncate" style="left:${txtLeft}px;top:${dateTop}px;font-size:${Math.max(7.5, fontPx - 2.2)}px;max-width:${txtMaxW}px;">${dateCap}</div>` : ''}
-            ${mrp ? `<div class="position-absolute text-muted text-decoration-line-through" style="left:${txtLeft}px;top:${mrpTop}px;font-size:${Math.max(8.5, fontPx - 1.5)}px;">MRP: ${mrp}</div>` : ''}
-            ${sp ? `<div class="position-absolute fw-bold" style="left:${txtLeft}px;top:${spTop}px;font-size:${fontPx}px;color:#15803d;">Disc: ${sp}</div>` : ''}
+            <div class="position-absolute font-monospace fw-bold text-dark text-truncate" style="left:${subLeft}px;top:${subTop}px;max-width:${Math.max(36, txtLeft - subLeft - 4)}px;font-size:${smallFontPx}px;line-height:1.1;">${code}</div>
+            <div class="position-absolute fw-bold text-uppercase text-truncate" style="left:${txtLeft}px;top:${titleTop}px;max-width:${txtMaxW}px;font-size:${fontPx}px;line-height:1.1;color:#881337;">${titleTxt}</div>
+            <div class="position-absolute fw-semibold text-dark text-truncate" style="left:${txtLeft}px;top:${varTop}px;max-width:${txtMaxW}px;font-size:${fontPx}px;line-height:1.1;">${attrs}</div>
+            ${dateCap ? `<div class="position-absolute fw-semibold text-secondary text-truncate" style="left:${txtLeft}px;top:${dateTop}px;max-width:${txtMaxW}px;font-size:${smallFontPx}px;line-height:1.1;">${dateCap}</div>` : ''}
+            ${mrp ? `<div class="position-absolute text-muted text-decoration-line-through text-truncate" style="left:${txtLeft}px;top:${mrpTop}px;max-width:${txtMaxW}px;font-size:${smallFontPx}px;line-height:1.1;">MRP: ${mrp}</div>` : ''}
+            ${sp ? `<div class="position-absolute fw-bold text-truncate" style="left:${txtLeft}px;top:${spTop}px;max-width:${txtMaxW}px;font-size:${fontPx}px;line-height:1.1;color:#15803d;">Disc: ${sp}</div>` : ''}
         </div>
     `;
 }
@@ -538,8 +550,11 @@ function renderTscLivePreview(cfg) {
     if (!stage) return;
 
     const isDual = cfg.columns === 2;
-    if (badge) badge.textContent = `${isDual ? 'Dual Roll' : 'Single Roll'} ${cfg.widthMm}mm × ${cfg.heightMm}mm`;
-    if (caption) caption.innerHTML = `<i class="bi bi-info-circle me-1"></i>Simulating physical ${cfg.columns}-column TSC thermal sticker roll layout.`;
+    const totalW = isDual ? (cfg.widthMm * 2 + cfg.gapMm) : cfg.widthMm;
+    const scale = 0.85;
+    stage.style.gap = Math.max(4, Math.round(cfg.gapMm * 8 * scale)) + 'px';
+    if (badge) badge.textContent = `${isDual ? 'Dual Roll' : 'Single Roll'} ${cfg.widthMm}×${cfg.heightMm}mm (Total ${totalW}mm)`;
+    if (caption) caption.innerHTML = `<i class="bi bi-info-circle me-1"></i>Scale preview (${Math.round(cfg.widthMm * 8)}×${Math.round(cfg.heightMm * 8)} dots) · Col 2 shift: ${cfg.col2Shift} dots.`;
 
     const cards = document.querySelectorAll('#variantQrCardsGrid .variant-qr-card');
     const c1 = cards[0]?.dataset || {};
@@ -570,15 +585,15 @@ function renderTscLivePreview(cfg) {
         colIndex: 2
     };
 
-    stage.innerHTML = renderTscStickerHtml(cfg, d1, 'Left Sticker #1') + (isDual ? renderTscStickerHtml(cfg, d2, 'Right Sticker #2') : '');
+    stage.innerHTML = renderTscStickerHtml(cfg, d1, '#1') + (isDual ? renderTscStickerHtml(cfg, d2, '#2') : '');
     if (typeof QRCode !== 'undefined') {
         stage.querySelectorAll('.tsc-qr-target').forEach(el => {
             const qrPx = parseInt(el.dataset.qrPx || '48', 10);
             el.innerHTML = '';
             new QRCode(el, {
                 text: el.dataset.code || 'QR',
-                width: Math.max(28, qrPx - 4),
-                height: Math.max(28, qrPx - 4),
+                width: Math.max(24, qrPx - 4),
+                height: Math.max(24, qrPx - 4),
                 correctLevel: QRCode.CorrectLevel.M
             });
         });
@@ -622,7 +637,7 @@ function buildStitchingDirectLabels(cardNodes) {
         const card = wrap.classList?.contains('variant-qr-card') ? wrap : (wrap.querySelector('.variant-qr-card') || wrap);
         const d = card.dataset || {};
         const code = d.qrCode || d.code || card.querySelector('.variant-qr-box')?.getAttribute('data-qr') || card.querySelector('.tsc-qr-target')?.dataset.code || '';
-        const subtitle = (d.dateCaption ? d.dateCaption + ' - ' : '') + (d.vid || code);
+        const subtitle = d.vid || code;
         return {
             code,
             subtitle,
@@ -723,7 +738,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         window.TscWebUsb.printDirect([{
             code: 'V0012',
-            subtitle: '<?= e($stitchDateCaption) ? e($stitchDateCaption . " - V0012") : "V0012" ?>',
+            subtitle: 'V0012',
             concern: '<?= e($concernName) ?>',
             brand: '<?= e($brandLabel) ?>',
             productName: '<?= e($defaultSubSub ?: $productTitle) ?>',

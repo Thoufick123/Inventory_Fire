@@ -55,6 +55,9 @@ class QrFinderService {
             $statusColor = 'secondary';
             $currentLocation = 'System Archive / Unspecified';
             $details = [];
+            $stockLocations = [];
+            $lots = [];
+            $summary = [];
 
         // =========================================================================
         // 0. ACTIVE QR GENERATIONS ENGINE (qr_generation_items & qr_generations)
@@ -367,6 +370,24 @@ class QrFinderService {
                         ? 'Protected: Scans at Printed Tag Price (₹' . number_format((float)$price, 2) . ')'
                         : 'Updated: Active Catalog Price (₹' . number_format((float)$priceLog['new_selling_price'], 2) . ')';
                 }
+
+                $enriched = self::enrichVariantFullDetails(
+                    $vId,
+                    $details,
+                    $timeline,
+                    $currentStatus,
+                    $statusColor,
+                    $currentLocation,
+                    [
+                        'mrp' => $mrp,
+                        'selling_price' => $price,
+                        'category_trail' => trim(implode(' / ', array_filter([$qri['category_name'] ?? '', $qri['subcategory_name'] ?? '', $qri['sub_subcategory_name'] ?? '']))),
+                    ],
+                    false
+                );
+                $stockLocations = $enriched['stock_locations'];
+                $lots = $enriched['lots'];
+                $summary = $enriched['summary'];
             }
         }
 
@@ -682,16 +703,22 @@ class QrFinderService {
             $variantMatch = null;
             if (!$qcItem && !$batchItem && !$whQr) {
                 $variantMatch = Database::fetchOne(
-                    "SELECT pv.*, p.name as product_name,
-                            c.name as category_name,
+                    "SELECT pv.*, p.name as product_name, p.code as product_code,
+                            p.hsn_code as prod_hsn_code, p.gst_percentage as prod_gst_rate,
+                            p.source_type as product_source_type, p.mfg_date as prod_mfg_date, p.expiry_date as prod_expiry_date,
+                            c.name as category_name, sc.name as subcategory_name, ssc.name as sub_subcategory_name,
+                            b.name as brand_name,
                             sz.name as size_name, cl.name as color_name, d.name as design_name
                      FROM product_variants pv
                      JOIN products p ON p.id = pv.product_id
                      LEFT JOIN categories c ON c.id = p.category_id
+                     LEFT JOIN subcategories sc ON sc.id = p.subcategory_id
+                     LEFT JOIN sub_subcategories ssc ON ssc.id = p.sub_subcategory_id
+                     LEFT JOIN brands b ON b.id = p.brand_id
                      LEFT JOIN sizes sz ON sz.id = pv.size_id
                      LEFT JOIN colors cl ON cl.id = pv.color_id
                      LEFT JOIN designs d ON d.id = pv.design_id
-                     WHERE pv.qr_code = ? OR pv.variant_code = ?
+                     WHERE UPPER(TRIM(pv.qr_code)) = ? OR UPPER(TRIM(pv.variant_code)) = ?
                      LIMIT 1",
                     [$code, $code]
                 );
@@ -699,11 +726,13 @@ class QrFinderService {
 
             if ($qcItem || $batchItem || $whQr || $variantMatch) {
                 $matched = true;
-                $itemType = 'Finished Garment Piece';
+                $isVariantOnly = ($variantMatch && !$qcItem && !$batchItem && !$whQr);
+                $itemType = $isVariantOnly ? 'Product Variant / Garment' : 'Finished Garment Piece';
                 $prodName = $qcItem['product_name'] ?? $batchItem['product_name'] ?? $whQr['product_name'] ?? $variantMatch['product_name'] ?? 'Garment Piece';
                 $variantCode = $qcItem['variant_code'] ?? $batchItem['variant_code'] ?? $whQr['variant_code'] ?? $variantMatch['variant_code'] ?? $code;
                 $size = $qcItem['size_name'] ?? $batchItem['size_name'] ?? $whQr['size_name'] ?? $variantMatch['size_name'] ?? '';
                 $color = $qcItem['color_name'] ?? $batchItem['color_name'] ?? $whQr['color_name'] ?? $variantMatch['color_name'] ?? '';
+                $resolvedVariantId = (int)($qcItem['variant_id'] ?? $batchItem['variant_id'] ?? $whQr['variant_id'] ?? $variantMatch['id'] ?? 0);
 
                 $itemTitle = $prodName . ($size || $color ? " ({$size}" . ($color ? " / {$color}" : '') . ")" : '');
                 $details = [
@@ -713,6 +742,52 @@ class QrFinderService {
                     'Color' => $color ?: 'Standard',
                     'Piece Tag / QR' => $code,
                 ];
+                if ($variantMatch) {
+                    $catTrail = implode(' / ', array_filter([
+                        $variantMatch['category_name'] ?? '',
+                        $variantMatch['subcategory_name'] ?? '',
+                        $variantMatch['sub_subcategory_name'] ?? '',
+                    ]));
+                    $hsnVal = trim((string)($variantMatch['hsn_code'] ?: ($variantMatch['prod_hsn_code'] ?? '')));
+                    $gstVal = (float)($variantMatch['gst_rate'] ?? ($variantMatch['prod_gst_rate'] ?? 0));
+                    $mrpVal = (float)($variantMatch['mrp'] ?? 0);
+                    $spVal = (float)($variantMatch['selling_price'] ?? 0);
+                    $costVal = (float)($variantMatch['purchase_price'] ?: ($variantMatch['production_cost'] ?? 0));
+                    $purDate = $variantMatch['mfg_date'] ?: ($variantMatch['prod_mfg_date'] ?? null);
+                    $expDate = $variantMatch['expiry_date'] ?: ($variantMatch['prod_expiry_date'] ?? null);
+
+                    if (!empty($variantMatch['brand_name'])) {
+                        $details['Brand'] = $variantMatch['brand_name'];
+                    }
+                    if ($catTrail !== '') {
+                        $details['Category'] = $catTrail;
+                    }
+                    if (!empty($variantMatch['sku'])) {
+                        $details['SKU'] = $variantMatch['sku'];
+                    }
+                    if (!empty($variantMatch['design_name']) && strcasecmp((string)$variantMatch['design_name'], 'Standard') !== 0) {
+                        $details['Design / Pattern'] = $variantMatch['design_name'];
+                    }
+                    if ($hsnVal !== '' || $gstVal > 0) {
+                        $details['HSN / GST'] = ($hsnVal !== '' ? $hsnVal : 'N/A') . ' (' . rtrim(rtrim(number_format($gstVal, 2), '0'), '.') . '%)';
+                    }
+                    if ($mrpVal > 0) {
+                        $details['MRP'] = '₹ ' . number_format($mrpVal, 2);
+                    }
+                    if ($spVal > 0) {
+                        $details['Selling Price'] = '₹ ' . number_format($spVal, 2);
+                    }
+                    if ($costVal > 0) {
+                        $details['Purchase / Cost Price'] = '₹ ' . number_format($costVal, 2);
+                    }
+                    if (!empty($purDate) && $purDate !== '0000-00-00') {
+                        $details['Purchased Date'] = function_exists('formatMonthYear') ? (formatMonthYear($purDate) ?: date('m/Y', strtotime($purDate))) : date('m/Y', strtotime($purDate));
+                    }
+                    if (!empty($expDate) && $expDate !== '0000-00-00') {
+                        $details['Expiry Date'] = function_exists('formatMonthYear') ? (formatMonthYear($expDate) ?: date('m/Y', strtotime($expDate))) : date('m/Y', strtotime($expDate));
+                    }
+                    $details['Catalog Status'] = !empty($variantMatch['is_active']) ? 'Active' : 'Inactive';
+                }
 
                 // Backward trace to Program & Stitching if linked to QC
                 if (!empty($qcItem['stitching_batch_id'])) {
@@ -907,6 +982,22 @@ class QrFinderService {
                     $currentLocation = "Sold to Customer (Bill #{$bill['bill_number']})";
                     $currentStatus = 'SOLD';
                     $statusColor = 'dark';
+                }
+
+                if ($resolvedVariantId > 0) {
+                    $enriched = self::enrichVariantFullDetails(
+                        $resolvedVariantId,
+                        $details,
+                        $timeline,
+                        $currentStatus,
+                        $statusColor,
+                        $currentLocation,
+                        $variantMatch ?: [],
+                        (bool)$isVariantOnly
+                    );
+                    $stockLocations = $enriched['stock_locations'];
+                    $lots = $enriched['lots'];
+                    $summary = $enriched['summary'];
                 }
             }
         }
@@ -1182,6 +1273,9 @@ class QrFinderService {
             'status_color' => $statusColor,
             'current_location' => $currentLocation,
             'details' => $details,
+            'summary' => $summary,
+            'stock_locations' => $stockLocations,
+            'lots' => $lots,
             'timeline' => $timeline,
             'timeline_count' => count($timeline),
         ];
@@ -1194,4 +1288,382 @@ class QrFinderService {
         ];
     }
 }
+
+    /**
+     * Enrich variant / QR search results with live stock balances, lot dates,
+     * supplier procurement info, POS sales totals, price logs, and full timeline.
+     */
+    private static function enrichVariantFullDetails(
+        int $variantId,
+        array &$details,
+        array &$timeline,
+        string &$currentStatus,
+        string &$statusColor,
+        string &$currentLocation,
+        array $variantRow = [],
+        bool $allowStatusOverride = true
+    ): array {
+        $stockLocations = [];
+        $lots = [];
+        $totalAvailable = 0.0;
+        $totalReserved = 0.0;
+        $totalDamaged = 0.0;
+        $totalReturned = 0.0;
+
+        try {
+            $balRows = Database::fetchAll(
+                "SELECT sb.location_type, sb.location_id, sb.stock_state, sb.quantity, sb.last_updated,
+                        COALESCE(w.name, sh.name, pu.name, CONCAT(sb.location_type, ' #', sb.location_id)) AS location_name,
+                        c.name AS concern_name
+                 FROM stock_balances sb
+                 LEFT JOIN warehouses w ON sb.location_type = 'WAREHOUSE' AND w.id = sb.location_id
+                 LEFT JOIN shops sh ON sb.location_type = 'SHOP' AND sh.id = sb.location_id
+                 LEFT JOIN production_units pu ON sb.location_type = 'PRODUCTION_UNIT' AND pu.id = sb.location_id
+                 LEFT JOIN concerns c ON c.id = sb.concern_id
+                 WHERE sb.variant_id = ?
+                 ORDER BY sb.quantity DESC, sb.id ASC",
+                [$variantId]
+            );
+            foreach ($balRows as $br) {
+                $qty = (float)($br['quantity'] ?? 0);
+                $state = strtoupper((string)($br['stock_state'] ?? 'AVAILABLE'));
+                if ($state === 'AVAILABLE') $totalAvailable += $qty;
+                elseif ($state === 'RESERVED') $totalReserved += $qty;
+                elseif ($state === 'DAMAGED') $totalDamaged += $qty;
+                elseif ($state === 'RETURNED') $totalReturned += $qty;
+
+                if ($qty != 0.0 || $state === 'AVAILABLE') {
+                    $locTypeLabel = ucwords(strtolower(str_replace('_', ' ', (string)$br['location_type'])));
+                    $stockLocations[] = [
+                        'location_name' => (string)($br['location_name'] ?: $locTypeLabel),
+                        'location_type' => $locTypeLabel,
+                        'concern_name' => (string)($br['concern_name'] ?? ''),
+                        'stock_state' => $state,
+                        'quantity' => $qty,
+                        'last_updated' => (string)($br['last_updated'] ?? ''),
+                    ];
+                }
+            }
+        } catch (Throwable $e) {}
+
+        $availLocs = array_values(array_filter($stockLocations, static fn($x) => $x['stock_state'] === 'AVAILABLE' && $x['quantity'] > 0));
+        if (!empty($availLocs)) {
+            $locSummary = implode(', ', array_map(
+                static fn($x) => $x['location_name'] . ': ' . rtrim(rtrim(number_format((float)$x['quantity'], 2), '0'), '.') . ' pcs',
+                $availLocs
+            ));
+            $details['Available Stock'] = rtrim(rtrim(number_format($totalAvailable, 2), '0'), '.') . ' pcs';
+            $details['Stock by Location'] = $locSummary;
+        } else {
+            $details['Available Stock'] = '0 pcs';
+        }
+        if ($totalReserved > 0) {
+            $details['Reserved Stock'] = rtrim(rtrim(number_format($totalReserved, 2), '0'), '.') . ' pcs';
+        }
+        if ($totalDamaged > 0) {
+            $details['Damaged Stock'] = rtrim(rtrim(number_format($totalDamaged, 2), '0'), '.') . ' pcs';
+        }
+
+        try {
+            $lotRows = Database::fetchAll(
+                "SELECT slb.qr_generation_id, slb.location_type, slb.location_id, slb.stock_state,
+                        slb.purchased_date, slb.expiry_date, slb.quantity, qrg.batch_code,
+                        COALESCE(w.name, sh.name, pu.name, CONCAT(slb.location_type, ' #', slb.location_id)) AS location_name
+                 FROM stock_lot_balances slb
+                 LEFT JOIN qr_generations qrg ON qrg.id = slb.qr_generation_id
+                 LEFT JOIN warehouses w ON slb.location_type = 'WAREHOUSE' AND w.id = slb.location_id
+                 LEFT JOIN shops sh ON slb.location_type = 'SHOP' AND sh.id = slb.location_id
+                 LEFT JOIN production_units pu ON slb.location_type = 'PRODUCTION_UNIT' AND pu.id = slb.location_id
+                 WHERE slb.variant_id = ? AND slb.quantity > 0
+                 ORDER BY CASE WHEN slb.expiry_date IS NULL THEN 1 ELSE 0 END, slb.expiry_date ASC, slb.purchased_date ASC, slb.id ASC",
+                [$variantId]
+            );
+            foreach ($lotRows as $lr) {
+                $dateLine = function_exists('formatQrStickerDateLine')
+                    ? formatQrStickerDateLine($lr['purchased_date'] ?? null, $lr['expiry_date'] ?? null)
+                    : trim((!empty($lr['purchased_date']) ? 'Pur: ' . date('m/Y', strtotime($lr['purchased_date'])) : '') . (!empty($lr['expiry_date']) ? ' | Exp: ' . date('m/Y', strtotime($lr['expiry_date'])) : ''), ' |');
+                $lots[] = [
+                    'batch_code' => (string)($lr['batch_code'] ?? ('Lot #' . (int)($lr['qr_generation_id'] ?? 0))),
+                    'location_name' => (string)($lr['location_name'] ?? ''),
+                    'stock_state' => (string)($lr['stock_state'] ?? 'AVAILABLE'),
+                    'date_label' => $dateLine ?: 'No Lot Dates',
+                    'quantity' => (float)($lr['quantity'] ?? 0),
+                ];
+            }
+        } catch (Throwable $e) {}
+
+        $hasStage = static function(array $tl, string $stage): bool {
+            foreach ($tl as $s) {
+                if (($s['stage'] ?? '') === $stage) return true;
+            }
+            return false;
+        };
+
+        $qrBatches = [];
+        try {
+            $qrBatches = Database::fetchAll(
+                "SELECT qrg.id, qrg.batch_code, qrg.qr_source, qrg.quantity, qrg.mrp, qrg.selling_price,
+                        qrg.purchased_date, qrg.expiry_date, qrg.stock_added, qrg.stock_added_at, qrg.created_at,
+                        c.name AS concern_name, u.full_name AS creator_name
+                 FROM qr_generations qrg
+                 LEFT JOIN concerns c ON c.id = qrg.concern_id
+                 LEFT JOIN users u ON u.id = qrg.created_by
+                 WHERE qrg.variant_id = ? OR qrg.source_variant_id = ?
+                 ORDER BY qrg.id ASC
+                 LIMIT 20",
+                [$variantId, $variantId]
+            );
+            if (!empty($qrBatches)) {
+                $details['QR Batches Generated'] = count($qrBatches) . ' batch(es)';
+                $latestBatch = end($qrBatches);
+                if (empty($details['Purchased Date']) && !empty($latestBatch['purchased_date'])) {
+                    $details['Purchased Date'] = function_exists('formatMonthYear') ? (formatMonthYear($latestBatch['purchased_date']) ?: '') : date('m/Y', strtotime($latestBatch['purchased_date']));
+                }
+                if (empty($details['Expiry Date']) && !empty($latestBatch['expiry_date'])) {
+                    $details['Expiry Date'] = function_exists('formatMonthYear') ? (formatMonthYear($latestBatch['expiry_date']) ?: '') : date('m/Y', strtotime($latestBatch['expiry_date']));
+                }
+                if (!$hasStage($timeline, 'QR_GENERATION')) {
+                    foreach ($qrBatches as $qb) {
+                        $timeline[] = [
+                            'stage' => 'QR_GENERATION',
+                            'title' => 'QR Batch Generated (' . $qb['batch_code'] . ')',
+                            'timestamp' => $qb['created_at'],
+                            'badge' => 'GENERATED',
+                            'badge_color' => 'primary',
+                            'icon' => 'bi-qr-code-scan',
+                            'location' => ($qb['concern_name'] ?: 'Warehouse') . ' Tagging Section',
+                            'description' => "Generated {$qb['quantity']} QR labels (Batch {$qb['batch_code']})" . ($qb['creator_name'] ? " by {$qb['creator_name']}" : '') . '.',
+                        ];
+                        if (!empty($qb['stock_added'])) {
+                            $timeline[] = [
+                                'stage' => 'STOCK_ADDED',
+                                'title' => 'Added to Active Stock (' . $qb['batch_code'] . ')',
+                                'timestamp' => $qb['stock_added_at'] ?: $qb['created_at'],
+                                'badge' => 'IN_STOCK',
+                                'badge_color' => 'success',
+                                'icon' => 'bi-boxes',
+                                'location' => ($qb['concern_name'] ?: 'Warehouse') . ' Inventory',
+                                'description' => "Added {$qb['quantity']} pcs from {$qb['batch_code']} into live stock.",
+                            ];
+                        }
+                    }
+                }
+            }
+        } catch (Throwable $e) {}
+
+        // Supplier / Mapping Invoices linked to this variant
+        try {
+            $mapRows = Database::fetchAll(
+                "SELECT mi.id, mi.quantity, mi.unit_price, mi.purchased_date, mi.expiry_date, mi.created_at,
+                        mb.invoice_number, mb.invoice_date,
+                        COALESCE(s.company, s.name) AS supplier_name,
+                        pp.purchase_number
+                 FROM third_party_mapping_items mi
+                 JOIN third_party_mapping_bills mb ON mb.id = mi.mapping_bill_id
+                 LEFT JOIN sellers s ON s.id = mb.seller_id
+                 LEFT JOIN production_purchases pp ON pp.id = mb.purchase_id
+                 WHERE mi.variant_id = ?
+                 ORDER BY mi.id DESC
+                 LIMIT 10",
+                [$variantId]
+            );
+            if (!empty($mapRows)) {
+                $latestMap = $mapRows[0];
+                if (!empty($latestMap['supplier_name'])) {
+                    $details['Supplier'] = $latestMap['supplier_name'];
+                }
+                if (!empty($latestMap['invoice_number']) || !empty($latestMap['purchase_number'])) {
+                    $details['Purchase / Invoice #'] = trim(($latestMap['purchase_number'] ? $latestMap['purchase_number'] . ' / ' : '') . ($latestMap['invoice_number'] ?? ''), ' /');
+                }
+                if (empty($details['Purchase / Cost Price']) && (float)($latestMap['unit_price'] ?? 0) > 0) {
+                    $details['Purchase / Cost Price'] = '₹ ' . number_format((float)$latestMap['unit_price'], 2);
+                }
+                $mapPurDate = $latestMap['purchased_date'] ?: ($latestMap['invoice_date'] ?? null);
+                if (empty($details['Purchased Date']) && !empty($mapPurDate)) {
+                    $details['Purchased Date'] = function_exists('formatMonthYear') ? (formatMonthYear($mapPurDate) ?: '') : date('m/Y', strtotime($mapPurDate));
+                }
+                if (empty($details['Expiry Date']) && !empty($latestMap['expiry_date'])) {
+                    $details['Expiry Date'] = function_exists('formatMonthYear') ? (formatMonthYear($latestMap['expiry_date']) ?: '') : date('m/Y', strtotime($latestMap['expiry_date']));
+                }
+                if (!$hasStage($timeline, 'MATERIAL_PURCHASE')) {
+                    foreach ($mapRows as $mr) {
+                        $suppLabel = $mr['supplier_name'] ?: 'Supplier';
+                        $invLabel = $mr['invoice_number'] ?: ($mr['purchase_number'] ?: 'Draft');
+                        $qtyTxt = rtrim(rtrim(number_format((float)$mr['quantity'], 2), '0'), '.');
+                        $timeline[] = [
+                            'stage' => 'MATERIAL_PURCHASE',
+                            'title' => 'Purchased / Mapped (' . $invLabel . ')',
+                            'timestamp' => $mr['invoice_date'] ?: $mr['created_at'],
+                            'badge' => 'PURCHASED',
+                            'badge_color' => 'success',
+                            'icon' => 'bi-truck',
+                            'location' => 'Procurement / Purchase Mapping',
+                            'description' => "{$qtyTxt} pcs received from {$suppLabel} (Invoice: {$invLabel}).",
+                        ];
+                    }
+                }
+            }
+        } catch (Throwable $e) {}
+
+        // Stock Movement Transactions Ledger
+        try {
+            $txnRows = Database::fetchAll(
+                "SELECT st.transaction_type, st.stock_state, st.quantity, st.balance_after,
+                        st.reference_type, st.reference_id, st.notes, st.created_at, st.location_type,
+                        COALESCE(w.name, sh.name, pu.name, st.location_type) AS location_name,
+                        u.full_name AS actor_name
+                 FROM stock_transactions st
+                 LEFT JOIN warehouses w ON st.location_type = 'WAREHOUSE' AND w.id = st.location_id
+                 LEFT JOIN shops sh ON st.location_type = 'SHOP' AND sh.id = st.location_id
+                 LEFT JOIN production_units pu ON st.location_type = 'PRODUCTION_UNIT' AND pu.id = st.location_id
+                 LEFT JOIN users u ON u.id = COALESCE(st.user_id, st.created_by)
+                 WHERE st.variant_id = ?
+                 ORDER BY st.id DESC
+                 LIMIT 12",
+                [$variantId]
+            );
+            foreach ($txnRows as $tx) {
+                $tType = strtoupper((string)($tx['transaction_type'] ?? 'MOVEMENT'));
+                $qtyVal = (float)($tx['quantity'] ?? 0);
+                $balAfter = (float)($tx['balance_after'] ?? 0);
+                $badgeColor = match (true) {
+                    str_contains($tType, 'INWARD') || str_contains($tType, 'RETURN') => 'success',
+                    str_contains($tType, 'SALE') || str_contains($tType, 'OUTWARD') => 'dark',
+                    str_contains($tType, 'DAMAGE') => 'danger',
+                    default => 'info',
+                };
+                $icon = match (true) {
+                    str_contains($tType, 'SALE') => 'bi-receipt',
+                    str_contains($tType, 'DAMAGE') => 'bi-exclamation-triangle',
+                    str_contains($tType, 'RETURN') => 'bi-arrow-return-left',
+                    str_contains($tType, 'OUTWARD') || str_contains($tType, 'ALLOC') => 'bi-truck',
+                    default => 'bi-arrow-left-right',
+                };
+                $qtySign = ($qtyVal > 0 && !str_contains($tType, 'SALE') && !str_contains($tType, 'OUTWARD')) ? '+' : '';
+                $timeline[] = [
+                    'stage' => 'STOCK_TXN_' . $tType,
+                    'title' => ucwords(strtolower(str_replace('_', ' ', $tType))) . ' (' . $qtySign . rtrim(rtrim(number_format($qtyVal, 2), '0'), '.') . ' pcs)',
+                    'timestamp' => $tx['created_at'],
+                    'badge' => $tType,
+                    'badge_color' => $badgeColor,
+                    'icon' => $icon,
+                    'location' => (string)($tx['location_name'] ?: $tx['location_type']),
+                    'description' => trim(
+                        ($tx['notes'] ? $tx['notes'] . ' · ' : '')
+                        . 'Balance after: ' . rtrim(rtrim(number_format($balAfter, 2), '0'), '.') . ' pcs'
+                        . ($tx['actor_name'] ? ' by ' . $tx['actor_name'] : '')
+                    ),
+                ];
+            }
+        } catch (Throwable $e) {}
+
+        // POS Sales / Billing Aggregate
+        $totalSoldQty = 0;
+        $lastBillNo = '';
+        try {
+            $salesAgg = Database::fetchOne(
+                "SELECT COALESCE(SUM(pbi.quantity), 0) AS total_sold_qty,
+                        COALESCE(SUM(pbi.total_amount), 0) AS total_sales_amount,
+                        COUNT(DISTINCT pb.id) AS invoice_count
+                 FROM production_bill_items pbi
+                 JOIN production_bills pb ON pb.id = pbi.bill_id
+                 WHERE pbi.variant_id = ?",
+                [$variantId]
+            );
+            $totalSoldQty = (int)($salesAgg['total_sold_qty'] ?? 0);
+            $details['Total Sold'] = $totalSoldQty . ' pcs' . ($totalSoldQty > 0 ? ' (₹ ' . number_format((float)($salesAgg['total_sales_amount'] ?? 0), 2) . ')' : '');
+            $lastBill = Database::fetchOne(
+                "SELECT pb.bill_number, pb.bill_date, pb.created_at
+                 FROM production_bill_items pbi
+                 JOIN production_bills pb ON pb.id = pbi.bill_id
+                 WHERE pbi.variant_id = ?
+                 ORDER BY pb.id DESC LIMIT 1",
+                [$variantId]
+            );
+            if ($lastBill) {
+                $lastBillNo = (string)$lastBill['bill_number'];
+                $details['Last Sold Invoice'] = '#' . $lastBillNo . ' (' . date('d M Y', strtotime($lastBill['bill_date'] ?: $lastBill['created_at'])) . ')';
+            }
+        } catch (Throwable $e) {}
+
+        // Recent Price Revision logs if any
+        try {
+            $pLog = Database::fetchOne(
+                "SELECT ppl.*, u.full_name AS editor_name
+                 FROM product_price_logs ppl
+                 LEFT JOIN users u ON u.id = ppl.changed_by
+                 WHERE ppl.variant_id = ?
+                 ORDER BY ppl.id DESC LIMIT 1",
+                [$variantId]
+            );
+            if ($pLog && !$hasStage($timeline, 'PRICE_REVISION')) {
+                $timeline[] = [
+                    'stage' => 'PRICE_REVISION',
+                    'title' => 'Price Updated: ₹' . number_format((float)$pLog['old_selling_price'], 2) . ' → ₹' . number_format((float)$pLog['new_selling_price'], 2),
+                    'timestamp' => $pLog['created_at'],
+                    'badge' => 'PRICE_REVISED',
+                    'badge_color' => 'warning',
+                    'icon' => 'bi-tag-fill',
+                    'location' => 'Catalog Pricing',
+                    'description' => (!empty($pLog['change_reason']) ? $pLog['change_reason'] : 'Variant pricing updated') . ($pLog['editor_name'] ? ' by ' . $pLog['editor_name'] : ''),
+                ];
+            }
+        } catch (Throwable $e) {}
+
+        // Variant creation milestone if timeline is still empty
+        if (empty($timeline) && !empty($variantRow['created_at'])) {
+            $timeline[] = [
+                'stage' => 'VARIANT_CREATED',
+                'title' => 'Variant Registered in Catalog',
+                'timestamp' => $variantRow['created_at'],
+                'badge' => 'REGISTERED',
+                'badge_color' => 'info',
+                'icon' => 'bi-tag',
+                'location' => 'Catalog Master',
+                'description' => 'Variant ' . ($variantRow['variant_code'] ?? '') . ' registered for ' . ($variantRow['product_name'] ?? 'Product') . '.',
+            ];
+        }
+
+        if ($allowStatusOverride) {
+            if ($totalAvailable > 0) {
+                $primaryLoc = $availLocs[0]['location_name'] ?? 'Active Inventory';
+                $currentStatus = 'IN_STOCK';
+                $statusColor = 'success';
+                $currentLocation = $primaryLoc . ' — ' . rtrim(rtrim(number_format($totalAvailable, 2), '0'), '.') . ' pcs available'
+                    . (count($availLocs) > 1 ? ' (across ' . count($availLocs) . ' locations)' : '');
+            } elseif ($totalDamaged > 0) {
+                $currentStatus = 'DAMAGED';
+                $statusColor = 'danger';
+                $currentLocation = 'Damage Quarantine (' . rtrim(rtrim(number_format($totalDamaged, 2), '0'), '.') . ' pcs)';
+            } elseif ($totalSoldQty > 0) {
+                $currentStatus = 'SOLD_OUT';
+                $statusColor = 'dark';
+                $currentLocation = 'Out of Stock — All Sold (' . $totalSoldQty . ' pcs billed' . ($lastBillNo ? ', Last #' . $lastBillNo : '') . ')';
+            } elseif (!empty($qrBatches)) {
+                $lastB = end($qrBatches);
+                $currentStatus = !empty($lastB['stock_added']) ? 'IN_STOCK' : 'GENERATED';
+                $statusColor = !empty($lastB['stock_added']) ? 'success' : 'primary';
+                $currentLocation = ($lastB['concern_name'] ?: 'Warehouse') . (!empty($lastB['stock_added']) ? ' Inventory Store' : ' Tagging Section (Pending Stock Addition)');
+            } else {
+                $currentStatus = !empty($variantRow['is_active']) ? 'ACTIVE_VARIANT' : 'INACTIVE';
+                $statusColor = !empty($variantRow['is_active']) ? 'info' : 'secondary';
+                $currentLocation = 'Catalog Master (No Stock Added Yet)';
+            }
+        }
+
+        $mrpNum = (float)($variantRow['mrp'] ?? 0);
+        $spNum = (float)($variantRow['selling_price'] ?? 0);
+        $summary = [
+            'available_stock' => rtrim(rtrim(number_format($totalAvailable, 2), '0'), '.') . ' pcs',
+            'mrp' => $mrpNum > 0 ? ('₹' . number_format($mrpNum, 0)) : ($details['MRP'] ?? '—'),
+            'selling_price' => $spNum > 0 ? ('₹' . number_format($spNum, 0)) : ($details['Selling Price'] ?? '—'),
+            'total_sold' => $totalSoldQty . ' pcs',
+        ];
+
+        return [
+            'stock_locations' => $stockLocations,
+            'lots' => $lots,
+            'summary' => $summary,
+        ];
+    }
 }

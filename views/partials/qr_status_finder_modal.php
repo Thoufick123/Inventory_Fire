@@ -103,6 +103,22 @@
                                     <div class="fs-6 fw-bold text-white" id="qrCurrentLocation">Facility Location</div>
                                 </div>
                             </div>
+
+                            <!-- Quick Summary Strip (Live Stock, MRP, Disc, Sold) -->
+                            <div class="row g-2 mt-2 d-none" id="qrSummaryStrip"></div>
+                        </div>
+                    </div>
+
+                    <!-- 1B. Live Stock by Location & Batch Lot Dates -->
+                    <div class="card border shadow-sm mb-4 d-none" id="qrLocationsCard">
+                        <div class="card-header bg-white py-2.5 px-3 d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold small text-uppercase text-secondary">
+                                <i class="bi bi-boxes me-1 text-success"></i> Live Stock Locations &amp; Lot Dates
+                            </h6>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle" id="qrLocationsCount">0</span>
+                        </div>
+                        <div class="card-body p-3">
+                            <div class="row g-3" id="qrLocationsBody"></div>
                         </div>
                     </div>
 
@@ -336,6 +352,10 @@ function showQrNotFoundPopup(code, customMsg = null) {
     }
 }
 
+function escQrHtml(v) {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 function renderQrFinderResults(data) {
     document.getElementById('qrFinderLoading').classList.add('d-none');
     document.getElementById('qrFinderEmpty').classList.add('d-none');
@@ -352,6 +372,93 @@ function renderQrFinderResults(data) {
     statusBadge.textContent = (data.current_status || 'ACTIVE').replace(/_/g, ' ');
     statusBadge.className = `badge px-3 py-2 fs-7 fw-bold bg-${data.status_color || 'primary'}`;
 
+    // Quick Summary Strip inside Hero
+    const summaryStrip = document.getElementById('qrSummaryStrip');
+    if (summaryStrip) {
+        summaryStrip.replaceChildren();
+        const s = data.summary || null;
+        if (s && typeof s === 'object') {
+            const pills = [
+                { label: 'Available Stock', val: s.available_stock, color: '#4ade80' },
+                { label: 'MRP', val: s.mrp, color: '#cbd5e1' },
+                { label: 'Selling Price', val: s.selling_price, color: '#38bdf8' },
+                { label: 'Total Sold', val: s.total_sold, color: '#fbbf24' }
+            ];
+            pills.forEach(p => {
+                const col = document.createElement('div');
+                col.className = 'col-6 col-sm-3';
+                col.innerHTML = `
+                    <div class="p-2 rounded-2" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);">
+                        <div class="text-white-50 text-uppercase" style="font-size: 10px; letter-spacing: 0.4px;">${escQrHtml(p.label)}</div>
+                        <div class="fw-bold fs-6" style="color: ${p.color};">${escQrHtml(p.val || '—')}</div>
+                    </div>
+                `;
+                summaryStrip.appendChild(col);
+            });
+            summaryStrip.classList.remove('d-none');
+        } else {
+            summaryStrip.classList.add('d-none');
+        }
+    }
+
+    // 1B. Live Stock Locations & Lots Card
+    const locsCard = document.getElementById('qrLocationsCard');
+    const locsBody = document.getElementById('qrLocationsBody');
+    const locsCount = document.getElementById('qrLocationsCount');
+    if (locsCard && locsBody) {
+        locsBody.replaceChildren();
+        const stockLocs = Array.isArray(data.stock_locations) ? data.stock_locations : [];
+        const lotsList = Array.isArray(data.lots) ? data.lots : [];
+        if (stockLocs.length > 0 || lotsList.length > 0) {
+            if (locsCount) {
+                locsCount.textContent = `${stockLocs.length} Location${stockLocs.length === 1 ? '' : 's'}${lotsList.length ? ` · ${lotsList.length} Lot${lotsList.length === 1 ? '' : 's'}` : ''}`;
+            }
+            if (stockLocs.length > 0) {
+                const locCol = document.createElement('div');
+                locCol.className = lotsList.length > 0 ? 'col-md-6' : 'col-12';
+                const rowsHtml = stockLocs.map(l => {
+                    const stColor = l.stock_state === 'AVAILABLE' ? 'success' : (l.stock_state === 'DAMAGED' ? 'danger' : 'secondary');
+                    const qFmt = Number(l.quantity || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+                    return `
+                        <div class="d-flex justify-content-between align-items-center p-2 rounded border bg-light mb-1.5">
+                            <div class="min-w-0">
+                                <div class="fw-semibold text-dark small text-truncate">${escQrHtml(l.location_name)}</div>
+                                <div class="text-muted" style="font-size: 10.5px;">${escQrHtml(l.location_type)}${l.concern_name ? ' · ' + escQrHtml(l.concern_name) : ''}</div>
+                            </div>
+                            <div class="text-end flex-shrink-0 ms-2">
+                                <span class="badge bg-${stColor}">${qFmt} pcs</span>
+                                <div class="text-muted" style="font-size: 9.5px;">${escQrHtml(l.stock_state)}</div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+                locCol.innerHTML = `<div class="small fw-bold text-muted text-uppercase mb-2" style="font-size: 11px;">Facility Stock Balances</div>${rowsHtml}`;
+                locsBody.appendChild(locCol);
+            }
+            if (lotsList.length > 0) {
+                const lotCol = document.createElement('div');
+                lotCol.className = stockLocs.length > 0 ? 'col-md-6' : 'col-12';
+                const lotsHtml = lotsList.map(lt => {
+                    const qFmt = Number(lt.quantity || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+                    return `
+                        <div class="d-flex justify-content-between align-items-center p-2 rounded border bg-light mb-1.5">
+                            <div class="min-w-0">
+                                <div class="fw-semibold text-dark small text-truncate">${escQrHtml(lt.date_label)}</div>
+                                <div class="text-muted" style="font-size: 10.5px;">${escQrHtml(lt.batch_code)} · ${escQrHtml(lt.location_name)}</div>
+                            </div>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle flex-shrink-0 ms-2">${qFmt} pcs</span>
+                        </div>
+                    `;
+                }).join('');
+                lotCol.innerHTML = `<div class="small fw-bold text-muted text-uppercase mb-2" style="font-size: 11px;">Batch / Purchased &amp; Expiry Lots</div>${lotsHtml}`;
+                locsBody.appendChild(lotCol);
+            }
+            locsCard.classList.remove('d-none');
+        } else {
+            locsCard.classList.add('d-none');
+        }
+    }
+
     // 2. Attributes Grid
     const attrGrid = document.getElementById('qrAttributesGrid');
     attrGrid.replaceChildren();
@@ -362,8 +469,8 @@ function renderQrFinderResults(data) {
             col.className = 'col-sm-6 col-md-4';
             col.innerHTML = `
                 <div class="p-2 bg-light rounded border h-100">
-                    <span class="text-uppercase text-muted d-block" style="font-size: 11px;">${key}</span>
-                    <strong class="text-dark small text-break">${val || '—'}</strong>
+                    <span class="text-uppercase text-muted d-block" style="font-size: 11px;">${escQrHtml(key)}</span>
+                    <strong class="text-dark small text-break">${escQrHtml(val || '—')}</strong>
                 </div>
             `;
             attrGrid.appendChild(col);
