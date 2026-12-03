@@ -1115,7 +1115,7 @@ function copyTagCode(code, btn) {
     }
 }
 </script>
-<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-webusb-print.js'); ?></script>
+<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-qz-print.js'); ?></script>
 
 <!-- Modal: Price Change Log -->
 <div class="modal fade" id="priceChangeLogsModal" tabindex="-1" aria-hidden="true">
