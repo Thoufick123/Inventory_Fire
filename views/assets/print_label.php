@@ -94,7 +94,7 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
                     <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyAssetQr('<?= e(addslashes($qrCodeVal)) ?>', this)" title="Copy Asset QR Code">
                         <i class="bi bi-clipboard"></i>
                     </button>
-                    <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="window.print()" title="Print Label">
+                    <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="printAssetLabelDirect()" title="Print Label">
                         <i class="bi bi-printer"></i>
                     </button>
                 </div>
@@ -109,6 +109,15 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
     }
     </script>
     <script>
+    function printAssetLabelDirect() {
+        window.TscWebUsb.printDirect([{
+            code: <?= json_encode((string)($qrCodeVal ?? '')) ?>,
+            subtitle: <?= json_encode((string)($qrCodeVal ?? '')) ?>,
+            productName: <?= json_encode((string)($assetTitle ?? 'ASSET')) ?>,
+            attributes: <?= json_encode((string)($locLine ?? '')) ?>,
+            sellingPrice: <?= json_encode(($costVal ?? 0) > 0 ? ('Rs.' . number_format((float)$costVal, 0)) : '') ?>
+        }]);
+    }
     function copyAssetQr(code, btn) {
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(code).then(function() {
@@ -138,5 +147,6 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
         }
     });
     </script>
+    <script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../..') . '/public/js/tsc-qz-print.js'); ?></script>
 </body>
 </html>

@@ -520,7 +520,7 @@ $unitPrice = (float)($supplyItem['unit_price'] ?? 0);
                     <div>
                         <i class="bi bi-info-circle me-1"></i> Showing <strong id="printCountLabel">0</strong> stickers. Optimized for 50x30mm thermal sticker roll printers.
                     </div>
-                    <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="window.print()">
+                    <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="printSupplyBatchDirect()">
                         <i class="bi bi-printer-fill me-1"></i> Print Now
                     </button>
                 </div>
@@ -528,7 +528,7 @@ $unitPrice = (float)($supplyItem['unit_price'] ?? 0);
             </div>
             <div class="modal-footer py-2">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
-                <button type="button" class="btn btn-primary btn-sm fw-bold" onclick="window.print()">
+                <button type="button" class="btn btn-primary btn-sm fw-bold" onclick="printSupplyBatchDirect()">
                     <i class="bi bi-printer-fill me-1"></i> Print Labels
                 </button>
             </div>
@@ -787,6 +787,7 @@ function printAllSupplyLabels() {
 }
 
 function renderStickersToModal(itemsToPrint) {
+    window.__currentSupplyPrintItems = Array.isArray(itemsToPrint) ? itemsToPrint : [];
     const grid = document.getElementById('qrStickersGrid');
     const printCount = document.getElementById('printCountLabel');
     printCount.textContent = itemsToPrint.length;
@@ -841,7 +842,31 @@ function renderStickersToModal(itemsToPrint) {
     modal.show();
 }
 
+function printSupplyBatchDirect() {
+    const items = Array.isArray(window.__currentSupplyPrintItems) ? window.__currentSupplyPrintItems : [];
+    if (!items.length) {
+        alert('No supply QR labels found to print.');
+        return;
+    }
+    const labels = items.map(item => {
+        const vCode = item.variant_code || item.tag_code || '';
+        const mrpVal = parseFloat(item.mrp || item.base_price || 0);
+        const discVal = parseFloat(item.unit_price || item.selling_price || mrpVal || 0);
+        return {
+            code: item.tag_code || vCode,
+            subtitle: vCode || item.tag_code || '',
+            concern: <?= json_encode($supplierName ?? 'SUPPLY') ?>,
+            productName: item.product_name || 'PRODUCT',
+            attributes: (item.size_name || 'Std') + ' / ' + (item.color_name || 'Std'),
+            mrp: mrpVal > discVal ? ('Rs.' + Math.round(mrpVal)) : '',
+            sellingPrice: discVal > 0 ? ('Rs.' + Math.round(discVal)) : ''
+        };
+    }).filter(x => x.code);
+    window.TscWebUsb.printDirect(labels);
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     renderPiecesView();
 });
 </script>
+<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-qz-print.js'); ?></script>

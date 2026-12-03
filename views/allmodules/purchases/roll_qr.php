@@ -376,14 +376,35 @@
         updateSelectedCount();
     }
 
+    function buildRollStickerLabel(card) {
+        const qrBox = card.querySelector('.sticker-qr-item');
+        const code = qrBox?.getAttribute('data-code') || card.querySelector('.code-display')?.textContent?.trim() || '';
+        const brand = card.querySelector('.company-title')?.textContent?.trim() || '';
+        const itemName = card.querySelector('.product-name-row')?.textContent?.trim() || '';
+        const priceEl = card.querySelector('.thermal-footer .text-dark')?.textContent?.trim() || '';
+        return {
+            code,
+            subtitle: code,
+            brand,
+            productName: itemName,
+            sellingPrice: priceEl.replace(/^PRICE:\s*/i, '')
+        };
+    }
+
     function printSelectedLabels() {
-        const count = document.querySelectorAll('.roll-select-box:checked').length;
-        if (count === 0) {
+        const checked = Array.from(document.querySelectorAll('.roll-select-box:checked'));
+        if (checked.length === 0) {
             alert('Please select at least one label to print.');
             return;
         }
-        window.print();
+        const labels = checked
+            .map(cb => document.getElementById('card-' + cb.getAttribute('data-index')))
+            .filter(Boolean)
+            .map(buildRollStickerLabel)
+            .filter(x => x.code);
+        window.TscWebUsb.printDirect(labels);
     }
 </script>
+<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-qz-print.js'); ?></script>
 </body>
 </html>

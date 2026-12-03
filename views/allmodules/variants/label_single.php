@@ -98,7 +98,7 @@
 <body>
     <div class="label-sheet">
         <div class="no-print d-flex justify-content-between align-items-center mb-3">
-            <button onclick="window.print()" class="btn btn-primary fw-bold">
+            <button type="button" onclick="printVariantSingleDirect()" class="btn btn-primary fw-bold">
                 <i class="bi bi-printer me-1"></i> Print Label
             </button>
             <button onclick="window.close()" class="btn btn-outline-secondary">
@@ -148,6 +148,19 @@
     </div>
 
     <script>
+        function printVariantSingleDirect() {
+            window.TscWebUsb.printDirect([{
+                code: <?= json_encode((string)$vCode) ?>,
+                subtitle: <?= json_encode(($varDateCaption !== '' ? $varDateCaption . ' - ' : '') . $vCode) ?>,
+                concern: <?= json_encode($concernName) ?>,
+                brand: <?= json_encode($brandCode) ?>,
+                productName: <?= json_encode($displayTitle) ?>,
+                attributes: <?= json_encode($attrLine) ?>,
+                dateCaption: <?= json_encode($varDateCaption) ?>,
+                mrp: <?= json_encode($mrpVal > 0 ? 'Rs.' . number_format($mrpVal, 0) : '') ?>,
+                sellingPrice: <?= json_encode($spVal > 0 ? 'Rs.' . number_format($spVal, 0) : '') ?>
+            }]);
+        }
         document.addEventListener('DOMContentLoaded', function() {
             new QRCode(document.getElementById('qrCanvas'), {
                 text: <?= json_encode((string)($variant['qr_code'] ?: $variant['variant_code'])) ?>,
@@ -157,5 +170,6 @@
             });
         });
     </script>
+    <script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-qz-print.js'); ?></script>
 </body>
 </html>

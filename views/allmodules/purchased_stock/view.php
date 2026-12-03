@@ -408,21 +408,18 @@ function copyQrCode(code, btn) {
 function printSingleQrCard(btn) {
     const card = btn.closest('.qr-card-item');
     if (!card) return;
-    const canvas = card.querySelector('canvas');
-    const qrDataUrl = canvas ? canvas.toDataURL('image/png') : '';
-    const clone = card.querySelector('.card-body > div:first-child').cloneNode(true);
-    const qrHolder = clone.querySelector('.qr-canvas-holder');
-    if (qrHolder && qrDataUrl) {
-        qrHolder.innerHTML = '<img src="' + qrDataUrl + '" style="width:76px;height:76px;">';
-    }
-    const w = window.open('', '_blank', 'width=420,height=320');
-    if (!w) return;
-    w.document.write('<html><head><title>Print Label</title>' +
-        '<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">' +
-        '<style>body{padding:16px;font-family:Inter,sans-serif;} @media print{body{padding:0;}}</style></head>' +
-        '<body><div class="border rounded p-3" style="max-width:340px;">' + clone.innerHTML + '</div>' +
-        '<script>window.onload=function(){window.print();setTimeout(function(){window.close();},300);};<\/script></body></html>');
-    w.document.close();
+    const holder = card.querySelector('.qr-canvas-holder');
+    const code = holder?.getAttribute('data-code') || '';
+    if (!code) return;
+    window.TscWebUsb.printDirect([{
+        code,
+        subtitle: code,
+        itemType: <?= json_encode((string)($stock['item_type'] ?? '')) ?>,
+        concern: <?= json_encode($concernTitle ?? '') ?>,
+        brand: <?= json_encode($brandDisplay ?? '') ?>,
+        productName: <?= json_encode($defaultProductLine ?? ($stock['item_name'] ?? '')) ?>,
+        attributes: <?= json_encode(trim(implode(' / ', array_filter([trim((string)($stock['size_name'] ?? '')), trim((string)($stock['color_name'] ?? ''))])))) ?>
+    }]);
 }
 
 function filterQrCards(query) {
@@ -436,3 +433,4 @@ function filterQrCards(query) {
     });
 }
 </script>
+<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-qz-print.js'); ?></script>

@@ -1033,18 +1033,34 @@ function updateSelectedCount() {
     }
 }
 
+function buildSupplyCardTscLabel(card) {
+    const code = card.querySelector('.qr-box')?.getAttribute('data-qr') || card.querySelector('.supply-select-box')?.getAttribute('data-code') || '';
+    const supplier = card.querySelector('.company-tag')?.textContent?.trim() || '';
+    const title = card.querySelector('.supply-badge-num')?.textContent?.trim() || 'GARMENT SUPPLY';
+    return {
+        code,
+        subtitle: code,
+        concern: supplier,
+        productName: title
+    };
+}
+
 function printSelectedLabels() {
     if (!canManageSupplies) {
         alert('Action restricted: You only have view permission.');
         return;
     }
-    const checked = document.querySelectorAll('.supply-select-box:checked');
+    const checked = Array.from(document.querySelectorAll('.supply-select-box:checked'));
     if (checked.length === 0) {
         alert('Please select at least 1 supply label to print.');
         return;
     }
-    updateSelectedCount();
-    window.print();
+    const labels = checked
+        .map(cb => document.getElementById('card-' + cb.dataset.index))
+        .filter(Boolean)
+        .map(buildSupplyCardTscLabel)
+        .filter(x => x.code);
+    window.TscWebUsb.printDirect(labels);
 }
 
 function printSingleLabel(index) {
@@ -1054,46 +1070,9 @@ function printSingleLabel(index) {
     }
     const card = document.getElementById('card-' + index);
     if (!card) return;
-
-    const printWin = window.open('', '_blank', 'width=380,height=300');
-    if (!printWin) {
-        alert('Please allow popups to print individual supply label.');
-        return;
-    }
-
-    // Clone card and strip non-print elements
-    const clone = card.cloneNode(true);
-    clone.querySelectorAll('.no-print, .single-print-btn, .supply-select-box, .label-footer').forEach(el => el.remove());
-    const cardHtml = clone.outerHTML;
-
-    printWin.document.open();
-    printWin.document.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <title>Supply Label Print</title>
-            <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-            <style>
-                body { margin: 0; padding: 10px; font-family: sans-serif; background: #fff; }
-                .supply-label-card { width: 270px; border: 1.5px solid #000; padding: 8px 10px; border-radius: 6px; display: flex; flex-direction: column; justify-content: flex-start; gap: 4px; }
-                .single-print-btn, .supply-select-box, .no-print, .label-footer { display: none !important; }
-                .label-header { border-bottom: 1px dashed #94a3b8; padding-bottom: 3px; margin-bottom: 4px; display: flex; justify-content: space-between; }
-                .company-tag { font-size: 8.5px; font-weight: 800; text-transform: uppercase; }
-                .po-tag { font-size: 8px; font-family: monospace; font-weight: bold; }
-                .label-body { display: flex; align-items: center; gap: 8px; }
-                .qr-box { width: 72px; height: 72px; flex-shrink: 0; }
-                .qr-box img, .qr-box canvas { width: 100% !important; height: 100% !important; }
-                .supply-badge-num { font-size: 11px; font-weight: 900; font-family: monospace; display: block; margin-bottom: 2px; }
-                .label-meta { font-size: 9px; line-height: 1.3; }
-                .meta-line { display: flex; gap: 4px; }
-            </style>
-        </head>
-        <body onload="window.print(); setTimeout(() => window.close(), 500);">
-            ${cardHtml}
-        </body>
-        </html>
-    `);
-    printWin.document.close();
+    const label = buildSupplyCardTscLabel(card);
+    if (!label.code) return;
+    window.TscWebUsb.printDirect([label]);
 }
 
 function confirmInwardSupplies(event) {
@@ -1125,6 +1104,6 @@ function confirmInwardSupplies(event) {
     return true;
 }
 </script>
-
+<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-qz-print.js'); ?></script>
 </body>
 </html>
