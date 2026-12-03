@@ -388,6 +388,84 @@ function formatUtcDateTime(?string $datetime, string $format = 'd M Y h:i A'): s
 }
 
 /**
+ * Normalize a date input string (YYYY-MM-DD or YYYY-MM) to YYYY-MM-DD, or null when blank.
+ */
+function normalizeDateInput(?string $value): ?string {
+    $raw = trim((string)($value ?? ''));
+    if ($raw === '' || $raw === '0000-00-00') {
+        return null;
+    }
+    if (preg_match('/^(\d{4})-(\d{2})$/', $raw, $m)) {
+        $raw = $m[1] . '-' . $m[2] . '-01';
+    }
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $raw, $m)) {
+        return null;
+    }
+    if (!checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+        return null;
+    }
+    return $raw;
+}
+
+/**
+ * Validate and normalize purchased & expiry date pair; ensures expiry >= purchased when both set.
+ * @return array{0: ?string, 1: ?string}
+ */
+function validatePurchasedExpiryDates(?string $purchasedRaw, ?string $expiryRaw): array {
+    $purStr = trim((string)($purchasedRaw ?? ''));
+    $expStr = trim((string)($expiryRaw ?? ''));
+
+    $pur = $purStr !== '' ? normalizeDateInput($purStr) : null;
+    if ($purStr !== '' && $pur === null) {
+        throw new InvalidArgumentException('Purchased Date must be a valid date (YYYY-MM-DD).');
+    }
+
+    $exp = $expStr !== '' ? normalizeDateInput($expStr) : null;
+    if ($expStr !== '' && $exp === null) {
+        throw new InvalidArgumentException('Expiry Date must be a valid date (YYYY-MM-DD).');
+    }
+
+    if ($pur !== null && $exp !== null && $exp < $pur) {
+        throw new InvalidArgumentException('Expiry Date cannot be earlier than Purchased Date.');
+    }
+
+    return [$pur, $exp];
+}
+
+/**
+ * Format a date as Month/Year only (MM/YYYY) for QR sticker display.
+ */
+function formatMonthYear(?string $date): string {
+    $norm = normalizeDateInput($date);
+    if ($norm === null) {
+        $raw = trim((string)($date ?? ''));
+        if ($raw === '') {
+            return '';
+        }
+        $ts = strtotime($raw);
+        return $ts ? date('m/Y', $ts) : '';
+    }
+    $parts = explode('-', $norm);
+    return ($parts[1] ?? '') . '/' . ($parts[0] ?? '');
+}
+
+/**
+ * Format compact Month/Year sticker date caption placed above price on QR labels.
+ */
+function formatQrStickerDateLine(?string $purchasedDate, ?string $expiryDate, string $purLabel = 'Pur', string $expLabel = 'Exp'): string {
+    $p = formatMonthYear($purchasedDate);
+    $e = formatMonthYear($expiryDate);
+    $chunks = [];
+    if ($p !== '') {
+        $chunks[] = $purLabel . ': ' . $p;
+    }
+    if ($e !== '') {
+        $chunks[] = $expLabel . ': ' . $e;
+    }
+    return implode(' | ', $chunks);
+}
+
+/**
  * Check if current user is an Admin or Super Admin.
  */
 function isAdmin(): bool {

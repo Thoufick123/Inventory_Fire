@@ -29,7 +29,7 @@ class PurchaseMappingFulfillmentService {
         if (self::$schemaEnsured) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_pmf_schema_ensured_20261129_complementary'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_pmf_schema_ensured_20261217_qrdates'])) {
             self::$schemaEnsured = true;
             return;
         }
@@ -171,6 +171,8 @@ class PurchaseMappingFulfillmentService {
         Database::ensureColumn('third_party_product_variants', 'gst_rate', 'DECIMAL(8,3) NOT NULL DEFAULT 0.000 AFTER purchase_rate');
         Database::ensureColumn('third_party_product_variants', 'qr_generation_id', 'INT UNSIGNED DEFAULT NULL AFTER hsn_code');
         Database::ensureColumn('third_party_product_variants', 'qr_batch_code', 'VARCHAR(100) DEFAULT NULL AFTER qr_generation_id');
+        Database::ensureColumn('third_party_product_variants', 'purchased_date', 'DATE DEFAULT NULL AFTER qr_batch_code');
+        Database::ensureColumn('third_party_product_variants', 'expiry_date', 'DATE DEFAULT NULL AFTER purchased_date');
         Database::ensureColumn('production_purchase_items', 'third_party_product_id', 'INT UNSIGNED DEFAULT NULL AFTER variant_id');
         Database::ensureColumn('production_purchase_items', 'mapped_third_party_category_id', 'INT UNSIGNED DEFAULT NULL AFTER mapped_sub_subcategory_id');
         Database::ensureColumn('production_purchase_items', 'mapped_third_party_subcategory_id', 'INT UNSIGNED DEFAULT NULL AFTER mapped_third_party_category_id');
@@ -238,7 +240,10 @@ class PurchaseMappingFulfillmentService {
         Database::ensureColumn('third_party_mapping_items', 'gst_type', "VARCHAR(20) NOT NULL DEFAULT 'BOTH' AFTER gst_mode");
         Database::ensureColumn('third_party_mapping_items', 'weight_kg', "DECIMAL(10,3) DEFAULT NULL AFTER quantity");
         Database::ensureColumn('third_party_mapping_items', 'meters', "DECIMAL(10,3) DEFAULT NULL AFTER weight_kg");
+        Database::ensureColumn('third_party_mapping_bills', 'invoice_date', 'DATE DEFAULT NULL AFTER invoice_number');
         Database::ensureColumn('third_party_mapping_items', 'is_complementary', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER sub_subcategory_id');
+        Database::ensureColumn('third_party_mapping_items', 'purchased_date', 'DATE DEFAULT NULL AFTER qr_generation_id');
+        Database::ensureColumn('third_party_mapping_items', 'expiry_date', 'DATE DEFAULT NULL AFTER purchased_date');
         try {
             Database::execute("ALTER TABLE third_party_mapping_items MODIFY COLUMN variant_id INT(10) UNSIGNED DEFAULT NULL");
         } catch (\Throwable $e) {
@@ -253,6 +258,11 @@ class PurchaseMappingFulfillmentService {
         Database::ensureIndex('production_purchase_items', 'idx_ppi_variant', '`variant_id`');
         Database::ensureIndex('production_purchase_items', 'idx_ppi_qr', '`qr_generation_id`');
         Database::ensureIndex('third_party_mapping_bills', 'idx_tpmb_match_inv', '`concern_id`, `seller_id`, `invoice_number`');
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['_pmf_schema_ensured_20261217_qrdates'] = true;
+        }
+        self::$schemaEnsured = true;
         Database::ensureIndex('third_party_mapping_bills', 'idx_tpmb_purchase_link', '`purchase_id`');
         Database::ensureIndex('third_party_mapping_items', 'idx_tpmi_purchase_item', '`purchase_item_id`');
         Database::ensureIndex('third_party_mapping_items', 'idx_tpmi_variant_link', '`variant_id`');

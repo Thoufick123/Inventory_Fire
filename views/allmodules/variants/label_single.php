@@ -114,6 +114,9 @@
             $mrpVal = (float)($variant['mrp'] ?? 0);
             $spVal = (float)($variant['selling_price'] ?? 0);
             $attrLine = trim(($variant['size_name'] ?? '') . ' / ' . ($variant['color_name'] ?? ''), ' /');
+            $varDateCaption = function_exists('formatQrStickerDateLine')
+                ? formatQrStickerDateLine($variant['mfg_date'] ?? null, $variant['expiry_date'] ?? null)
+                : '';
         ?>
         <div class="thermal-label">
             <div class="text-center fw-bold text-secondary text-uppercase pb-1 mb-2 border-bottom" style="font-size: 10px; letter-spacing: 0.5px;">
@@ -129,6 +132,9 @@
                     <div class="fw-semibold text-dark text-uppercase text-truncate" style="font-size: 9.5px;"><?= e($displayTitle) ?></div>
                     <?php if ($attrLine !== ''): ?>
                         <div class="fw-semibold text-dark text-truncate" style="font-size: 10px;"><?= e($attrLine) ?></div>
+                    <?php endif; ?>
+                    <?php if ($varDateCaption !== ''): ?>
+                        <div class="fw-semibold text-secondary text-truncate" style="font-size: 8.5px;"><?= e($varDateCaption) ?></div>
                     <?php endif; ?>
                     <?php if ($mrpVal > 0): ?>
                         <div class="text-muted text-decoration-line-through" style="font-size: 9.5px;">MRP: ₹<?= number_format($mrpVal, 0) ?></div>

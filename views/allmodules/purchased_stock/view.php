@@ -225,6 +225,9 @@
                             $itemSize = trim((string)($item['size_name'] ?? '') ?: (string)($stock['size_name'] ?? ''));
                             $itemColor = trim((string)($item['color_name'] ?? '') ?: (string)($stock['color_name'] ?? ''));
                             $attrText = implode(' / ', array_filter([$itemSize, $itemColor]));
+                            $stockDateCaption = function_exists('formatQrStickerDateLine')
+                                ? formatQrStickerDateLine($stock['purchased_date'] ?? ($stock['purchase_date'] ?? null), $stock['expiry_date'] ?? null)
+                                : '';
                             $labelNo = $idx + 1;
                         ?>
                         <div class="col qr-card-item" data-code="<?= strtolower(e($cardQrCode . ' ' . $item['qr_code'])) ?>">
@@ -261,6 +264,11 @@
                                                 <?php if ($attrText !== ''): ?>
                                                     <div class="fw-semibold text-dark mb-1" style="font-size: 12.5px;">
                                                         <?= e($attrText) ?>
+                                                    </div>
+                                                <?php endif; ?>
+                                                <?php if ($stockDateCaption !== ''): ?>
+                                                    <div class="fw-semibold text-secondary mb-0.5" style="font-size: 10.5px;">
+                                                        <?= e($stockDateCaption) ?>
                                                     </div>
                                                 <?php endif; ?>
                                                 <?php if ($itemMrp > 0 && $itemSell > 0 && $itemMrp > $itemSell): ?>

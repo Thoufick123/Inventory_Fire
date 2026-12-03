@@ -810,10 +810,10 @@ class ExportService
                  FROM assets a
                  LEFT JOIN asset_categories ac ON ac.id = a.category_id
                  LEFT JOIN concerns c ON c.id = a.concern_id
-                 WHERE ((a.purchase_date >= ? AND a.purchase_date <= ?) OR a.created_at >= ?)
+                 WHERE ((a.purchase_date >= ? AND a.purchase_date <= ?) OR (a.created_at >= ? AND a.created_at <= ?))
                  " . $cWhere('a.concern_id') . $sWhere('a.created_by') . "
                  ORDER BY a.id DESC",
-                $csParams([$startDateOnly, $endDateOnly, $startDateTime])
+                $csParams([$startDateOnly, $endDateOnly, $startDateTime, $endDateTime])
             );
         }
 

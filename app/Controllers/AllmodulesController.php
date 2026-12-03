@@ -3903,6 +3903,11 @@ class AllmodulesController {
                     COALESCE(NULLIF(mi.variant_id, 0), NULLIF(ppi.variant_id, 0), NULLIF(qg.variant_id, 0), 0) AS variant_id,
                     pv.sku AS variant_sku, pv.variant_code, pv.qr_code AS variant_qr_code,
                     qg.batch_code, qg.stock_added,
+                    COALESCE(mi.purchased_date, qg.purchased_date, mb.invoice_date) AS purchased_date,
+                    COALESCE(mi.expiry_date, qg.expiry_date) AS expiry_date,
+                    qg.purchased_date AS qr_purchased_date,
+                    qg.expiry_date AS qr_expiry_date,
+                    mb.invoice_date,
                     c.name AS category_name, sc.name AS subcategory_name, ssc.name AS sub_subcategory_name
              FROM third_party_mapping_items mi
              LEFT JOIN production_purchase_items ppi ON ppi.id = mi.purchase_item_id
@@ -4687,6 +4692,20 @@ class AllmodulesController {
         $gstRate = isset($_POST['gst_rate']) ? max(0.0, round((float)$_POST['gst_rate'], 3)) : (float)($item['gst_rate'] ?? 5.0);
         if ($gstType === 'EXEMPTED') $gstRate = 0.0;
         $gstMode = strtoupper(trim((string)($_POST['gst_mode'] ?? ($item['gst_mode'] ?? 'EXCLUDED')))) === 'INCLUDED' ? 'INCLUDED' : 'EXCLUDED';
+        try {
+            [$purchasedDate, $expiryDate] = validatePurchasedExpiryDates(
+                array_key_exists('purchased_date', $_POST) ? (string)$_POST['purchased_date'] : ($item['purchased_date'] ?? null),
+                array_key_exists('expiry_date', $_POST) ? (string)$_POST['expiry_date'] : ($item['expiry_date'] ?? null)
+            );
+        } catch (InvalidArgumentException $e) {
+            if ($isAjax) {
+                Response::json(['success' => false, 'message' => $e->getMessage()], 422);
+                return;
+            }
+            Session::flash('error', $e->getMessage());
+            Response::redirect(url('purchases/mapping/draft/' . $mappingBillId));
+            return;
+        }
 
         Database::beginTransaction();
         try {
@@ -4694,7 +4713,7 @@ class AllmodulesController {
                 "UPDATE third_party_mapping_items
                  SET item_name = ?, brand_name = ?, color = ?, size = ?, roll_code = ?, design_name = ?, weight_kg = ?,
                      hsn_code = ?, unit = ?, quantity = ?, unit_price = ?, mrp = ?, selling_price = ?,
-                     gst_type = ?, gst_rate = ?, gst_mode = ?
+                     gst_type = ?, gst_rate = ?, gst_mode = ?, purchased_date = ?, expiry_date = ?
                  WHERE id = ?",
                 [
                     $itemName,
@@ -4713,9 +4732,17 @@ class AllmodulesController {
                     $gstType,
                     $gstRate,
                     $gstMode,
+                    $purchasedDate,
+                    $expiryDate,
                     $mappingItemId
                 ]
             );
+            if (!empty($item['qr_generation_id'])) {
+                Database::execute(
+                    "UPDATE qr_generations SET purchased_date = ?, expiry_date = ? WHERE id = ?",
+                    [$purchasedDate, $expiryDate, (int)$item['qr_generation_id']]
+                );
+            }
 
             if (!empty($item['variant_id'])) {
                 try {
@@ -5073,19 +5100,23 @@ class AllmodulesController {
                     $submittedQty = isset($r['quantity']) ? (float)$r['quantity'] : 0.0;
                     $qty = $submittedQty > 0 ? $submittedQty : (($weightKg > 0) ? $weightKg : ($meters > 0 ? $meters : 1.0));
                     $unit = $submittedQty > 0 ? 'PCS' : (($weightKg > 0) ? 'KGS' : (($meters > 0) ? 'MTR' : 'KGS'));
+                    [$rollPurDate, $rollExpDate] = validatePurchasedExpiryDates(
+                        $r['purchased_date'] ?? ($_POST['purchased_date'] ?? ($bill['invoice_date'] ?? null)),
+                        $r['expiry_date'] ?? ($_POST['expiry_date'] ?? null)
+                    );
 
                     // Variant ID is generated only at QR Generation time, not during Purchase creation
                     Database::execute(
                         "INSERT INTO third_party_mapping_items
                             (mapping_bill_id, item_type, product_id, variant_id, item_name, brand_name, product_code, vendor_sku,
                              roll_code, weight_kg, meters, quantity, unit, unit_price, mrp, selling_price, gst_rate, gst_mode, gst_type, hsn_code, color, design_name, size,
-                             category_id, subcategory_id, sub_subcategory_id)
-                         VALUES (?, 'FABRIC_ROLL', ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             category_id, subcategory_id, sub_subcategory_id, purchased_date, expiry_date)
+                         VALUES (?, 'FABRIC_ROLL', ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         [
                             $mappingBillId, $productId, $fabricName, ($itemBrandName !== '' ? $itemBrandName : null), $productCode,
                             $rollCode, ($weightKg > 0 ? $weightKg : null), ($meters > 0 ? $meters : null), $qty, $unit,
                             $rate, round($rate * 1.3, 2), round($rate * 1.2, 2), $gstRate, $gstMode, $gstType, $hsn, $color, ($designName !== '' ? $designName : null),
-                            $sizeLabel, $rollCategoryId, $rollSubcategoryId, $rollSubSubcategoryId
+                            $sizeLabel, $rollCategoryId, $rollSubcategoryId, $rollSubSubcategoryId, $rollPurDate, $rollExpDate
                         ]
                     );
                     $rollCount++;
@@ -5176,17 +5207,22 @@ class AllmodulesController {
                 try {
                     Database::execute("ALTER TABLE third_party_mapping_items MODIFY COLUMN variant_id INT(10) UNSIGNED DEFAULT NULL");
                 } catch (\Throwable $e) {}
+                [$rmPurDate, $rmExpDate] = validatePurchasedExpiryDates(
+                    $_POST['purchased_date'] ?? ($bill['invoice_date'] ?? null),
+                    $_POST['expiry_date'] ?? null
+                );
 
                 // Variant ID is generated only at QR Generation time, not during Purchase creation
                 Database::execute(
                     "INSERT INTO third_party_mapping_items
                         (mapping_bill_id, item_type, product_id, variant_id, item_name, brand_name, product_code, vendor_sku,
                          quantity, unit, unit_price, mrp, selling_price, gst_rate, gst_mode, gst_type, hsn_code, color, size,
-                         category_id, subcategory_id, sub_subcategory_id)
-                     VALUES (?, 'RAW_MATERIAL', ?, NULL, ?, ?, ?, NULL, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, 1, NULL, NULL)",
+                         category_id, subcategory_id, sub_subcategory_id, purchased_date, expiry_date)
+                     VALUES (?, 'RAW_MATERIAL', ?, NULL, ?, ?, ?, NULL, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, 1, NULL, NULL, ?, ?)",
                     [
                         $mappingBillId, $productId, $itemName, ($brandName !== '' ? $brandName : null), $productCode,
-                        $qty, $unit, $unitPrice, $gstRate, $gstMode, $gstType, $hsn, ($color !== '' ? $color : 'Standard'), ($size !== '' ? $size : 'Standard')
+                        $qty, $unit, $unitPrice, $gstRate, $gstMode, $gstType, $hsn, ($color !== '' ? $color : 'Standard'), ($size !== '' ? $size : 'Standard'),
+                        $rmPurDate, $rmExpDate
                     ]
                 );
                 Database::commit();
@@ -5342,16 +5378,21 @@ class AllmodulesController {
                         || !empty($_POST['is_complementary'])
                         || !empty($catCompRow['is_complementary'])) ? 1 : 0;
 
+                    [$tpPurDate, $tpExpDate] = validatePurchasedExpiryDates(
+                        $variant['purchased_date'] ?? ($productRow['purchased_date'] ?? ($_POST['purchased_date'] ?? ($bill['invoice_date'] ?? null))),
+                        $variant['expiry_date'] ?? ($productRow['expiry_date'] ?? ($_POST['expiry_date'] ?? null))
+                    );
+
                     // Variant ID is generated only at QR Generation time, not during Purchase creation
                     Database::execute(
                         "INSERT INTO third_party_mapping_items
                             (mapping_bill_id, product_id, variant_id, item_name, brand_name, product_code, vendor_sku,
                              quantity, unit, unit_price, mrp, selling_price, gst_rate, gst_mode, gst_type, hsn_code, color, size,
-                             category_id, subcategory_id, sub_subcategory_id, is_complementary)
-                         VALUES (?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             category_id, subcategory_id, sub_subcategory_id, is_complementary, purchased_date, expiry_date)
+                         VALUES (?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         [$mappingBillId, $productId, $pName, ($pBrandName !== '' ? $pBrandName : null), $productCode,
                             $qty, $pUnit, $rate, $mrp, $sellingPrice, $gstRate, $gstMode, $gstType, $hsn, $color ?: null,
-                            $size ?: null, $categoryId, $subcategoryId, $subSubcategoryId, $isComplementary]
+                            $size ?: null, $categoryId, $subcategoryId, $subSubcategoryId, $isComplementary, $tpPurDate, $tpExpDate]
                     );
                     $vCount++;
                     $totalVariants++;
@@ -5432,6 +5473,11 @@ class AllmodulesController {
         return Database::fetchAll(
             "SELECT mi.*, pv.sku AS variant_sku, pv.variant_code, qg.batch_code,
                     qg.stock_added,
+                    COALESCE(mi.purchased_date, qg.purchased_date, mb.invoice_date) AS purchased_date,
+                    COALESCE(mi.expiry_date, qg.expiry_date) AS expiry_date,
+                    qg.purchased_date AS qr_purchased_date,
+                    qg.expiry_date AS qr_expiry_date,
+                    mb.invoice_date,
                     CASE WHEN mi.item_type = 'FABRIC_ROLL' THEN NULL ELSE c.name END AS category_name,
                     CASE WHEN mi.item_type = 'FABRIC_ROLL' THEN NULL ELSE sc.name END AS subcategory_name,
                     CASE WHEN mi.item_type = 'FABRIC_ROLL' THEN NULL ELSE ssc.name END AS sub_subcategory_name,
@@ -5452,6 +5498,7 @@ class AllmodulesController {
                            )
                           THEN 1 ELSE 0 END) AS resolved_is_complementary
              FROM third_party_mapping_items mi
+             LEFT JOIN third_party_mapping_bills mb ON mb.id = mi.mapping_bill_id
              LEFT JOIN products p ON p.id = mi.product_id
              LEFT JOIN brands b ON b.id = p.brand_id
              LEFT JOIN product_variants pv ON pv.id = mi.variant_id
@@ -5952,7 +5999,7 @@ class AllmodulesController {
         $variantId = (int)$id;
         $variant = Database::fetchOne(
             "SELECT tpv.*, ppi.purchase_id, ppi.product_id, ppi.item_name,
-                    pp.purchase_number, s.name AS seller_name, s.company AS seller_company,
+                    pp.purchase_number, pp.purchase_date, s.name AS seller_name, s.company AS seller_company,
                     b.name AS product_brand_name,
                     tc.name AS tp_cat_name, tc.code AS tp_cat_code,
                     tsc.name AS tp_sub_name, tsc.code AS tp_sub_code,
@@ -6020,6 +6067,8 @@ class AllmodulesController {
                 'design_name'          => $variant['item_name'] ?? '',
                 'mrp'                  => (float)($variant['mrp'] ?? 0),
                 'selling_price'        => (float)($variant['selling_price'] ?? 0),
+                'purchased_date'       => $_POST['purchased_date'] ?? ($variant['purchased_date'] ?? ($variant['purchase_date'] ?? null)),
+                'expiry_date'          => $_POST['expiry_date'] ?? ($variant['expiry_date'] ?? null),
                 'notes'                => "Purchase #{$variant['purchase_number']} - {$variant['item_name']} ({$variant['size']} {$variant['color']})"
             ]);
 
@@ -6123,7 +6172,7 @@ class AllmodulesController {
 
         $itemId = (int)$id;
         $item = Database::fetchOne(
-            "SELECT ppi.*, pp.purchase_number, s.name AS seller_name, s.company AS seller_company,
+            "SELECT ppi.*, pp.purchase_number, pp.purchase_date, s.name AS seller_name, s.company AS seller_company,
                     b.name AS product_brand_name
              FROM production_purchase_items ppi
              INNER JOIN production_purchases pp ON pp.id = ppi.purchase_id
@@ -6213,6 +6262,8 @@ class AllmodulesController {
                         'design_name'          => $item['item_name'] ?? '',
                         'mrp'                  => (float)($var['mrp'] ?? 0),
                         'selling_price'        => (float)($var['selling_price'] ?? 0),
+                        'purchased_date'       => $var['purchased_date'] ?? ($item['purchase_date'] ?? null),
+                        'expiry_date'          => $var['expiry_date'] ?? null,
                         'notes'                => "Purchase #{$item['purchase_number']} - {$item['item_name']} ({$var['size']} {$var['color']})"
                     ]);
 
@@ -6267,7 +6318,7 @@ class AllmodulesController {
         try {
             Database::beginTransaction();
             $item = Database::fetchOne(
-                "SELECT mi.*, mb.seller_id, mb.status AS bill_status, mb.purchase_id,
+                "SELECT mi.*, mb.seller_id, mb.status AS bill_status, mb.purchase_id, mb.invoice_date,
                         s.name AS seller_name, s.company AS seller_company,
                         b.name AS product_brand_name,
                         tc.name AS tp_cat_name, tc.code AS tp_cat_code,
@@ -6307,7 +6358,9 @@ class AllmodulesController {
             if (strtoupper((string)($item['item_type'] ?? '')) === 'FABRIC_ROLL') {
                 Database::rollback();
                 $result = QrGenerationService::generateMappingBatch($itemId, QrGenerationService::SOURCE_FABRIC, [
-                    'notes' => 'Fabric roll ' . ($item['item_name'] ?? ''),
+                    'purchased_date' => $item['purchased_date'] ?? ($item['invoice_date'] ?? null),
+                    'expiry_date'    => $item['expiry_date'] ?? null,
+                    'notes'          => 'Fabric roll ' . ($item['item_name'] ?? ''),
                 ]);
                 return [
                     'created'       => true,
@@ -6386,6 +6439,8 @@ class AllmodulesController {
                 'design_name'          => $item['design_name'] ?? ($item['item_name'] ?? ''),
                 'mrp'                  => (float)($item['mrp'] ?? 0),
                 'selling_price'        => (float)($item['selling_price'] ?? 0),
+                'purchased_date'       => $item['purchased_date'] ?? ($item['invoice_date'] ?? null),
+                'expiry_date'          => $item['expiry_date'] ?? null,
                 'notes'                => 'Mapping invoice product ' . $item['item_name'],
             ]);
             Database::execute(
@@ -7534,6 +7589,8 @@ class AllmodulesController {
         // Saved variants for active item (including QR batch info and taxonomy names)
         $savedVariants = Database::fetchAll(
             "SELECT tpv.*, qg.batch_code, qg.stock_added,
+                    COALESCE(tpv.purchased_date, qg.purchased_date, ?) AS purchased_date,
+                    COALESCE(tpv.expiry_date, qg.expiry_date) AS expiry_date,
                     c.name AS category_name, sc.name AS subcategory_name, ssc.name AS sub_subcategory_name
              FROM third_party_product_variants tpv
              LEFT JOIN qr_generations qg ON qg.id = tpv.qr_generation_id
@@ -7542,7 +7599,7 @@ class AllmodulesController {
              LEFT JOIN third_party_sub_subcategories ssc ON ssc.id = tpv.third_party_sub_subcategory_id
              WHERE tpv.purchase_item_id = ?
              ORDER BY tpv.id ASC",
-            [(int)$activeItem['id']]
+            [$purchase['purchase_date'] ?? null, (int)$activeItem['id']]
         );
 
         if (empty($savedVariants) && !empty($activeItem['is_mapped'])) {
@@ -7930,7 +7987,7 @@ class AllmodulesController {
         }
 
         $item = Database::fetchOne(
-            "SELECT ppi.*, pp.purchase_number, pp.seller_id AS purchase_seller_id, pp.concern_id
+            "SELECT ppi.*, pp.purchase_number, pp.purchase_date, pp.seller_id AS purchase_seller_id, pp.concern_id
              FROM production_purchase_items ppi
              INNER JOIN production_purchases pp ON pp.id = ppi.purchase_id
              WHERE ppi.id = ? $concernWhere",
@@ -8280,14 +8337,18 @@ class AllmodulesController {
                     $vHsnCode = $hsnCode;
                 }
                 $vGstRate = isset($var['gst_rate']) ? (float)$var['gst_rate'] : (float)($item['gst_rate'] ?? 0);
+                [$vPurDate, $vExpDate] = validatePurchasedExpiryDates(
+                    $var['purchased_date'] ?? ($_POST['purchased_date'] ?? ($item['purchase_date'] ?? null)),
+                    $var['expiry_date'] ?? ($_POST['expiry_date'] ?? null)
+                );
 
                 Database::execute(
                     "INSERT INTO third_party_product_variants
                         (third_party_product_id, purchase_item_id, sku, size, color,
                          allocated_qty, purchase_rate, gst_rate, mrp, selling_price, barcode,
                          third_party_category_id, third_party_subcategory_id, third_party_sub_subcategory_id,
-                         hsn_code, is_complementary, is_active, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW())
+                         hsn_code, purchased_date, expiry_date, is_complementary, is_active, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW())
                      ON DUPLICATE KEY UPDATE
                         allocated_qty = VALUES(allocated_qty), purchase_rate = VALUES(purchase_rate),
                         gst_rate = VALUES(gst_rate), mrp = VALUES(mrp), selling_price = VALUES(selling_price),
@@ -8295,12 +8356,14 @@ class AllmodulesController {
                         third_party_subcategory_id = VALUES(third_party_subcategory_id),
                         third_party_sub_subcategory_id = VALUES(third_party_sub_subcategory_id),
                         hsn_code = VALUES(hsn_code),
+                        purchased_date = VALUES(purchased_date),
+                        expiry_date = VALUES(expiry_date),
                         is_complementary = VALUES(is_complementary),
                         updated_at = NOW()",
                     [
                         $tpProductId, $itemId, $vSku, $vSize, $vColor,
                         $vAllocQty, $vRate, $vGstRate, $vMrp, $vSp, $vBarcode,
-                        $vCategoryId, $vSubcategoryId, $vSubSubcategoryId, $vHsnCode ?: null, $vIsComplementary
+                        $vCategoryId, $vSubcategoryId, $vSubSubcategoryId, $vHsnCode ?: null, $vPurDate, $vExpDate, $vIsComplementary
                     ]
                 );
             }
@@ -18657,18 +18720,22 @@ class AllmodulesController {
         $defaultBrand = trim((string)($existingGen['brand_name'] ?? '')) ?: (trim((string)($concern['name'] ?? '')) ?: 'GRM APPARELS');
         $defaultPrefix = trim((string)($existingGen['qr_prefix'] ?? ''));
         $defaultNotes = trim((string)($existingGen['notes'] ?? ($batch['notes'] ?? '')));
+        $defaultPurchasedDate = trim((string)($existingGen['purchased_date'] ?? date('Y-m-d')));
+        $defaultExpiryDate = trim((string)($existingGen['expiry_date'] ?? ''));
 
         Response::view('allmodules.stitching.qr_generate', [
-            'pageTitle'     => ($isEditConfig ? 'Edit QR Configuration — ' : 'Generate QR Codes — ') . ($batch['batch_number'] ?: ('#' . $batchId)),
-            'activeModule'  => 'production',
-            'activeMenu'    => 'stitching',
-            'batch'         => $batch,
-            'items'         => $items,
-            'concern'       => $concern,
-            'isEditConfig'  => $isEditConfig,
-            'defaultBrand'  => $defaultBrand,
-            'defaultPrefix' => $defaultPrefix,
-            'defaultNotes'  => $defaultNotes,
+            'pageTitle'            => ($isEditConfig ? 'Edit QR Configuration — ' : 'Generate QR Codes — ') . ($batch['batch_number'] ?: ('#' . $batchId)),
+            'activeModule'         => 'production',
+            'activeMenu'           => 'stitching',
+            'batch'                => $batch,
+            'items'                => $items,
+            'concern'              => $concern,
+            'isEditConfig'         => $isEditConfig,
+            'defaultBrand'         => $defaultBrand,
+            'defaultPrefix'        => $defaultPrefix,
+            'defaultNotes'         => $defaultNotes,
+            'defaultPurchasedDate' => $defaultPurchasedDate,
+            'defaultExpiryDate'    => $defaultExpiryDate,
             'breadcrumb'    => [
                 ['label' => 'All Modules', 'url' => url('purchases')],
                 ['label' => 'Stitching', 'url' => url('production/stitching')],
@@ -18695,6 +18762,17 @@ class AllmodulesController {
             return;
         }
 
+        try {
+            [$purchasedDate, $expiryDate] = validatePurchasedExpiryDates(
+                $_POST['purchased_date'] ?? null,
+                $_POST['expiry_date'] ?? null
+            );
+        } catch (InvalidArgumentException $e) {
+            Session::flash('error', $e->getMessage());
+            Response::redirect(url('production/stitching/qr/' . $batchId));
+            return;
+        }
+
         if (!empty($batch['qr_generation_id'])) {
             $genId = (int)$batch['qr_generation_id'];
             $brandName = trim((string)($_POST['brand_name'] ?? ''));
@@ -18706,8 +18784,8 @@ class AllmodulesController {
                 return;
             }
             Database::execute(
-                "UPDATE qr_generations SET brand_name = ?, qr_prefix = ?, notes = ? WHERE id = ?",
-                [$brandName, $qrPrefix !== '' ? $qrPrefix : null, $notes !== '' ? $notes : null, $genId]
+                "UPDATE qr_generations SET brand_name = ?, qr_prefix = ?, notes = ?, purchased_date = ?, expiry_date = ? WHERE id = ?",
+                [$brandName, $qrPrefix !== '' ? $qrPrefix : null, $notes !== '' ? $notes : null, $purchasedDate, $expiryDate, $genId]
             );
             Session::flash('success', 'QR Label Configuration updated successfully.');
             Response::redirect(url('production/stitching/labels/' . $batchId));
@@ -18719,6 +18797,8 @@ class AllmodulesController {
                 'stitching_batch_id' => $batchId,
                 'brand_name'         => trim($_POST['brand_name'] ?? ''),
                 'qr_prefix'          => trim($_POST['qr_prefix'] ?? ''),
+                'purchased_date'     => $purchasedDate,
+                'expiry_date'        => $expiryDate,
                 'notes'              => trim($_POST['notes'] ?? ''),
             ]);
             Session::flash('success', "Generated {$res['quantity']} Piece QR Codes ({$res['batch_code']})! Print your garment labels below.");
@@ -31070,6 +31150,7 @@ class AllmodulesController {
      * PAGE: View Purchased Stock Details & Generated QR Barcodes.
      */
     public function purchasedStockView(string $id): void {
+        QrGenerationService::ensureSourceSchema();
         $this->ensureQrItemDesignNameColumn();
         $genId = (int)$id;
         $stock = Database::fetchOne("
@@ -31084,6 +31165,8 @@ class AllmodulesController {
                    COALESCE(NULLIF(qrg.size_name, ''), ppi.size, mi.size) AS size_name,
                    COALESCE(NULLIF(qrg.mrp, 0), NULLIF(pv.mrp, 0), NULLIF(ppi.mrp, 0), NULLIF(mi.mrp, 0), 0) AS mrp,
                    COALESCE(NULLIF(qrg.selling_price, 0), NULLIF(pv.selling_price, 0), NULLIF(ppi.selling_price, 0), NULLIF(mi.selling_price, 0), NULLIF(ppi.unit_price, 0), 0) AS selling_price,
+                   COALESCE(qrg.purchased_date, mi.purchased_date, pp.purchase_date, mb.invoice_date) AS purchased_date,
+                   COALESCE(qrg.expiry_date, mi.expiry_date) AS expiry_date,
                    COALESCE(ppi.unit_price, mi.unit_price) AS purchase_price,
                    qrg.notes, qrg.qr_prefix,
                    COALESCE(ppi.id, mi.id) AS item_id,
@@ -31221,6 +31304,7 @@ class AllmodulesController {
      * PAGE: Edit Purchased Stock & Individual QR Labels.
      */
     public function purchasedStockEdit(string $id): void {
+        QrGenerationService::ensureSourceSchema();
         $this->ensureQrItemDesignNameColumn();
         $genId = (int)$id;
         $stock = Database::fetchOne("
@@ -31235,6 +31319,8 @@ class AllmodulesController {
                    COALESCE(NULLIF(qrg.size_name, ''), ppi.size, mi.size) AS size_name,
                    COALESCE(NULLIF(qrg.mrp, 0), NULLIF(pv.mrp, 0), NULLIF(ppi.mrp, 0), NULLIF(mi.mrp, 0), 0) AS mrp,
                    COALESCE(NULLIF(qrg.selling_price, 0), NULLIF(pv.selling_price, 0), NULLIF(ppi.selling_price, 0), NULLIF(mi.selling_price, 0), NULLIF(ppi.unit_price, 0), 0) AS selling_price,
+                   COALESCE(qrg.purchased_date, mi.purchased_date, pp.purchase_date, mb.invoice_date) AS purchased_date,
+                   COALESCE(qrg.expiry_date, mi.expiry_date) AS expiry_date,
                    COALESCE(ppi.unit_price, mi.unit_price) AS purchase_price,
                    qrg.notes, qrg.qr_prefix,
                    COALESCE(ppi.id, mi.id) AS item_id,
@@ -31400,15 +31486,61 @@ class AllmodulesController {
         }
 
         $notes = trim($_POST['notes'] ?? '');
+        try {
+            [$purchasedDate, $expiryDate] = validatePurchasedExpiryDates(
+                array_key_exists('purchased_date', $_POST) ? (string)$_POST['purchased_date'] : null,
+                array_key_exists('expiry_date', $_POST) ? (string)$_POST['expiry_date'] : null
+            );
+        } catch (InvalidArgumentException $e) {
+            if (Request::isAjax() || (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false)) {
+                Response::json(['success' => false, 'message' => $e->getMessage()], 422);
+                return;
+            }
+            Session::flash('error', $e->getMessage());
+            Response::back();
+            return;
+        }
+        $hasPurField = array_key_exists('purchased_date', $_POST);
+        $hasExpField = array_key_exists('expiry_date', $_POST);
 
         Database::beginTransaction();
         try {
-            if ($notes !== '') {
-                Database::execute("
-                    UPDATE qr_generations
-                    SET notes = ?, updated_at = NOW()
-                    WHERE id = ?
-                ", [$notes, $genId]);
+            if ($notes !== '' || $hasPurField || $hasExpField) {
+                $setClauses = ['updated_at = NOW()'];
+                $updParams = [];
+                if ($notes !== '') {
+                    $setClauses[] = 'notes = ?';
+                    $updParams[] = $notes;
+                }
+                if ($hasPurField) {
+                    $setClauses[] = 'purchased_date = ?';
+                    $updParams[] = $purchasedDate;
+                }
+                if ($hasExpField) {
+                    $setClauses[] = 'expiry_date = ?';
+                    $updParams[] = $expiryDate;
+                }
+                $updParams[] = $genId;
+                Database::execute(
+                    "UPDATE qr_generations SET " . implode(', ', $setClauses) . " WHERE id = ?",
+                    $updParams
+                );
+                if ($hasPurField || $hasExpField) {
+                    try {
+                        Database::execute(
+                            "UPDATE stock_lot_balances
+                             SET purchased_date = " . ($hasPurField ? "?" : "purchased_date") . ",
+                                 expiry_date = " . ($hasExpField ? "?" : "expiry_date") . ",
+                                 updated_at = NOW()
+                             WHERE qr_generation_id = ?",
+                            array_values(array_merge(
+                                $hasPurField ? [$purchasedDate] : [],
+                                $hasExpField ? [$expiryDate] : [],
+                                [$genId]
+                            ))
+                        );
+                    } catch (\Throwable $e) {}
+                }
             }
 
             if (!empty($_POST['qr_items']) && is_array($_POST['qr_items'])) {
@@ -31453,6 +31585,7 @@ class AllmodulesController {
      * AJAX: Get detailed product & QR label info for a purchased stock batch.
      */
     public function ajaxPurchasedStockDetails(string $id): void {
+        QrGenerationService::ensureSourceSchema();
         $this->ensureQrItemDesignNameColumn();
         $genId = (int)$id;
         $stock = Database::fetchOne("
@@ -31463,6 +31596,8 @@ class AllmodulesController {
                    COALESCE(NULLIF(qrg.size_name, ''), ppi.size, mi.size) AS size_name,
                    qrg.mrp,
                    COALESCE(NULLIF(qrg.selling_price, 0), ppi.unit_price, mi.selling_price) AS selling_price,
+                   COALESCE(qrg.purchased_date, mi.purchased_date, pp.purchase_date, mb.invoice_date) AS purchased_date,
+                   COALESCE(qrg.expiry_date, mi.expiry_date) AS expiry_date,
                    COALESCE(ppi.unit_price, mi.unit_price) AS purchase_price,
                    qrg.notes, qrg.qr_prefix,
                    COALESCE(ppi.id, mi.id) AS item_id,

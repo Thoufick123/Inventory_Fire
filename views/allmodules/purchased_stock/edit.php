@@ -50,7 +50,15 @@
                     <label class="form-label small fw-semibold text-muted">Purchased Price (₹)</label>
                     <input type="text" class="form-control form-control-sm bg-light" value="<?= formatCurrency((float)((float)($stock['purchase_price'] ?: $stock['unit_price']))) ?>" readonly>
                 </div>
-                <div class="col-md-8">
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold text-muted">Purchased Date</label>
+                    <input type="date" name="purchased_date" class="form-control form-control-sm" value="<?= e(!empty($stock['purchased_date']) ? substr((string)$stock['purchased_date'], 0, 10) : (!empty($stock['purchase_date']) ? date('Y-m-d', strtotime((string)$stock['purchase_date'])) : '')) ?>">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold text-muted">Expiry Date</label>
+                    <input type="date" name="expiry_date" class="form-control form-control-sm" value="<?= e(!empty($stock['expiry_date']) ? substr((string)$stock['expiry_date'], 0, 10) : '') ?>">
+                </div>
+                <div class="col-md-4">
                     <label class="form-label small fw-semibold text-muted">Notes &amp; Remarks</label>
                     <input type="text" name="notes" class="form-control form-control-sm" value="<?= e($stock['notes'] ?? '') ?>" placeholder="Optional remarks...">
                 </div>

@@ -14,6 +14,84 @@ require_once BASE_PATH . '/app/Models/StockTransaction.php';
 
 class StockService {
     private static ?bool $deferredVariantColumnAvailable = null;
+    private static bool $lotSchemaEnsured = false;
+
+    /**
+     * Ensure stock lot tracking tables and transaction columns exist.
+     */
+    public static function ensureLotSchema(): void {
+        if (self::$lotSchemaEnsured) {
+            return;
+        }
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_stock_lot_schema_v1'])) {
+            self::$lotSchemaEnsured = true;
+            return;
+        }
+
+        try {
+            Database::execute("CREATE TABLE IF NOT EXISTS stock_lot_balances (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                variant_id INT UNSIGNED NOT NULL,
+                qr_generation_id INT UNSIGNED DEFAULT NULL,
+                location_type ENUM('WAREHOUSE','SHOP','PRODUCTION_UNIT','CHANNEL','OFFICE') NOT NULL,
+                location_id INT UNSIGNED NOT NULL,
+                stock_state ENUM('AVAILABLE','RESERVED','DAMAGED','RETURNED') NOT NULL DEFAULT 'AVAILABLE',
+                purchased_date DATE DEFAULT NULL,
+                expiry_date DATE DEFAULT NULL,
+                lot_key VARCHAR(64) NOT NULL,
+                quantity DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                concern_id INT DEFAULT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_stock_lot_balance (variant_id, location_type, location_id, stock_state, lot_key),
+                KEY idx_slb_fefo (variant_id, location_type, location_id, stock_state, expiry_date, purchased_date, id),
+                KEY idx_slb_qr_gen (qr_generation_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+            Database::execute("CREATE TABLE IF NOT EXISTS production_bill_item_lots (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                bill_id INT UNSIGNED NOT NULL,
+                bill_item_id INT UNSIGNED NOT NULL,
+                variant_id INT UNSIGNED NOT NULL,
+                qr_generation_id INT UNSIGNED DEFAULT NULL,
+                location_type ENUM('WAREHOUSE','SHOP','PRODUCTION_UNIT','CHANNEL','OFFICE') NOT NULL DEFAULT 'PRODUCTION_UNIT',
+                location_id INT UNSIGNED NOT NULL DEFAULT 0,
+                stock_state ENUM('AVAILABLE','RESERVED','DAMAGED','RETURNED') NOT NULL DEFAULT 'AVAILABLE',
+                purchased_date DATE DEFAULT NULL,
+                expiry_date DATE DEFAULT NULL,
+                lot_key VARCHAR(64) NOT NULL,
+                quantity DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_pbil_bill (bill_id),
+                KEY idx_pbil_bill_item (bill_item_id),
+                KEY idx_pbil_variant (variant_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+            Database::ensureColumn('stock_transactions', 'qr_generation_id', 'INT UNSIGNED DEFAULT NULL AFTER reference_id');
+            Database::ensureColumn('stock_transactions', 'purchased_date', 'DATE DEFAULT NULL AFTER qr_generation_id');
+            Database::ensureColumn('stock_transactions', 'expiry_date', 'DATE DEFAULT NULL AFTER purchased_date');
+            if (method_exists('StockTransaction', 'resetSchemaCache')) {
+                StockTransaction::resetSchemaCache();
+            }
+
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                $_SESSION['_stock_lot_schema_v1'] = true;
+            }
+            self::$lotSchemaEnsured = true;
+        } catch (\Throwable $e) {
+            error_log('StockService::ensureLotSchema note: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Build a non-NULL deterministic key for stock_lot_balances uniqueness.
+     */
+    public static function buildLotKey(?int $qrGenerationId, ?string $purchasedDate, ?string $expiryDate): string {
+        if ($qrGenerationId !== null && $qrGenerationId > 0) {
+            return 'QRG:' . $qrGenerationId;
+        }
+        return 'DT:' . ($purchasedDate ?: 'NONE') . ':' . ($expiryDate ?: 'NONE');
+    }
 
     /**
      * Increase stock at a location.
@@ -29,11 +107,13 @@ class StockService {
         ?string $referenceType = null,
         ?int $referenceId = null,
         ?int $userId = null,
-        ?string $notes = null
+        ?string $notes = null,
+        ?array $lotMeta = null
     ): bool {
         if ($quantity <= 0) {
             throw new InvalidArgumentException("Increase quantity must be positive. Got: $quantity");
         }
+        self::ensureLotSchema();
         if (self::$deferredVariantColumnAvailable === null) {
             self::$deferredVariantColumnAvailable = Database::fetchOne(
                 "SHOW COLUMNS FROM products LIKE 'variants_deferred'"
@@ -49,6 +129,23 @@ class StockService {
             // Update balance
             self::upsertBalance($variantId, $locationType, $locationId, $stockState, $newQty);
 
+            $resolvedLot = self::resolveLotMeta($variantId, $referenceType, $referenceId, $lotMeta);
+            $skipLotInsert = !empty($resolvedLot['legacy']);
+            if (!$skipLotInsert && (
+                !empty($resolvedLot['qr_generation_id'])
+                || !empty($resolvedLot['purchased_date'])
+                || !empty($resolvedLot['expiry_date'])
+            )) {
+                self::increaseLotBalanceLocked(
+                    $variantId,
+                    $locationType,
+                    $locationId,
+                    $stockState,
+                    $quantity,
+                    $resolvedLot
+                );
+            }
+
             // Record transaction
             StockTransaction::create([
                 'variant_id'       => $variantId,
@@ -60,6 +157,9 @@ class StockService {
                 'balance_after'    => $newQty,
                 'reference_type'   => $referenceType,
                 'reference_id'     => $referenceId,
+                'qr_generation_id' => $resolvedLot['qr_generation_id'] ?? null,
+                'purchased_date'   => $resolvedLot['purchased_date'] ?? null,
+                'expiry_date'      => $resolvedLot['expiry_date'] ?? null,
                 'user_id'          => $userId,
                 'notes'            => $notes,
             ]);
@@ -101,11 +201,13 @@ class StockService {
         ?string $referenceType = null,
         ?int $referenceId = null,
         ?int $userId = null,
-        ?string $notes = null
+        ?string $notes = null,
+        ?array $lotMeta = null
     ): bool {
         if ($quantity <= 0) {
             throw new InvalidArgumentException("Decrease quantity must be positive. Got: $quantity");
         }
+        self::ensureLotSchema();
 
         Database::beginTransaction();
         try {
@@ -124,6 +226,10 @@ class StockService {
             // Update balance
             self::upsertBalance($variantId, $locationType, $locationId, $stockState, $newQty);
 
+            $preferredQrGenId = !empty($lotMeta['qr_generation_id']) ? (int)$lotMeta['qr_generation_id'] : null;
+            $lotSlices = self::deductLotsLocked($variantId, $locationType, $locationId, $stockState, $quantity, $preferredQrGenId);
+            $firstSlice = $lotSlices[0] ?? null;
+
             // Record transaction
             StockTransaction::create([
                 'variant_id'       => $variantId,
@@ -135,6 +241,9 @@ class StockService {
                 'balance_after'    => $newQty,
                 'reference_type'   => $referenceType,
                 'reference_id'     => $referenceId,
+                'qr_generation_id' => $firstSlice['qr_generation_id'] ?? ($lotMeta['qr_generation_id'] ?? null),
+                'purchased_date'   => $firstSlice['purchased_date'] ?? ($lotMeta['purchased_date'] ?? null),
+                'expiry_date'      => $firstSlice['expiry_date'] ?? ($lotMeta['expiry_date'] ?? null),
                 'user_id'          => $userId,
                 'notes'            => $notes,
             ]);
@@ -316,11 +425,13 @@ class StockService {
         ?string $referenceType = null,
         ?int $referenceId = null,
         ?int $userId = null,
-        ?string $notes = null
+        ?string $notes = null,
+        ?array $lotMeta = null
     ): bool {
         if ($quantity <= 0) {
             throw new InvalidArgumentException("Transfer quantity must be positive.");
         }
+        self::ensureLotSchema();
 
         Database::beginTransaction();
         try {
@@ -341,6 +452,23 @@ class StockService {
             $newDestBalance = $destBalance + $quantity;
             self::upsertBalance($variantId, $destLocationType, $destLocationId, 'AVAILABLE', $newDestBalance);
 
+            // Carry exact lot slices from source to destination (FEFO -> FIFO)
+            $preferredQrGenId = !empty($lotMeta['qr_generation_id']) ? (int)$lotMeta['qr_generation_id'] : null;
+            $lotSlices = self::deductLotsLocked($variantId, $srcLocationType, $srcLocationId, 'AVAILABLE', $quantity, $preferredQrGenId);
+            foreach ($lotSlices as $slice) {
+                if (empty($slice['legacy']) && (float)($slice['quantity'] ?? 0) > 0) {
+                    self::increaseLotBalanceLocked(
+                        $variantId,
+                        $destLocationType,
+                        $destLocationId,
+                        'AVAILABLE',
+                        (float)$slice['quantity'],
+                        $slice
+                    );
+                }
+            }
+            $firstSlice = $lotSlices[0] ?? null;
+
             // Record source transaction
             StockTransaction::create([
                 'variant_id'       => $variantId,
@@ -352,6 +480,9 @@ class StockService {
                 'balance_after'    => $newSrcBalance,
                 'reference_type'   => $referenceType,
                 'reference_id'     => $referenceId,
+                'qr_generation_id' => $firstSlice['qr_generation_id'] ?? null,
+                'purchased_date'   => $firstSlice['purchased_date'] ?? null,
+                'expiry_date'      => $firstSlice['expiry_date'] ?? null,
                 'user_id'          => $userId,
                 'notes'            => $notes . " (Transfer to $destLocationType #$destLocationId)",
             ]);
@@ -367,6 +498,9 @@ class StockService {
                 'balance_after'    => $newDestBalance,
                 'reference_type'   => $referenceType,
                 'reference_id'     => $referenceId,
+                'qr_generation_id' => $firstSlice['qr_generation_id'] ?? null,
+                'purchased_date'   => $firstSlice['purchased_date'] ?? null,
+                'expiry_date'      => $firstSlice['expiry_date'] ?? null,
                 'user_id'          => $userId,
                 'notes'            => $notes . " (Transfer from $srcLocationType #$srcLocationId)",
             ]);
@@ -378,6 +512,147 @@ class StockService {
             error_log("StockService::transfer failed: " . $e->getMessage());
             throw $e;
         }
+    }
+
+    /**
+     * Decrease stock for a POS bill line using FEFO -> FIFO (optionally prioritizing cashier-selected lot)
+     * and persist exact deducted lot slices in production_bill_item_lots for edit/return restore.
+     *
+     * @return array{lots: array<int, array>, primary_qr_generation_id: ?int, primary_purchased_date: ?string, primary_expiry_date: ?string}
+     */
+    public static function decreaseForBillItem(
+        int $variantId,
+        string $locationType,
+        int $locationId,
+        float $quantity,
+        string $transactionType,
+        int $billId,
+        int $billItemId,
+        ?int $preferredQrGenerationId = null,
+        ?int $userId = null,
+        ?string $notes = null
+    ): array {
+        if ($quantity <= 0) {
+            throw new InvalidArgumentException("Decrease quantity must be positive. Got: $quantity");
+        }
+        self::ensureLotSchema();
+
+        Database::beginTransaction();
+        try {
+            $balance = self::getBalanceLocked($variantId, $locationType, $locationId, 'AVAILABLE');
+            if ($balance < $quantity) {
+                throw new RuntimeException(
+                    "Insufficient stock. Available: $balance, Requested: $quantity " .
+                    "(Variant: $variantId, Location: $locationType/$locationId, State: AVAILABLE)"
+                );
+            }
+
+            $newQty = $balance - $quantity;
+            self::upsertBalance($variantId, $locationType, $locationId, 'AVAILABLE', $newQty);
+
+            $slices = self::deductLotsLocked($variantId, $locationType, $locationId, 'AVAILABLE', $quantity, $preferredQrGenerationId);
+            $primary = null;
+            foreach ($slices as $slice) {
+                if ($primary === null && empty($slice['legacy'])) {
+                    $primary = $slice;
+                }
+                Database::execute(
+                    "INSERT INTO production_bill_item_lots
+                        (bill_id, bill_item_id, variant_id, qr_generation_id, location_type, location_id, stock_state,
+                         purchased_date, expiry_date, lot_key, quantity, created_at)
+                     VALUES (?, ?, ?, ?, ?, ?, 'AVAILABLE', ?, ?, ?, ?, NOW())",
+                    [
+                        $billId,
+                        $billItemId,
+                        $variantId,
+                        $slice['qr_generation_id'] ?? null,
+                        $locationType,
+                        $locationId,
+                        $slice['purchased_date'] ?? null,
+                        $slice['expiry_date'] ?? null,
+                        (string)($slice['lot_key'] ?? 'LEGACY'),
+                        (float)$slice['quantity'],
+                    ]
+                );
+            }
+
+            StockTransaction::create([
+                'variant_id'       => $variantId,
+                'location_type'    => $locationType,
+                'location_id'      => $locationId,
+                'stock_state'      => 'AVAILABLE',
+                'transaction_type' => $transactionType,
+                'quantity'         => -$quantity,
+                'balance_after'    => $newQty,
+                'reference_type'   => 'production_bills',
+                'reference_id'     => $billId,
+                'qr_generation_id' => $primary['qr_generation_id'] ?? null,
+                'purchased_date'   => $primary['purchased_date'] ?? null,
+                'expiry_date'      => $primary['expiry_date'] ?? null,
+                'user_id'          => $userId,
+                'notes'            => $notes,
+            ]);
+
+            Database::commit();
+            self::checkLowStockAlert($variantId, $locationType, $locationId);
+
+            return [
+                'lots'                     => $slices,
+                'primary_qr_generation_id' => $primary['qr_generation_id'] ?? null,
+                'primary_purchased_date'   => $primary['purchased_date'] ?? null,
+                'primary_expiry_date'      => $primary['expiry_date'] ?? null,
+            ];
+        } catch (Exception $e) {
+            Database::rollback();
+            error_log("StockService::decreaseForBillItem failed: " . $e->getMessage());
+            throw $e;
+        }
+    }
+
+    /**
+     * Fetch active FEFO -> FIFO sorted stock lots for a variant (for POS cashier display & auto-selection).
+     */
+    public static function getAvailableLotsForVariant(int $variantId, ?int $concernId = null): array {
+        if ($variantId <= 0) {
+            return [];
+        }
+        self::ensureLotSchema();
+        $params = [$variantId];
+        $concernSql = '';
+        if ($concernId !== null && $concernId > 0) {
+            $concernSql = " AND (slb.concern_id IS NULL OR slb.concern_id = ?)";
+            $params[] = $concernId;
+        }
+        $rows = Database::fetchAll(
+            "SELECT slb.id, slb.variant_id, slb.qr_generation_id, slb.location_type, slb.location_id,
+                    slb.purchased_date, slb.expiry_date, slb.lot_key, slb.quantity,
+                    qrg.batch_code
+             FROM stock_lot_balances slb
+             LEFT JOIN qr_generations qrg ON qrg.id = slb.qr_generation_id
+             WHERE slb.variant_id = ?
+               AND slb.stock_state = 'AVAILABLE'
+               AND slb.quantity > 0
+               {$concernSql}
+             ORDER BY
+               CASE WHEN slb.expiry_date IS NULL THEN 1 ELSE 0 END ASC,
+               slb.expiry_date ASC,
+               CASE WHEN slb.purchased_date IS NULL THEN 1 ELSE 0 END ASC,
+               slb.purchased_date ASC,
+               slb.id ASC",
+            $params
+        );
+        foreach ($rows as &$r) {
+            $r['quantity'] = (float)($r['quantity'] ?? 0);
+            $r['qr_generation_id'] = !empty($r['qr_generation_id']) ? (int)$r['qr_generation_id'] : null;
+            $r['label'] = function_exists('formatQrStickerDateLine')
+                ? formatQrStickerDateLine($r['purchased_date'] ?? null, $r['expiry_date'] ?? null)
+                : trim((string)($r['purchased_date'] ?? '') . ' / ' . (string)($r['expiry_date'] ?? ''), ' /');
+            if ($r['label'] === '') {
+                $r['label'] = !empty($r['batch_code']) ? (string)$r['batch_code'] : 'Standard Lot';
+            }
+        }
+        unset($r);
+        return $rows;
     }
 
     // ====================================================
@@ -674,5 +949,212 @@ class StockService {
                 }
             }
         }
+    }
+
+    /**
+     * Resolve lot metadata (qr_generation_id, purchased_date, expiry_date) from explicit meta or reference.
+     */
+    private static function resolveLotMeta(int $variantId, ?string $referenceType, ?int $referenceId, ?array $lotMeta = null): array {
+        $normDate = static function (?string $d): ?string {
+            if (function_exists('normalizeDateInput')) {
+                return normalizeDateInput($d);
+            }
+            $s = trim((string)($d ?? ''));
+            return preg_match('/^\d{4}-\d{2}-\d{2}$/', $s) ? $s : null;
+        };
+
+        $qrGenId = !empty($lotMeta['qr_generation_id']) ? (int)$lotMeta['qr_generation_id'] : null;
+        $purDate = $normDate($lotMeta['purchased_date'] ?? null);
+        $expDate = $normDate($lotMeta['expiry_date'] ?? null);
+        $legacy = !empty($lotMeta['legacy']);
+
+        if (!$legacy) {
+            if ($qrGenId === null && $referenceId && $referenceId > 0) {
+                $refUpper = strtoupper((string)$referenceType);
+                if ($refUpper === 'QR_BATCH' || $refUpper === 'QR_GENERATIONS') {
+                    $qrGenId = $referenceId;
+                } elseif ($refUpper === 'QC_ITEMS') {
+                    $row = Database::fetchOne(
+                        "SELECT qb.qr_generation_id FROM qc_items qi
+                         JOIN qc_batches qb ON qb.id = qi.qc_batch_id
+                         WHERE qi.id = ?",
+                        [$referenceId]
+                    );
+                    if (!empty($row['qr_generation_id'])) {
+                        $qrGenId = (int)$row['qr_generation_id'];
+                    }
+                } elseif ($refUpper === 'QC_BATCHES') {
+                    $row = Database::fetchOne("SELECT qr_generation_id FROM qc_batches WHERE id = ?", [$referenceId]);
+                    if (!empty($row['qr_generation_id'])) {
+                        $qrGenId = (int)$row['qr_generation_id'];
+                    }
+                } elseif ($refUpper === 'PRODUCTION_BATCH' || $refUpper === 'PRODUCTION_BATCHES') {
+                    $row = Database::fetchOne(
+                        "SELECT COALESCE(qrg.id, qb.qr_generation_id, sb.qr_generation_id) AS qrg_id
+                         FROM production_batches pb
+                         LEFT JOIN qc_batches qb ON qb.id = pb.qc_batch_id
+                         LEFT JOIN stitching_batches sb ON sb.id = COALESCE(pb.stitching_batch_id, qb.stitching_batch_id)
+                         LEFT JOIN qr_generations qrg ON qrg.id = COALESCE(qb.qr_generation_id, sb.qr_generation_id)
+                         WHERE pb.id = ?",
+                        [$referenceId]
+                    );
+                    if (!empty($row['qrg_id'])) {
+                        $qrGenId = (int)$row['qrg_id'];
+                    }
+                }
+            }
+
+            if ($qrGenId !== null && $qrGenId > 0 && ($purDate === null || $expDate === null)) {
+                $qrg = Database::fetchOne(
+                    "SELECT qrg.purchased_date, qrg.expiry_date,
+                            mb.invoice_date, pp.purchase_date
+                     FROM qr_generations qrg
+                     LEFT JOIN third_party_mapping_items tpmi ON tpmi.id = qrg.source_mapping_item_id
+                     LEFT JOIN third_party_mapping_bills mb ON mb.id = tpmi.mapping_bill_id
+                     LEFT JOIN production_purchases pp ON pp.id = qrg.source_purchase_id
+                     WHERE qrg.id = ?",
+                    [$qrGenId]
+                );
+                if ($qrg) {
+                    if ($purDate === null) {
+                        $purDate = $normDate($qrg['purchased_date'] ?? ($qrg['purchase_date'] ?? ($qrg['invoice_date'] ?? null)));
+                    }
+                    if ($expDate === null) {
+                        $expDate = $normDate($qrg['expiry_date'] ?? null);
+                    }
+                }
+            }
+
+            if ($purDate === null && $expDate === null && $variantId > 0) {
+                $pv = Database::fetchOne("SELECT mfg_date, expiry_date FROM product_variants WHERE id = ?", [$variantId]);
+                if ($pv) {
+                    $purDate = $normDate($pv['mfg_date'] ?? null);
+                    $expDate = $normDate($pv['expiry_date'] ?? null);
+                }
+            }
+        }
+
+        return [
+            'qr_generation_id' => $qrGenId,
+            'purchased_date'   => $purDate,
+            'expiry_date'     => $expDate,
+            'legacy'          => $legacy,
+            'lot_key'         => $legacy ? 'LEGACY' : self::buildLotKey($qrGenId, $purDate, $expDate),
+        ];
+    }
+
+    /**
+     * Upsert lot quantity increment inside an open transaction.
+     */
+    private static function increaseLotBalanceLocked(
+        int $variantId,
+        string $locationType,
+        int $locationId,
+        string $stockState,
+        float $quantity,
+        array $lotMeta
+    ): void {
+        if ($quantity <= 0) {
+            return;
+        }
+        $qrGenId = !empty($lotMeta['qr_generation_id']) ? (int)$lotMeta['qr_generation_id'] : null;
+        $purDate = !empty($lotMeta['purchased_date']) ? (string)$lotMeta['purchased_date'] : null;
+        $expDate = !empty($lotMeta['expiry_date']) ? (string)$lotMeta['expiry_date'] : null;
+        $lotKey = self::buildLotKey($qrGenId, $purDate, $expDate);
+
+        $cid = null;
+        if ($locationType === 'WAREHOUSE') {
+            $whRow = Database::fetchOne("SELECT concern_id FROM warehouses WHERE id = ?", [$locationId]);
+            $cid = !empty($whRow['concern_id']) ? (int)$whRow['concern_id'] : null;
+        } elseif ($locationType === 'PRODUCTION_UNIT') {
+            $puRow = Database::fetchOne("SELECT concern_id FROM production_units WHERE id = ?", [$locationId]);
+            $cid = !empty($puRow['concern_id']) ? (int)$puRow['concern_id'] : null;
+        }
+        if (!$cid && function_exists('currentConcernId')) {
+            $cid = currentConcernId();
+        }
+
+        Database::execute(
+            "INSERT INTO stock_lot_balances
+                (variant_id, qr_generation_id, location_type, location_id, stock_state,
+                 purchased_date, expiry_date, lot_key, quantity, concern_id, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+             ON DUPLICATE KEY UPDATE
+                quantity = quantity + VALUES(quantity),
+                purchased_date = COALESCE(VALUES(purchased_date), purchased_date),
+                expiry_date = COALESCE(VALUES(expiry_date), expiry_date),
+                concern_id = COALESCE(VALUES(concern_id), concern_id),
+                updated_at = NOW()",
+            [$variantId, $qrGenId, $locationType, $locationId, $stockState, $purDate, $expDate, $lotKey, $quantity, $cid]
+        );
+    }
+
+    /**
+     * Deduct quantity across stock_lot_balances using FEFO -> FIFO (or preferred lot first) inside an open transaction.
+     * Any remainder covered only by legacy aggregate stock_balances returns a 'LEGACY' slice without failing.
+     */
+    private static function deductLotsLocked(
+        int $variantId,
+        string $locationType,
+        int $locationId,
+        string $stockState,
+        float $quantity,
+        ?int $preferredQrGenerationId = null
+    ): array {
+        $prefId = ($preferredQrGenerationId !== null && $preferredQrGenerationId > 0) ? $preferredQrGenerationId : 0;
+        $rows = Database::fetchAll(
+            "SELECT id, qr_generation_id, purchased_date, expiry_date, lot_key, quantity
+             FROM stock_lot_balances
+             WHERE variant_id = ? AND location_type = ? AND location_id = ? AND stock_state = ? AND quantity > 0
+             ORDER BY
+               CASE WHEN ? > 0 AND qr_generation_id = ? THEN 0 ELSE 1 END ASC,
+               CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END ASC,
+               expiry_date ASC,
+               CASE WHEN purchased_date IS NULL THEN 1 ELSE 0 END ASC,
+               purchased_date ASC,
+               id ASC
+             FOR UPDATE",
+            [$variantId, $locationType, $locationId, $stockState, $prefId, $prefId]
+        );
+
+        $remaining = $quantity;
+        $slices = [];
+        foreach ($rows as $row) {
+            if ($remaining <= 0.0001) {
+                break;
+            }
+            $lotQty = (float)($row['quantity'] ?? 0);
+            if ($lotQty <= 0) {
+                continue;
+            }
+            $take = min($lotQty, $remaining);
+            $newLotQty = max(0.0, round($lotQty - $take, 2));
+            Database::execute(
+                "UPDATE stock_lot_balances SET quantity = ?, updated_at = NOW() WHERE id = ?",
+                [$newLotQty, (int)$row['id']]
+            );
+            $slices[] = [
+                'qr_generation_id' => !empty($row['qr_generation_id']) ? (int)$row['qr_generation_id'] : null,
+                'purchased_date'   => $row['purchased_date'] ?? null,
+                'expiry_date'      => $row['expiry_date'] ?? null,
+                'lot_key'          => (string)$row['lot_key'],
+                'quantity'         => $take,
+                'legacy'           => false,
+            ];
+            $remaining = round($remaining - $take, 4);
+        }
+
+        if ($remaining > 0.0001) {
+            $slices[] = [
+                'qr_generation_id' => null,
+                'purchased_date'   => null,
+                'expiry_date'      => null,
+                'lot_key'          => 'LEGACY',
+                'quantity'         => $remaining,
+                'legacy'           => true,
+            ];
+        }
+
+        return $slices;
     }
 }

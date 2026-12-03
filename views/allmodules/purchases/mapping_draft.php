@@ -33,6 +33,8 @@ $variantRow = static function (int $pIndex = 0, int $vIndex = 0) use ($categorie
         <td><input class="form-control form-control-sm map-sp" name="products[<?= $pIndex ?>][variants][<?= $vIndex ?>][selling_price]" type="text" inputmode="decimal" required placeholder="Sale" autocomplete="off"></td>
         <td><input class="form-control form-control-sm map-gst" name="products[<?= $pIndex ?>][variants][<?= $vIndex ?>][gst_rate]" type="text" inputmode="decimal" value="0" required placeholder="GST %" autocomplete="off"></td>
         <td>
+            <input type="hidden" class="map-purchased-date" name="products[<?= $pIndex ?>][variants][<?= $vIndex ?>][purchased_date]" value="">
+            <input type="hidden" class="map-expiry-date" name="products[<?= $pIndex ?>][variants][<?= $vIndex ?>][expiry_date]" value="">
             <select class="form-select form-select-sm mapping-hsn-select font-monospace" name="products[<?= $pIndex ?>][variants][<?= $vIndex ?>][hsn_code]">
                 <option value="">Select HSN</option>
                 <?php foreach (($hsnList ?? []) as $hsnItem): ?>
@@ -332,6 +334,14 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                                 <label class="btn btn-outline-primary fw-semibold" for="gstExc0">Excl.</label>
                                             </div>
                                         </div>
+                                        <div class="col-6 col-md" style="min-width: 135px;">
+                                            <label class="form-label small fw-semibold mb-1 text-nowrap">Purchased Date</label>
+                                            <input type="date" class="form-control form-control-sm gen-purchased-date" value="<?= e($currentInvoiceDateVal) ?>">
+                                        </div>
+                                        <div class="col-6 col-md" style="min-width: 135px;">
+                                            <label class="form-label small fw-semibold mb-1 text-nowrap">Expiry Date <span class="text-muted fw-normal">(Opt.)</span></label>
+                                            <input type="date" class="form-control form-control-sm gen-expiry-date" value="">
+                                        </div>
                                     </div>
                                 </div>
 
@@ -492,6 +502,14 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                     <input type="radio" class="btn-check" name="rolls[0][gst_mode]" id="draftRollGstExc" value="EXCLUDED" autocomplete="off" checked>
                                     <label class="btn btn-outline-primary fw-semibold" for="draftRollGstExc">Excl.</label>
                                 </div>
+                            </div>
+                            <div class="col-6 col-md" style="min-width: 130px;">
+                                <label class="form-label small fw-semibold mb-1 text-nowrap">Purchased Date</label>
+                                <input type="date" class="form-control form-control-sm" name="rolls[0][purchased_date]" value="<?= e($currentInvoiceDateVal) ?>">
+                            </div>
+                            <div class="col-6 col-md" style="min-width: 130px;">
+                                <label class="form-label small fw-semibold mb-1 text-nowrap">Expiry Date</label>
+                                <input type="date" class="form-control form-control-sm" name="rolls[0][expiry_date]" value="">
                             </div>
                             <div class="col-12 col-md-auto ms-md-auto d-flex align-items-end">
                                 <button type="submit" class="btn btn-primary fw-semibold px-3 text-nowrap" id="btnGenerateSaveRolls">
@@ -715,7 +733,9 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                             data-selling="<?= e((string)(float)$item['selling_price']) ?>"
                                             data-gst-type="<?= e($item['gst_type'] ?? 'BOTH') ?>"
                                             data-gst-rate="<?= e((string)(float)($item['gst_rate'] ?? 5)) ?>"
-                                            data-gst-mode="<?= e($item['gst_mode'] ?? 'EXCLUDED') ?>">
+                                            data-gst-mode="<?= e($item['gst_mode'] ?? 'EXCLUDED') ?>"
+                                            data-purchased-date="<?= e(!empty($item['purchased_date']) ? substr((string)$item['purchased_date'], 0, 10) : (!empty($item['invoice_date']) ? substr((string)$item['invoice_date'], 0, 10) : '')) ?>"
+                                            data-expiry-date="<?= e(!empty($item['expiry_date']) ? substr((string)$item['expiry_date'], 0, 10) : '') ?>">
                                         <i class="bi bi-pencil"></i>
                                     </button>
                                 <?php endif; ?>
@@ -826,6 +846,14 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             <input type="radio" class="btn-check" name="gst_mode" id="editVarGstExc" value="EXCLUDED" autocomplete="off" checked>
                             <label class="btn btn-outline-primary fw-semibold" for="editVarGstExc">Excl.</label>
                         </div>
+                    </div>
+                    <div class="col-6 col-md" style="min-width: 135px;">
+                        <label class="form-label small fw-semibold mb-1 text-nowrap">Purchased Date</label>
+                        <input type="date" name="purchased_date" id="editVarPurchasedDate" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-6 col-md" style="min-width: 135px;">
+                        <label class="form-label small fw-semibold mb-1 text-nowrap">Expiry Date</label>
+                        <input type="date" name="expiry_date" id="editVarExpiryDate" class="form-control form-control-sm">
                     </div>
                 </div>
 
@@ -1238,7 +1266,7 @@ window.renderSavedVariantsTable = function (items) {
                 : '<button class="btn btn-xs btn-outline-secondary" type="button" disabled title="Move to Purchase first to generate QR"><i class="bi bi-lock me-1"></i>Generate QR</button>');
 
         const editBtnHtml = (canEdit && !stockAdded)
-            ? `<button type="button" class="btn btn-xs btn-outline-primary btn-edit-saved-item" title="Edit saved variant" data-id="${Number(item.id)}" data-name="${esc(item.item_name)}" data-brand="${esc(brandVal)}" data-color="${esc(item.color || '')}" data-size="${esc(item.size || '')}" data-hsn="${esc(item.hsn_code || '')}" data-unit="${esc(item.unit || 'Pieces')}" data-qty="${Number(item.quantity || 0)}" data-rate="${Number(item.unit_price || 0)}" data-mrp="${Number(item.mrp || 0)}" data-selling="${Number(item.selling_price || 0)}" data-gst-type="${esc(item.gst_type || 'BOTH')}" data-gst-rate="${Number(item.gst_rate ?? 5)}" data-gst-mode="${esc(item.gst_mode || 'EXCLUDED')}"><i class="bi bi-pencil"></i></button>`
+            ? `<button type="button" class="btn btn-xs btn-outline-primary btn-edit-saved-item" title="Edit saved variant" data-id="${Number(item.id)}" data-name="${esc(item.item_name)}" data-brand="${esc(brandVal)}" data-color="${esc(item.color || '')}" data-size="${esc(item.size || '')}" data-hsn="${esc(item.hsn_code || '')}" data-unit="${esc(item.unit || 'Pieces')}" data-qty="${Number(item.quantity || 0)}" data-rate="${Number(item.unit_price || 0)}" data-mrp="${Number(item.mrp || 0)}" data-selling="${Number(item.selling_price || 0)}" data-gst-type="${esc(item.gst_type || 'BOTH')}" data-gst-rate="${Number(item.gst_rate ?? 5)}" data-gst-mode="${esc(item.gst_mode || 'EXCLUDED')}" data-purchased-date="${esc(String(item.purchased_date || item.invoice_date || '').slice(0, 10))}" data-expiry-date="${esc(String(item.expiry_date || '').slice(0, 10))}"><i class="bi bi-pencil"></i></button>`
             : '';
 
         const delBtnHtml = (canDelete && !stockAdded)
@@ -1385,6 +1413,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (editVarGstRateEl) editVarGstRateEl.value = btn.dataset.gstRate || '5';
             const gstM = (btn.dataset.gstMode || 'EXCLUDED').toUpperCase();
             document.getElementById(gstM === 'INCLUDED' ? 'editVarGstInc' : 'editVarGstExc').checked = true;
+            const purEl = document.getElementById('editVarPurchasedDate');
+            const expEl = document.getElementById('editVarExpiryDate');
+            if (purEl) purEl.value = btn.dataset.purchasedDate || '';
+            if (expEl) expEl.value = btn.dataset.expiryDate || '';
             updateEditVarGstPreview();
             document.getElementById('editVarPriceError')?.classList.add('d-none');
             if (typeof bootstrap !== 'undefined') {
@@ -1396,10 +1428,23 @@ document.addEventListener('DOMContentLoaded', () => {
     editForm?.addEventListener('submit', (e) => {
         const mrp = parseFloat(document.getElementById('editVarMrp')?.value || '0') || 0;
         const sell = parseFloat(document.getElementById('editVarSelling')?.value || '0') || 0;
+        const purVal = (document.getElementById('editVarPurchasedDate')?.value || '').trim();
+        const expVal = (document.getElementById('editVarExpiryDate')?.value || '').trim();
         const errBox = document.getElementById('editVarPriceError');
         if (mrp > 0 && sell > mrp) {
             e.preventDefault();
-            errBox?.classList.remove('d-none');
+            if (errBox) {
+                errBox.querySelector('.alert').textContent = 'MRP cannot be less than Selling Price.';
+                errBox.classList.remove('d-none');
+            }
+            return;
+        }
+        if (purVal && expVal && expVal < purVal) {
+            e.preventDefault();
+            if (errBox) {
+                errBox.querySelector('.alert').textContent = 'Expiry Date cannot be earlier than Purchased Date.';
+                errBox.classList.remove('d-none');
+            }
             return;
         }
         errBox?.classList.add('d-none');
@@ -2071,13 +2116,17 @@ document.addEventListener('DOMContentLoaded', () => {
                         $totalBatchLabels = count($batchQrItems);
                         $isFabricRollLabel = strtoupper((string)($item['item_type'] ?? '')) === 'FABRIC_ROLL';
                         foreach ($batchQrItems as $qIdx => $q):
-                            $rollMonthYear = date('M Y', strtotime((string)($q['created_at'] ?? ($bill['invoice_date'] ?? 'now'))));
+                            $purSrcDate = !empty($item['purchased_date']) ? (string)$item['purchased_date'] : (!empty($bill['invoice_date']) ? (string)$bill['invoice_date'] : (string)($q['created_at'] ?? 'now'));
+                            $expSrcDate = !empty($item['expiry_date']) ? (string)$item['expiry_date'] : null;
+                            $rollMonthYear = formatMonthYear($purSrcDate) ?: date('m/Y', strtotime($purSrcDate));
+                            $dateCaption = function_exists('formatQrStickerDateLine') ? formatQrStickerDateLine($purSrcDate, $expSrcDate) : '';
                             $cardQrCode = (!$isFabricRollLabel && $itemVarCode !== '') ? $itemVarCode : (string)($q['qr_code'] ?? ''); ?>
                         <div class="col-xl-3 col-lg-4 col-md-6">
                             <div class="card h-100 border border-light-subtle shadow-sm qr-label-card"
                                  style="border-radius: 12px; overflow: hidden; background: #fff;"
                                  data-item-type="<?= e(strtoupper((string)($item['item_type'] ?? ''))) ?>"
                                  data-month-year="<?= e($rollMonthYear) ?>"
+                                 data-date-caption="<?= e($dateCaption) ?>"
                                  data-qr-code="<?= e($cardQrCode) ?>"
                                  data-vid="<?= e($itemVarCode !== '' ? $itemVarCode : ('VID: #' . $itemVarId)) ?>"
                                  data-concern="<?= e($billConcernName) ?>"
@@ -2132,6 +2181,11 @@ document.addEventListener('DOMContentLoaded', () => {
                                                     <?php if ($attrText !== ''): ?>
                                                         <div class="fw-semibold text-dark mb-1 qr-lbl-attrs" style="font-size: 12.5px;">
                                                             <?= e($attrText) ?>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                    <?php if ($dateCaption !== ''): ?>
+                                                        <div class="fw-semibold text-secondary mb-0.5 qr-lbl-dates" style="font-size: 10.5px;">
+                                                            <?= e($dateCaption) ?>
                                                         </div>
                                                     <?php endif; ?>
                                                     <?php if ($mrpNum > $spNum && $mrpNum > 0): ?>
@@ -2453,6 +2507,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const brand = esc((data.brand || '').slice(0, 20));
         const title = esc((data.productName || data.subSubcategory || 'PRODUCT').slice(0, 24));
         const attrs = esc((data.attributes || '').slice(0, 24));
+        const dateCap = esc((data.dateCaption || '').slice(0, 28));
         const mrp = esc(data.mrp || '');
         const sp = esc(data.sellingPrice || '');
         const code = esc(data.qrCode || '');
@@ -2466,10 +2521,11 @@ document.addEventListener('DOMContentLoaded', function() {
                         <div class="border rounded d-flex align-items-center justify-content-center bg-white tsc-qr-target" data-code="${code}" data-qr-px="${qrPx}" style="width:${qrPx}px;height:${qrPx}px;"></div>
                         <div class="font-monospace fw-bold text-dark mt-1" style="font-size:9px;">${code}</div>
                     </div>
-                    <div class="text-start" style="min-width:0;max-width:${Math.max(80, stickerW - qrPx - 28)}px;line-height:1.2;">
+                    <div class="text-start" style="min-width:0;max-width:${Math.max(80, stickerW - qrPx - 28)}px;line-height:1.18;">
                         ${brand ? `<div class="fw-bold text-uppercase text-truncate" style="font-size:${fontPx}px;color:#881337;">${brand}</div>` : ''}
                         <div class="fw-semibold text-dark text-uppercase text-truncate" style="font-size:${Math.max(8.5, fontPx - 1)}px;">${title}</div>
                         <div class="fw-semibold text-dark text-truncate" style="font-size:${Math.max(9, fontPx - 0.5)}px;">${attrs}</div>
+                        ${dateCap ? `<div class="fw-semibold text-secondary text-truncate" style="font-size:${Math.max(7.5, fontPx - 2)}px;">${dateCap}</div>` : ''}
                         ${mrp ? `<div class="text-muted text-decoration-line-through" style="font-size:${Math.max(8.5, fontPx - 1.5)}px;">MRP: ${mrp}</div>` : ''}
                         ${sp ? `<div class="fw-bold" style="font-size:${fontPx}px;color:#15803d;">Disc: ${sp}</div>` : ''}
                     </div>
@@ -2499,6 +2555,7 @@ document.addEventListener('DOMContentLoaded', function() {
             subSubcategory: c1.subSubcategory || '',
             productName: c1.productName || 'GRM WAREHOUSE',
             attributes: c1.attributes || 'S-BLUE',
+            dateCaption: c1.dateCaption || 'Pur: 12/2026',
             mrp: c1.mrp || '₹1,000',
             sellingPrice: c1.sellingPrice || '₹500',
             qrCode: c1.qrCode || 'WMF92601',
@@ -2510,6 +2567,7 @@ document.addEventListener('DOMContentLoaded', function() {
             subSubcategory: c2.subSubcategory || '',
             productName: c2.productName || 'GRM WAREHOUSE',
             attributes: c2.attributes || 'S-BLUE',
+            dateCaption: c2.dateCaption || d1.dateCaption || 'Pur: 12/2026',
             mrp: c2.mrp || '₹1,000',
             sellingPrice: c2.sellingPrice || '₹500',
             qrCode: c2.qrCode || 'WMF92602',
@@ -2579,6 +2637,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 subSubcategory: d.subSubcategory || '',
                 productName: d.productName || '',
                 attributes: d.attributes || '',
+                dateCaption: d.dateCaption || '',
                 mrp: d.mrp || '',
                 sellingPrice: d.sellingPrice || '',
                 qrCode: d.qrCode || '',
@@ -2655,11 +2714,12 @@ document.addEventListener('DOMContentLoaded', function() {
         const qrSrc = qrImg ? (qrImg.src || (qrImg.toDataURL ? qrImg.toDataURL() : '')) : '';
         const title = sampleCard?.dataset.productName || 'GRM WAREHOUSE';
         const attrs = sampleCard?.dataset.attributes || 'S-BLUE';
+        const dateCap = sampleCard?.dataset.dateCaption || '';
         const sp = sampleCard?.dataset.sellingPrice || '₹500';
         const code = sampleCard?.dataset.qrCode || 'WMF92601';
         const win = window.open('', '_blank', 'width=420,height=320');
         if (!win) return;
-        win.document.write(`<!doctype html><html><head><title>Test Print</title><style>@page{size:${cfg.widthMm}mm ${cfg.heightMm}mm;margin:0}body{margin:0;font-family:sans-serif;padding:4px;display:flex;align-items:center;gap:8px;width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;box-sizing:border-box}</style></head><body><div style="text-align:center">${qrSrc ? `<img src="${qrSrc}" style="width:48px;height:48px">` : ''}<div style="font-size:8px;font-family:monospace;font-weight:700">${code}</div></div><div style="font-size:9px;line-height:1.25"><div style="font-weight:700">${title}</div><div>${attrs}</div><div style="font-weight:700;color:#15803d">${sp}</div></div><script>window.onload=function(){window.print();}<\/script></body></html>`);
+        win.document.write(`<!doctype html><html><head><title>Test Print</title><style>@page{size:${cfg.widthMm}mm ${cfg.heightMm}mm;margin:0}body{margin:0;font-family:sans-serif;padding:4px;display:flex;align-items:center;gap:8px;width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;box-sizing:border-box}</style></head><body><div style="text-align:center">${qrSrc ? `<img src="${qrSrc}" style="width:48px;height:48px">` : ''}<div style="font-size:8px;font-family:monospace;font-weight:700">${code}</div></div><div style="font-size:9px;line-height:1.2">${dateCap ? `<div style="font-weight:700">${title}</div><div>${attrs}</div><div style="font-size:7.5px;color:#475569">${dateCap}</div>` : `<div style="font-weight:700">${title}</div><div>${attrs}</div>`}<div style="font-weight:700;color:#15803d">${sp}</div></div><script>window.onload=function(){window.print();}<\/script></body></html>`);
         win.document.close();
     });
 
@@ -2734,6 +2794,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                 ${brandTxt ? `<div style="font-size:${fontPt}pt;font-weight:700;color:#881337;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${esc(brandTxt)}</div>` : ''}
                                 ${titleTxt ? `<div style="font-size:${Math.max(4.8, fontPt - 1.0)}pt;font-weight:600;color:#0f172a;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${esc(titleTxt)}</div>` : ''}
                                 <div style="font-size:${Math.max(5, fontPt - 0.4)}pt;font-weight:600;color:#111827;white-space:nowrap;overflow:hidden;">${esc(d.attributes)}</div>
+                                ${d.dateCaption ? `<div style="font-size:${Math.max(4.4, fontPt - 1.4)}pt;font-weight:600;color:#475569;white-space:nowrap;overflow:hidden;">${esc(d.dateCaption)}</div>` : ''}
                                 ${d.mrp ? `<div style="font-size:${Math.max(4.8, fontPt - 1.1)}pt;color:#64748b;text-decoration:line-through;white-space:nowrap;">MRP: ${esc(d.mrp)}</div>` : ''}
                                 ${d.sellingPrice ? `<div style="font-size:${fontPt}pt;font-weight:700;color:#15803d;white-space:nowrap;">Disc: ${esc(d.sellingPrice)}</div>` : ''}
                             </div>
@@ -3798,6 +3859,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
         const hsnVal = (card.querySelector('.gen-hsn')?.value || '').trim();
         const gstVal = card.querySelector('.gen-gst')?.value || '5';
+        const purDateVal = (card.querySelector('.gen-purchased-date')?.value || document.getElementById('mappingInvoiceDate')?.value || '').trim();
+        const expDateVal = (card.querySelector('.gen-expiry-date')?.value || '').trim();
+        if (purDateVal && expDateVal && expDateVal < purDateVal) {
+            showDraftModernAlert('Expiry Date cannot be earlier than Purchased Date.');
+            card.querySelector('.gen-expiry-date')?.focus();
+            return;
+        }
         const qtyVal = '1';
         const rateVal = '';
         const mrpVal = '';
@@ -3874,6 +3942,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const mrpInp = row.querySelector('.map-mrp');
             const spInp = row.querySelector('.map-sp');
             const gstInp = row.querySelector('.map-gst');
+            const purDateInp = row.querySelector('.map-purchased-date');
+            const expDateInp = row.querySelector('.map-expiry-date');
             const hsnSel = row.querySelector('.mapping-hsn-select');
             const catSel = row.querySelector('.mapping-category');
             const subSel = row.querySelector('.mapping-subcategory');
@@ -3893,6 +3963,8 @@ document.addEventListener('DOMContentLoaded', function() {
             if (mrpInp && combo.mrp !== '') mrpInp.value = combo.mrp;
             if (spInp && combo.sp !== '') spInp.value = combo.sp;
             if (gstInp) gstInp.value = gstVal;
+            if (purDateInp) purDateInp.value = purDateVal;
+            if (expDateInp) expDateInp.value = expDateVal;
             if (hsnSel && hsnVal) {
                 if (!Array.from(hsnSel.options).some(o => o.value === hsnVal)) {
                     const opt = document.createElement('option');

@@ -4,26 +4,69 @@
  */
 
 class StockTransaction {
+    private static ?bool $hasLotColumns = null;
+
+    private static function checkLotColumns(): bool {
+        if (self::$hasLotColumns === null) {
+            try {
+                self::$hasLotColumns = Database::fetchOne("SHOW COLUMNS FROM stock_transactions LIKE 'qr_generation_id'") !== null;
+            } catch (\Throwable $e) {
+                self::$hasLotColumns = false;
+            }
+        }
+        return self::$hasLotColumns;
+    }
+
+    public static function resetSchemaCache(): void {
+        self::$hasLotColumns = null;
+    }
+
     public static function create(array $data): int {
-        Database::execute(
-            "INSERT INTO stock_transactions 
-                (variant_id, location_type, location_id, stock_state, transaction_type, 
-                 quantity, balance_after, reference_type, reference_id, notes, user_id, created_at) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
-            [
-                $data['variant_id'],
-                $data['location_type'],
-                $data['location_id'],
-                $data['stock_state'],
-                $data['transaction_type'],
-                $data['quantity'],
-                $data['balance_after'],
-                $data['reference_type'] ?? null,
-                $data['reference_id'] ?? null,
-                $data['notes'] ?? null,
-                $data['user_id'] ?? null,
-            ]
-        );
+        if (self::checkLotColumns()) {
+            Database::execute(
+                "INSERT INTO stock_transactions 
+                    (variant_id, location_type, location_id, stock_state, transaction_type, 
+                     quantity, balance_after, reference_type, reference_id,
+                     qr_generation_id, purchased_date, expiry_date, notes, user_id, created_at) 
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
+                [
+                    $data['variant_id'],
+                    $data['location_type'],
+                    $data['location_id'],
+                    $data['stock_state'],
+                    $data['transaction_type'],
+                    $data['quantity'],
+                    $data['balance_after'],
+                    $data['reference_type'] ?? null,
+                    $data['reference_id'] ?? null,
+                    !empty($data['qr_generation_id']) ? (int)$data['qr_generation_id'] : null,
+                    !empty($data['purchased_date']) ? $data['purchased_date'] : null,
+                    !empty($data['expiry_date']) ? $data['expiry_date'] : null,
+                    $data['notes'] ?? null,
+                    $data['user_id'] ?? null,
+                ]
+            );
+        } else {
+            Database::execute(
+                "INSERT INTO stock_transactions 
+                    (variant_id, location_type, location_id, stock_state, transaction_type, 
+                     quantity, balance_after, reference_type, reference_id, notes, user_id, created_at) 
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
+                [
+                    $data['variant_id'],
+                    $data['location_type'],
+                    $data['location_id'],
+                    $data['stock_state'],
+                    $data['transaction_type'],
+                    $data['quantity'],
+                    $data['balance_after'],
+                    $data['reference_type'] ?? null,
+                    $data['reference_id'] ?? null,
+                    $data['notes'] ?? null,
+                    $data['user_id'] ?? null,
+                ]
+            );
+        }
         return (int) Database::lastInsertId();
     }
 

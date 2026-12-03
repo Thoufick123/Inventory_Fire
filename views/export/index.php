@@ -133,12 +133,12 @@
                 <!-- Custom Date Picker -->
                 <div class="row g-3 d-none" id="customPickerRow">
                     <div class="col-md-6">
-                        <label class="form-label small text-muted mb-1 fw-semibold">From Date (Start)</label>
-                        <input type="date" name="date_from" class="form-control" value="<?= e($firstDayOfMonth) ?>" onchange="refreshExportModuleCounts()">
+                        <label class="form-label small text-muted mb-1 fw-semibold" for="exportDateFrom">From Date (Start)</label>
+                        <input type="date" id="exportDateFrom" name="date_from" class="form-control" value="<?= e($firstDayOfMonth) ?>" onchange="onExportCustomDateChange()" oninput="onExportCustomDateChange()">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small text-muted mb-1 fw-semibold">To Date (End)</label>
-                        <input type="date" name="date_to" class="form-control" value="<?= e($today) ?>" onchange="refreshExportModuleCounts()">
+                        <label class="form-label small text-muted mb-1 fw-semibold" for="exportDateTo">To Date (End)</label>
+                        <input type="date" id="exportDateTo" name="date_to" class="form-control" value="<?= e($today) ?>" onchange="onExportCustomDateChange()" oninput="onExportCustomDateChange()">
                     </div>
                 </div>
             </div>
@@ -582,17 +582,50 @@ const CONCERN_MODULE_MAPPING = {
 };
 let latestExportCounts = {};
 
-function togglePeriodInputs() {
-    const isMonth = document.getElementById('periodTypeMonth').checked;
+function togglePeriodInputs(skipRefresh = false) {
+    const isMonth = Boolean(document.getElementById('periodTypeMonth')?.checked);
     const mRow = document.getElementById('monthPickerRow');
     const cRow = document.getElementById('customPickerRow');
-    if (isMonth) {
-        mRow.classList.remove('d-none');
-        cRow.classList.add('d-none');
-    } else {
-        mRow.classList.add('d-none');
-        cRow.classList.remove('d-none');
+    const monthSelect = document.querySelector('[name="selected_month"]');
+    const yearSelect = document.querySelector('[name="selected_year"]');
+    const fromInput = document.getElementById('exportDateFrom');
+    const toInput = document.getElementById('exportDateTo');
+
+    if (mRow) mRow.classList.toggle('d-none', !isMonth);
+    if (cRow) cRow.classList.toggle('d-none', isMonth);
+    if (monthSelect) monthSelect.disabled = !isMonth;
+    if (yearSelect) yearSelect.disabled = !isMonth;
+    if (fromInput) {
+        fromInput.disabled = isMonth;
+        fromInput.required = !isMonth;
     }
+    if (toInput) {
+        toInput.disabled = isMonth;
+        toInput.required = !isMonth;
+    }
+    syncCustomDateBounds();
+    markExportPreviewStale();
+    if (!skipRefresh) {
+        refreshExportModuleCounts();
+    }
+}
+
+function syncCustomDateBounds() {
+    const fromInput = document.getElementById('exportDateFrom');
+    const toInput = document.getElementById('exportDateTo');
+    if (!fromInput || !toInput) return;
+    toInput.min = fromInput.value || '';
+    fromInput.max = toInput.value || '';
+}
+
+function onExportCustomDateChange() {
+    const fromInput = document.getElementById('exportDateFrom');
+    const toInput = document.getElementById('exportDateTo');
+    if (fromInput && toInput && fromInput.value && toInput.value && fromInput.value > toInput.value) {
+        toInput.value = fromInput.value;
+    }
+    syncCustomDateBounds();
+    markExportPreviewStale();
     refreshExportModuleCounts();
 }
 
@@ -621,7 +654,7 @@ function submitQuickPrint() {
 }
 
 function selectStockLedgerOnly() {
-    document.querySelectorAll('.module-checkbox').forEach(cb => {
+    document.querySelectorAll('.export-mod-cb').forEach(cb => {
         cb.checked = (cb.value === 'stock_ledger');
     });
     markExportPreviewStale();
@@ -634,24 +667,37 @@ function selectStockLedgerOnly() {
 
 function submitStockLedgerOnlyExport(format = 'CSV') {
     const params = new URLSearchParams();
-    const isMonth = document.getElementById('periodTypeMonth')?.checked;
+    const isMonth = Boolean(document.getElementById('periodTypeMonth')?.checked);
     params.set('period_type', isMonth ? 'MONTH' : 'CUSTOM');
     if (isMonth) {
         params.set('selected_month', document.querySelector('select[name="selected_month"]')?.value || '');
         params.set('selected_year', document.querySelector('select[name="selected_year"]')?.value || '');
     } else {
-        params.set('date_from', document.querySelector('input[name="date_from"]')?.value || '');
-        params.set('date_to', document.querySelector('input[name="date_to"]')?.value || '');
+        const fromVal = document.getElementById('exportDateFrom')?.value || '';
+        const toVal = document.getElementById('exportDateTo')?.value || '';
+        if (!fromVal || !toVal) {
+            alert('Please select both From Date and To Date for custom export.');
+            return;
+        }
+        params.set('date_from', fromVal);
+        params.set('date_to', toVal);
     }
 
     const staffId = document.getElementById('exportStaffSelect')?.value || '0';
     if (parseInt(staffId, 10) > 0) {
         params.set('staff_id', staffId);
     }
+    const empIdVal = (document.getElementById('exportEmpIdQuickInput')?.value || '').trim();
+    if (empIdVal !== '') {
+        params.set('emp_id', empIdVal);
+    }
 
-    document.querySelectorAll('.warehouse-filter-checkbox:checked').forEach(cb => {
-        if (cb.value) params.append('warehouse_ids[]', cb.value);
-    });
+    const whSelect = document.getElementById('exportWarehouseSelect');
+    if (whSelect) {
+        Array.from(whSelect.selectedOptions).forEach(opt => {
+            if (opt.value && !opt.disabled) params.append('warehouse_ids[]', opt.value);
+        });
+    }
 
     const selectedConcerns = Array.from(document.querySelectorAll('.concern-filter-checkbox:checked'))
         .map(cb => cb.value)
@@ -1261,6 +1307,8 @@ function markExportPreviewStale() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    togglePeriodInputs(true);
+
     const hasConcernCheckboxes = document.querySelectorAll('.concern-filter-checkbox').length > 0;
     if (hasConcernCheckboxes) {
         handleConcernSelectionChange();
@@ -1273,6 +1321,23 @@ document.addEventListener('DOMContentLoaded', () => {
         mainForm.addEventListener('change', (e) => {
             if (e.target && e.target.name !== 'format') {
                 markExportPreviewStale();
+            }
+        });
+        mainForm.addEventListener('submit', (e) => {
+            const isCustom = Boolean(document.getElementById('periodTypeCustom')?.checked);
+            if (isCustom) {
+                const fromVal = document.getElementById('exportDateFrom')?.value || '';
+                const toVal = document.getElementById('exportDateTo')?.value || '';
+                if (!fromVal || !toVal) {
+                    e.preventDefault();
+                    alert('Please select both From Date and To Date for Custom Date Range.');
+                    return;
+                }
+                if (fromVal > toVal) {
+                    e.preventDefault();
+                    alert('From Date cannot be after To Date.');
+                    return;
+                }
             }
         });
     }

@@ -7,6 +7,9 @@ $productTitle = trim((string)($gen['product_name'] ?? ($batch['product_name'] ??
 $defaultSubSub = trim((string)($batch['sub_subcategory_name'] ?? ''));
 $isPrinted = !empty($gen['labels_printed_at']);
 $printCount = (int)($gen['labels_print_count'] ?? 0);
+$stitchDateCaption = function_exists('formatQrStickerDateLine')
+    ? formatQrStickerDateLine($gen['purchased_date'] ?? null, $gen['expiry_date'] ?? null)
+    : '';
 
 // Map stitching batch item sub-subcategories per variant_id or Size|Color
 $subSubByVid = [];
@@ -178,6 +181,7 @@ $totalVariants = count($variantCards);
                      data-size="<?= e($vc['size_name']) ?>"
                      data-color="<?= e($vc['color_name']) ?>"
                      data-attributes="<?= e($vc['size_name'] . ' / ' . $vc['color_name']) ?>"
+                     data-date-caption="<?= e($stitchDateCaption) ?>"
                      data-mrp="<?= e($mrpText) ?>"
                      data-selling-price="<?= e($spText) ?>">
                     <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
@@ -212,6 +216,11 @@ $totalVariants = count($variantCards);
                                     <div class="fw-semibold text-dark mb-1" style="font-size: 12.5px;">
                                         <?= e($vc['size_name']) ?> / <?= e($vc['color_name']) ?>
                                     </div>
+                                    <?php if ($stitchDateCaption !== ''): ?>
+                                        <div class="fw-semibold text-secondary mb-0.5" style="font-size: 10.5px;">
+                                            <?= e($stitchDateCaption) ?>
+                                        </div>
+                                    <?php endif; ?>
                                     <?php if ($mrpText !== ''): ?>
                                         <div class="text-muted text-decoration-line-through mb-0.5" style="font-size: 12px;">
                                             MRP: <?= e($mrpText) ?>
@@ -485,6 +494,7 @@ function renderTscStickerHtml(cfg, data, labelBadge = '') {
     const title = esc((data.brand || data.productName || 'GRM APPARELS').slice(0, 24));
     const subSub = esc((data.subSubcategory || '').slice(0, 24));
     const attrs = esc((data.attributes || '').slice(0, 24));
+    const dateCap = esc((data.dateCaption || '').slice(0, 28));
     const mrp = esc(data.mrp || '');
     const sp = esc(data.sellingPrice || '');
     const code = esc(data.qrCode || '');
@@ -499,6 +509,9 @@ function renderTscStickerHtml(cfg, data, labelBadge = '') {
     const concernTop = 4;
     const titleTop = Math.round(cfg.titleY * scale);
     const varTop = Math.max(Math.round(cfg.varY * scale), titleTop + (subSub ? 21 : 12));
+    const dateTop = varTop + 12;
+    const mrpTop = Math.max(Math.round(cfg.mrpY * scale), dateTop + (dateCap ? 10 : 0));
+    const spTop = Math.max(Math.round(cfg.spY * scale), mrpTop + (mrp ? 11 : 0));
 
     return `
         <div class="border rounded bg-white position-relative overflow-hidden shadow-sm" style="width:${stickerW}px;height:${stickerH}px;">
@@ -511,8 +524,9 @@ function renderTscStickerHtml(cfg, data, labelBadge = '') {
                 ${subSub ? `<div class="fw-semibold text-dark text-truncate" style="font-size:${Math.max(8, fontPx - 1.5)}px;">${subSub}</div>` : ''}
             </div>
             <div class="position-absolute fw-semibold text-dark text-truncate" style="left:${txtLeft}px;top:${varTop}px;font-size:${fontPx}px;max-width:${txtMaxW}px;">${attrs}</div>
-            ${mrp ? `<div class="position-absolute text-muted text-decoration-line-through" style="left:${txtLeft}px;top:${Math.round(cfg.mrpY * scale)}px;font-size:${Math.max(8.5, fontPx - 1.5)}px;">MRP: ${mrp}</div>` : ''}
-            ${sp ? `<div class="position-absolute fw-bold" style="left:${txtLeft}px;top:${Math.round(cfg.spY * scale)}px;font-size:${fontPx}px;color:#15803d;">Disc: ${sp}</div>` : ''}
+            ${dateCap ? `<div class="position-absolute fw-semibold text-secondary text-truncate" style="left:${txtLeft}px;top:${dateTop}px;font-size:${Math.max(7.5, fontPx - 2.2)}px;max-width:${txtMaxW}px;">${dateCap}</div>` : ''}
+            ${mrp ? `<div class="position-absolute text-muted text-decoration-line-through" style="left:${txtLeft}px;top:${mrpTop}px;font-size:${Math.max(8.5, fontPx - 1.5)}px;">MRP: ${mrp}</div>` : ''}
+            ${sp ? `<div class="position-absolute fw-bold" style="left:${txtLeft}px;top:${spTop}px;font-size:${fontPx}px;color:#15803d;">Disc: ${sp}</div>` : ''}
         </div>
     `;
 }
@@ -537,6 +551,7 @@ function renderTscLivePreview(cfg) {
         subSubcategory: c1.subSubcategory || '<?= e($defaultSubSub) ?>',
         productName: c1.productName || '<?= e($productTitle) ?>',
         attributes: c1.attributes || 'S / LAVENDER',
+        dateCaption: c1.dateCaption || '<?= e($stitchDateCaption) ?>',
         mrp: c1.mrp || '',
         sellingPrice: c1.sellingPrice || '',
         qrCode: c1.qrCode || 'V0012',
@@ -548,6 +563,7 @@ function renderTscLivePreview(cfg) {
         subSubcategory: c2.subSubcategory || d1.subSubcategory,
         productName: c2.productName || d1.productName,
         attributes: c2.attributes || d1.attributes,
+        dateCaption: c2.dateCaption || d1.dateCaption,
         mrp: c2.mrp || d1.mrp,
         sellingPrice: c2.sellingPrice || d1.sellingPrice,
         qrCode: c2.qrCode || d1.qrCode,
@@ -660,6 +676,7 @@ function renderPrintableStickerMarkup(d, qrSrc, cfg, isCol2) {
                 <div style="font-size:${fontPt}pt;font-weight:700;color:#881337;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${esc(brandTxt)}</div>
                 ${subSubTxt ? `<div style="font-size:${Math.max(4.8, fontPt - 1.0)}pt;font-weight:600;color:#0f172a;white-space:nowrap;overflow:hidden;">${esc(subSubTxt)}</div>` : ''}
                 <div style="font-size:${Math.max(5, fontPt - 0.4)}pt;font-weight:600;color:#111827;white-space:nowrap;overflow:hidden;">${esc(d.attributes)}</div>
+                ${d.dateCaption ? `<div style="font-size:${Math.max(4.4, fontPt - 1.4)}pt;font-weight:600;color:#475569;white-space:nowrap;overflow:hidden;">${esc(d.dateCaption)}</div>` : ''}
                 ${d.mrp ? `<div style="font-size:${Math.max(4.8, fontPt - 1.1)}pt;color:#64748b;text-decoration:line-through;white-space:nowrap;">MRP: ${esc(d.mrp)}</div>` : ''}
                 ${d.sellingPrice ? `<div style="font-size:${fontPt}pt;font-weight:700;color:#15803d;white-space:nowrap;">Disc: ${esc(d.sellingPrice)}</div>` : ''}
             </div>
@@ -768,6 +785,7 @@ document.addEventListener('DOMContentLoaded', function() {
             brand: sampleCard?.dataset.brand || '<?= e($brandLabel) ?>',
             subSubcategory: sampleCard?.dataset.subSubcategory || '<?= e($defaultSubSub) ?>',
             attributes: sampleCard?.dataset.attributes || 'S / LAVENDER',
+            dateCaption: sampleCard?.dataset.dateCaption || '<?= e($stitchDateCaption) ?>',
             mrp: sampleCard?.dataset.mrp || '',
             sellingPrice: sampleCard?.dataset.sellingPrice || '',
             qrCode: sampleCard?.dataset.qrCode || 'V0012'
