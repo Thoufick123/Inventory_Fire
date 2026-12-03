@@ -13230,7 +13230,8 @@ class AllmodulesController {
         $subSubcategoryId = !empty($_POST['sub_subcategory_id']) ? (int)$_POST['sub_subcategory_id'] : null;
         $brandId = !empty($_POST['brand_id']) ? (int)$_POST['brand_id'] : null;
         $material = mb_strtoupper(trim($_POST['material'] ?? ''));
-        $hsnCode = mb_strtoupper(trim($_POST['hsn_code'] ?? ''));
+        $rawHsn = mb_strtoupper(trim($_POST['hsn_code'] ?? ''));
+        $hsnCode = $rawHsn !== '' ? $rawHsn : null;
         $gstPercentage = max(0.0, (float)($_POST['gst_percentage'] ?? 0));
         $defaultLowStock = class_exists('SettingsService') ? max(1, (int)SettingsService::get('low_stock_threshold', 10)) : 10;
         $minStock = max(0, (int)($_POST['min_stock'] ?? $defaultLowStock));
@@ -13535,7 +13536,8 @@ class AllmodulesController {
         $subSubcategoryId = !empty($_POST['sub_subcategory_id']) ? (int)$_POST['sub_subcategory_id'] : null;
         $brandId = !empty($_POST['brand_id']) ? (int)$_POST['brand_id'] : null;
         $material = mb_strtoupper(trim($_POST['material'] ?? ''));
-        $hsnCode = mb_strtoupper(trim($_POST['hsn_code'] ?? ''));
+        $rawHsn = mb_strtoupper(trim($_POST['hsn_code'] ?? ''));
+        $hsnCode = $rawHsn !== '' ? $rawHsn : null;
         $gstPercentage = max(0.0, (float)($_POST['gst_percentage'] ?? 0));
         $defaultLowStock = class_exists('SettingsService') ? max(1, (int)SettingsService::get('low_stock_threshold', 10)) : 10;
         $minStock = max(0, (int)($_POST['min_stock'] ?? $defaultLowStock));
@@ -16171,9 +16173,7 @@ class AllmodulesController {
             $cuttingRollsMap[$b['id']] = CuttingBatch::getRolls((int)$b['id']);
         }
 
-        $targetConcerns = Database::fetchAll(
-            "SELECT id, name, code FROM concerns WHERE is_active = 1" . ($activeCid ? " AND id != " . (int)$activeCid : "") . " ORDER BY name ASC"
-        );
+        $targetConcerns = Concern::getProductionEnabledConcerns($activeCid ? (int)$activeCid : null);
         $outwardWhere = '';
         $outwardParams = [];
         if ($activeCid) {
@@ -16370,6 +16370,12 @@ class AllmodulesController {
         $destConcern = Database::fetchOne("SELECT id, name FROM concerns WHERE id = ? AND is_active = 1", [$destConcernId]);
         if (!$destConcern) {
             Response::redirect('allmodules/cutting', 'error', 'Destination concern not found or inactive.');
+            return;
+        }
+        $allowedDestConcerns = Concern::getProductionEnabledConcerns($activeCid ? (int)$activeCid : null);
+        $allowedDestIds = array_map('intval', array_column($allowedDestConcerns, 'id'));
+        if (!in_array($destConcernId, $allowedDestIds, true)) {
+            Response::redirect('allmodules/cutting', 'error', 'Selected destination concern does not have Production access enabled.');
             return;
         }
         if (empty($batchIds)) {

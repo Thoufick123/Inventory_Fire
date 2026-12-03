@@ -154,6 +154,77 @@ class Concern {
     }
 
     /**
+     * Get active concerns that have Production access enabled (for Cutting Outward).
+     */
+    public static function getProductionEnabledConcerns(?int $excludeConcernId = null): array {
+        self::ensureSchema();
+        $sql = "SELECT id, name, code, concern_type FROM concerns WHERE is_active = 1";
+        $params = [];
+        if ($excludeConcernId) {
+            $sql .= " AND id != ?";
+            $params[] = $excludeConcernId;
+        }
+        $sql .= " ORDER BY name ASC";
+        $concerns = Database::fetchAll($sql, $params) ?: [];
+        if (empty($concerns)) {
+            return [];
+        }
+
+        $disabledProduction = [];
+        try {
+            $modRows = Database::fetchAll("SELECT concern_id, is_enabled FROM concern_modules WHERE module_key = 'production'") ?: [];
+            foreach ($modRows as $mr) {
+                if ((int)($mr['is_enabled'] ?? 1) === 0) {
+                    $disabledProduction[(int)$mr['concern_id']] = true;
+                }
+            }
+        } catch (Throwable $e) {}
+
+        $staffProdConcerns = [];
+        try {
+            $staffRows = Database::fetchAll(
+                "SELECT DISTINCT uc.concern_id
+                 FROM user_concerns uc
+                 JOIN users u ON u.id = uc.user_id
+                 WHERE u.is_active = 1
+                   AND (u.role_id != 1 AND u.username != 'admin')
+                   AND (
+                       EXISTS (
+                           SELECT 1 FROM user_concern_permissions ucp
+                           JOIN permissions p ON p.id = ucp.permission_id
+                           WHERE ucp.user_id = u.id AND ucp.concern_id = uc.concern_id
+                             AND p.module IN ('production', 'cutting', 'stitching', 'qc')
+                       )
+                       OR EXISTS (
+                           SELECT 1 FROM role_permissions rp
+                           JOIN permissions p ON p.id = rp.permission_id
+                           WHERE rp.role_id = COALESCE(uc.role_id, u.role_id)
+                             AND p.module IN ('production', 'cutting', 'stitching', 'qc')
+                       )
+                   )"
+            ) ?: [];
+            foreach ($staffRows as $sr) {
+                $staffProdConcerns[(int)$sr['concern_id']] = true;
+            }
+        } catch (Throwable $e) {}
+
+        $result = [];
+        foreach ($concerns as $c) {
+            $cid = (int)$c['id'];
+            if (!empty($disabledProduction[$cid])) {
+                continue;
+            }
+            $hasProdAccess = (function_exists('isProductionConcern') && isProductionConcern($cid))
+                || !empty($staffProdConcerns[$cid]);
+            if ($hasProdAccess) {
+                $result[] = $c;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * Find a concern by ID.
      */
     public static function find(int $id): ?array {
