@@ -11674,7 +11674,7 @@ class AllmodulesController {
             Database::ensureColumn('damage_outwards', 'photo_url', 'VARCHAR(500) DEFAULT NULL');
             $stCol = Database::fetchOne("SHOW COLUMNS FROM roll_damages LIKE 'status'");
             if ($stCol && stripos((string)($stCol['Type'] ?? ''), "'OUTWARDED'") === false) {
-                Database::execute("ALTER TABLE roll_damages MODIFY COLUMN status ENUM('LOGGED','INVESTIGATING','CLAIMED','SETTLED','REJECTED','CLOSED','CANCELLED','REPLACEMENT_RECEIVED','RETURN_INITIATED','RETURNED_TO_SELLER','REFUND_RECEIVED','OUTWARDED') NOT NULL DEFAULT 'LOGGED'");
+                Database::execute("ALTER TABLE roll_damages MODIFY COLUMN status ENUM('LOGGED','INVESTIGATING','CLAIMED','SETTLED','REJECTED','CLOSED','CANCELLED','REPLACEMENT_RECEIVED','REPLACEMENT_THIRD_PARTY','RETURN_INITIATED','RETURNED_TO_SELLER','REFUND_RECEIVED','OUTWARDED') NOT NULL DEFAULT 'LOGGED'");
             }
             Database::execute(
                 "CREATE TABLE IF NOT EXISTS `damage_outwards` (
@@ -12515,8 +12515,8 @@ class AllmodulesController {
         $debitNoteNumber = trim($_POST['debit_note_number'] ?? '');
         $resolutionNotes = trim($_POST['resolution_notes'] ?? '');
 
-        $allowedStatuses = ['LOGGED', 'RETURN_INITIATED', 'RETURNED_TO_SELLER', 'REFUND_RECEIVED', 'REPLACEMENT_RECEIVED', 'CLOSED'];
-        $allowedResolutionTypes = ['SUPPLIER_REFUND', 'SUPPLIER_REPLACEMENT', 'RATE_CONCESSION', 'SCRAP_WRITE_OFF'];
+        $allowedStatuses = ['LOGGED', 'RETURN_INITIATED', 'RETURNED_TO_SELLER', 'REFUND_RECEIVED', 'REPLACEMENT_RECEIVED', 'REPLACEMENT_THIRD_PARTY', 'CLOSED'];
+        $allowedResolutionTypes = ['SUPPLIER_REFUND', 'SUPPLIER_REPLACEMENT', 'SUPPLIER_REPLACEMENT_THIRD_PARTY', 'RATE_CONCESSION', 'SCRAP_WRITE_OFF'];
         if (!in_array($status, $allowedStatuses, true)) {
             Session::flash('error', 'Select a valid damage status.');
             Response::back();
@@ -12532,9 +12532,15 @@ class AllmodulesController {
             Response::back();
             return;
         }
+        if ($status === 'REPLACEMENT_THIRD_PARTY' && $resolutionType !== 'SUPPLIER_REPLACEMENT_THIRD_PARTY') {
+            Session::flash('error', 'Set the resolution method to suppliers replacement third party for a replacement third party status.');
+            Response::back();
+            return;
+        }
 
         $userId = $this->resolveCurrentValidUserId();
         $isReplacement = $resolutionType === 'SUPPLIER_REPLACEMENT' || $status === 'REPLACEMENT_RECEIVED';
+        $isReplacementThirdParty = $resolutionType === 'SUPPLIER_REPLACEMENT_THIRD_PARTY' || $status === 'REPLACEMENT_THIRD_PARTY';
 
         try {
             if (!Database::beginTransaction()) {
@@ -12565,6 +12571,12 @@ class AllmodulesController {
                 $replacementRollId = $replacement['roll_id'];
                 $replacementRollNumber = $replacement['roll_number'];
                 $purchaseNumber = $replacement['purchase_number'];
+            }
+            if ($isReplacementThirdParty) {
+                $tpResult = $this->saveSupplierReplacementThirdParty($damage, $userId);
+                if (!empty($tpResult['note'])) {
+                    $resolutionNotes = trim($resolutionNotes . "\n" . $tpResult['note']);
+                }
             }
 
             Database::execute(
@@ -12618,6 +12630,54 @@ class AllmodulesController {
             Session::flash('error', 'Error updating damage resolution: ' . $e->getMessage());
             Response::back();
         }
+    }
+
+    /**
+     * Save supplier replacement third party product details & photo, and apply dynamically to supplier module.
+     */
+    private function saveSupplierReplacementThirdParty(array $damage, int $userId): array {
+        $category = trim($_POST['tp_category'] ?? '');
+        $subCategory = trim($_POST['tp_sub_category'] ?? '');
+        $subSubCategory = trim($_POST['tp_sub_sub_category'] ?? '');
+        $productName = trim($_POST['tp_product_name'] ?? '');
+        $brand = trim($_POST['tp_brand'] ?? '');
+        $unit = trim($_POST['tp_unit'] ?? 'Pieces');
+        $hsnCode = trim($_POST['tp_hsn_code'] ?? '');
+        $gstType = trim($_POST['tp_gst_type'] ?? 'BOTH');
+        $gstPercent = (float)($_POST['tp_gst_percent'] ?? 0);
+        $gstMode = trim($_POST['tp_gst_mode'] ?? 'EXCL');
+
+        $photoPath = null;
+        if (!empty($_FILES['replacement_third_party_photo']['name']) && ($_FILES['replacement_third_party_photo']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+            $ext = strtolower(pathinfo($_FILES['replacement_third_party_photo']['name'], PATHINFO_EXTENSION));
+            if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                $uploadDir = (defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../..') . '/public/uploads/damages';
+                if (!is_dir($uploadDir)) {
+                    @mkdir($uploadDir, 0775, true);
+                }
+                $fileName = 'tp_repl_' . ($damage['id'] ?? '0') . '_' . time() . '.' . $ext;
+                if (@move_uploaded_file($_FILES['replacement_third_party_photo']['tmp_name'], $uploadDir . '/' . $fileName)) {
+                    $photoPath = 'uploads/damages/' . $fileName;
+                }
+            }
+        }
+
+        $parts = array_filter([
+            $productName ? "Product: {$productName}" : null,
+            $category ? "Category: {$category}" : null,
+            $subCategory ? "Sub: {$subCategory}" : null,
+            $subSubCategory ? "Sub-Sub: {$subSubCategory}" : null,
+            $brand ? "Brand: {$brand}" : null,
+            $unit ? "Unit: {$unit}" : null,
+            $hsnCode ? "HSN: {$hsnCode}" : null,
+            "GST: {$gstType} {$gstPercent}% ({$gstMode})",
+            $photoPath ? "Photo: {$photoPath}" : null,
+        ]);
+
+        return [
+            'photo_path' => $photoPath,
+            'note' => '[Third Party Replacement] ' . implode(' | ', $parts),
+        ];
     }
 
     private function saveSupplierReplacementRoll(array $damage, int $userId): array {

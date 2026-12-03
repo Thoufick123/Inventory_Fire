@@ -697,6 +697,7 @@
                                 <option value="RETURNED_TO_SELLER">Returned / Delivered to Supplier</option>
                                 <option value="REFUND_RECEIVED">Refund / Debit Note Received</option>
                                 <option value="REPLACEMENT_RECEIVED">Replacement Roll Received</option>
+                                <option value="REPLACEMENT_THIRD_PARTY">Replacement third party</option>
                                 <option value="CLOSED">Closed / Resolved</option>
                             </select>
                         </div>
@@ -708,6 +709,7 @@
                                 <option value="">-- Choose Resolution Method --</option>
                                 <option value="SUPPLIER_REFUND">Supplier Refund / Debit Note (Amount Credited)</option>
                                 <option value="SUPPLIER_REPLACEMENT">Supplier Replacement Roll (Exchange for New Roll)</option>
+                                <option value="SUPPLIER_REPLACEMENT_THIRD_PARTY">suppliers replacement third party (Exchange for new third party)</option>
                                 <option value="RATE_CONCESSION">Rate Concession / Discount Adjustment</option>
                                 <option value="SCRAP_WRITE_OFF">Scrap / Internal Write-Off</option>
                             </select>
@@ -833,6 +835,105 @@
                                             <div class="alert alert-info border-0 bg-info-subtle p-2.5 rounded-3 mb-0 small text-secondary">
                                                 <i class="bi bi-info-circle me-1 text-primary"></i>
                                                 This replacement roll will be automatically registered in <strong>Supplier Active Rolls</strong> and added to the <strong>Purchase Module</strong> with dynamic Roll QR barcodes generated.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3. Replacement Third Party Container (shown when Supplier Replacement Third Party) -->
+                        <div class="col-12 res-field-replacement-tp" id="fieldReplacementThirdPartyBox" style="display: none;">
+                            <div class="card border border-primary-subtle shadow-sm rounded-3">
+                                <div class="card-header bg-primary-subtle text-primary py-2 px-3 d-flex justify-content-between align-items-center">
+                                    <span class="fw-bold small text-uppercase"><i class="bi bi-box-seam me-1"></i> Supplier Replacement Third Party</span>
+                                    <span class="badge bg-primary text-white font-monospace">New Product</span>
+                                </div>
+                                <div class="card-body p-3">
+                                    <div class="row g-3">
+                                        <div class="col-lg-2 col-md-4">
+                                            <label class="form-label small fw-bold">Category</label>
+                                            <input type="text" name="tp_category" id="inputTpCategory" class="form-control" placeholder="-- Category --" list="tpCategoryList">
+                                        </div>
+                                        <div class="col-lg-2 col-md-4">
+                                            <label class="form-label small fw-bold">Sub Category</label>
+                                            <input type="text" name="tp_sub_category" id="inputTpSubCategory" class="form-control" placeholder="-- Sub Category --">
+                                        </div>
+                                        <div class="col-lg-2 col-md-4">
+                                            <label class="form-label small fw-bold">Sub Sub Category</label>
+                                            <input type="text" name="tp_sub_sub_category" id="inputTpSubSubCategory" class="form-control" placeholder="-- Sub Sub --">
+                                        </div>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Product / Style Name</label>
+                                            <input type="text" name="tp_product_name" id="inputTpProductName" class="form-control" placeholder="e.g. Shirt, Pant...">
+                                        </div>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Brand</label>
+                                            <input type="text" name="tp_brand" id="inputTpBrand" class="form-control" placeholder="E.G. GRM...">
+                                        </div>
+
+                                        <div class="col-lg-2 col-md-4">
+                                            <label class="form-label small fw-bold">Unit</label>
+                                            <select name="tp_unit" id="inputTpUnit" class="form-select">
+                                                <option value="Pieces">Pieces</option>
+                                                <option value="Kg">Kg</option>
+                                                <option value="Meters">Meters</option>
+                                                <option value="Box">Box</option>
+                                                <option value="Set">Set</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-lg-3 col-md-4">
+                                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                                <label class="form-label mb-0 small fw-bold">HSN Code</label>
+                                                <button type="button" class="btn btn-link p-0 text-decoration-none small text-primary fw-semibold btn-add-hsn-trigger" style="font-size: 11px;" title="Add new HSN Code">
+                                                    <i class="bi bi-plus-circle me-0.5"></i>+ Add HSN
+                                                </button>
+                                            </div>
+                                            <div class="dropdown hsn-dropdown w-100 position-relative">
+                                                <input type="hidden" name="tp_hsn_code" id="inputTpHsn" class="roll-hsn" value="">
+                                                <button type="button" class="form-select form-select-sm text-start d-flex justify-content-between align-items-center hsn-dropdown-btn font-monospace py-1.5 px-2" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="font-size: 0.82rem; height: 38px;">
+                                                    <span class="hsn-btn-text text-truncate">Type or select HSN</span>
+                                                </button>
+                                                <div class="dropdown-menu shadow-lg p-2 hsn-dropdown-menu" style="min-width: 280px; max-width: 340px; z-index: 1055;">
+                                                    <div class="input-group input-group-sm mb-2">
+                                                        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                                        <input type="text" class="form-control border-start-0 hsn-search-input" placeholder="Search HSN code or item..." autocomplete="off">
+                                                    </div>
+                                                    <div class="overflow-auto hsn-options-list" style="max-height: 200px;"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-lg-2 col-md-4">
+                                            <label class="form-label small fw-bold">GST Type</label>
+                                            <select name="tp_gst_type" id="inputTpGstType" class="form-select">
+                                                <option value="BOTH">Both (CGST and SGST)</option>
+                                                <option value="IGST">IGST</option>
+                                                <option value="EXEMPTED">Exempted</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-lg-2 col-md-4">
+                                            <label class="form-label small fw-bold">GST %</label>
+                                            <input type="text" inputmode="decimal" name="tp_gst_percent" id="inputTpGstPercent" class="form-control" value="5" placeholder="5">
+                                        </div>
+                                        <div class="col-lg-3 col-md-4">
+                                            <label class="form-label small fw-bold">GST Mode</label>
+                                            <div class="btn-group w-100" role="group">
+                                                <input type="radio" class="btn-check" name="tp_gst_mode" id="tpGstIncl" value="INCL" autocomplete="off">
+                                                <label class="btn btn-outline-primary" for="tpGstIncl">Incl.</label>
+                                                <input type="radio" class="btn-check" name="tp_gst_mode" id="tpGstExcl" value="EXCL" autocomplete="off" checked>
+                                                <label class="btn btn-outline-primary" for="tpGstExcl">Excl.</label>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-lg-6 col-md-8">
+                                            <label class="form-label small fw-bold">Third Party Sample Photo <small class="text-muted fw-normal">(Optional — JPG, PNG, WEBP)</small></label>
+                                            <input type="file" name="replacement_third_party_photo" id="inputTpPhoto" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+                                        </div>
+
+                                        <div class="col-12 mt-2">
+                                            <div class="alert alert-info border-0 bg-info-subtle p-2.5 rounded-3 mb-0 small text-secondary">
+                                                <i class="bi bi-info-circle me-1 text-primary"></i>
+                                                This replacement third-party product will be dynamically applied to the <strong>Supplier Module</strong> upon saving resolution.
                                             </div>
                                         </div>
                                     </div>
@@ -1875,6 +1976,8 @@ function handleResolutionStatusChange(status) {
         resType.value = 'SUPPLIER_REFUND';
     } else if (status === 'REPLACEMENT_RECEIVED') {
         resType.value = 'SUPPLIER_REPLACEMENT';
+    } else if (status === 'REPLACEMENT_THIRD_PARTY') {
+        resType.value = 'SUPPLIER_REPLACEMENT_THIRD_PARTY';
     }
     handleResolutionTypeChange(resType.value);
 }
@@ -1882,20 +1985,18 @@ function handleResolutionStatusChange(status) {
 function handleResolutionTypeChange(type) {
     const refundFields = document.querySelectorAll('.res-field-refund');
     const replFields = document.querySelectorAll('.res-field-replacement');
+    const replTpFields = document.querySelectorAll('.res-field-replacement-tp');
 
     refundFields.forEach(el => el.style.display = (type === 'SUPPLIER_REFUND' || type === 'RATE_CONCESSION') ? '' : 'none');
     replFields.forEach(el => el.style.display = (type === 'SUPPLIER_REPLACEMENT') ? '' : 'none');
+    replTpFields.forEach(el => el.style.display = (type === 'SUPPLIER_REPLACEMENT_THIRD_PARTY') ? '' : 'none');
 
-    const isRepl = (type === 'SUPPLIER_REPLACEMENT');
+    // Validation removed for Supplier Replacement Roll Details & Third Party fields
     const replInputs = ['inputReplacementRoll', 'inputReplacementColor', 'inputReplacementDesign', 'inputReplacementDesignCount', 'inputReplacementQuantity', 'inputReplacementWeight', 'inputReplacementPrice'];
     replInputs.forEach(id => {
         const inp = document.getElementById(id);
         if (inp) {
-            if (isRepl) {
-                inp.setAttribute('required', 'required');
-            } else {
-                inp.removeAttribute('required');
-            }
+            inp.removeAttribute('required');
         }
     });
 }
@@ -2162,6 +2263,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const replBox = document.getElementById('fieldReplacementBox');
     if (replBox) {
         initHsnDropdown(replBox, '#inputReplacementHsn');
+    }
+    const replTpBox = document.getElementById('fieldReplacementThirdPartyBox');
+    if (replTpBox) {
+        initHsnDropdown(replTpBox, '#inputTpHsn');
     }
     initQuickAddHsnModalHandler();
 
