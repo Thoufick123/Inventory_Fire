@@ -123,6 +123,7 @@
                     <option value="RETURNED_TO_SELLER" <?= $status === 'RETURNED_TO_SELLER' ? 'selected' : '' ?>>Returned to Supplier</option>
                     <option value="REFUND_RECEIVED" <?= $status === 'REFUND_RECEIVED' ? 'selected' : '' ?>>Refund Received</option>
                     <option value="REPLACEMENT_RECEIVED" <?= $status === 'REPLACEMENT_RECEIVED' ? 'selected' : '' ?>>Replacement Received</option>
+                    <option value="REPLACEMENT_THIRD_PARTY" <?= $status === 'REPLACEMENT_THIRD_PARTY' ? 'selected' : '' ?>>Replacement Third Party</option>
                     <option value="CLOSED" <?= $status === 'CLOSED' ? 'selected' : '' ?>>Closed / Resolved</option>
                 </select>
             </div>
@@ -289,6 +290,7 @@
                                         'RETURNED_TO_SELLER'   => 'bg-info-subtle text-info border-info-subtle',
                                         'REFUND_RECEIVED'      => 'bg-success-subtle text-success border-success-subtle',
                                         'REPLACEMENT_RECEIVED' => 'bg-primary-subtle text-primary border-primary-subtle',
+                                        'REPLACEMENT_THIRD_PARTY' => 'bg-primary-subtle text-primary border-primary-subtle',
                                         'CLOSED'               => 'bg-secondary-subtle text-secondary border-secondary-subtle',
                                         default                => 'bg-light text-dark border'
                                     };
@@ -298,6 +300,7 @@
                                         'RETURNED_TO_SELLER'   => 'Returned to Supplier',
                                         'REFUND_RECEIVED'      => 'Refund / Debit Claimed',
                                         'REPLACEMENT_RECEIVED' => 'Replacement Received',
+                                        'REPLACEMENT_THIRD_PARTY' => 'Replacement Third Party',
                                         'CLOSED'               => 'Closed / Resolved',
                                         default                => $d['status']
                                     };
@@ -310,6 +313,9 @@
                                     <?php endif; ?>
                                     <?php if (!empty($d['replacement_roll_number']) || !empty($d['replacement_roll_code'])): ?>
                                         <small class="text-primary d-block font-monospace">Repl: <?= e($d['replacement_roll_code'] ?? $d['replacement_roll_number']) ?></small>
+                                    <?php endif; ?>
+                                    <?php if (($d['status'] === 'REPLACEMENT_THIRD_PARTY' || ($d['resolution_type'] ?? '') === 'SUPPLIER_REPLACEMENT_THIRD_PARTY') && !empty($d['resolution_notes'])): ?>
+                                        <small class="text-muted d-block mt-1" style="max-width: 240px; white-space: normal;"><?= nl2br(e($d['resolution_notes'])) ?></small>
                                     <?php endif; ?>
                                 </td>
 
@@ -712,6 +718,17 @@
                                 <option value="SUPPLIER_REPLACEMENT_THIRD_PARTY">suppliers replacement third party (Exchange for new third party)</option>
                                 <option value="RATE_CONCESSION">Rate Concession / Discount Adjustment</option>
                                 <option value="SCRAP_WRITE_OFF">Scrap / Internal Write-Off</option>
+                            </select>
+                        </div>
+
+                        <!-- Supplier / Seller (Optional) -->
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Supplier / Seller <small class="text-muted fw-normal">(Optional — link to supplier profile)</small></label>
+                            <select name="seller_id" id="resSellerSelect" class="form-select">
+                                <option value="">-- Keep Existing / Own Production --</option>
+                                <?php foreach (($sellers ?? []) as $s): ?>
+                                    <option value="<?= (int)$s['id'] ?>"><?= htmlspecialchars($s['name'] . (!empty($s['company']) ? ' (' . $s['company'] . ')' : '')) ?></option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
 

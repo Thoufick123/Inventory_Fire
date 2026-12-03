@@ -2564,31 +2564,17 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     };
 
-    window.printSingleMappingQr = function (btn) {
+    window.printSingleMappingQr = async function (btn) {
         const card = btn?.closest('.qr-label-card');
         if (!card) return;
         const cfg = getSavedTscConfig();
         const d = card.dataset;
-        const isRollOnly = (d.itemType || '').toUpperCase() === 'FABRIC_ROLL';
-        const qrPx = Math.max(40, Math.min(76, cfg.qrSize * 16));
-        const html = isRollOnly
-            ? `<div style="width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.8mm;box-sizing:border-box;padding:1.5mm;"><div class="tsc-qr-target" data-code="${(d.qrCode || '').replace(/"/g, '&quot;')}" data-qr-px="${qrPx}"></div><div style="font-family:monospace;font-weight:700;font-size:8pt;color:#000;letter-spacing:0.3px;">${(d.monthYear || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')} &middot; ${(d.vid || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div></div>`
-            : renderTscStickerHtml(cfg, {
-                concern: d.concern || <?= json_encode($billConcernName) ?>,
-                brand: d.brand || '',
-                subSubcategory: d.subSubcategory || '',
-                productName: d.productName || '',
-                attributes: d.attributes || '',
-                mrp: d.mrp || '',
-                sellingPrice: d.sellingPrice || '',
-                qrCode: d.qrCode || '',
-                vid: d.vid || '',
-                colIndex: 1
-            });
-        const win = window.open('', '_blank', 'width=420,height=320');
-        if (!win) return;
-        win.document.write(`<!doctype html><html><head><title>Print Label</title><style>@page{size:${cfg.widthMm}mm ${cfg.heightMm}mm;margin:0}body{margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;font-family:sans-serif}</style></head><body>${html}<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script><script>window.onload=function(){document.querySelectorAll('.tsc-qr-target').forEach(function(el){new QRCode(el,{text:el.dataset.code||'',width:parseInt(el.dataset.qrPx||'48',10),height:parseInt(el.dataset.qrPx||'48',10),correctLevel:QRCode.CorrectLevel.M});});setTimeout(function(){window.print();},250);}<\/script></body></html>`);
-        win.document.close();
+        const subtitle = (d.monthYear ? d.monthYear + ' - ' : '') + (d.vid || d.qrCode || '');
+        try {
+            await window.TscWebUsb.printLabels([{ code: d.qrCode || '', subtitle }], cfg);
+        } catch (err) {
+            alert('TSC TE244 Direct Print Error: ' + (err?.message || err));
+        }
     };
 
     document.querySelectorAll('[id^="modalQrBatch_"]').forEach(function(modalEl) {
@@ -2648,19 +2634,16 @@ document.addEventListener('DOMContentLoaded', function() {
         cfgInst?.hide();
     });
 
-    document.getElementById('btnTscTestPrint')?.addEventListener('click', function () {
+    document.getElementById('btnTscTestPrint')?.addEventListener('click', async function () {
         const cfg = readTscConfigFromInputs();
         const sampleCard = (lastActiveQrBatchModal || document.querySelector('[id^="modalQrBatch_"]'))?.querySelector('.qr-label-card');
-        const qrImg = document.querySelector('#tscLivePreviewStage .tsc-preview-qr img, #tscLivePreviewStage .tsc-preview-qr canvas');
-        const qrSrc = qrImg ? (qrImg.src || (qrImg.toDataURL ? qrImg.toDataURL() : '')) : '';
-        const title = sampleCard?.dataset.productName || 'GRM WAREHOUSE';
-        const attrs = sampleCard?.dataset.attributes || 'S-BLUE';
-        const sp = sampleCard?.dataset.sellingPrice || '₹500';
         const code = sampleCard?.dataset.qrCode || 'WMF92601';
-        const win = window.open('', '_blank', 'width=420,height=320');
-        if (!win) return;
-        win.document.write(`<!doctype html><html><head><title>Test Print</title><style>@page{size:${cfg.widthMm}mm ${cfg.heightMm}mm;margin:0}body{margin:0;font-family:sans-serif;padding:4px;display:flex;align-items:center;gap:8px;width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;box-sizing:border-box}</style></head><body><div style="text-align:center">${qrSrc ? `<img src="${qrSrc}" style="width:48px;height:48px">` : ''}<div style="font-size:8px;font-family:monospace;font-weight:700">${code}</div></div><div style="font-size:9px;line-height:1.25"><div style="font-weight:700">${title}</div><div>${attrs}</div><div style="font-weight:700;color:#15803d">${sp}</div></div><script>window.onload=function(){window.print();}<\/script></body></html>`);
-        win.document.close();
+        const subtitle = (sampleCard?.dataset.monthYear ? sampleCard.dataset.monthYear + ' - ' : '') + (sampleCard?.dataset.vid || code);
+        try {
+            await window.TscWebUsb.printLabels([{ code, subtitle }], cfg);
+        } catch (err) {
+            alert('TSC TE244 Test Print Error: ' + (err?.message || err));
+        }
     });
 
     document.addEventListener('input', function (e) {
@@ -2742,10 +2725,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 `;
             }).join('');
 
-            const win = window.open('', '_blank', 'width=760,height=600');
-            if (!win) return;
-            win.document.write(`<!doctype html><html><head><title>Print QR Labels</title><style>@page{size:${pageW}mm ${cfg.heightMm}mm;margin:0}body{margin:0;font-family:sans-serif;display:flex;flex-wrap:wrap;gap:${cfg.gapMm}mm;width:${pageW}mm}.sticker{position:relative;width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;overflow:hidden;box-sizing:border-box;page-break-inside:avoid}@media screen{body{padding:12px;background:#f3f4f6}.sticker{background:#fff;border:1px dashed #cbd5e1}}</style></head><body>${stickersHtml}<script>window.onload=function(){window.print();}<\/script></body></html>`);
-            win.document.close();
+            const activeModal = lastActiveQrBatchModal || document.querySelector('[id^="modalQrBatch_"].show') || document.querySelector('[id^="modalQrBatch_"]');
+            const batchLabels = Array.from(activeModal ? activeModal.querySelectorAll('.qr-label-card') : []).map(c => {
+                const d = c.dataset;
+                return {
+                    code: d.qrCode || '',
+                    subtitle: (d.monthYear ? d.monthYear + ' - ' : '') + (d.vid || d.qrCode || '')
+                };
+            });
+            window.TscWebUsb.printLabels(batchLabels, cfg).catch(err => {
+                alert('TSC TE244 Direct Print Error: ' + (err?.message || err));
+            });
         }, 80);
     });
 
@@ -4243,3 +4233,5 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
 });
 </script>
 <?php endif; ?>
+
+<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-webusb-print.js'); ?></script>

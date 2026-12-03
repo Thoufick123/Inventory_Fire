@@ -12675,8 +12675,11 @@ class AllmodulesController {
                 }
             }
 
+            $selectedSellerId = !empty($_POST['seller_id']) ? (int)$_POST['seller_id'] : (!empty($damage['seller_id']) ? (int)$damage['seller_id'] : null);
+
             Database::execute(
                 "UPDATE roll_damages SET
+                    seller_id = ?,
                     status = ?,
                     resolution_type = ?,
                     refund_amount = ?,
@@ -12689,6 +12692,7 @@ class AllmodulesController {
                     updated_at = NOW()
                  WHERE id = ?",
                 [
+                    $selectedSellerId,
                     $status,
                     $resolutionType,
                     $refundAmount,
