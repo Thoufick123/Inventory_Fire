@@ -1795,9 +1795,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // 7. QR Code Canvas Rendering & Printing on Modal Open (uses saved TSC TE244 config if present)
     function getBillTscConfig() {
-        let cfg = { widthMm: 40, heightMm: 25, columns: 2, gapMm: 2, col2Shift: 0, qrX: 12, qrY: 35, qrSize: 3, subX: 12, subY: 125, textX: 115, fontSize: 2, titleY: 35, varY: 62, mrpY: 90, spY: 118 };
+        let cfg = { widthMm: 41, heightMm: 24, columns: 2, gapMm: 2, col2Shift: 0, qrX: 16, qrY: 34, qrSize: 3, subX: 16, subY: 128, textX: 116, fontSize: 2, titleY: 34, varY: 58, mrpY: 100, spY: 120 };
         try {
-            const raw = localStorage.getItem('grm_tsc_label_config_v1');
+            const raw = localStorage.getItem('grm_tsc_label_config_v2');
             if (raw) cfg = Object.assign(cfg, JSON.parse(raw));
         } catch (e) {}
         return cfg;
