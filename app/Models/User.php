@@ -58,6 +58,14 @@ class User {
             if (!$exportColsCol) {
                 Database::execute("ALTER TABLE users ADD COLUMN export_column_prefs TEXT NULL AFTER default_concern_id");
             }
+            $createdByCol = Database::fetchOne("SHOW COLUMNS FROM users LIKE 'created_by'");
+            if (!$createdByCol) {
+                Database::execute("ALTER TABLE users ADD COLUMN created_by INT UNSIGNED NULL DEFAULT NULL AFTER export_column_prefs");
+            }
+            $creationSourceCol = Database::fetchOne("SHOW COLUMNS FROM users LIKE 'creation_source'");
+            if (!$creationSourceCol) {
+                Database::execute("ALTER TABLE users ADD COLUMN creation_source VARCHAR(30) NULL DEFAULT NULL AFTER created_by");
+            }
             Database::execute("CREATE TABLE IF NOT EXISTS concerns (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 name VARCHAR(150) NOT NULL,
@@ -185,6 +193,41 @@ class User {
     }
 
     /**
+     * Determine whether a directory entry belongs to "Staff Created Names"
+     * (module quick-add workers or entries created by non-admin staff) vs "Admin Created Staff".
+     */
+    public static function isStaffCreatedEntry(array $user): bool {
+        $source = strtoupper(trim((string)($user['creation_source'] ?? '')));
+        if ($source !== '') {
+            if (in_array($source, ['STAFF_QUICK_ADD', 'STAFF_CREATED'], true)) {
+                return true;
+            }
+            if ($source === 'ADMIN_STAFF') {
+                return false;
+            }
+        }
+
+        $staffRole = strtoupper(trim((string)($user['staff_role'] ?? '')));
+        if (in_array($staffRole, ['CUTTING_MASTER', 'TAILOR', 'QC_INSPECTOR'], true)) {
+            return true;
+        }
+
+        $username = strtolower(trim((string)($user['username'] ?? '')));
+        $email = strtolower(trim((string)($user['email'] ?? '')));
+        if (preg_match('/^(operator|tailor)_/', $username) || str_ends_with($email, '@grm.local')) {
+            return true;
+        }
+
+        $creatorRoleId = (int)($user['created_by_role_id'] ?? 0);
+        $creatorRoleSlug = strtolower(trim((string)($user['created_by_role_slug'] ?? '')));
+        if (!empty($user['created_by']) && $creatorRoleId !== 1 && !in_array($creatorRoleSlug, ['admin', 'super_admin'], true)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * Generate the next collision-safe Employee ID (e.g., EMP0001).
      */
     public static function generateNextEmpId(): string {
@@ -239,6 +282,7 @@ class User {
                        pu.name as production_unit_name, w.name as warehouse_name, s.name as shop_name,
                        sc.name as channel_name, sc.code as channel_code, sc.channel_type as channel_type,
                        c_def.name as default_concern_name, c_def.code as default_concern_code,
+                       cu.full_name as created_by_name, cu.role_id as created_by_role_id, cr.slug as created_by_role_slug,
                        (
                            SELECT GROUP_CONCAT(CONCAT(c.code, ':', c.name) ORDER BY uc.is_default DESC, c.name ASC SEPARATOR '||')
                            FROM user_concerns uc
@@ -252,6 +296,8 @@ class User {
                 LEFT JOIN shops s ON u.shop_id = s.id
                 LEFT JOIN sales_channels sc ON u.channel_id = sc.id
                 LEFT JOIN concerns c_def ON u.default_concern_id = c_def.id
+                LEFT JOIN users cu ON u.created_by = cu.id
+                LEFT JOIN roles cr ON cu.role_id = cr.id
                 WHERE 1=1";
         $params = [];
 
@@ -324,10 +370,14 @@ class User {
         $shopId = ($dept === 'SHOP') ? (!empty($data['shop_id']) ? (int)$data['shop_id'] : null) : null;
         $staffRole = !empty($data['staff_role']) ? strtoupper(trim((string)$data['staff_role'])) : null;
         $defaultConcernId = !empty($data['default_concern_id']) ? (int)$data['default_concern_id'] : null;
+        $createdBy = !empty($data['created_by']) ? (int)$data['created_by'] : (class_exists('Session') ? (Session::userId() ?: null) : null);
+        $creationSource = !empty($data['creation_source'])
+            ? strtoupper(trim((string)$data['creation_source']))
+            : ((function_exists('isSuperAdmin') && isSuperAdmin()) ? 'ADMIN_STAFF' : 'STAFF_CREATED');
 
         Database::execute(
-            "INSERT INTO users (username, emp_id, email, password_hash, full_name, phone, role_id, department, staff_role, production_unit_id, warehouse_id, shop_id, channel_id, default_concern_id, reports_access, is_active, created_at, updated_at) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW())",
+            "INSERT INTO users (username, emp_id, email, password_hash, full_name, phone, role_id, department, staff_role, production_unit_id, warehouse_id, shop_id, channel_id, default_concern_id, reports_access, created_by, creation_source, is_active, created_at, updated_at) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW())",
             [
                 $data['username'],
                 $empId,
@@ -344,6 +394,8 @@ class User {
                 $channelId,
                 $defaultConcernId,
                 $data['reports_access'] ?? 'ALL',
+                $createdBy,
+                $creationSource,
             ]
         );
         $userId = (int) Database::lastInsertId();

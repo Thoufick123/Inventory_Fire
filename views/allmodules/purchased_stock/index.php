@@ -253,12 +253,16 @@
                                     <a href="<?= url('production/purchased-stock/view/' . (int)$item['generation_id']) ?>" class="btn btn-action-icon btn-outline-info" title="View Product Details & QR Codes">
                                         <i class="bi bi-eye"></i>
                                     </a>
+                                    <?php if (hasPermission('purchased_stock', 'edit')): ?>
                                     <a href="<?= url('production/purchased-stock/edit/' . (int)$item['generation_id']) ?>" class="btn btn-action-icon btn-outline-primary" title="Edit QR Details">
                                         <i class="bi bi-pencil"></i>
                                     </a>
+                                    <?php endif; ?>
+                                    <?php if (hasPermission('purchased_stock', 'delete')): ?>
                                     <button type="button" class="btn btn-action-icon btn-outline-danger" title="Delete Stock Line" onclick="confirmDeleteRow(<?= (int)$item['generation_id'] ?>, '<?= e($item['batch_code']) ?>')">
                                         <i class="bi bi-trash"></i>
                                     </button>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                         </tr>

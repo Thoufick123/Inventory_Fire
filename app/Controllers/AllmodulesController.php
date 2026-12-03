@@ -696,6 +696,9 @@ class AllmodulesController {
 
     public function viewSeller(string $id): void {
         self::ensureDatabaseSchema();
+        if (class_exists('PurchaseMappingFulfillmentService')) {
+            PurchaseMappingFulfillmentService::ensureSchema();
+        }
         $sellerId = (int)$id;
         $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
         $cWhere = "";
@@ -726,7 +729,7 @@ class AllmodulesController {
             $purchParams[] = $activeCid;
         }
 
-        // 1. All Purchases from this Supplier
+        // 1. Standard Purchase Bills from this Supplier (exclude QR Generation bills)
         $purchases = Database::fetchAll(
             "SELECT pp.*, u.full_name AS created_by_name,
                     (SELECT COUNT(*) FROM production_purchase_items ppi WHERE ppi.purchase_id = pp.id) AS items_count,
@@ -735,8 +738,49 @@ class AllmodulesController {
              FROM production_purchases pp
              LEFT JOIN users u ON pp.created_by = u.id
              WHERE pp.seller_id = ? $concernClausePp
+               AND NOT EXISTS (
+                   SELECT 1 FROM third_party_mapping_bills mb_qr
+                   WHERE mb_qr.purchase_id = pp.id
+                     AND COALESCE(mb_qr.source_module, 'QR_GENERATION') = 'QR_GENERATION'
+               )
+               AND COALESCE(pp.notes, '') NOT LIKE '%Mapping Invoice%'
              ORDER BY pp.created_at DESC, pp.id DESC",
             $purchParams
+        );
+
+        // 1b. QR Generation Bills from this Supplier
+        $qrConcernClause = '';
+        $qrBillParams = [$sellerId];
+        if ($activeCid) {
+            $qrConcernClause = $activeCid === 1
+                ? " AND (mb.concern_id = ? OR mb.concern_id IS NULL)"
+                : " AND mb.concern_id = ?";
+            $qrBillParams[] = $activeCid;
+        }
+        $qrGenerationBills = Database::fetchAll(
+            "SELECT mb.*, pp.purchase_number, pp.notes AS purchase_notes,
+                    u.full_name AS created_by_name,
+                    COALESCE(mi.items_count, 0) AS items_count,
+                    COALESCE(mi.total_qty, 0) AS total_qty,
+                    COALESCE(mi.total_weight, 0) AS total_weight,
+                    COALESCE(NULLIF(pp.total_amount, 0), COALESCE(mi.total_amount, 0)) AS total_amount
+             FROM third_party_mapping_bills mb
+             LEFT JOIN production_purchases pp ON pp.id = mb.purchase_id
+             LEFT JOIN users u ON mb.created_by = u.id
+             LEFT JOIN (
+                 SELECT tmi.mapping_bill_id,
+                        COUNT(*) AS items_count,
+                        SUM(tmi.quantity) AS total_qty,
+                        SUM(COALESCE(tmi.weight_kg, 0)) AS total_weight,
+                        SUM(tmi.quantity * tmi.unit_price * (1 + COALESCE(tmi.gst_rate, 0) / 100)) AS total_amount
+                 FROM third_party_mapping_items tmi
+                 GROUP BY tmi.mapping_bill_id
+             ) mi ON mi.mapping_bill_id = mb.id
+             WHERE mb.seller_id = ?
+               AND COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION'
+               $qrConcernClause
+             ORDER BY mb.created_at DESC, mb.id DESC",
+            $qrBillParams
         );
 
         // 2. All Purchased Rolls (Buying Log)
@@ -973,6 +1017,7 @@ class AllmodulesController {
             'activeMenu'                => 'prod-sellers',
             'seller'                    => $seller,
             'purchases'                 => $purchases,
+            'qrGenerationBills'         => $qrGenerationBills,
             'purchasedRolls'            => $purchasedRolls,
             'replacedRolls'             => $replacedRolls,
             'activeRolls'               => $activeRolls,
@@ -1361,6 +1406,15 @@ class AllmodulesController {
             $params[] = $filterType;
         } elseif ($filterType === 'MAPPING') {
             $where[] = "((mb.id IS NOT NULL AND COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION') OR pp.notes LIKE '%Mapping Invoice%')";
+        } else {
+            // In All (and standard type tabs), hide unapproved From-Mapping bills until Accounts verifies them
+            $where[] = "NOT (
+                pp.accounts_status = 'PENDING_ACCOUNTS'
+                AND (
+                    (mb.id IS NOT NULL AND COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION')
+                    OR COALESCE(pp.notes, '') LIKE '%Mapping Invoice%'
+                )
+            )";
         }
         if ($search !== '') {
             $where[] = "(pp.purchase_number LIKE ? OR pp.invoice_number LIKE ? OR s.company LIKE ? OR s.name LIKE ?)";
@@ -1424,6 +1478,10 @@ class AllmodulesController {
         }
         $metricWhereSql = $metricWhere ? ('WHERE ' . implode(' AND ', $metricWhere)) : '';
 
+        $pendingMappingCond = "accounts_status = 'PENDING_ACCOUNTS' AND (EXISTS (SELECT 1 FROM third_party_mapping_bills mb2 WHERE mb2.purchase_id = production_purchases.id AND COALESCE(mb2.source_module, 'QR_GENERATION') = 'QR_GENERATION') OR COALESCE(notes, '') LIKE '%Mapping Invoice%')";
+        $approvedMetricWhere = array_merge($metricWhere, ["NOT ($pendingMappingCond)"]);
+        $approvedMetricWhereSql = 'WHERE ' . implode(' AND ', $approvedMetricWhere);
+
         $metrics = Database::fetchOne(
             "SELECT 
                 COUNT(*) AS total_count,
@@ -1434,12 +1492,11 @@ class AllmodulesController {
                 COUNT(CASE WHEN purchase_type = 'OWN_PRODUCT' THEN 1 END) AS own_product_count,
                 COUNT(CASE WHEN purchase_type = 'MIXED' THEN 1 END) AS mixed_count
              FROM production_purchases
-             $metricWhereSql",
+             $approvedMetricWhereSql",
             $metricParams
         );
         $totalPurchaseValue = (float)($metrics['total_value'] ?? 0);
 
-        $pendingMappingCond = "accounts_status = 'PENDING_ACCOUNTS' AND (EXISTS (SELECT 1 FROM third_party_mapping_bills mb2 WHERE mb2.purchase_id = production_purchases.id AND COALESCE(mb2.source_module, 'QR_GENERATION') = 'QR_GENERATION') OR notes LIKE '%Mapping Invoice%')";
         $pendingMappingWhere = $metricWhere ? ($metricWhereSql . " AND " . $pendingMappingCond) : ("WHERE " . $pendingMappingCond);
         $pendingMappingCount = (int)(Database::fetchOne(
             "SELECT COUNT(*) AS cnt FROM production_purchases $pendingMappingWhere",
@@ -5541,20 +5598,22 @@ class AllmodulesController {
             }
         }
 
-        $existingDraft = Database::fetchOne(
-            "SELECT id FROM third_party_mapping_bills
-             WHERE seller_id = ? AND concern_id = ? AND UPPER(TRIM(invoice_number)) = UPPER(TRIM(?)) AND status = 'DRAFT'
-             ORDER BY id DESC LIMIT 1",
-            [$sellerId, $cid, $invoiceNumber]
-        );
-        if ($existingDraft) {
-            $draftId = (int)$existingDraft['id'];
-            Response::json([
-                'success' => true,
-                'mapping_bill_id' => $draftId,
-                'items' => $this->fetchMappingDraftItemsForUi($draftId),
-            ]);
-            return;
+        if ($fromMappingCreate) {
+            $existingDraft = Database::fetchOne(
+                "SELECT id FROM third_party_mapping_bills
+                 WHERE seller_id = ? AND concern_id = ? AND UPPER(TRIM(invoice_number)) = UPPER(TRIM(?)) AND status = 'DRAFT'
+                 ORDER BY id DESC LIMIT 1",
+                [$sellerId, $cid, $invoiceNumber]
+            );
+            if ($existingDraft) {
+                $draftId = (int)$existingDraft['id'];
+                Response::json([
+                    'success' => true,
+                    'mapping_bill_id' => $draftId,
+                    'items' => $this->fetchMappingDraftItemsForUi($draftId),
+                ]);
+                return;
+            }
         }
 
         try {
@@ -7000,7 +7059,7 @@ class AllmodulesController {
             $fabricRollParams
         );
 
-        $draftRollWhere = ["mi.item_type = 'FABRIC_ROLL'", "mb.status != 'MOVED'"];
+        $draftRollWhere = ["mi.item_type = 'FABRIC_ROLL'", "mb.status != 'MOVED'", "COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION'"];
         $draftRollParams = [];
         if ($cid) {
             $draftRollWhere[] = ($cid === 1)
@@ -7064,7 +7123,7 @@ class AllmodulesController {
             "SELECT id, name, code FROM third_party_categories WHERE is_active = 1 ORDER BY name ASC"
         );
         $draftConds = [
-            "(COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION' OR EXISTS (SELECT 1 FROM third_party_mapping_items tmi_p LEFT JOIN qr_generations q_p ON q_p.id = tmi_p.qr_generation_id WHERE tmi_p.mapping_bill_id = mb.id AND (tmi_p.qr_generation_id IS NULL OR COALESCE(q_p.stock_added, 0) = 0)))"
+            "COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION'"
         ];
         $draftParams = [];
         if ($cid !== null) {
@@ -13290,7 +13349,8 @@ class AllmodulesController {
         $subSubcategoryId = !empty($_POST['sub_subcategory_id']) ? (int)$_POST['sub_subcategory_id'] : null;
         $brandId = !empty($_POST['brand_id']) ? (int)$_POST['brand_id'] : null;
         $material = mb_strtoupper(trim($_POST['material'] ?? ''));
-        $hsnCode = mb_strtoupper(trim($_POST['hsn_code'] ?? ''));
+        $rawHsn = mb_strtoupper(trim($_POST['hsn_code'] ?? ''));
+        $hsnCode = $rawHsn !== '' ? $rawHsn : null;
         $gstPercentage = max(0.0, (float)($_POST['gst_percentage'] ?? 0));
         $defaultLowStock = class_exists('SettingsService') ? max(1, (int)SettingsService::get('low_stock_threshold', 10)) : 10;
         $minStock = max(0, (int)($_POST['min_stock'] ?? $defaultLowStock));
@@ -13595,7 +13655,8 @@ class AllmodulesController {
         $subSubcategoryId = !empty($_POST['sub_subcategory_id']) ? (int)$_POST['sub_subcategory_id'] : null;
         $brandId = !empty($_POST['brand_id']) ? (int)$_POST['brand_id'] : null;
         $material = mb_strtoupper(trim($_POST['material'] ?? ''));
-        $hsnCode = mb_strtoupper(trim($_POST['hsn_code'] ?? ''));
+        $rawHsn = mb_strtoupper(trim($_POST['hsn_code'] ?? ''));
+        $hsnCode = $rawHsn !== '' ? $rawHsn : null;
         $gstPercentage = max(0.0, (float)($_POST['gst_percentage'] ?? 0));
         $defaultLowStock = class_exists('SettingsService') ? max(1, (int)SettingsService::get('low_stock_threshold', 10)) : 10;
         $minStock = max(0, (int)($_POST['min_stock'] ?? $defaultLowStock));
@@ -16231,9 +16292,7 @@ class AllmodulesController {
             $cuttingRollsMap[$b['id']] = CuttingBatch::getRolls((int)$b['id']);
         }
 
-        $targetConcerns = Database::fetchAll(
-            "SELECT id, name, code FROM concerns WHERE is_active = 1" . ($activeCid ? " AND id != " . (int)$activeCid : "") . " ORDER BY name ASC"
-        );
+        $targetConcerns = Concern::getProductionEnabledConcerns($activeCid ? (int)$activeCid : null);
         $outwardWhere = '';
         $outwardParams = [];
         if ($activeCid) {
@@ -16430,6 +16489,12 @@ class AllmodulesController {
         $destConcern = Database::fetchOne("SELECT id, name FROM concerns WHERE id = ? AND is_active = 1", [$destConcernId]);
         if (!$destConcern) {
             Response::redirect('allmodules/cutting', 'error', 'Destination concern not found or inactive.');
+            return;
+        }
+        $allowedDestConcerns = Concern::getProductionEnabledConcerns($activeCid ? (int)$activeCid : null);
+        $allowedDestIds = array_map('intval', array_column($allowedDestConcerns, 'id'));
+        if (!in_array($destConcernId, $allowedDestIds, true)) {
+            Response::redirect('allmodules/cutting', 'error', 'Selected destination concern does not have Production access enabled.');
             return;
         }
         if (empty($batchIds)) {
@@ -18501,6 +18566,10 @@ class AllmodulesController {
             if ($subSubcategoryId) $batchData['sub_subcategory_id'] = $subSubcategoryId;
 
             ProductionService::updateStitchingBatch((int)$id, $batchData, $items);
+
+            if (!empty($existingBatch['qr_generation_id']) && class_exists('QrGenerationService')) {
+                QrGenerationService::syncStitchingBatchPrices((int)$id);
+            }
 
             if (strtoupper($status) === 'COMPLETED') {
                 $stitchingIdInt = (int)$id;
@@ -22098,11 +22167,13 @@ class AllmodulesController {
         $roleId = (int)$role['id'];
 
         $passwordHash = password_hash('grm@123', PASSWORD_BCRYPT);
+        $createdBy = Session::userId();
 
         try {
+            User::ensureSchema();
             Database::execute(
-                "INSERT INTO users (username, emp_id, email, password_hash, full_name, phone, role_id, department, staff_role, is_active, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, 'QUALITY CONTROL', 'QC_INSPECTOR', 1, NOW(), NOW())",
+                "INSERT INTO users (username, emp_id, email, password_hash, full_name, phone, role_id, department, staff_role, created_by, creation_source, is_active, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 'QUALITY CONTROL', 'QC_INSPECTOR', ?, 'STAFF_QUICK_ADD', 1, NOW(), NOW())",
                 [
                     $username,
                     $empId,
@@ -22110,7 +22181,8 @@ class AllmodulesController {
                     $passwordHash,
                     $fullName,
                     $cleanPhone,
-                    $roleId
+                    $roleId,
+                    $createdBy
                 ]
             );
             $newId = (int)Database::lastInsertId();
@@ -29358,11 +29430,13 @@ class AllmodulesController {
         }
 
         $passwordHash = password_hash('Operator@123', PASSWORD_BCRYPT);
+        $createdBy = Session::userId();
 
+        User::ensureSchema();
         Database::execute(
-            "INSERT INTO users (username, full_name, phone, role_id, department, staff_role, password_hash, is_active, created_at, updated_at) 
-             VALUES (?, ?, ?, ?, 'PRODUCTION', 'CUTTING_MASTER', ?, 1, NOW(), NOW())",
-            [$username, $fullName, $phone ?: null, $roleId, $passwordHash]
+            "INSERT INTO users (username, full_name, phone, role_id, department, staff_role, created_by, creation_source, password_hash, is_active, created_at, updated_at) 
+             VALUES (?, ?, ?, ?, 'PRODUCTION', 'CUTTING_MASTER', ?, 'STAFF_QUICK_ADD', ?, 1, NOW(), NOW())",
+            [$username, $fullName, $phone ?: null, $roleId, $createdBy, $passwordHash]
         );
 
         $newId = (int)Database::lastInsertId();
@@ -29418,11 +29492,13 @@ class AllmodulesController {
 
         $passwordHash = password_hash('Tailor@123', PASSWORD_BCRYPT);
         $scopedUnitId = function_exists('currentProductionUnitId') ? currentProductionUnitId() : null;
+        $createdBy = Session::userId();
 
+        User::ensureSchema();
         Database::execute(
-            "INSERT INTO users (username, full_name, phone, role_id, department, staff_role, production_unit_id, password_hash, is_active, created_at, updated_at) 
-             VALUES (?, ?, ?, ?, 'PRODUCTION', 'TAILOR', ?, ?, 1, NOW(), NOW())",
-            [$username, $fullName, $phone ?: null, $roleId, $scopedUnitId, $passwordHash]
+            "INSERT INTO users (username, full_name, phone, role_id, department, staff_role, production_unit_id, created_by, creation_source, password_hash, is_active, created_at, updated_at) 
+             VALUES (?, ?, ?, ?, 'PRODUCTION', 'TAILOR', ?, ?, 'STAFF_QUICK_ADD', ?, 1, NOW(), NOW())",
+            [$username, $fullName, $phone ?: null, $roleId, $scopedUnitId, $createdBy, $passwordHash]
         );
 
         $newId = (int)Database::lastInsertId();
@@ -30465,7 +30541,7 @@ class AllmodulesController {
                 third_party_category_id, third_party_subcategory_id, third_party_sub_subcategory_id,
                 category_code, subcategory_code, sub_subcategory_code, seller_id, color, size, unit,
                 hsn_code, mrp, selling_price, purchase_rate, attributes, description, is_active, created_by
-            ) VALUES (?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+            ) VALUES (?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
         ", [
             $cid, $name, $code, $code, $categoryId, $subcategoryId, $subSubcategoryId,
             $cat['code'] ?? null, $subcat['code'] ?? null, $subsub['code'] ?? null,

@@ -11,7 +11,7 @@
 
 <!-- Metrics Summary -->
 <div class="row g-3 mb-4">
-    <div class="col-md-3 col-sm-6">
+    <div class="col-md-6 col-sm-6">
         <div class="card revenue-kpi-card border-0 border-start border-primary border-4 p-3 shadow-sm h-100">
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
@@ -25,7 +25,7 @@
             </div>
         </div>
     </div>
-    <div class="col-md-3 col-sm-6">
+    <div class="col-md-6 col-sm-6">
         <div class="card revenue-kpi-card border-0 border-start border-success border-4 p-3 shadow-sm h-100">
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
@@ -35,40 +35,6 @@
                 </div>
                 <div class="bg-success-subtle text-success revenue-kpi-icon">
                     <i class="bi bi-check-circle fs-4"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3 col-sm-6">
-        <div class="card revenue-kpi-card border-0 border-start border-warning border-4 p-3 shadow-sm h-100">
-            <div class="d-flex align-items-center justify-content-between">
-                <div class="me-2" style="min-width: 0;">
-                    <div class="text-uppercase fw-semibold text-muted small">Currently Active Context</div>
-                    <?php $curC = currentConcern(); ?>
-                    <?php if (!empty($curC['is_global'])): ?>
-                        <div class="fs-4 fw-bold text-warning-emphasis text-truncate mt-1"><i class="bi bi-shield-lock-fill text-warning me-1"></i>Global Super Admin</div>
-                        <div class="small text-muted font-monospace mt-2 text-truncate"><span class="badge bg-dark text-white">ADMIN</span> All Concerns (Global Context)</div>
-                    <?php else: ?>
-                        <div class="fs-4 fw-bold text-warning-emphasis text-truncate mt-1"><?= e($curC['name'] ?? 'Not Selected') ?></div>
-                        <div class="small text-muted font-monospace mt-2 text-truncate"><span class="badge bg-primary text-white"><?= e($curC['code'] ?? 'CN-01') ?></span> Scoped Session Context</div>
-                    <?php endif; ?>
-                </div>
-                <div class="bg-warning-subtle text-warning-emphasis revenue-kpi-icon">
-                    <i class="bi bi-person-badge fs-4"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3 col-sm-6">
-        <div class="card revenue-kpi-card border-0 border-start border-info border-4 p-3 shadow-sm h-100">
-            <div class="d-flex align-items-center justify-content-between">
-                <div class="me-2" style="min-width: 0;">
-                    <div class="text-uppercase fw-semibold text-muted small">Enterprise Architecture</div>
-                    <div class="fs-4 fw-bold text-info-emphasis mt-1"><i class="bi bi-shield-check me-1"></i>Multi-Tenant</div>
-                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-database-lock text-info me-1"></i>Data partitioned by Concern ID</div>
-                </div>
-                <div class="bg-info-subtle text-info-emphasis revenue-kpi-icon">
-                    <i class="bi bi-shield-check fs-4"></i>
                 </div>
             </div>
         </div>
@@ -263,6 +229,7 @@ document.addEventListener('DOMContentLoaded', function() {
 <!-- ========================================================================= -->
 <?php if (!empty($concerns)): foreach ($concerns as $c): 
     $cStaff = $staffByConcern[$c['id']] ?? [];
+    $modalStaffList = $modalStaffByConcern[(int)$c['id']] ?? [];
     $assignedIds = array_map('intval', array_column($cStaff, 'user_id'));
     $primaryId = null;
     foreach ($cStaff as $cs) {
@@ -293,7 +260,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     </div>
                     <div class="d-flex align-items-center gap-2">
                         <span class="badge bg-primary-subtle text-primary border" id="badge_count_<?= $c['id'] ?>">
-                            <span class="count-val"><?= count($assignedIds) ?></span> / <?= count($allStaff ?? []) ?> Staff
+                            <span class="count-val"><?= count($assignedIds) ?></span> / <?= count($modalStaffList) ?> Staff
                         </span>
                         <div class="btn-group btn-group-sm flex-shrink-0">
                             <button type="button" class="btn btn-outline-secondary text-nowrap" onclick="batchModalStaff(<?= $c['id'] ?>, true)">Select All</button>
@@ -310,9 +277,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 </div>
 
                 <div class="row g-2.5" id="modalStaffContainer_<?= $c['id'] ?>">
-                    <?php if (empty($allStaff)): ?>
-                        <div class="col-12 text-center text-muted py-4">No active staff members found.</div>
-                    <?php else: foreach ($allStaff as $st): 
+                    <?php if (empty($modalStaffList)): ?>
+                        <div class="col-12 text-center text-muted py-4">No active staff members assigned to this concern.</div>
+                    <?php else: foreach ($modalStaffList as $st): 
                         $stId = (int)$st['id'];
                         $isAssigned = in_array($stId, $assignedIds, true);
                         $isPrimary = ($stId === $primaryId);

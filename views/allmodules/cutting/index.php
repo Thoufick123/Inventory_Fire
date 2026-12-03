@@ -481,6 +481,9 @@ if (document.readyState === 'loading') {
                                     <option value="<?= (int)$tc['id'] ?>"><?= e($tc['name']) ?><?= !empty($tc['code']) ? ' (' . e($tc['code']) . ')' : '' ?></option>
                                 <?php endforeach; ?>
                             </select>
+                            <?php if (empty($targetConcerns)): ?>
+                                <div class="form-text text-warning-emphasis small">No other concerns with Production access are available.</div>
+                            <?php endif; ?>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-semibold">Vehicle / Carrier</label>

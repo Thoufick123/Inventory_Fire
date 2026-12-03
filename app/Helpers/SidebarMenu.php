@@ -98,7 +98,7 @@ class SidebarMenu {
                 'url'          => 'allmodules/purchased-stock',
                 'active_menus' => ['prod-purchased-stock'],
                 'module'       => 'production',
-                'permissions'  => ['catalog', 'production_purchases'],
+                'permissions'  => ['purchased_stock'],
                 'icon'         => '',
             ],
             [
@@ -125,7 +125,7 @@ class SidebarMenu {
                 'url'          => 'allmodules/wastage',
                 'active_menus' => ['wastage-selling', 'stitching-wastage'],
                 'module'       => 'production',
-                'permissions'  => ['wastage', 'stitching_wastage'],
+                'permissions'  => ['wastage'],
                 'icon'         => '',
             ],
             [

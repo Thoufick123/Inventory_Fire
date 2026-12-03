@@ -946,6 +946,25 @@ window.showDraftModernAlert = function (message, title = 'Notice', type = 'warni
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
 };
 
+window.showDraftSuccessAndRefresh = function (message, targetUrl = null, delayMs = 1200) {
+    const modalEl = document.getElementById('draftModernAlertModal');
+    let navigated = false;
+    const doRefresh = () => {
+        if (navigated) return;
+        navigated = true;
+        if (targetUrl) {
+            window.location.href = targetUrl;
+        } else {
+            window.location.reload();
+        }
+    };
+    if (modalEl) {
+        modalEl.addEventListener('hidden.bs.modal', doRefresh, { once: true });
+    }
+    window.showDraftModernAlert(message, 'Success', 'success');
+    window.setTimeout(doRefresh, delayMs);
+};
+
 window.showDraftModernConfirm = function (title, message, onConfirm, confirmText = 'Confirm', btnClass = 'btn-primary') {
     if (typeof window.showModernConfirm === 'function') {
         const isDelete = btnClass === 'btn-danger';
@@ -1861,10 +1880,18 @@ document.addEventListener('DOMContentLoaded', () => {
                         form.querySelectorAll('.gen-category-comp-badge').forEach(el => { el.classList.add('d-none'); });
                         form.querySelectorAll('.gen-attributes-col').forEach(el => { el.classList.add('d-none'); });
                         form.querySelectorAll('.gen-size-chips, .gen-color-chips').forEach(el => { el.innerHTML = ''; });
+                        form.querySelectorAll('.gen-sizes-input, .gen-colors-input').forEach(el => { el.value = ''; });
+                        form.querySelectorAll('.gen-variant-rates-body').forEach(el => { el.innerHTML = ''; });
+                        form.querySelectorAll('.gen-variant-rates-wrap, .gen-custom-attrs-wrap').forEach(el => {
+                            el.classList.add('d-none');
+                            if (el.classList.contains('gen-custom-attrs-wrap')) el.innerHTML = '';
+                        });
                         form.querySelectorAll('.tp-variant-rows').forEach((tb) => { tb.innerHTML = ''; });
                         form.querySelectorAll('.gen-matrix-body').forEach((mb) => { mb.innerHTML = ''; });
                         form.querySelectorAll('.gen-matrix-wrap').forEach((mw) => { mw.classList.add('d-none'); });
-                        showDraftModernAlert('Success: ' + data.message);
+                        const refreshDraftId = (draftInfo && draftInfo.id > 0) ? draftInfo.id : (window.__currentMappingBillId || 0);
+                        const refreshUrl = refreshDraftId > 0 ? ('<?= url('purchases/mapping/draft/') ?>' + refreshDraftId) : null;
+                        window.showDraftSuccessAndRefresh('Success: ' + data.message, refreshUrl);
                     } else {
                         resetBtn();
                         showDraftModernAlert('Error: ' + (data.message || 'Failed to save products.'));
@@ -3088,7 +3115,9 @@ document.addEventListener('DOMContentLoaded', function() {
                                     if (!inp.readOnly && inp.type !== 'hidden') inp.value = '';
                                 });
                             });
-                            showDraftModernAlert('Success: ' + data.message);
+                            const refreshDraftId = (draftInfo && draftInfo.id > 0) ? draftInfo.id : (window.__currentMappingBillId || 0);
+                            const refreshUrl = refreshDraftId > 0 ? ('<?= url('purchases/mapping/draft/') ?>' + refreshDraftId) : null;
+                            window.showDraftSuccessAndRefresh('Success: ' + data.message, refreshUrl);
                         } else {
                             resetRollsBtn();
                             showDraftModernAlert('Error: ' + (data.message || 'Failed to save rolls.'));
@@ -3170,8 +3199,7 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(window.parseJsonResponseSafe)
             .then(function(data) {
                 if (data.success) {
-                    showDraftModernAlert('Success: ' + data.message);
-                    window.location.reload();
+                    window.showDraftSuccessAndRefresh('Success: ' + data.message);
                 } else {
                     if (submitBtn) {
                         submitBtn.disabled = false;

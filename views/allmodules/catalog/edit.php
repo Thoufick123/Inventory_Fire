@@ -255,10 +255,10 @@ if (empty($existingColorIds)) {
                             <!-- HSN Code -->
                             <div class="col-md-4">
                                 <label class="form-label small fw-semibold text-dark mb-1">
-                                    HSN Code <span class="text-danger">*</span>
+                                    HSN Code <span class="text-muted fw-normal">(Optional)</span>
                                 </label>
                                 <div class="input-group">
-                                    <input type="text" name="hsn_code" id="hsn_code" class="form-control text-uppercase fw-bold" placeholder="e.g. 6109" maxlength="15" value="<?= e($product['hsn_code'] ?? '') ?>" required>
+                                    <input type="text" name="hsn_code" id="hsn_code" class="form-control text-uppercase fw-bold" placeholder="e.g. 6109" maxlength="15" value="<?= e($product['hsn_code'] ?? '') ?>">
                                     <button class="btn btn-outline-secondary btn-sm" type="button" onclick="clearHsnFields()" title="Clear HSN">
                                         <i class="bi bi-x-lg"></i>
                                     </button>

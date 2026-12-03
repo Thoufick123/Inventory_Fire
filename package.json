@@ -1,5 +1,8 @@
 {
   "dependencies": {
     "esprima": "^4.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
   }
 }

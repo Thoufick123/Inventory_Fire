@@ -4,6 +4,155 @@
  */
 $currentDept = strtolower($filters['department'] ?? 'all');
 if (empty($currentDept)) $currentDept = 'all';
+$activeTab = ($activeTab ?? 'admin') === 'staff' ? 'staff' : 'admin';
+
+$adminStaffList = $adminCreatedStaff ?? array_values(array_filter($staff, fn($row) => !User::isStaffCreatedEntry($row)));
+$staffNamesList = $staffCreatedNames ?? array_values(array_filter($staff, fn($row) => User::isStaffCreatedEntry($row)));
+
+$renderStaffTable = static function (array $rows, string $emptyMsg) {
+    ?>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th class="ps-4" style="min-width: 220px;">Staff Member</th>
+                    <th style="min-width: 190px;">Role &amp; Facility</th>
+                    <th style="min-width: 160px;">Authorized Concerns</th>
+                    <th style="min-width: 90px;">Status</th>
+                    <th class="text-end pe-4" style="min-width: 260px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (empty($rows)): ?>
+                    <tr>
+                        <td colspan="5" class="text-center py-5 text-muted">
+                            <i class="bi bi-person-x fs-1 d-block mb-2"></i>
+                            <?= e($emptyMsg) ?>
+                        </td>
+                    </tr>
+                <?php else: ?>
+                    <?php foreach ($rows as $s): ?>
+                        <tr>
+                            <td class="ps-4">
+                                <div class="d-flex align-items-center">
+                                    <div class="avatar-circle me-3 bg-primary text-white fw-bold d-flex align-items-center justify-content-center rounded-circle flex-shrink-0" style="width: 42px; height: 42px; font-size: 16px;">
+                                        <?= strtoupper(substr($s['full_name'] ?? $s['username'], 0, 2)) ?>
+                                    </div>
+                                    <div>
+                                        <div class="fw-bold text-dark d-flex align-items-center gap-2 flex-wrap">
+                                            <span><?= e($s['full_name']) ?></span>
+                                            <?php if (!empty($s['emp_id'])): ?>
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace" style="font-size: 0.72rem;"><?= e($s['emp_id']) ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <div class="text-muted small">@<?= e($s['username']) ?> &bull; <?= e($s['email'] ?: 'No email') ?></div>
+                                        <?php if (!empty($s['created_by_name'])): ?>
+                                            <div class="text-muted" style="font-size: 11px;">
+                                                <i class="bi bi-person-plus me-1"></i>Added by <?= e($s['created_by_name']) ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark">
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 me-1">
+                                        <i class="bi bi-shield-check me-1"></i><?= e($s['role_name'] ?? 'Unassigned') ?>
+                                    </span>
+                                    <?php if (!empty($s['staff_role'])): ?>
+                                        <span class="badge bg-secondary-subtle text-dark border px-2 py-1">
+                                            <?= match($s['staff_role']) {
+                                                'CUTTING_MASTER' => '<i class="bi bi-scissors text-danger me-1"></i>Cutting Master',
+                                                'TAILOR'         => '<i class="bi bi-person-workspace text-primary me-1"></i>Tailor',
+                                                'QC_INSPECTOR'   => '<i class="bi bi-patch-check-fill text-success me-1"></i>QC Inspector',
+                                                default          => e($s['staff_role'])
+                                            } ?>
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="text-muted small mt-1">
+                                    <?php if (!empty($s['production_unit_name'])): ?>
+                                        <span class="me-2"><i class="bi bi-gear-wide me-1"></i><?= e($s['production_unit_name']) ?></span>
+                                    <?php endif; ?>
+                                    <?php if (!empty($s['warehouse_name'])): ?>
+                                        <span class="me-2"><i class="bi bi-buildings me-1"></i><?= e($s['warehouse_name']) ?></span>
+                                    <?php endif; ?>
+                                    <?php if (!empty($s['channel_name'])): ?>
+                                        <?php $chanIcon = strtoupper($s['department'] ?? '') === 'WHATSAPP' ? 'bi-whatsapp text-success' : 'bi-globe text-info'; ?>
+                                        <span class="me-2"><i class="bi <?= $chanIcon ?> me-1"></i><?= e($s['channel_name']) ?></span>
+                                    <?php endif; ?>
+                                    <?php if (!empty($s['shop_name'])): ?>
+                                        <span><i class="bi bi-shop me-1"></i><?= e($s['shop_name']) ?></span>
+                                    <?php endif; ?>
+                                    <?php if (empty($s['production_unit_name']) && empty($s['warehouse_name']) && empty($s['channel_name']) && empty($s['shop_name'])): ?>
+                                        <span class="fst-italic text-muted">All Units / Channels</span>
+                                    <?php endif; ?>
+                                </div>
+                            </td>
+                            <td>
+                                <?php if (!empty($s['assigned_concerns_str'])): ?>
+                                    <?php 
+                                    $concernEntries = explode('||', $s['assigned_concerns_str']);
+                                    foreach ($concernEntries as $idx => $entry):
+                                        if (empty(trim($entry))) continue;
+                                        $parts = explode(':', $entry, 2);
+                                        $cCode = $parts[0] ?? '';
+                                        $cName = $parts[1] ?? '';
+                                        $isDefault = ($idx === 0);
+                                    ?>
+                                        <span class="badge <?= $isDefault ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-secondary border' ?> mb-1 me-1" title="<?= e($cName) ?><?= $isDefault ? ' (Default Session)' : '' ?>">
+                                            <i class="bi <?= $isDefault ? 'bi-star-fill text-warning me-1' : 'bi-building me-1' ?>"></i><?= e($cCode) ?>
+                                        </span>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <span class="text-muted small fst-italic">None assigned</span>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <?php if ($s['is_active']): ?>
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill">
+                                        <i class="bi bi-circle-fill me-1 small"></i>Active
+                                    </span>
+                                <?php else: ?>
+                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1 rounded-pill">
+                                        <i class="bi bi-circle me-1 small"></i>Inactive
+                                    </span>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-end pe-4" style="white-space: nowrap;">
+                                <div class="d-flex align-items-center justify-content-end gap-1 flex-nowrap">
+                                    <a href="<?= url('admin/staff/view/' . $s['id']) ?>" class="btn btn-sm btn-outline-primary" title="View Staff Details" aria-label="View Staff Details">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    <?php if (hasPermission('staff', 'edit')): ?>
+                                    <a href="<?= url('admin/staff/edit/' . $s['id']) ?>" class="btn btn-sm btn-outline-secondary" title="Edit Staff Member" aria-label="Edit Staff Member">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    <form method="POST" action="<?= url('admin/staff/toggle/' . $s['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Are you sure you want to <?= $s['is_active'] ? 'deactivate' : 'activate' ?> this staff member?');">
+                                        <?= CSRF::field() ?>
+                                        <button type="submit" class="btn btn-sm <?= $s['is_active'] ? 'btn-outline-warning' : 'btn-outline-success' ?>" title="<?= $s['is_active'] ? 'Deactivate Staff Member' : 'Activate Staff Member' ?>" aria-label="<?= $s['is_active'] ? 'Deactivate Staff Member' : 'Activate Staff Member' ?>">
+                                            <i class="bi <?= $s['is_active'] ? 'bi-person-x' : 'bi-person-check' ?>"></i>
+                                        </button>
+                                    </form>
+                                    <?php endif; ?>
+                                    <?php if (hasPermission('staff', 'delete')): ?>
+                                    <form method="POST" action="<?= url('admin/staff/delete/' . $s['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Are you sure you want to permanently delete staff member \'<?= e($s['full_name']) ?>\'?');">
+                                        <?= CSRF::field() ?>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Staff Member" aria-label="Delete Staff Member">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                    <?php endif; ?>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+    <?php
+};
 ?>
 <div class="container-fluid py-4">
     <!-- Header -->
@@ -95,6 +244,7 @@ if (empty($currentDept)) $currentDept = 'all';
         <div class="card-body">
             <form method="GET" action="<?= url('admin/staff') ?>" id="staffFilterForm" class="row g-3 align-items-center">
                 <input type="hidden" name="department" id="filterDepartment" value="<?= e($currentDept) ?>">
+                <input type="hidden" name="tab" id="filterTab" value="<?= e($activeTab) ?>">
 
                 <!-- Search Input -->
                 <div class="col-12 col-lg-3 col-md-4">
@@ -162,171 +312,48 @@ if (empty($currentDept)) $currentDept = 'all';
     <!-- Staff Table Container -->
     <div id="staffTableContainer" style="transition: opacity 0.2s ease;">
         <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white py-3 border-0 d-flex align-items-center justify-content-between">
-                <h5 class="card-title mb-0 fw-bold">
-                    <?= ($currentDept !== 'all' && !empty($currentDept)) ? ucfirst($currentDept) . ' Department Directory' : 'All Staff Directory' ?>
-                </h5>
-                <span class="badge bg-light text-dark border"><?= count($staff) ?> Staff Members</span>
+            <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <ul class="nav nav-pills gap-2" id="staffDirectoryTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link d-inline-flex align-items-center gap-2 fw-semibold <?= $activeTab === 'admin' ? 'active' : 'bg-light text-dark border' ?>"
+                                id="tabAdminStaffBtn"
+                                data-bs-toggle="tab"
+                                data-bs-target="#paneAdminStaff"
+                                data-tab-key="admin"
+                                type="button"
+                                role="tab"
+                                aria-controls="paneAdminStaff"
+                                aria-selected="<?= $activeTab === 'admin' ? 'true' : 'false' ?>">
+                            <i class="bi bi-shield-check"></i>
+                            <span>Admin Created Staff</span>
+                            <span class="badge rounded-pill <?= $activeTab === 'admin' ? 'bg-white text-primary' : 'bg-primary-subtle text-primary' ?>"><?= count($adminStaffList) ?></span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link d-inline-flex align-items-center gap-2 fw-semibold <?= $activeTab === 'staff' ? 'active' : 'bg-light text-dark border' ?>"
+                                id="tabStaffNamesBtn"
+                                data-bs-toggle="tab"
+                                data-bs-target="#paneStaffNames"
+                                data-tab-key="staff"
+                                type="button"
+                                role="tab"
+                                aria-controls="paneStaffNames"
+                                aria-selected="<?= $activeTab === 'staff' ? 'true' : 'false' ?>">
+                            <i class="bi bi-person-lines-fill"></i>
+                            <span>Staff Created Names</span>
+                            <span class="badge rounded-pill <?= $activeTab === 'staff' ? 'bg-white text-primary' : 'bg-primary-subtle text-primary' ?>"><?= count($staffNamesList) ?></span>
+                        </button>
+                    </li>
+                </ul>
+                <span class="badge bg-light text-dark border"><?= count($staff) ?> Total Staff Members</span>
             </div>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th class="ps-4" style="min-width: 200px;">Staff Member</th>
-                            <th style="min-width: 130px;">Department &amp; Scope</th>
-                            <th style="min-width: 170px;">Role &amp; Facility</th>
-                            <th style="min-width: 160px;">Authorized Concerns</th>
-                            <th style="min-width: 90px;">Status</th>
-                            <th class="text-end pe-4" style="min-width: 280px;">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (empty($staff)): ?>
-                            <tr>
-                                <td colspan="6" class="text-center py-5 text-muted">
-                                    <i class="bi bi-person-x fs-1 d-block mb-2"></i>
-                                    No staff members found for this criteria.
-                                </td>
-                            </tr>
-                        <?php else: ?>
-                            <?php foreach ($staff as $s): ?>
-                                <?php
-                                $userDept = strtoupper($s['department'] ?? 'GENERAL');
-                                $deptBadgeClass = match($userDept) {
-                                    'PRODUCTION' => 'bg-primary-subtle text-primary border-primary-subtle',
-                                    'WAREHOUSE'  => 'bg-success-subtle text-success border-success-subtle',
-                                    'WHATSAPP'   => 'bg-success-subtle text-success border-success-subtle',
-                                    'WEBSITE'    => 'bg-info-subtle text-info border-info-subtle',
-                                    'SHOP'       => 'bg-warning-subtle text-warning-emphasis border-warning-subtle',
-                                    default      => 'bg-secondary-subtle text-secondary border-secondary-subtle'
-                                };
-                                $deptIcon = match($userDept) {
-                                    'PRODUCTION' => 'bi-gear-wide-connected',
-                                    'WAREHOUSE'  => 'bi-buildings',
-                                    'WHATSAPP'   => 'bi-whatsapp',
-                                    'WEBSITE'    => 'bi-globe',
-                                    'SHOP'       => 'bi-shop',
-                                    default      => 'bi-building'
-                                };
-                                ?>
-                                <tr>
-                                    <td class="ps-4">
-                                        <div class="d-flex align-items-center">
-                                            <div class="avatar-circle me-3 bg-primary text-white fw-bold d-flex align-items-center justify-content-center rounded-circle" style="width: 42px; height: 42px; font-size: 16px;">
-                                                <?= strtoupper(substr($s['full_name'] ?? $s['username'], 0, 2)) ?>
-                                            </div>
-                                            <div>
-                                                <div class="fw-bold text-dark d-flex align-items-center gap-2 flex-wrap">
-                                                    <span><?= e($s['full_name']) ?></span>
-                                                    <?php if (!empty($s['emp_id'])): ?>
-                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace" style="font-size: 0.72rem;"><?= e($s['emp_id']) ?></span>
-                                                    <?php endif; ?>
-                                                </div>
-                                                <div class="text-muted small">@<?= e($s['username']) ?> &bull; <?= e($s['email'] ?: 'No email') ?></div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <span class="badge border px-2 py-1 <?= $deptBadgeClass ?>">
-                                            <i class="bi <?= $deptIcon ?> me-1"></i><?= e($userDept) ?>
-                                        </span>
-                                    </td>
-                                    <td>
-                                        <div class="fw-semibold text-dark">
-                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 me-1">
-                                                <i class="bi bi-shield-check me-1"></i><?= e($s['role_name'] ?? 'Unassigned') ?>
-                                            </span>
-                                            <?php if (!empty($s['staff_role'])): ?>
-                                                <span class="badge bg-secondary-subtle text-dark border px-2 py-1">
-                                                    <?= match($s['staff_role']) {
-                                                        'CUTTING_MASTER' => '<i class="bi bi-scissors text-danger me-1"></i>Cutting Master',
-                                                        'TAILOR'         => '<i class="bi bi-person-workspace text-primary me-1"></i>Tailor',
-                                                        'QC_INSPECTOR'   => '<i class="bi bi-patch-check-fill text-success me-1"></i>QC Inspector',
-                                                        default          => e($s['staff_role'])
-                                                    } ?>
-                                                </span>
-                                            <?php endif; ?>
-                                        </div>
-                                        <div class="text-muted small mt-1">
-                                            <?php if (!empty($s['production_unit_name'])): ?>
-                                                <span class="me-2"><i class="bi bi-gear-wide me-1"></i><?= e($s['production_unit_name']) ?></span>
-                                            <?php endif; ?>
-                                            <?php if (!empty($s['warehouse_name'])): ?>
-                                                <span class="me-2"><i class="bi bi-buildings me-1"></i><?= e($s['warehouse_name']) ?></span>
-                                            <?php endif; ?>
-                                            <?php if (!empty($s['channel_name'])): ?>
-                                                <?php $chanIcon = strtoupper($s['department'] ?? '') === 'WHATSAPP' ? 'bi-whatsapp text-success' : 'bi-globe text-info'; ?>
-                                                <span class="me-2"><i class="bi <?= $chanIcon ?> me-1"></i><?= e($s['channel_name']) ?></span>
-                                            <?php endif; ?>
-                                            <?php if (!empty($s['shop_name'])): ?>
-                                                <span><i class="bi bi-shop me-1"></i><?= e($s['shop_name']) ?></span>
-                                            <?php endif; ?>
-                                            <?php if (empty($s['production_unit_name']) && empty($s['warehouse_name']) && empty($s['channel_name']) && empty($s['shop_name'])): ?>
-                                                <span class="fst-italic text-muted">All Units / Channels</span>
-                                            <?php endif; ?>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <?php if (!empty($s['assigned_concerns_str'])): ?>
-                                            <?php 
-                                            $concernEntries = explode('||', $s['assigned_concerns_str']);
-                                            foreach ($concernEntries as $idx => $entry):
-                                                if (empty(trim($entry))) continue;
-                                                $parts = explode(':', $entry, 2);
-                                                $cCode = $parts[0] ?? '';
-                                                $cName = $parts[1] ?? '';
-                                                $isDefault = ($idx === 0);
-                                            ?>
-                                                <span class="badge <?= $isDefault ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-secondary border' ?> mb-1 me-1" title="<?= e($cName) ?><?= $isDefault ? ' (Default Session)' : '' ?>">
-                                                    <i class="bi <?= $isDefault ? 'bi-star-fill text-warning me-1' : 'bi-building me-1' ?>"></i><?= e($cCode) ?>
-                                                </span>
-                                            <?php endforeach; ?>
-                                        <?php else: ?>
-                                            <span class="text-muted small fst-italic">None assigned</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td>
-                                        <?php if ($s['is_active']): ?>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill">
-                                                <i class="bi bi-circle-fill me-1 small"></i>Active
-                                            </span>
-                                        <?php else: ?>
-                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1 rounded-pill">
-                                                <i class="bi bi-circle me-1 small"></i>Inactive
-                                            </span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td class="text-end pe-4" style="white-space: nowrap;">
-                                        <div class="d-flex align-items-center justify-content-end gap-1 flex-nowrap">
-                                            <a href="<?= url('admin/staff/view/' . $s['id']) ?>" class="btn btn-sm btn-outline-primary" title="View Staff Details" aria-label="View Staff Details">
-                                                <i class="bi bi-eye"></i>
-                                            </a>
-                                            <?php if (hasPermission('staff', 'edit')): ?>
-                                            <a href="<?= url('admin/staff/edit/' . $s['id']) ?>" class="btn btn-sm btn-outline-secondary" title="Edit Staff Member" aria-label="Edit Staff Member">
-                                                <i class="bi bi-pencil"></i>
-                                            </a>
-                                            <form method="POST" action="<?= url('admin/staff/toggle/' . $s['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Are you sure you want to <?= $s['is_active'] ? 'deactivate' : 'activate' ?> this staff member?');">
-                                                <?= CSRF::field() ?>
-                                                <button type="submit" class="btn btn-sm <?= $s['is_active'] ? 'btn-outline-warning' : 'btn-outline-success' ?>" title="<?= $s['is_active'] ? 'Deactivate Staff Member' : 'Activate Staff Member' ?>" aria-label="<?= $s['is_active'] ? 'Deactivate Staff Member' : 'Activate Staff Member' ?>">
-                                                    <i class="bi <?= $s['is_active'] ? 'bi-person-x' : 'bi-person-check' ?>"></i>
-                                                </button>
-                                            </form>
-                                            <?php endif; ?>
-                                            <?php if (hasPermission('staff', 'delete')): ?>
-                                            <form method="POST" action="<?= url('admin/staff/delete/' . $s['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Are you sure you want to permanently delete staff member \'<?= e($s['full_name']) ?>\'?');">
-                                                <?= CSRF::field() ?>
-                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Staff Member" aria-label="Delete Staff Member">
-                                                    <i class="bi bi-trash"></i>
-                                                </button>
-                                            </form>
-                                            <?php endif; ?>
-                                        </div>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
+            <div class="tab-content" id="staffDirectoryTabContent">
+                <div class="tab-pane fade <?= $activeTab === 'admin' ? 'show active' : '' ?>" id="paneAdminStaff" role="tabpanel" aria-labelledby="tabAdminStaffBtn">
+                    <?php $renderStaffTable($adminStaffList, 'No admin created staff members found for this criteria.'); ?>
+                </div>
+                <div class="tab-pane fade <?= $activeTab === 'staff' ? 'show active' : '' ?>" id="paneStaffNames" role="tabpanel" aria-labelledby="tabStaffNamesBtn">
+                    <?php $renderStaffTable($staffNamesList, 'No staff created names found for this criteria.'); ?>
+                </div>
             </div>
         </div>
     </div>
@@ -340,7 +367,35 @@ document.addEventListener('DOMContentLoaded', function() {
     const searchInput = document.getElementById('searchInput');
     const selects = form.querySelectorAll('select');
     const resetBtn = document.getElementById('resetFiltersBtn');
+    const filterTabInput = document.getElementById('filterTab');
     let debounceTimeout = null;
+
+    function bindStaffDirectoryTabs() {
+        const tabBtns = document.querySelectorAll('#staffDirectoryTabs button[data-tab-key]');
+        tabBtns.forEach(btn => {
+            btn.addEventListener('shown.bs.tab', function () {
+                const tabKey = this.getAttribute('data-tab-key') || 'admin';
+                if (filterTabInput) {
+                    filterTabInput.value = tabKey;
+                }
+                tabBtns.forEach(other => {
+                    const isAct = other === this;
+                    other.classList.toggle('active', isAct);
+                    other.classList.toggle('bg-light', !isAct);
+                    other.classList.toggle('text-dark', !isAct);
+                    other.classList.toggle('border', !isAct);
+                    const badge = other.querySelector('.badge');
+                    if (badge) {
+                        badge.className = 'badge rounded-pill ' + (isAct ? 'bg-white text-primary' : 'bg-primary-subtle text-primary');
+                    }
+                });
+                const urlObj = new URL(window.location.href);
+                urlObj.searchParams.set('tab', tabKey);
+                window.history.replaceState({}, '', urlObj.toString());
+            });
+        });
+    }
+    bindStaffDirectoryTabs();
 
     function executeDynamicFilter() {
         const formData = new FormData(form);
@@ -372,6 +427,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (newTable && tableContainer) {
                 tableContainer.innerHTML = newTable.innerHTML;
+                bindStaffDirectoryTabs();
             }
             if (newKpi && kpiContainer) {
                 kpiContainer.innerHTML = newKpi.innerHTML;

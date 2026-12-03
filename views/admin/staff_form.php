@@ -124,14 +124,20 @@ foreach ($hierarchicalModules as $m) {
                                            maxlength="50"
                                            autocomplete="off"
                                            required
+                                           data-staff-id="<?= e($staff['id'] ?? '') ?>"
                                            value="<?= e(!empty($staff['emp_id']) ? $staff['emp_id'] : ($suggestedEmpId ?? '')) ?>">
+                                    <span class="input-group-text bg-light" id="empIdStatusIcon">
+                                        <i class="bi bi-hash text-muted"></i>
+                                    </span>
                                     <button type="button"
                                             class="btn btn-outline-secondary"
                                             title="Fill next available Employee ID"
-                                            onclick="var inp = document.getElementById('emp_id'); if (inp) { inp.value = <?= json_encode((string)($suggestedEmpId ?? '')) ?>; inp.focus(); }">
+                                            onclick="var inp = document.getElementById('emp_id'); if (inp) { inp.value = <?= json_encode((string)($suggestedEmpId ?? '')) ?>; inp.dispatchEvent(new Event('input')); inp.focus(); }">
                                         <i class="bi bi-magic me-1"></i>Auto
                                     </button>
                                 </div>
+                                <div id="empIdFeedback" class="alert alert-warning py-1.5 px-2.5 small mt-1 mb-0 fw-semibold d-none"></div>
+                                <div id="empIdSuccess" class="small mt-1 text-success fw-semibold d-none"></div>
                                 <div class="form-text text-muted small">
                                     Unique code across staff. Users can sign in with Username, Email, or Employee ID, and filter exports by it.
                                 </div>
@@ -692,6 +698,94 @@ document.addEventListener('DOMContentLoaded', function () {
             icon.classList.toggle('bi-eye', !isPassword);
             icon.classList.toggle('bi-eye-slash', isPassword);
         });
+    }
+
+    // =========================================================================
+    // Employee ID Inline Duplicate Validation
+    // =========================================================================
+    const empIdInput = document.getElementById('emp_id');
+    const empIdFeedback = document.getElementById('empIdFeedback');
+    const empIdSuccess = document.getElementById('empIdSuccess');
+    const empIdStatusIcon = document.getElementById('empIdStatusIcon');
+    const currentEmpStaffId = empIdInput ? (empIdInput.getAttribute('data-staff-id') || '') : '';
+    let empIdCheckTimeout = null;
+    let isEmpIdDuplicate = false;
+    let empIdDuplicateMsg = '';
+
+    function setEmpIdFeedback(status, message) {
+        if (!empIdFeedback || !empIdSuccess || !empIdStatusIcon || !empIdInput) return;
+
+        empIdFeedback.classList.add('d-none');
+        empIdSuccess.classList.add('d-none');
+        empIdInput.classList.remove('is-invalid', 'is-valid');
+
+        if (status === 'error') {
+            empIdFeedback.innerHTML = `<div class="d-flex align-items-center gap-1"><i class="bi bi-exclamation-triangle-fill text-warning flex-shrink-0"></i><span>${message.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</span></div>`;
+            empIdFeedback.classList.remove('d-none');
+            empIdInput.classList.add('is-invalid');
+            empIdStatusIcon.innerHTML = '<i class="bi bi-exclamation-triangle-fill text-warning"></i>';
+        } else if (status === 'success') {
+            empIdSuccess.textContent = message;
+            empIdSuccess.classList.remove('d-none');
+            empIdInput.classList.add('is-valid');
+            empIdStatusIcon.innerHTML = '<i class="bi bi-check-circle-fill text-success"></i>';
+        } else if (status === 'checking') {
+            empIdStatusIcon.innerHTML = '<span class="spinner-border spinner-border-sm text-primary" role="status"></span>';
+        } else {
+            empIdStatusIcon.innerHTML = '<i class="bi bi-hash text-muted"></i>';
+        }
+    }
+
+    function validateEmpId() {
+        if (!empIdInput) return;
+        const rawVal = empIdInput.value;
+        const cleanedVal = rawVal.trim().toUpperCase();
+        if (rawVal.toUpperCase() !== rawVal) {
+            const pos = empIdInput.selectionStart;
+            empIdInput.value = rawVal.toUpperCase();
+            if (typeof pos === 'number') {
+                empIdInput.setSelectionRange(pos, pos);
+            }
+        }
+
+        if (cleanedVal === '') {
+            isEmpIdDuplicate = false;
+            empIdDuplicateMsg = '';
+            setEmpIdFeedback('neutral', '');
+            return;
+        }
+
+        setEmpIdFeedback('checking', '');
+        clearTimeout(empIdCheckTimeout);
+        empIdCheckTimeout = setTimeout(() => {
+            fetch(`<?= url('admin/staff/check-emp-id') ?>?emp_id=${encodeURIComponent(cleanedVal)}&except_id=${encodeURIComponent(currentEmpStaffId)}`)
+                .then(res => res.json())
+                .then(data => {
+                    if (!data.available) {
+                        isEmpIdDuplicate = true;
+                        empIdDuplicateMsg = data.message || `Employee ID '${cleanedVal}' is already used by another staff member.`;
+                        setEmpIdFeedback('error', empIdDuplicateMsg);
+                    } else {
+                        isEmpIdDuplicate = false;
+                        empIdDuplicateMsg = '';
+                        setEmpIdFeedback('success', '✓ Employee ID is available.');
+                    }
+                })
+                .catch(() => {
+                    isEmpIdDuplicate = false;
+                    empIdDuplicateMsg = '';
+                    setEmpIdFeedback('neutral', '');
+                });
+        }, 250);
+    }
+
+    if (empIdInput) {
+        empIdInput.addEventListener('input', validateEmpId);
+        empIdInput.addEventListener('change', validateEmpId);
+        empIdInput.addEventListener('paste', () => setTimeout(validateEmpId, 10));
+        if (empIdInput.value.trim() !== '') {
+            validateEmpId();
+        }
     }
 
     // =========================================================================
@@ -1508,6 +1602,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const checkedRadio = document.querySelector('.dept-radio:checked');
         if (checkedRadio) {
             checkedRadio.disabled = false;
+        }
+
+        if (empIdInput && isEmpIdDuplicate) {
+            e.preventDefault();
+            setEmpIdFeedback('error', empIdDuplicateMsg || 'This Employee ID is already used by another staff member.');
+            empIdInput.focus();
+            empIdInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return false;
         }
 
         if (phoneInput && phoneInput.value.trim() !== '') {

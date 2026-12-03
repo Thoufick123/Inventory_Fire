@@ -408,6 +408,7 @@ function concernModuleForPermission(string $module): ?string {
         'production' => 'production',
         'catalog' => 'production',
         'variants' => 'production',
+        'purchased_stock' => 'production',
         'qr_generation' => 'production',
         'programs' => 'production',
         'cutting' => 'production',
@@ -576,20 +577,9 @@ function hasPermission(string $module, ?string $action = null): bool {
         }
     }
 
-    if ($module === 'stitching_wastage') {
-        if (in_array('stitching_wastage.' . $action, $userPermissions, true) || 
-            in_array('wastage.' . $action, $userPermissions, true) || 
-            in_array('stitching.' . $action, $userPermissions, true) ||
-            $roleId === 2 || $roleSlug === 'admin' ||
-            str_contains($roleSlug, 'production')) {
-            return true;
-        }
-    }
-    if ($module === 'wastage') {
-        if (in_array('wastage.' . $action, $userPermissions, true) || 
-            in_array('cutting.' . $action, $userPermissions, true) ||
-            $roleId === 2 || $roleSlug === 'admin' ||
-            str_contains($roleSlug, 'production')) {
+    if ($module === 'wastage' || $module === 'stitching_wastage') {
+        if (in_array('wastage.' . $action, $userPermissions, true)
+            || in_array('stitching_wastage.' . $action, $userPermissions, true)) {
             return true;
         }
     }
