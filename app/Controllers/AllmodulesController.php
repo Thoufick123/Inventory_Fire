@@ -12730,6 +12730,10 @@ class AllmodulesController {
         $gstType = trim($_POST['tp_gst_type'] ?? 'BOTH');
         $gstPercent = (float)($_POST['tp_gst_percent'] ?? 0);
         $gstMode = trim($_POST['tp_gst_mode'] ?? 'EXCL');
+        $size = trim($_POST['tp_size'] ?? '');
+        $color = trim($_POST['tp_color'] ?? '');
+        $quantity = trim($_POST['tp_quantity'] ?? '');
+        $price = trim($_POST['tp_price'] ?? '');
 
         $photoPath = null;
         if (!empty($_FILES['replacement_third_party_photo']['name']) && ($_FILES['replacement_third_party_photo']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
@@ -12754,6 +12758,10 @@ class AllmodulesController {
             $brand ? "Brand: {$brand}" : null,
             $unit ? "Unit: {$unit}" : null,
             $hsnCode ? "HSN: {$hsnCode}" : null,
+            $size ? "Size: {$size}" : null,
+            $color ? "Color: {$color}" : null,
+            $quantity !== '' ? "Qty: {$quantity}" : null,
+            $price !== '' ? "Price: ₹{$price}" : null,
             "GST: {$gstType} {$gstPercent}% ({$gstMode})",
             $photoPath ? "Photo: {$photoPath}" : null,
         ]);

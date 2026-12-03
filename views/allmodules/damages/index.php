@@ -966,6 +966,27 @@
                                             <input type="file" name="replacement_third_party_photo" id="inputTpPhoto" class="form-control" accept=".jpg,.jpeg,.png,.webp">
                                         </div>
 
+                                        <!-- Row 4: Product Attributes -->
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Size</label>
+                                            <input type="text" name="tp_size" id="inputTpSize" class="form-control" placeholder="e.g. M, L, XL">
+                                        </div>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Color</label>
+                                            <input type="text" name="tp_color" id="inputTpColor" class="form-control" placeholder="e.g. Navy Blue">
+                                        </div>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Quantity</label>
+                                            <input type="text" inputmode="numeric" data-integer="true" name="tp_quantity" id="inputTpQuantity" class="form-control" value="1" placeholder="1">
+                                        </div>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Price (₹)</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text">₹</span>
+                                                <input type="text" inputmode="decimal" name="tp_price" id="inputTpPrice" class="form-control" placeholder="0.00">
+                                            </div>
+                                        </div>
+
                                         <div class="col-12 mt-2">
                                             <div class="alert alert-info border-0 bg-info-subtle p-2.5 rounded-3 mb-0 small text-secondary">
                                                 <i class="bi bi-info-circle me-1 text-primary"></i>
