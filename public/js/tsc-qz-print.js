@@ -39,8 +39,10 @@
             subY: 128,
             textX: 116,
             fontSize: 2,
+            headerY: 14,
             titleY: 34,
             varY: 58,
+            dateY: 82,
             mrpY: 100,
             spY: 120
         };
@@ -268,8 +270,10 @@
         const subY = parseInt(mergedCfg.subY ?? mergedCfg.subtitleY ?? 128, 10);
         const textX = parseInt(mergedCfg.textX ?? 116, 10);
         const font = String(mergedCfg.fontSize || '2');
+        const headerY = parseInt(mergedCfg.headerY ?? 14, 10);
         const titleY = parseInt(mergedCfg.titleY ?? 34, 10);
         const varY = parseInt(mergedCfg.varY ?? 58, 10);
+        const dateY = parseInt(mergedCfg.dateY ?? 82, 10);
         const mrpY = parseInt(mergedCfg.mrpY ?? 100, 10);
         const spY = parseInt(mergedCfg.spY ?? 120, 10);
 
@@ -311,10 +315,10 @@
                 const hasRightText = !isRollOnly && Boolean(brandOrTitle || attrLine || dateLine || mrpRaw || spRaw);
 
                 if (hasRightText) {
-                    if (concernLine && qrY >= 30 && titleY >= 30) {
+                    if (concernLine && headerY >= 0) {
                         const hdr = fitTsplText(concernLine, colWidthDots - qrX - 10, '1');
                         if (hdr) {
-                            lines.push(`TEXT ${qrX + offsetX},14,"1",0,1,1,"${hdr.text}"`);
+                            lines.push(`TEXT ${qrX + offsetX},${headerY},"1",0,1,1,"${hdr.text}"`);
                         }
                     }
                     lines.push(`QRCODE ${qrX + offsetX},${qrY},M,${qrSize},A,0,"${code}"`);
@@ -338,10 +342,9 @@
                         }
                     }
                     if (dateLine) {
-                        const dFit = fitTsplText(dateLine, colWidthDots - qrX - 12, '1');
+                        const dFit = fitTsplText(dateLine, availRightDots, '1');
                         if (dFit) {
-                            const dateY = Math.min(heightDots - 18, Math.max(subY, spY) + 24);
-                            lines.push(`TEXT ${qrX + offsetX},${dateY},"1",0,1,1,"${dFit.text}"`);
+                            lines.push(`TEXT ${textX + offsetX},${dateY},"1",0,1,1,"${dFit.text}"`);
                         }
                     }
                     if (mrpRaw) {

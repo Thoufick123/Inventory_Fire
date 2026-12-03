@@ -350,19 +350,27 @@ $totalVariants = count($variantCards);
                                             <option value="4">Font 4 (Large)</option>
                                         </select>
                                     </div>
-                                    <div class="col-3">
+                                    <div class="col-4">
+                                        <label class="form-label small text-muted mb-1" for="tscHeaderY">Header Y</label>
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscHeaderY" value="14" min="-1" max="300">
+                                    </div>
+                                    <div class="col-4">
                                         <label class="form-label small text-muted mb-1" for="tscTitleY">Title Y</label>
                                         <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscTitleY" value="34" min="0" max="300">
                                     </div>
-                                    <div class="col-3">
+                                    <div class="col-4">
                                         <label class="form-label small text-muted mb-1" for="tscVarY">Variant Y</label>
                                         <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscVarY" value="58" min="0" max="300">
                                     </div>
-                                    <div class="col-3">
+                                    <div class="col-4">
+                                        <label class="form-label small text-muted mb-1" for="tscDateY">Date Y</label>
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscDateY" value="82" min="0" max="300">
+                                    </div>
+                                    <div class="col-4">
                                         <label class="form-label small text-muted mb-1" for="tscMrpY">MRP Y</label>
                                         <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscMrpY" value="100" min="0" max="300">
                                     </div>
-                                    <div class="col-3">
+                                    <div class="col-4">
                                         <label class="form-label small text-muted mb-1" for="tscSpY">Disc Y</label>
                                         <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscSpY" value="120" min="0" max="300">
                                     </div>
@@ -418,8 +426,10 @@ function getDefaultTscConfig() {
         subY: 128,
         textX: 116,
         fontSize: 2,
+        headerY: 14,
         titleY: 34,
         varY: 58,
+        dateY: 82,
         mrpY: 100,
         spY: 120
     };
@@ -455,8 +465,10 @@ function readTscConfigFromInputs() {
         subY: num('tscSubY', def.subY),
         textX: num('tscTextX', def.textX),
         fontSize: parseInt(document.getElementById('tscFontSize')?.value || String(def.fontSize), 10) || 2,
+        headerY: num('tscHeaderY', def.headerY),
         titleY: num('tscTitleY', def.titleY),
         varY: num('tscVarY', def.varY),
+        dateY: num('tscDateY', def.dateY),
         mrpY: num('tscMrpY', def.mrpY),
         spY: num('tscSpY', def.spY)
     };
@@ -476,8 +488,10 @@ function writeTscConfigToInputs(cfg) {
     setVal('tscSubY', cfg.subY);
     setVal('tscTextX', cfg.textX);
     setVal('tscFontSize', String(cfg.fontSize));
+    setVal('tscHeaderY', cfg.headerY);
     setVal('tscTitleY', cfg.titleY);
     setVal('tscVarY', cfg.varY);
+    setVal('tscDateY', cfg.dateY);
     setVal('tscMrpY', cfg.mrpY);
     setVal('tscSpY', cfg.spY);
 }
@@ -505,14 +519,14 @@ function renderTscStickerHtml(cfg, data, labelBadge = '') {
     const subTop = Math.round((Number(cfg.subY) || 0) * scale);
     const txtLeft = Math.round((Number(cfg.textX) || 0) * scale) + shiftPx;
     const txtMaxW = Math.max(40, stickerW - txtLeft - 6);
+    const headerDotsY = Number.isFinite(Number(cfg.headerY)) ? Number(cfg.headerY) : 14;
+    const headerTop = Math.round(headerDotsY * scale);
     const titleTop = Math.round((Number(cfg.titleY) || 0) * scale);
     const varTop = Math.round((Number(cfg.varY) || 0) * scale);
+    const dateDotsY = Number.isFinite(Number(cfg.dateY)) ? Number(cfg.dateY) : 82;
+    const dateTop = Math.round(dateDotsY * scale);
     const mrpTop = Math.round((Number(cfg.mrpY) || 0) * scale);
     const spTop = Math.round((Number(cfg.spY) || 0) * scale);
-    const dateDotsY = (cfg.mrpY - cfg.varY) >= 34
-        ? (cfg.varY + 24)
-        : Math.min(heightDots - 16, Math.max(cfg.subY, cfg.spY) + 22);
-    const dateTop = Math.round(dateDotsY * scale);
 
     const concern = esc((data.concern || '').slice(0, 28));
     const brandTxt = String(data.brand || '').trim();
@@ -526,12 +540,12 @@ function renderTscStickerHtml(cfg, data, labelBadge = '') {
     const mrp = esc(data.mrp || '');
     const sp = esc(data.sellingPrice || '');
     const code = esc(data.qrCode || '');
-    const showConcern = Boolean(concern) && cfg.qrY >= 30 && cfg.titleY >= 30;
+    const showConcern = Boolean(concern) && headerDotsY >= 0;
 
     return `
         <div class="border rounded bg-white position-relative overflow-hidden shadow-sm" style="width:${stickerW}px;height:${stickerH}px;flex-shrink:0;">
             ${labelBadge ? `<span class="badge bg-light text-secondary border position-absolute" style="top:2px;right:4px;font-size:8px;z-index:3;opacity:0.85;">${esc(labelBadge)}</span>` : ''}
-            ${showConcern ? `<div class="position-absolute fw-bold text-secondary text-uppercase text-truncate" style="left:${qrLeft}px;top:${Math.round(14 * scale)}px;max-width:${stickerW - Math.max(0, qrLeft) - 8}px;font-size:${smallFontPx}px;line-height:1.1;">${concern}</div>` : ''}
+            ${showConcern ? `<div class="position-absolute fw-bold text-secondary text-uppercase text-truncate" style="left:${qrLeft}px;top:${headerTop}px;max-width:${stickerW - Math.max(0, qrLeft) - 8}px;font-size:${smallFontPx}px;line-height:1.1;">${concern}</div>` : ''}
             <div class="position-absolute border rounded d-flex align-items-center justify-content-center bg-white tsc-qr-target" data-code="${code}" data-qr-px="${qrPx}" style="left:${qrLeft}px;top:${qrTop}px;width:${qrPx}px;height:${qrPx}px;"></div>
             <div class="position-absolute font-monospace fw-bold text-dark text-truncate" style="left:${subLeft}px;top:${subTop}px;max-width:${Math.max(36, txtLeft - subLeft - 4)}px;font-size:${smallFontPx}px;line-height:1.1;">${code}</div>
             <div class="position-absolute fw-bold text-uppercase text-truncate" style="left:${txtLeft}px;top:${titleTop}px;max-width:${txtMaxW}px;font-size:${fontPx}px;line-height:1.1;color:#881337;">${titleTxt}</div>
