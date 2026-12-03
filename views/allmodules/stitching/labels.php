@@ -617,99 +617,33 @@ function copyVariantQrCode(code, btn) {
     }
 }
 
-function printThermalHtmlViaFrame(htmlDoc) {
-    let frame = document.getElementById('stitchingThermalPrintFrame');
-    if (frame) {
-        frame.remove();
-    }
-    frame = document.createElement('iframe');
-    frame.id = 'stitchingThermalPrintFrame';
-    frame.style.position = 'fixed';
-    frame.style.right = '0';
-    frame.style.bottom = '0';
-    frame.style.width = '0';
-    frame.style.height = '0';
-    frame.style.border = '0';
-    frame.style.visibility = 'hidden';
-    document.body.appendChild(frame);
-
-    let printed = false;
-    const triggerFramePrint = () => {
-        if (printed) return;
-        printed = true;
-        try {
-            frame.contentWindow.focus();
-            frame.contentWindow.print();
-        } catch (err) {
-            window.print();
-        }
-    };
-
-    const directLabels = Array.from(cardsToPrint || []).map(card => {
+function buildStitchingDirectLabels(cardNodes) {
+    return Array.from(cardNodes || []).map(wrap => {
+        const card = wrap.classList?.contains('variant-qr-card') ? wrap : (wrap.querySelector('.variant-qr-card') || wrap);
         const d = card.dataset || {};
-        const code = d.qrCode || d.code || card.querySelector('.tsc-qr-target')?.dataset.code || '';
-        const subtitle = d.vid || code;
-        return { code, subtitle };
+        const code = d.qrCode || d.code || card.querySelector('.variant-qr-box')?.getAttribute('data-qr') || card.querySelector('.tsc-qr-target')?.dataset.code || '';
+        const subtitle = (d.dateCaption ? d.dateCaption + ' - ' : '') + (d.vid || code);
+        return {
+            code,
+            subtitle,
+            concern: d.concern || '',
+            brand: d.brand || '',
+            productName: d.productName || d.subSubcategory || '',
+            attributes: d.attributes || '',
+            dateCaption: d.dateCaption || '',
+            mrp: d.mrp || '',
+            sellingPrice: d.sellingPrice || ''
+        };
     }).filter(x => x.code);
-
-    if (window.TscWebUsb && directLabels.length > 0) {
-        window.TscWebUsb.printLabels(directLabels, cfg).catch(err => {
-            alert('TSC TE244 Direct Print Error: ' + (err?.message || err));
-        });
-        return true;
-    }
-
-    const doc = frame.contentWindow.document;
-    doc.open();
-    doc.write(htmlDoc);
-    doc.close();
-
-    setTimeout(triggerFramePrint, 120);
-}
-
-function renderPrintableStickerMarkup(d, qrSrc, cfg, isCol2) {
-    const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const shiftMm = isCol2 ? (cfg.col2Shift * 0.125) : 0;
-    const qrMm = Math.max(8, Math.min(cfg.heightMm - 8, cfg.qrSize * 3.4));
-    const qrLeftMm = (cfg.qrX * 0.125) + shiftMm;
-    const qrTopMm = Math.max(4.4, cfg.qrY * 0.125);
-    const subLeftMm = (cfg.subX * 0.125) + shiftMm;
-    const subTopMm = Math.min(cfg.heightMm - 3.2, qrTopMm + qrMm + 0.6);
-    const txtLeftMm = (cfg.textX * 0.125) + shiftMm;
-    const fontPt = Math.max(5.5, 4.2 + cfg.fontSize * 1.0);
-    const concernTxt = d.concern || '';
-    const brandTxt = d.brand || '';
-    const subSubTxt = d.subSubcategory || '';
-
-    return `
-        <div class="sticker">
-            ${concernTxt ? `<div style="position:absolute;left:${shiftMm}mm;width:${cfg.widthMm}mm;top:0.8mm;text-align:center;font-size:${Math.max(4.8, fontPt - 1.2)}pt;font-weight:700;color:#475569;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${esc(concernTxt)}</div>` : ''}
-            ${qrSrc ? `<img src="${qrSrc}" style="position:absolute;left:${qrLeftMm}mm;top:${qrTopMm}mm;width:${qrMm}mm;height:${qrMm}mm;">` : ''}
-            <div style="position:absolute;left:${subLeftMm}mm;width:${qrMm}mm;top:${subTopMm}mm;text-align:center;font-family:monospace;font-size:5.5pt;font-weight:700;line-height:1;">${esc(d.qrCode)}</div>
-            <div style="position:absolute;left:${txtLeftMm}mm;top:${qrTopMm}mm;width:${Math.max(12, cfg.widthMm - txtLeftMm - 1)}mm;display:flex;flex-direction:column;gap:0.45mm;line-height:1.15;">
-                <div style="font-size:${fontPt}pt;font-weight:700;color:#881337;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${esc(brandTxt)}</div>
-                ${subSubTxt ? `<div style="font-size:${Math.max(4.8, fontPt - 1.0)}pt;font-weight:600;color:#0f172a;white-space:nowrap;overflow:hidden;">${esc(subSubTxt)}</div>` : ''}
-                <div style="font-size:${Math.max(5, fontPt - 0.4)}pt;font-weight:600;color:#111827;white-space:nowrap;overflow:hidden;">${esc(d.attributes)}</div>
-                ${d.dateCaption ? `<div style="font-size:${Math.max(4.4, fontPt - 1.4)}pt;font-weight:600;color:#475569;white-space:nowrap;overflow:hidden;">${esc(d.dateCaption)}</div>` : ''}
-                ${d.mrp ? `<div style="font-size:${Math.max(4.8, fontPt - 1.1)}pt;color:#64748b;text-decoration:line-through;white-space:nowrap;">MRP: ${esc(d.mrp)}</div>` : ''}
-                ${d.sellingPrice ? `<div style="font-size:${fontPt}pt;font-weight:700;color:#15803d;white-space:nowrap;">Disc: ${esc(d.sellingPrice)}</div>` : ''}
-            </div>
-        </div>
-    `;
 }
 
 function buildThermalPrintWindow(cardNodes, cfg) {
-    const effectiveCols = (cfg.columns === 2 && cardNodes.length > 1) ? 2 : 1;
-    const pageW = effectiveCols === 2 ? (cfg.widthMm * 2 + cfg.gapMm) : cfg.widthMm;
-    const stickersHtml = cardNodes.map((wrap, idx) => {
-        const card = wrap.querySelector('.variant-qr-card') || wrap;
-        const qrEl = wrap.querySelector('.variant-qr-box canvas, .variant-qr-box img');
-        const qrSrc = qrEl ? (qrEl.tagName === 'CANVAS' ? qrEl.toDataURL() : qrEl.src) : '';
-        return renderPrintableStickerMarkup(card.dataset, qrSrc, cfg, effectiveCols === 2 && idx % 2 === 1);
-    }).join('');
-
-    const htmlDoc = `<!doctype html><html><head><title></title><style>@page{size:${pageW}mm ${cfg.heightMm}mm;margin:0}html,body{margin:0;padding:0;font-family:sans-serif;width:${pageW}mm}body{display:flex;flex-wrap:wrap;gap:${cfg.gapMm}mm}.sticker{position:relative;width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;overflow:hidden;box-sizing:border-box;page-break-inside:avoid}</style></head><body>${stickersHtml}</body></html>`;
-    printThermalHtmlViaFrame(htmlDoc);
+    const directLabels = buildStitchingDirectLabels(cardNodes);
+    if (!directLabels.length) {
+        alert('No QR labels found to print.');
+        return false;
+    }
+    window.TscWebUsb.printDirect(directLabels, cfg || getSavedTscConfig());
     return true;
 }
 
@@ -719,13 +653,10 @@ function triggerStitchingLabelPrint(singleCardNum) {
         ? cards.filter(c => c.id === 'variant-card-' + singleCardNum)
         : cards;
 
-    cards.forEach(c => {
-        if (singleCardNum && c.id !== 'variant-card-' + singleCardNum) {
-            c.classList.add('variant-print-hidden');
-        } else {
-            c.classList.remove('variant-print-hidden');
-        }
-    });
+    if (!selectedCards.length) {
+        alert('No QR labels found to print.');
+        return;
+    }
 
     const formData = new FormData();
     formData.append('_csrf_token', '<?= e(CSRF::token()) ?>');
@@ -748,13 +679,7 @@ function triggerStitchingLabelPrint(singleCardNum) {
     .catch(() => {})
     .finally(() => {
         const cfg = getSavedTscConfig();
-        const printedThermal = selectedCards.length > 0 && buildThermalPrintWindow(selectedCards, cfg);
-        if (!printedThermal) {
-            window.print();
-        }
-        setTimeout(() => {
-            cards.forEach(c => c.classList.remove('variant-print-hidden'));
-        }, 300);
+        buildThermalPrintWindow(selectedCards, cfg);
     });
 }
 
@@ -792,21 +717,19 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('btnTscTestPrint')?.addEventListener('click', function () {
         const cfg = readTscConfigFromInputs();
         const sampleCard = document.querySelector('#variantQrCardsGrid .variant-qr-card');
-        const qrEl = document.querySelector('#tscLivePreviewStage .tsc-qr-target canvas, #tscLivePreviewStage .tsc-qr-target img');
-        const qrSrc = qrEl ? (qrEl.tagName === 'CANVAS' ? qrEl.toDataURL() : qrEl.src) : '';
-        const sampleData = {
-            concern: sampleCard?.dataset.concern || '<?= e($concernName) ?>',
-            brand: sampleCard?.dataset.brand || '<?= e($brandLabel) ?>',
-            subSubcategory: sampleCard?.dataset.subSubcategory || '<?= e($defaultSubSub) ?>',
-            attributes: sampleCard?.dataset.attributes || 'S / LAVENDER',
-            dateCaption: sampleCard?.dataset.dateCaption || '<?= e($stitchDateCaption) ?>',
-            mrp: sampleCard?.dataset.mrp || '',
-            sellingPrice: sampleCard?.dataset.sellingPrice || '',
-            qrCode: sampleCard?.dataset.qrCode || 'V0012'
-        };
-        const stickerHtml = renderPrintableStickerMarkup(sampleData, qrSrc, cfg, false);
-        const htmlDoc = `<!doctype html><html><head><title></title><style>@page{size:${cfg.widthMm}mm ${cfg.heightMm}mm;margin:0}html,body{margin:0;padding:0;font-family:sans-serif;width:${cfg.widthMm}mm;height:${cfg.heightMm}mm}.sticker{position:relative;width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;overflow:hidden;box-sizing:border-box}</style></head><body>${stickerHtml}</body></html>`;
-        printThermalHtmlViaFrame(htmlDoc);
+        if (sampleCard) {
+            window.TscWebUsb.printDirect(buildStitchingDirectLabels([sampleCard]), cfg);
+            return;
+        }
+        window.TscWebUsb.printDirect([{
+            code: 'V0012',
+            subtitle: '<?= e($stitchDateCaption) ? e($stitchDateCaption . " - V0012") : "V0012" ?>',
+            concern: '<?= e($concernName) ?>',
+            brand: '<?= e($brandLabel) ?>',
+            productName: '<?= e($defaultSubSub ?: $productTitle) ?>',
+            attributes: 'S / LAVENDER',
+            dateCaption: '<?= e($stitchDateCaption) ?>'
+        }], cfg);
     });
 });
 </script>

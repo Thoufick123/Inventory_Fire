@@ -2622,32 +2622,29 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     };
 
+    function buildMappingTscLabel(card) {
+        const d = card?.dataset || {};
+        const code = d.qrCode || '';
+        const subtitle = (d.dateCaption ? d.dateCaption + ' - ' : (d.monthYear ? d.monthYear + ' - ' : '')) + (d.vid || code);
+        return {
+            code,
+            subtitle,
+            itemType: d.itemType || '',
+            concern: d.concern || <?= json_encode($billConcernName) ?>,
+            brand: d.brand || '',
+            productName: d.productName || d.subSubcategory || '',
+            attributes: d.attributes || '',
+            dateCaption: d.dateCaption || '',
+            mrp: d.mrp || '',
+            sellingPrice: d.sellingPrice || ''
+        };
+    }
+
     window.printSingleMappingQr = async function (btn) {
         const card = btn?.closest('.qr-label-card');
         if (!card) return;
         const cfg = getSavedTscConfig();
-        const d = card.dataset;
-        const isRollOnly = (d.itemType || '').toUpperCase() === 'FABRIC_ROLL';
-        const qrPx = Math.max(40, Math.min(76, cfg.qrSize * 16));
-        const html = isRollOnly
-            ? `<div style="width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.8mm;box-sizing:border-box;padding:1.5mm;"><div class="tsc-qr-target" data-code="${(d.qrCode || '').replace(/"/g, '&quot;')}" data-qr-px="${qrPx}"></div><div style="font-family:monospace;font-weight:700;font-size:8pt;color:#000;letter-spacing:0.3px;">${(d.monthYear || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')} &middot; ${(d.vid || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div></div>`
-            : renderTscStickerHtml(cfg, {
-                concern: d.concern || <?= json_encode($billConcernName) ?>,
-                brand: d.brand || '',
-                subSubcategory: d.subSubcategory || '',
-                productName: d.productName || '',
-                attributes: d.attributes || '',
-                dateCaption: d.dateCaption || '',
-                mrp: d.mrp || '',
-                sellingPrice: d.sellingPrice || '',
-                qrCode: d.qrCode || '',
-                vid: d.vid || '',
-                colIndex: 1
-            });
-        const win = window.open('', '_blank', 'width=420,height=320');
-        if (!win) return;
-        win.document.write(`<!doctype html><html><head><title>Print Label</title><style>@page{size:${cfg.widthMm}mm ${cfg.heightMm}mm;margin:0}body{margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;font-family:sans-serif}</style></head><body>${html}<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script><script>window.onload=function(){document.querySelectorAll('.tsc-qr-target').forEach(function(el){new QRCode(el,{text:el.dataset.code||'',width:parseInt(el.dataset.qrPx||'48',10),height:parseInt(el.dataset.qrPx||'48',10),correctLevel:QRCode.CorrectLevel.M});});setTimeout(function(){window.print();},250);}<\/script></body></html>`);
-        win.document.close();
+        await window.TscWebUsb.printDirect([buildMappingTscLabel(card)], cfg);
     };
 
     document.querySelectorAll('[id^="modalQrBatch_"]').forEach(function(modalEl) {
@@ -2710,26 +2707,18 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('btnTscTestPrint')?.addEventListener('click', async function () {
         const cfg = readTscConfigFromInputs();
         const sampleCard = (lastActiveQrBatchModal || document.querySelector('[id^="modalQrBatch_"]'))?.querySelector('.qr-label-card');
-        const qrImg = document.querySelector('#tscLivePreviewStage .tsc-qr-target img, #tscLivePreviewStage .tsc-qr-target canvas, #tscLivePreviewStage .tsc-preview-qr img, #tscLivePreviewStage .tsc-preview-qr canvas');
-        const qrSrc = qrImg ? (qrImg.src || (qrImg.toDataURL ? qrImg.toDataURL() : '')) : '';
-        const title = sampleCard?.dataset.productName || 'GRM WAREHOUSE';
-        const attrs = sampleCard?.dataset.attributes || 'S-BLUE';
-        const dateCap = sampleCard?.dataset.dateCaption || '';
-        const sp = sampleCard?.dataset.sellingPrice || '₹500';
-        const code = sampleCard?.dataset.qrCode || 'WMF92601';
-        const subtitle = (dateCap ? dateCap + ' - ' : (sampleCard?.dataset.monthYear ? sampleCard.dataset.monthYear + ' - ' : '')) + (sampleCard?.dataset.vid || code);
-        if (window.TscWebUsb && navigator.usb) {
-            try {
-                await window.TscWebUsb.printLabels([{ code, subtitle }], cfg);
-                return;
-            } catch (err) {
-                // Fall back to browser test print preview when no WebUSB printer is connected
-            }
+        if (sampleCard) {
+            await window.TscWebUsb.printDirect([buildMappingTscLabel(sampleCard)], cfg);
+            return;
         }
-        const win = window.open('', '_blank', 'width=420,height=320');
-        if (!win) return;
-        win.document.write(`<!doctype html><html><head><title>Test Print</title><style>@page{size:${cfg.widthMm}mm ${cfg.heightMm}mm;margin:0}body{margin:0;font-family:sans-serif;padding:4px;display:flex;align-items:center;gap:8px;width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;box-sizing:border-box}</style></head><body><div style="text-align:center">${qrSrc ? `<img src="${qrSrc}" style="width:48px;height:48px">` : ''}<div style="font-size:8px;font-family:monospace;font-weight:700">${code}</div></div><div style="font-size:9px;line-height:1.2">${dateCap ? `<div style="font-weight:700">${title}</div><div>${attrs}</div><div style="font-size:7.5px;color:#475569">${dateCap}</div>` : `<div style="font-weight:700">${title}</div><div>${attrs}</div>`}<div style="font-weight:700;color:#15803d">${sp}</div></div><script>window.onload=function(){window.print();}<\/script></body></html>`);
-        win.document.close();
+        await window.TscWebUsb.printDirect([{
+            code: 'WMF92601',
+            subtitle: '12/2026 - WMF92601',
+            concern: <?= json_encode($billConcernName) ?>,
+            productName: 'GRM WAREHOUSE',
+            attributes: 'S-BLUE',
+            sellingPrice: '500'
+        }], cfg);
     });
 
     document.addEventListener('input', function (e) {
@@ -2763,66 +2752,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const requestedCount = countInput ? parseInt(countInput.value, 10) : cards.length;
             const totalToPrint = (Number.isFinite(requestedCount) && requestedCount > 0) ? requestedCount : cards.length;
             const printCards = Array.from({ length: totalToPrint }, (_, i) => cards[i % cards.length]);
+            const batchLabels = printCards.map(c => buildMappingTscLabel(c));
 
-            const pageW = cfg.columns === 2 ? (cfg.widthMm * 2 + cfg.gapMm) : cfg.widthMm;
-            const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const stickerScale = 0.45; // dots (~203dpi) to mm-friendly print px
-            const stickersHtml = printCards.map((card, idx) => {
-                const d = card.dataset;
-                const isRollOnly = (d.itemType || '').toUpperCase() === 'FABRIC_ROLL';
-                const qrEl = card.querySelector('.tsc-qr-target canvas, .tsc-qr-target img, .panel-qr-canvas canvas, .panel-qr-canvas img');
-                const qrSrc = qrEl ? (qrEl.tagName === 'CANVAS' ? qrEl.toDataURL() : qrEl.src) : '';
-                const shiftMm = (cfg.columns === 2 && idx % 2 === 1) ? (cfg.col2Shift * 0.125) : 0;
-                const qrMm = Math.max(8, Math.min(18, cfg.qrSize * 3.4));
-                const qrLeftMm = (cfg.qrX * 0.125) + shiftMm;
-                const qrTopMm = cfg.qrY * 0.125;
-                const subLeftMm = (cfg.subX * 0.125) + shiftMm;
-                const subTopMm = cfg.subY * 0.125;
-                const txtLeftMm = (cfg.textX * 0.125) + shiftMm;
-                const fontPt = Math.max(5.5, 4.2 + cfg.fontSize * 1.0);
-                if (isRollOnly) {
-                    return `
-                        <div class="sticker" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.8mm;padding:1.2mm;">
-                            ${qrSrc ? `<img src="${qrSrc}" style="width:${qrMm}mm;height:${qrMm}mm;display:block;">` : ''}
-                            <div style="font-family:monospace;font-weight:700;font-size:${Math.max(6, fontPt - 0.5)}pt;color:#0f172a;letter-spacing:0.3px;text-align:center;">${esc(d.monthYear || '')} &middot; ${esc(d.vid || '')}</div>
-                        </div>
-                    `;
-                }
-                const concernTxt = d.concern || <?= json_encode($billConcernName) ?>;
-                const brandTxt = d.brand || '';
-                const titleTxt = d.productName || d.subSubcategory || '';
-                return `
-                    <div class="sticker" style="display:flex;flex-direction:column;justify-content:center;padding:1.2mm 1.5mm;">
-                        ${concernTxt ? `<div style="text-align:center;font-size:${Math.max(4.8, fontPt - 1.2)}pt;font-weight:700;color:#475569;text-transform:uppercase;white-space:nowrap;overflow:hidden;border-bottom:0.2mm solid #cbd5e1;padding-bottom:0.5mm;margin-bottom:0.8mm;">${esc(concernTxt)}</div>` : ''}
-                        <div style="display:flex;justify-content:center;align-items:center;gap:1.8mm;flex:1;">
-                            <div style="display:flex;flex-direction:column;align-items:center;flex-shrink:0;">
-                                ${qrSrc ? `<img src="${qrSrc}" style="width:${qrMm}mm;height:${qrMm}mm;">` : ''}
-                                <div style="font-family:monospace;font-size:5.5pt;font-weight:700;line-height:1;margin-top:0.5mm;">${esc(d.qrCode)}</div>
-                            </div>
-                            <div style="min-width:0;max-width:${Math.max(12, cfg.widthMm - qrMm - 6)}mm;display:flex;flex-direction:column;gap:0.45mm;line-height:1.15;text-align:left;">
-                                ${brandTxt ? `<div style="font-size:${fontPt}pt;font-weight:700;color:#881337;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${esc(brandTxt)}</div>` : ''}
-                                ${titleTxt ? `<div style="font-size:${Math.max(4.8, fontPt - 1.0)}pt;font-weight:600;color:#0f172a;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${esc(titleTxt)}</div>` : ''}
-                                <div style="font-size:${Math.max(5, fontPt - 0.4)}pt;font-weight:600;color:#111827;white-space:nowrap;overflow:hidden;">${esc(d.attributes)}</div>
-                                ${d.dateCaption ? `<div style="font-size:${Math.max(4.4, fontPt - 1.4)}pt;font-weight:600;color:#475569;white-space:nowrap;overflow:hidden;">${esc(d.dateCaption)}</div>` : ''}
-                                ${d.mrp ? `<div style="font-size:${Math.max(4.8, fontPt - 1.1)}pt;color:#64748b;text-decoration:line-through;white-space:nowrap;">MRP: ${esc(d.mrp)}</div>` : ''}
-                                ${d.sellingPrice ? `<div style="font-size:${fontPt}pt;font-weight:700;color:#15803d;white-space:nowrap;">Disc: ${esc(d.sellingPrice)}</div>` : ''}
-                            </div>
-                        </div>
-                    </div>
-                `;
-            }).join('');
-
-            const activeModal = lastActiveQrBatchModal || document.querySelector('[id^="modalQrBatch_"].show') || document.querySelector('[id^="modalQrBatch_"]');
-            const batchLabels = Array.from(activeModal ? activeModal.querySelectorAll('.qr-label-card') : []).map(c => {
-                const d = c.dataset;
-                return {
-                    code: d.qrCode || '',
-                    subtitle: (d.monthYear ? d.monthYear + ' - ' : '') + (d.vid || d.qrCode || '')
-                };
-            });
-            window.TscWebUsb.printLabels(batchLabels, cfg).catch(err => {
-                alert('TSC TE244 Direct Print Error: ' + (err?.message || err));
-            });
+            window.TscWebUsb.printDirect(batchLabels, cfg);
         }, 80);
     });
 

@@ -1881,48 +1881,24 @@ document.addEventListener('DOMContentLoaded', function () {
             const cfg = getBillTscConfig();
             const cards = Array.from(modalEl.querySelectorAll('.bill-qr-label-card'));
             if (!cards.length) return;
-            const pageW = cfg.columns === 2 ? (cfg.widthMm * 2 + cfg.gapMm) : cfg.widthMm;
-            const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const stickersHtml = cards.map((card, idx) => {
+            const concernTxt = <?= json_encode(strtoupper((string)(function_exists('currentConcern') ? (currentConcern()['name'] ?? 'GRM APPARELS') : 'GRM APPARELS'))) ?>;
+            const batchLabels = cards.map(card => {
                 const d = card.dataset;
-                const qrEl = card.querySelector('.tsc-bill-qr-target canvas, .tsc-bill-qr-target img');
-                const qrSrc = qrEl ? (qrEl.tagName === 'CANVAS' ? qrEl.toDataURL() : qrEl.src) : '';
-                const shiftMm = (cfg.columns === 2 && idx % 2 === 1) ? (cfg.col2Shift * 0.125) : 0;
-                const qrMm = Math.max(8, Math.min(18, cfg.qrSize * 3.4));
-                const qrLeftMm = (cfg.qrX * 0.125) + shiftMm;
-                const qrTopMm = cfg.qrY * 0.125;
-                const subLeftMm = (cfg.subX * 0.125) + shiftMm;
-                const subTopMm = cfg.subY * 0.125;
-                const txtLeftMm = (cfg.textX * 0.125) + shiftMm;
-                const fontPt = Math.max(5.5, 4.2 + cfg.fontSize * 1.0);
-                const concernTxt = <?= json_encode(strtoupper((string)(function_exists('currentConcern') ? (currentConcern()['name'] ?? 'GRM APPARELS') : 'GRM APPARELS'))) ?>;
-                const brandTxt = d.brand || 'GRM';
-                const titleTxt = d.subSubcategory || d.productName || '';
-                return `
-                    <div class="sticker" style="display:flex;flex-direction:column;justify-content:center;padding:1.2mm 1.5mm;">
-                        ${concernTxt ? `<div style="text-align:center;font-size:${Math.max(4.8, fontPt - 1.2)}pt;font-weight:700;color:#475569;text-transform:uppercase;white-space:nowrap;overflow:hidden;border-bottom:0.2mm solid #cbd5e1;padding-bottom:0.5mm;margin-bottom:0.8mm;">${esc(concernTxt)}</div>` : ''}
-                        <div style="display:flex;justify-content:center;align-items:center;gap:1.8mm;flex:1;">
-                            <div style="display:flex;flex-direction:column;align-items:center;flex-shrink:0;">
-                                ${qrSrc ? `<img src="${qrSrc}" style="width:${qrMm}mm;height:${qrMm}mm;">` : ''}
-                                <div style="font-family:monospace;font-size:5.5pt;font-weight:700;line-height:1;margin-top:0.5mm;">${esc(d.qrCode)}</div>
-                            </div>
-                            <div style="min-width:0;max-width:${Math.max(12, cfg.widthMm - qrMm - 6)}mm;display:flex;flex-direction:column;gap:0.45mm;line-height:1.15;text-align:left;">
-                                <div style="font-size:${fontPt}pt;font-weight:700;color:#881337;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${esc(brandTxt)}</div>
-                                ${titleTxt ? `<div style="font-size:${Math.max(4.8, fontPt - 1.0)}pt;font-weight:600;color:#0f172a;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${esc(titleTxt)}</div>` : ''}
-                                <div style="font-size:${Math.max(5, fontPt - 0.4)}pt;font-weight:600;color:#111827;white-space:nowrap;overflow:hidden;">${esc(d.attributes)}</div>
-                                ${d.dateCaption ? `<div style="font-size:${Math.max(4.4, fontPt - 1.4)}pt;font-weight:600;color:#475569;white-space:nowrap;overflow:hidden;">${esc(d.dateCaption)}</div>` : ''}
-                                ${d.mrp ? `<div style="font-size:${Math.max(4.8, fontPt - 1.1)}pt;color:#64748b;text-decoration:line-through;white-space:nowrap;">MRP: ${esc(d.mrp)}</div>` : ''}
-                                ${d.sellingPrice ? `<div style="font-size:${fontPt}pt;font-weight:700;color:#15803d;white-space:nowrap;">Disc: ${esc(d.sellingPrice)}</div>` : ''}
-                            </div>
-                        </div>
-                    </div>
-                `;
-            }).join('');
-
-            const win = window.open('', '_blank', 'width=760,height=600');
-            if (!win) return;
-            win.document.write(`<!doctype html><html><head><title>Print QR Labels</title><style>@page{size:${pageW}mm ${cfg.heightMm}mm;margin:0}body{margin:0;font-family:sans-serif;display:flex;flex-wrap:wrap;gap:${cfg.gapMm}mm;width:${pageW}mm}.sticker{position:relative;width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;overflow:hidden;box-sizing:border-box;page-break-inside:avoid}@media screen{body{padding:12px;background:#f3f4f6}.sticker{background:#fff;border:1px dashed #cbd5e1}}</style></head><body>${stickersHtml}<script>window.onload=function(){window.print();}<\/script></body></html>`);
-            win.document.close();
+                const code = d.qrCode || '';
+                const subtitle = (d.dateCaption ? d.dateCaption + ' - ' : '') + (d.vid || code);
+                return {
+                    code,
+                    subtitle,
+                    concern: concernTxt,
+                    brand: d.brand || 'GRM',
+                    productName: d.subSubcategory || d.productName || '',
+                    attributes: d.attributes || '',
+                    dateCaption: d.dateCaption || '',
+                    mrp: d.mrp || '',
+                    sellingPrice: d.sellingPrice || ''
+                };
+            }).filter(x => x.code);
+            window.TscWebUsb.printDirect(batchLabels, cfg);
         }, 80);
     });
 
@@ -3261,3 +3237,4 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 </script>
+<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-webusb-print.js'); ?></script>

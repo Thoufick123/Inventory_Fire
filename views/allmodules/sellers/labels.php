@@ -521,6 +521,18 @@ function renderQRCodeForIndex(idx, text) {
 // -------------------------------------------------------------
 // 1. PRINT SINGLE / DAMAGED STICKER
 // -------------------------------------------------------------
+function buildSellerStickerLabel(card) {
+    const code = card?.getAttribute('data-code') || '';
+    const roll = card?.getAttribute('data-roll') || '';
+    const piece = card?.getAttribute('data-piece') || '';
+    const subtitle = roll ? `${roll}${piece ? ' #' + piece : ''} - ${code}` : code;
+    return {
+        code,
+        subtitle,
+        itemType: 'FABRIC_ROLL'
+    };
+}
+
 function printSingleSticker(idx) {
     if (!canManageLabels) {
         alert('Action restricted: You only have view permission.');
@@ -528,17 +540,9 @@ function printSingleSticker(idx) {
     }
     const card = document.getElementById('card_' + idx);
     if (!card) return;
-
-    document.body.classList.add('single-print-mode');
-    document.querySelectorAll('.fabric-sticker-card').forEach(c => c.classList.remove('print-target'));
-    card.classList.add('print-target');
-
-    window.print();
-
-    setTimeout(() => {
-        document.body.classList.remove('single-print-mode');
-        card.classList.remove('print-target');
-    }, 600);
+    const label = buildSellerStickerLabel(card);
+    if (!label.code) return;
+    window.TscWebUsb.printDirect([label]);
 }
 
 // -------------------------------------------------------------
@@ -601,21 +605,12 @@ function printSelectedStickers() {
         alert('Please check at least one label sticker to print.');
         return;
     }
-
-    document.querySelectorAll('.fabric-sticker-card').forEach(c => {
-        const chk = c.querySelector('.sticker-check');
-        if (chk && chk.checked) {
-            c.classList.remove('print-hidden');
-        } else {
-            c.classList.add('print-hidden');
-        }
-    });
-
-    window.print();
-
-    setTimeout(() => {
-        document.querySelectorAll('.fabric-sticker-card').forEach(c => c.classList.remove('print-hidden'));
-    }, 600);
+    const labels = checked
+        .map(chk => chk.closest('.fabric-sticker-card'))
+        .filter(Boolean)
+        .map(buildSellerStickerLabel)
+        .filter(x => x.code);
+    window.TscWebUsb.printDirect(labels);
 }
 
 function printAllStickers() {
@@ -623,9 +618,14 @@ function printAllStickers() {
         alert('Action restricted: You only have view permission.');
         return;
     }
-    document.body.classList.remove('single-print-mode');
-    document.querySelectorAll('.fabric-sticker-card').forEach(c => c.classList.remove('print-hidden', 'print-target'));
-    window.print();
+    const labels = Array.from(document.querySelectorAll('.fabric-sticker-card'))
+        .map(buildSellerStickerLabel)
+        .filter(x => x.code);
+    if (!labels.length) {
+        alert('No label stickers found to print.');
+        return;
+    }
+    window.TscWebUsb.printDirect(labels);
 }
 
 // -------------------------------------------------------------
@@ -1014,6 +1014,6 @@ function hideToast() {
     }
 }
 </script>
-
+<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-webusb-print.js'); ?></script>
 </body>
 </html>

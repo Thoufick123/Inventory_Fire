@@ -463,7 +463,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
             </div>
             <div class="modal-footer bg-light border-top no-print py-2">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                <button type="button" class="btn btn-success fw-bold px-4" onclick="window.print()">
+                <button type="button" class="btn btn-success fw-bold px-4" onclick="printInventoryBatchDirect()">
                     <i class="bi bi-printer-fill me-1"></i> Print
                 </button>
             </div>
@@ -1006,6 +1006,7 @@ function printVariantGroupLabels(size, color) {
 }
 
 function renderStickersToModal(pieces) {
+    window.__currentPrintPieces = Array.isArray(pieces) ? pieces : [];
     const grid = document.getElementById('qrStickersGrid');
     const modalEl = document.getElementById('qrPrintModal');
     const countEl = document.getElementById('printModalCount');
@@ -1077,6 +1078,31 @@ function renderStickersToModal(pieces) {
     }
 }
 
+function printInventoryBatchDirect() {
+    const pieces = Array.isArray(window.__currentPrintPieces) ? window.__currentPrintPieces : [];
+    if (!pieces.length) {
+        alert('No QR labels found to print.');
+        return;
+    }
+    const labels = pieces.map(p => {
+        const variantDisplayCode = p.variant_code || (p.variant_id ? ('V' + String(p.variant_id).padStart(4, '0')) : (p.tag_code ? p.tag_code.split('-')[0] : 'V0001'));
+        const stickerCode = p.display_qr_code || p.tag_code || variantDisplayCode;
+        const basePrice = parseFloat(p.base_price || 0);
+        const discPrice = parseFloat(p.discount_price || p.base_price || 0);
+        return {
+            code: stickerCode,
+            subtitle: variantDisplayCode,
+            concern: COMPANY_TITLE,
+            brand: p.brand_name || BRAND_CODE,
+            productName: p.sub_subcategory_name || p.product_name || 'PRODUCT',
+            attributes: formatLabelAttributes(p.size_name, p.color_name),
+            mrp: (basePrice > discPrice && basePrice > 0) ? ('Rs.' + Math.round(basePrice)) : '',
+            sellingPrice: discPrice > 0 ? ('Rs.' + Math.round(discPrice)) : ''
+        };
+    }).filter(x => x.code);
+    window.TscWebUsb.printDirect(labels);
+}
+
 function copyTagCode(code, btn) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(code).then(() => {
@@ -1089,6 +1115,7 @@ function copyTagCode(code, btn) {
     }
 }
 </script>
+<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-webusb-print.js'); ?></script>
 
 <!-- Modal: Price Change Log -->
 <div class="modal fade" id="priceChangeLogsModal" tabindex="-1" aria-hidden="true">
