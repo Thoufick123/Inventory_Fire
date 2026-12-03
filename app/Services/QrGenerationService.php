@@ -1363,8 +1363,11 @@ class QrGenerationService {
                 if (in_array(strtoupper($colorName), ['STANDARD', 'ASSORTED', 'ALL'], true)) {
                     $colorName = '';
                 }
-                $mrp = (float)(($it['variant_mrp'] ?? 0) > 0 ? ($it['variant_mrp'] ?? 0) : ($it['base_price'] ?? 0));
-                $sellingPrice = (float)(($it['variant_selling_price'] ?? 0) > 0 ? ($it['variant_selling_price'] ?? 0) : ($it['discount_price'] ?? 0));
+                $mrp = (float)(($it['base_price'] ?? 0) > 0 ? $it['base_price'] : ($it['variant_mrp'] ?? 0));
+                $sellingPrice = (float)(($it['discount_price'] ?? 0) > 0 ? $it['discount_price'] : ($it['variant_selling_price'] ?? 0));
+                if ($sellingPrice <= 0 && $mrp > 0) {
+                    $sellingPrice = $mrp;
+                }
 
                 $rawSize = trim((string)($it['size_name'] ?? ''));
                 $rawColor = trim((string)($it['color_name'] ?? ''));
@@ -1382,8 +1385,8 @@ class QrGenerationService {
                     $it['variant_id'] = $variantId;
                     $it['variant_code'] = $variant['variant_code'] ?? ('V' . str_pad((string)$variantId, 4, '0', STR_PAD_LEFT));
                     $it['sku'] = $variant['sku'] ?? $it['variant_code'];
-                    $it['variant_mrp'] = $variant['mrp'] ?? $mrp;
-                    $it['variant_selling_price'] = $variant['selling_price'] ?? $sellingPrice;
+                    $it['variant_mrp'] = $mrp > 0 ? $mrp : ($variant['mrp'] ?? 0);
+                    $it['variant_selling_price'] = $sellingPrice > 0 ? $sellingPrice : ($variant['selling_price'] ?? 0);
                     if ($variantId !== $existingVariantId && !empty($it['id'])) {
                         Database::execute("UPDATE stitching_items SET variant_id = ? WHERE id = ?", [$variantId, (int)$it['id']]);
                     }
@@ -1404,8 +1407,11 @@ class QrGenerationService {
 
                 $sizeName = trim((string)($it['variant_size_name'] ?: ($it['size_name'] ?? '')));
                 $colorName = trim((string)($it['variant_color_name'] ?: ($it['color_name'] ?? '')));
-                $mrp = (float)(($it['variant_mrp'] ?? 0) > 0 ? ($it['variant_mrp'] ?? 0) : ($it['base_price'] ?? 0));
-                $sellingPrice = (float)(($it['variant_selling_price'] ?? 0) > 0 ? ($it['variant_selling_price'] ?? 0) : ($it['discount_price'] ?? 0));
+                $mrp = (float)(($it['base_price'] ?? 0) > 0 ? $it['base_price'] : ($it['variant_mrp'] ?? 0));
+                $sellingPrice = (float)(($it['discount_price'] ?? 0) > 0 ? $it['discount_price'] : ($it['variant_selling_price'] ?? 0));
+                if ($sellingPrice <= 0 && $mrp > 0) {
+                    $sellingPrice = $mrp;
+                }
 
                 if ($variantId > 0) {
                     $uniqueVariants[$variantId] = true;
@@ -1493,8 +1499,11 @@ class QrGenerationService {
                     if (in_array(strtoupper($colorName), ['STANDARD', 'ASSORTED', 'ALL'], true)) {
                         $colorName = '';
                     }
-                    $mrp = (float)(($it['variant_mrp'] ?? 0) > 0 ? ($it['variant_mrp'] ?? 0) : ($it['base_price'] ?? 0));
-                    $sellingPrice = (float)(($it['variant_selling_price'] ?? 0) > 0 ? ($it['variant_selling_price'] ?? 0) : ($it['discount_price'] ?? 0));
+                    $mrp = (float)(($it['base_price'] ?? 0) > 0 ? $it['base_price'] : ($it['variant_mrp'] ?? 0));
+                    $sellingPrice = (float)(($it['discount_price'] ?? 0) > 0 ? $it['discount_price'] : ($it['variant_selling_price'] ?? 0));
+                    if ($sellingPrice <= 0 && $mrp > 0) {
+                        $sellingPrice = $mrp;
+                    }
 
                     if ($variantId <= 0) {
                         try {
@@ -1616,6 +1625,116 @@ class QrGenerationService {
     }
 
     /**
+     * Sync updated stitching item prices (MRP & discount price) into product_variants and qr_generation_items
+     * when a completed stitching batch that already has QR labels is edited.
+     */
+    public static function syncStitchingBatchPrices(int $stitchingBatchId): void {
+        if ($stitchingBatchId <= 0) {
+            return;
+        }
+        self::ensureSourceSchema();
+
+        $batch = Database::fetchOne("
+            SELECT sb.id, sb.qr_generation_id, sb.program_id, pp.product_id AS prog_product_id
+            FROM stitching_batches sb
+            LEFT JOIN production_programs pp ON pp.id = sb.program_id
+            WHERE sb.id = ?
+        ", [$stitchingBatchId]);
+        if (!$batch || empty($batch['qr_generation_id'])) {
+            return;
+        }
+
+        $genId = (int)$batch['qr_generation_id'];
+        $productId = (int)($batch['prog_product_id'] ?? 0);
+        if ($productId <= 0) {
+            $genRow = Database::fetchOne("SELECT product_id FROM qr_generations WHERE id = ?", [$genId]);
+            $productId = (int)($genRow['product_id'] ?? 0);
+        }
+
+        $stitchingItems = Database::fetchAll("
+            SELECT id, variant_id, size_name, color_name, base_price, discount_price
+            FROM stitching_items
+            WHERE stitching_batch_id = ?
+            ORDER BY id ASC
+        ", [$stitchingBatchId]);
+
+        foreach ($stitchingItems as $si) {
+            $mrp = (float)($si['base_price'] ?? 0);
+            $sellingPrice = (float)($si['discount_price'] ?? 0);
+            if ($sellingPrice <= 0 && $mrp > 0) {
+                $sellingPrice = $mrp;
+            }
+            $rawSize = trim((string)($si['size_name'] ?? ''));
+            $rawColor = trim((string)($si['color_name'] ?? ''));
+            $cleanSize = in_array(strtoupper($rawSize), ['STANDARD', 'ALL'], true) ? '' : $rawSize;
+            $cleanColor = in_array(strtoupper($rawColor), ['STANDARD', 'ASSORTED', 'ALL'], true) ? '' : $rawColor;
+
+            $variantId = (int)($si['variant_id'] ?? 0);
+            if ($productId > 0) {
+                $resolved = self::resolveStitchingVariant(
+                    $productId,
+                    $cleanSize,
+                    $cleanColor,
+                    $mrp,
+                    $sellingPrice,
+                    $variantId,
+                    true
+                );
+                if ($resolved && !empty($resolved['id'])) {
+                    $resolvedVid = (int)$resolved['id'];
+                    if ($resolvedVid !== $variantId && !empty($si['id'])) {
+                        Database::execute("UPDATE stitching_items SET variant_id = ? WHERE id = ?", [$resolvedVid, (int)$si['id']]);
+                    }
+                    $variantId = $resolvedVid;
+                }
+            } elseif ($variantId > 0 && ($mrp > 0 || $sellingPrice > 0)) {
+                Database::execute(
+                    "UPDATE product_variants
+                     SET mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
+                         selling_price = CASE WHEN ? > 0 THEN ? ELSE selling_price END
+                     WHERE id = ?",
+                    [$mrp, $mrp, $sellingPrice, $sellingPrice, $variantId]
+                );
+            }
+
+            if ($mrp > 0 || $sellingPrice > 0) {
+                $matchedByAttr = false;
+                if ($rawSize !== '' || $rawColor !== '') {
+                    $attrCount = (int)(Database::fetchColumn(
+                        "SELECT COUNT(*) FROM qr_generation_items
+                         WHERE generation_id = ?
+                           AND UPPER(TRIM(COALESCE(size_name, ''))) = UPPER(TRIM(?))
+                           AND UPPER(TRIM(COALESCE(color_name, ''))) = UPPER(TRIM(?))",
+                        [$genId, $rawSize, $rawColor]
+                    ) ?? 0);
+                    if ($attrCount > 0) {
+                        $matchedByAttr = true;
+                        Database::execute(
+                            "UPDATE qr_generation_items
+                             SET variant_id = COALESCE(NULLIF(?, 0), variant_id),
+                                 mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
+                                 selling_price = CASE WHEN ? > 0 THEN ? ELSE selling_price END
+                             WHERE generation_id = ?
+                               AND UPPER(TRIM(COALESCE(size_name, ''))) = UPPER(TRIM(?))
+                               AND UPPER(TRIM(COALESCE(color_name, ''))) = UPPER(TRIM(?))",
+                            [$variantId, $mrp, $mrp, $sellingPrice, $sellingPrice, $genId, $rawSize, $rawColor]
+                        );
+                    }
+                }
+                if (!$matchedByAttr && $variantId > 0) {
+                    Database::execute(
+                        "UPDATE qr_generation_items
+                         SET mrp = CASE WHEN ? > 0 THEN ? ELSE mrp END,
+                             selling_price = CASE WHEN ? > 0 THEN ? ELSE selling_price END
+                         WHERE generation_id = ? AND variant_id = ?",
+                        [$mrp, $mrp, $sellingPrice, $sellingPrice, $genId, $variantId]
+                    );
+                }
+            }
+        }
+    }
+
+    /**
      * Resolve or create a distinct product_variants row for a Stitching size/color line,
      * reusing existing variants even when attr_hash or variant_code is null and preventing duplicate-SKU collisions.
      */
@@ -1625,7 +1744,8 @@ class QrGenerationService {
         string $colorName,
         float $mrp,
         float $sellingPrice,
-        int $currentVariantId = 0
+        int $currentVariantId = 0,
+        bool $syncPrices = true
     ): ?array {
         if ($productId <= 0) {
             return null;
@@ -1654,6 +1774,21 @@ class QrGenerationService {
                         $vCode = trim((string)($cur['qr_code'] ?? '')) ?: ('V' . str_pad((string)$cur['id'], 4, '0', STR_PAD_LEFT));
                         Database::execute("UPDATE product_variants SET variant_code = ?, qr_code = COALESCE(NULLIF(qr_code, ''), ?) WHERE id = ?", [$vCode, $vCode, (int)$cur['id']]);
                         $cur['variant_code'] = $vCode;
+                    }
+                    $curMrp = (float)($cur['mrp'] ?? 0);
+                    $curSp = (float)($cur['selling_price'] ?? 0);
+                    $shouldUpdatePrice = ($syncPrices && ($mrp > 0 || $sellingPrice > 0))
+                        || ($curMrp <= 0 && $mrp > 0)
+                        || ($curSp <= 0 && $sellingPrice > 0);
+                    if ($shouldUpdatePrice) {
+                        $newMrp = ($syncPrices || $curMrp <= 0) && $mrp > 0 ? $mrp : $curMrp;
+                        $newSp = ($syncPrices || $curSp <= 0) && $sellingPrice > 0 ? $sellingPrice : $curSp;
+                        Database::execute(
+                            "UPDATE product_variants SET mrp = ?, selling_price = ? WHERE id = ?",
+                            [$newMrp, $newSp, (int)$cur['id']]
+                        );
+                        $cur['mrp'] = $newMrp;
+                        $cur['selling_price'] = $newSp;
                     }
                     return $cur;
                 }
@@ -1692,11 +1827,20 @@ class QrGenerationService {
                     $existing['qr_code'] = $vCode;
                 }
             }
-            if ($sellingPrice > 0 || $mrp > 0) {
+            $exMrp = (float)($existing['mrp'] ?? 0);
+            $exSp = (float)($existing['selling_price'] ?? 0);
+            $shouldUpdatePrice = ($syncPrices && ($mrp > 0 || $sellingPrice > 0))
+                || ($exMrp <= 0 && $mrp > 0)
+                || ($exSp <= 0 && $sellingPrice > 0);
+            if ($shouldUpdatePrice) {
+                $newMrp = ($syncPrices || $exMrp <= 0) && $mrp > 0 ? $mrp : $exMrp;
+                $newSp = ($syncPrices || $exSp <= 0) && $sellingPrice > 0 ? $sellingPrice : $exSp;
                 Database::execute(
-                    "UPDATE product_variants SET mrp = GREATEST(mrp, ?), selling_price = CASE WHEN ? > 0 THEN ? ELSE selling_price END WHERE id = ?",
-                    [$mrp, $sellingPrice, $sellingPrice, (int)$existing['id']]
+                    "UPDATE product_variants SET mrp = ?, selling_price = ? WHERE id = ?",
+                    [$newMrp, $newSp, (int)$existing['id']]
                 );
+                $existing['mrp'] = $newMrp;
+                $existing['selling_price'] = $newSp;
             }
             return $existing;
         }
@@ -2079,7 +2223,8 @@ class QrGenerationService {
                         in_array(strtoupper($rawCName), ['STANDARD', 'ASSORTED', 'ALL'], true) ? '' : $rawCName,
                         (float)($si['base_price'] ?? 0),
                         (float)($si['discount_price'] ?? 0),
-                        (int)($si['variant_id'] ?? 0)
+                        (int)($si['variant_id'] ?? 0),
+                        false
                     );
                     if ($resolved && !empty($resolved['id'])) {
                         $newVid = (int)$resolved['id'];
@@ -2094,6 +2239,23 @@ class QrGenerationService {
                 }
             }
             unset($si);
+
+            $revisedVariantsAfterGen = [];
+            try {
+                if (Database::fetchOne("SHOW TABLES LIKE 'product_price_logs'")) {
+                    $revRows = Database::fetchAll(
+                        "SELECT DISTINCT variant_id
+                         FROM product_price_logs
+                         WHERE created_at >= ?
+                           AND variant_id IS NOT NULL
+                           AND COALESCE(dont_affect_old_qr, 0) = 0",
+                        [$gen['created_at'] ?? '1970-01-01 00:00:00']
+                    );
+                    foreach ($revRows as $rr) {
+                        $revisedVariantsAfterGen[(int)$rr['variant_id']] = true;
+                    }
+                }
+            } catch (\Throwable $e) {}
 
             $attrMap = [];
             $variantMap = [];
@@ -2139,14 +2301,20 @@ class QrGenerationService {
                 $colorName = trim((string)($item['color_name'] ?: ($si['color_name'] ?? ($si['variant_color_name'] ?? ''))));
                 $variantId = (int)(($si['variant_id'] ?? 0) ?: $itemVariantId);
 
+                $siBase = (float)($si['base_price'] ?? 0);
+                $siDisc = (float)($si['discount_price'] ?? 0);
+                $origItemMrp = (float)($item['mrp'] ?? 0);
+                $origItemSp = (float)($item['selling_price'] ?? 0);
+
                 if ($variantId <= 0 && $productId > 0 && ($sizeName !== '' || $colorName !== '')) {
                     $resolved = self::resolveStitchingVariant(
                         $productId,
-                        $sizeName,
-                        $colorName,
-                        (float)($item['mrp'] ?? 0),
-                        (float)($item['selling_price'] ?? 0),
-                        0
+                        in_array(strtoupper($sizeName), ['STANDARD', 'ALL'], true) ? '' : $sizeName,
+                        in_array(strtoupper($colorName), ['STANDARD', 'ASSORTED', 'ALL'], true) ? '' : $colorName,
+                        $siBase > 0 ? $siBase : $origItemMrp,
+                        $siDisc > 0 ? $siDisc : $origItemSp,
+                        0,
+                        false
                     );
                     if ($resolved && !empty($resolved['id'])) {
                         $variantId = (int)$resolved['id'];
@@ -2154,8 +2322,23 @@ class QrGenerationService {
                     }
                 }
 
-                $mrp = (float)($item['mrp'] ?: (($si['variant_mrp'] ?? 0) > 0 ? $si['variant_mrp'] : ($si['base_price'] ?? 0)));
-                $sellingPrice = (float)($item['selling_price'] ?: (($si['variant_selling_price'] ?? 0) > 0 ? $si['variant_selling_price'] : ($si['discount_price'] ?? 0)));
+                $hasInventoryRevision = ($variantId > 0 && !empty($revisedVariantsAfterGen[$variantId]));
+                if ($hasInventoryRevision && $origItemMrp > 0) {
+                    $mrp = $origItemMrp;
+                    $sellingPrice = $origItemSp > 0 ? $origItemSp : ($siDisc > 0 ? $siDisc : $mrp);
+                } else {
+                    $mrp = $siBase > 0 ? $siBase : ($origItemMrp > 0 ? $origItemMrp : (float)($si['variant_mrp'] ?? 0));
+                    $sellingPrice = $siDisc > 0 ? $siDisc : ($origItemSp > 0 ? $origItemSp : (float)($si['variant_selling_price'] ?? 0));
+                    if ($sellingPrice <= 0 && $mrp > 0) {
+                        $sellingPrice = $mrp;
+                    }
+                }
+
+                $needsDbSync = (int)($item['variant_id'] ?? 0) !== $variantId
+                    || trim((string)($item['size_name'] ?? '')) !== $sizeName
+                    || trim((string)($item['color_name'] ?? '')) !== $colorName
+                    || abs($origItemMrp - $mrp) > 0.001
+                    || abs($origItemSp - $sellingPrice) > 0.001;
 
                 $item['variant_id'] = $variantId ?: null;
                 if (!empty($si['variant_code'])) {
@@ -2168,18 +2351,20 @@ class QrGenerationService {
 
                 if ($variantId > 0) $variantIds[$variantId] = true;
 
-                Database::execute("
-                    UPDATE qr_generation_items
-                    SET variant_id = ?, size_name = ?, color_name = ?, mrp = ?, selling_price = ?
-                    WHERE id = ?
-                ", [
-                    $variantId ?: null,
-                    $sizeName ?: null,
-                    $colorName ?: null,
-                    $mrp,
-                    $sellingPrice,
-                    (int)$item['id']
-                ]);
+                if ($needsDbSync) {
+                    Database::execute("
+                        UPDATE qr_generation_items
+                        SET variant_id = ?, size_name = ?, color_name = ?, mrp = ?, selling_price = ?
+                        WHERE id = ?
+                    ", [
+                        $variantId ?: null,
+                        $sizeName ?: null,
+                        $colorName ?: null,
+                        $mrp,
+                        $sellingPrice,
+                        (int)$item['id']
+                    ]);
+                }
             }
             unset($item);
 

@@ -18442,6 +18442,10 @@ class AllmodulesController {
 
             ProductionService::updateStitchingBatch((int)$id, $batchData, $items);
 
+            if (!empty($existingBatch['qr_generation_id']) && class_exists('QrGenerationService')) {
+                QrGenerationService::syncStitchingBatchPrices((int)$id);
+            }
+
             if (strtoupper($status) === 'COMPLETED') {
                 $stitchingIdInt = (int)$id;
                 if (!empty($existingBatch['qr_generation_id'])) {

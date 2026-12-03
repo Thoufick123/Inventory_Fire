@@ -165,6 +165,8 @@ $totalVariants = count($variantCards);
                 $subSubName = trim((string)($vc['sub_subcategory_name'] ?? ''));
                 $mrpVal = (float)$vc['mrp'];
                 $spVal = (float)$vc['selling_price'];
+                $mrpText = $mrpVal > 0 ? ('₹' . ((abs($mrpVal - round($mrpVal)) < 0.005) ? number_format($mrpVal, 0) : number_format($mrpVal, 2))) : '';
+                $spText = $spVal > 0 ? ('₹' . ((abs($spVal - round($spVal)) < 0.005) ? number_format($spVal, 0) : number_format($spVal, 2))) : '';
             ?>
             <div class="col-12 col-sm-6 col-lg-3 variant-card-col" id="variant-card-<?= $vNum ?>">
                 <div class="card h-100 variant-qr-card"
@@ -176,8 +178,8 @@ $totalVariants = count($variantCards);
                      data-size="<?= e($vc['size_name']) ?>"
                      data-color="<?= e($vc['color_name']) ?>"
                      data-attributes="<?= e($vc['size_name'] . ' / ' . $vc['color_name']) ?>"
-                     data-mrp="<?= $mrpVal > 0 ? '₹' . number_format($mrpVal, 0) : '' ?>"
-                     data-selling-price="<?= $spVal > 0 ? '₹' . number_format($spVal, 0) : '' ?>">
+                     data-mrp="<?= e($mrpText) ?>"
+                     data-selling-price="<?= e($spText) ?>">
                     <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
                         <span class="small fw-bold text-secondary">Variant #<?= $vNum ?> of <?= $totalVariants ?></span>
                         <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-1">
@@ -210,14 +212,14 @@ $totalVariants = count($variantCards);
                                     <div class="fw-semibold text-dark mb-1" style="font-size: 12.5px;">
                                         <?= e($vc['size_name']) ?> / <?= e($vc['color_name']) ?>
                                     </div>
-                                    <?php if ($mrpVal > 0): ?>
+                                    <?php if ($mrpText !== ''): ?>
                                         <div class="text-muted text-decoration-line-through mb-0.5" style="font-size: 12px;">
-                                            MRP: ₹<?= number_format($mrpVal, 0) ?>
+                                            MRP: <?= e($mrpText) ?>
                                         </div>
                                     <?php endif; ?>
-                                    <?php if ($spVal > 0): ?>
+                                    <?php if ($spText !== ''): ?>
                                         <div class="fw-bold" style="font-size: 13.5px; color: #15803d;">
-                                            Disc: ₹<?= number_format($spVal, 0) ?>
+                                            Disc: <?= e($spText) ?>
                                         </div>
                                     <?php endif; ?>
                                 </div>
