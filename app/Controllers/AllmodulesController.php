@@ -435,6 +435,12 @@ class AllmodulesController {
                           AND (rd.replacement_roll_id IS NOT NULL 
                                OR rd.resolution_type = 'REPLACEMENT' 
                                OR rd.status = 'REPLACEMENT_RECEIVED'
+                    OR rd.status = 'REPLACEMENT_THIRD_PARTY'
+                    OR rd.resolution_type = 'SUPPLIER_REPLACEMENT_THIRD_PARTY'
+                       OR rd.status = 'REPLACEMENT_THIRD_PARTY'
+                       OR rd.resolution_type = 'SUPPLIER_REPLACEMENT_THIRD_PARTY'
+                               OR rd.status = 'REPLACEMENT_THIRD_PARTY'
+                               OR rd.resolution_type = 'SUPPLIER_REPLACEMENT_THIRD_PARTY'
                                OR (rd.replacement_roll_number IS NOT NULL AND rd.replacement_roll_number != ''))
                        ) AS replaced_count
                 FROM sellers s 
@@ -565,6 +571,10 @@ class AllmodulesController {
                 WHERE (rd.replacement_roll_id IS NOT NULL 
                        OR rd.resolution_type = 'REPLACEMENT' 
                        OR rd.status = 'REPLACEMENT_RECEIVED'
+                    OR rd.status = 'REPLACEMENT_THIRD_PARTY'
+                    OR rd.resolution_type = 'SUPPLIER_REPLACEMENT_THIRD_PARTY'
+                       OR rd.status = 'REPLACEMENT_THIRD_PARTY'
+                       OR rd.resolution_type = 'SUPPLIER_REPLACEMENT_THIRD_PARTY'
                        OR (rd.replacement_roll_number IS NOT NULL AND rd.replacement_roll_number != ''))";
         $params = [];
         if ($sellerId) {
@@ -859,6 +869,8 @@ class AllmodulesController {
                AND (rd.replacement_roll_id IS NOT NULL 
                     OR rd.resolution_type = 'REPLACEMENT' 
                     OR rd.status = 'REPLACEMENT_RECEIVED'
+                    OR rd.status = 'REPLACEMENT_THIRD_PARTY'
+                    OR rd.resolution_type = 'SUPPLIER_REPLACEMENT_THIRD_PARTY'
                     OR (rd.replacement_roll_number IS NOT NULL AND rd.replacement_roll_number != ''))
              ORDER BY COALESCE(rd.resolved_at, rd.updated_at, rd.created_at) DESC",
             [$sellerId, $sellerId, $sellerId]
