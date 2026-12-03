@@ -104,6 +104,19 @@
                             <td class="text-muted fw-semibold ps-4">HSN &amp; GST:</td>
                             <td><?= e($variant['hsn_code'] ?? '6109') ?> (<?= (float)$variant['gst_rate'] ?>%)</td>
                         </tr>
+                        <?php if (!empty($variant['mfg_date']) || !empty($variant['expiry_date'])): ?>
+                        <tr>
+                            <td class="text-muted fw-semibold ps-4">Purchased &amp; Expiry:</td>
+                            <td>
+                                <?php if (!empty($variant['mfg_date'])): ?>
+                                    <span class="badge bg-light text-dark border me-1">Pur: <?= e(formatMonthYear((string)$variant['mfg_date']) ?: formatDate((string)$variant['mfg_date'])) ?></span>
+                                <?php endif; ?>
+                                <?php if (!empty($variant['expiry_date'])): ?>
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Exp: <?= e(formatMonthYear((string)$variant['expiry_date']) ?: formatDate((string)$variant['expiry_date'])) ?></span>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                        <?php endif; ?>
                     </tbody>
                 </table>
             </div>

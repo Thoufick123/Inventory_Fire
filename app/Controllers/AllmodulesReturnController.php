@@ -791,9 +791,10 @@ class AllmodulesReturnController
                     );
                 }
 
-                // 2. Add back to AVAILABLE stock via Central StockService
+                // 2. Add back to AVAILABLE stock via Central StockService (restoring billed lot when tracked)
                 if ($variantId > 0) {
                     try {
+                        $returnLotMeta = $this->resolveReturnLotMeta($item, (int)($return['bill_id'] ?? 0), $variantId);
                         StockService::increase(
                             $variantId,
                             'PRODUCTION_UNIT',
@@ -804,7 +805,8 @@ class AllmodulesReturnController
                             'production_returns',
                             $returnId,
                             (int)(Auth::id() ?? 0) ?: null,
-                            "Returned garment added to stock from Return #{$return['return_number']}" . (!empty($item['tag_code']) ? " (Tag: {$item['tag_code']})" : "")
+                            "Returned garment added to stock from Return #{$return['return_number']}" . (!empty($item['tag_code']) ? " (Tag: {$item['tag_code']})" : ""),
+                            $returnLotMeta
                         );
                     } catch (Throwable $se) {
                         error_log("StockService::increase failed in return triage: " . $se->getMessage());
@@ -976,6 +978,7 @@ class AllmodulesReturnController
                     }
                     if ($variantId > 0) {
                         try {
+                            $returnLotMeta = $this->resolveReturnLotMeta($item, (int)($return['bill_id'] ?? 0), $variantId);
                             StockService::increase(
                                 $variantId,
                                 'PRODUCTION_UNIT',
@@ -986,7 +989,8 @@ class AllmodulesReturnController
                                 'production_returns',
                                 $returnId,
                                 (int)(Auth::id() ?? 0) ?: null,
-                                "Bulk restocked from Return #{$return['return_number']}"
+                                "Bulk restocked from Return #{$return['return_number']}",
+                                $returnLotMeta
                             );
                         } catch (Throwable $e) {}
                     }
@@ -1122,6 +1126,57 @@ class AllmodulesReturnController
             'sellerCompany' => SettingsService::getGroup('company'),
             'prodUnit'      => ProductionUnit::getActiveFacility($return['production_unit_id'] ?? null),
         ]);
+    }
+
+    /**
+     * Resolve exact billed lot metadata for restoring returned garments to their original lot/month.
+     */
+    private function resolveReturnLotMeta(array $returnItem, int $billId, int $variantId): ?array
+    {
+        try {
+            if (class_exists('StockService') && method_exists('StockService', 'ensureLotSchema')) {
+                StockService::ensureLotSchema();
+            }
+            $billItemId = (int)($returnItem['bill_item_id'] ?? 0);
+            $lot = null;
+            if ($billItemId > 0) {
+                $lot = Database::fetchOne(
+                    "SELECT qr_generation_id, purchased_date, expiry_date, lot_key
+                     FROM production_bill_item_lots
+                     WHERE bill_item_id = ?
+                     ORDER BY id ASC LIMIT 1",
+                    [$billItemId]
+                );
+                if (!$lot) {
+                    $lot = Database::fetchOne(
+                        "SELECT qr_generation_id, purchased_date, expiry_date
+                         FROM production_bill_items
+                         WHERE id = ?",
+                        [$billItemId]
+                    );
+                }
+            }
+            if (!$lot && $billId > 0 && $variantId > 0) {
+                $lot = Database::fetchOne(
+                    "SELECT qr_generation_id, purchased_date, expiry_date, lot_key
+                     FROM production_bill_item_lots
+                     WHERE bill_id = ? AND variant_id = ?
+                     ORDER BY id ASC LIMIT 1",
+                    [$billId, $variantId]
+                );
+            }
+            if ($lot && (!empty($lot['qr_generation_id']) || !empty($lot['purchased_date']) || !empty($lot['expiry_date']))) {
+                return [
+                    'qr_generation_id' => !empty($lot['qr_generation_id']) ? (int)$lot['qr_generation_id'] : null,
+                    'purchased_date'   => $lot['purchased_date'] ?? null,
+                    'expiry_date'      => $lot['expiry_date'] ?? null,
+                    'legacy'           => (($lot['lot_key'] ?? '') === 'LEGACY'),
+                ];
+            }
+        } catch (\Throwable $e) {
+            error_log('resolveReturnLotMeta note: ' . $e->getMessage());
+        }
+        return null;
     }
 }
 

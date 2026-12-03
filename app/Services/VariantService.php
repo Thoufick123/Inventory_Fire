@@ -134,6 +134,14 @@ class VariantService {
         $hsnCode = !empty($data['hsn_code']) ? trim($data['hsn_code']) : ($product['hsn_code'] ?? '6109');
         $gstRate = isset($data['gst_rate']) ? (float)$data['gst_rate'] : (float)($product['gst_percentage'] ?? 5.0);
         $isActive = isset($data['is_active']) ? (int)$data['is_active'] : 1;
+        $mfgDateRaw = $data['purchased_date'] ?? ($data['mfg_date'] ?? null);
+        $expDateRaw = $data['expiry_date'] ?? null;
+        if (function_exists('validatePurchasedExpiryDates')) {
+            [$mfgDate, $expiryDate] = validatePurchasedExpiryDates($mfgDateRaw, $expDateRaw);
+        } else {
+            $mfgDate = !empty($mfgDateRaw) ? (string)$mfgDateRaw : null;
+            $expiryDate = !empty($expDateRaw) ? (string)$expDateRaw : null;
+        }
 
         $prodCode = trim((string)($product['code'] ?? ''));
         $sku = !empty($data['sku']) ? strtoupper(trim((string)$data['sku'])) : (($prodCode !== '' ? $prodCode . '-' : 'SKU-') . $variantCode);
@@ -149,8 +157,8 @@ class VariantService {
         try {
             Database::execute(
                 "INSERT INTO product_variants 
-                 (variant_code, sku, product_id, size_id, color_id, design_id, attr_hash, hsn_code, gst_rate, qr_code, mrp, purchase_price, production_cost, selling_price, is_active)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 (variant_code, sku, product_id, size_id, color_id, design_id, attr_hash, hsn_code, gst_rate, qr_code, mrp, purchase_price, production_cost, selling_price, mfg_date, expiry_date, is_active)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     $variantCode,
                     $sku,
@@ -166,6 +174,8 @@ class VariantService {
                     $purchasePrice,
                     $productionCost,
                     $sellingPrice,
+                    $mfgDate,
+                    $expiryDate,
                     $isActive
                 ]
             );
@@ -223,6 +233,16 @@ class VariantService {
         $hsnCode = isset($data['hsn_code']) ? trim($data['hsn_code']) : $variant['hsn_code'];
         $gstRate = isset($data['gst_rate']) ? (float)$data['gst_rate'] : (float)$variant['gst_rate'];
         $isActive = isset($data['is_active']) ? (int)$data['is_active'] : (int)$variant['is_active'];
+        $hasMfg = array_key_exists('purchased_date', $data) || array_key_exists('mfg_date', $data);
+        $hasExp = array_key_exists('expiry_date', $data);
+        $mfgDateRaw = $hasMfg ? ($data['purchased_date'] ?? ($data['mfg_date'] ?? null)) : ($variant['mfg_date'] ?? null);
+        $expDateRaw = $hasExp ? ($data['expiry_date'] ?? null) : ($variant['expiry_date'] ?? null);
+        if (function_exists('validatePurchasedExpiryDates')) {
+            [$mfgDate, $expiryDate] = validatePurchasedExpiryDates($mfgDateRaw, $expDateRaw);
+        } else {
+            $mfgDate = !empty($mfgDateRaw) ? (string)$mfgDateRaw : null;
+            $expiryDate = !empty($expDateRaw) ? (string)$expDateRaw : null;
+        }
 
         Database::beginTransaction();
         try {
@@ -230,12 +250,12 @@ class VariantService {
                 "UPDATE product_variants SET
                     color_id = ?, design_id = ?, size_id = ?, attr_hash = ?,
                     mrp = ?, selling_price = ?, production_cost = ?, purchase_price = ?,
-                    hsn_code = ?, gst_rate = ?, is_active = ?
+                    hsn_code = ?, gst_rate = ?, mfg_date = ?, expiry_date = ?, is_active = ?
                  WHERE id = ?",
                 [
                     $colorId, $designId, $sizeId, $attrHash,
                     $mrp, $sellingPrice, $productionCost, $purchasePrice,
-                    $hsnCode, $gstRate, $isActive,
+                    $hsnCode, $gstRate, $mfgDate, $expiryDate, $isActive,
                     $id
                 ]
             );
@@ -515,21 +535,32 @@ class VariantService {
         $sizeVal = $sizeId ?: 0;
         $hash = $productId . ':' . $colorVal . ':' . $designVal . ':' . $sizeVal;
 
-        // Check if matching variant already exists
+        // Check if matching variant already exists (same product+color+design+size = same Variant ID even when date differs)
         $existing = Database::fetchOne("SELECT * FROM product_variants WHERE attr_hash = ?", [$hash]);
         if ($existing) {
             $mrp = isset($attrs['mrp']) ? (float)$attrs['mrp'] : (float)$existing['mrp'];
             $selling = isset($attrs['selling_price']) ? (float)$attrs['selling_price'] : (float)$existing['selling_price'];
             $cost = isset($attrs['unit_price']) ? (float)$attrs['unit_price'] : (float)$existing['purchase_price'];
+            $mfgRaw = $attrs['purchased_date'] ?? ($attrs['mfg_date'] ?? null);
+            $expRaw = $attrs['expiry_date'] ?? null;
+            if (function_exists('normalizeDateInput')) {
+                $mfgDate = normalizeDateInput($mfgRaw);
+                $expiryDate = normalizeDateInput($expRaw);
+            } else {
+                $mfgDate = !empty($mfgRaw) ? (string)$mfgRaw : null;
+                $expiryDate = !empty($expRaw) ? (string)$expRaw : null;
+            }
 
-            if ($selling > 0 || $mrp > 0) {
+            if ($selling > 0 || $mrp > 0 || $mfgDate !== null || $expiryDate !== null) {
                 Database::execute("
                     UPDATE product_variants 
                     SET mrp = GREATEST(mrp, ?), 
                         selling_price = CASE WHEN ? > 0 THEN ? ELSE selling_price END,
-                        purchase_price = CASE WHEN ? > 0 THEN ? ELSE purchase_price END
+                        purchase_price = CASE WHEN ? > 0 THEN ? ELSE purchase_price END,
+                        mfg_date = COALESCE(mfg_date, ?),
+                        expiry_date = COALESCE(expiry_date, ?)
                     WHERE id = ?
-                ", [$mrp, $selling, $selling, $cost, $cost, $existing['id']]);
+                ", [$mrp, $selling, $selling, $cost, $cost, $mfgDate, $expiryDate, $existing['id']]);
             }
             return ProductVariant::find((int)$existing['id']);
         }
@@ -546,6 +577,8 @@ class VariantService {
             'selling_price'  => $attrs['selling_price'] ?? 0,
             'purchase_price' => $attrs['unit_price'] ?? 0,
             'production_cost'=> $attrs['unit_price'] ?? 0,
+            'purchased_date' => $attrs['purchased_date'] ?? ($attrs['mfg_date'] ?? null),
+            'expiry_date'    => $attrs['expiry_date'] ?? null,
             'is_active'      => isset($attrs['is_active']) ? (int)$attrs['is_active'] : 1
         ], $allowDeferredProduction);
     }

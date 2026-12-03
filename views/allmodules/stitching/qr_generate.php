@@ -61,6 +61,19 @@
                         <div class="form-text">Printed at the top of every garment QR sticker.</div>
                     </div>
 
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" for="qrPurchasedDateInput">Purchased / Mfg Date</label>
+                            <input type="date" name="purchased_date" id="qrPurchasedDateInput" class="form-control" value="<?= e($defaultPurchasedDate ?? date('Y-m-d')) ?>">
+                            <div class="form-text">Printed on label right above price as <code>MM/YYYY</code> (never affects Variant ID).</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" for="qrExpiryDateInput">Expiry Date <span class="text-muted fw-normal">(Optional)</span></label>
+                            <input type="date" name="expiry_date" id="qrExpiryDateInput" class="form-control" value="<?= e($defaultExpiryDate ?? '') ?>">
+                            <div class="form-text">Used for FEFO stock rotation at POS billing &amp; shown as <code>MM/YYYY</code> on label.</div>
+                        </div>
+                    </div>
+
                     <div class="mb-3">
                         <label class="form-label fw-semibold" for="qrPrefixInput">QR Code Prefix <span class="text-muted fw-normal">(Optional)</span></label>
                         <input type="text" name="qr_prefix" id="qrPrefixInput" class="form-control font-monospace text-uppercase" value="<?= e($defaultPrefix ?? '') ?>" placeholder="Leave blank to use Variant ID (e.g. V0001)">

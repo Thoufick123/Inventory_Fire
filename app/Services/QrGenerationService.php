@@ -64,7 +64,7 @@ class QrGenerationService {
         if ($done) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && (int)($_SESSION['_qr_schema_ensured'] ?? 0) >= 3) {
+        if (session_status() === PHP_SESSION_ACTIVE && (int)($_SESSION['_qr_schema_ensured'] ?? 0) >= 4) {
             $done = true;
             return;
         }
@@ -101,6 +101,12 @@ class QrGenerationService {
         Database::ensureColumn('stitching_batches', 'qr_batch_code', 'VARCHAR(50) DEFAULT NULL AFTER qr_generation_id');
         Database::ensureColumn('qr_generations', 'labels_printed_at', 'TIMESTAMP NULL DEFAULT NULL AFTER stock_added_by');
         Database::ensureColumn('qr_generations', 'labels_print_count', 'INT UNSIGNED NOT NULL DEFAULT 0 AFTER labels_printed_at');
+        Database::ensureColumn('qr_generations', 'purchased_date', 'DATE DEFAULT NULL AFTER selling_price');
+        Database::ensureColumn('qr_generations', 'expiry_date', 'DATE DEFAULT NULL AFTER purchased_date');
+        if (Database::fetchOne("SHOW TABLES LIKE 'third_party_mapping_items'")) {
+            Database::ensureColumn('third_party_mapping_items', 'purchased_date', 'DATE DEFAULT NULL AFTER qr_generation_id');
+            Database::ensureColumn('third_party_mapping_items', 'expiry_date', 'DATE DEFAULT NULL AFTER purchased_date');
+        }
         Database::ensureColumn('qc_batches', 'qr_generation_id', 'INT UNSIGNED DEFAULT NULL AFTER label_batch_id');
         Database::ensureColumn('qr_generation_items', 'variant_id', 'INT UNSIGNED DEFAULT NULL AFTER generation_id');
         Database::ensureColumn('qr_generation_items', 'size_name', 'VARCHAR(100) DEFAULT NULL AFTER variant_id');
@@ -131,9 +137,32 @@ class QrGenerationService {
         }
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_qr_schema_ensured'] = 3;
+            $_SESSION['_qr_schema_ensured'] = 4;
         }
         $done = true;
+    }
+
+    /**
+     * Validate & resolve optional purchased_date / expiry_date inputs without touching Variant IDs or QR codes.
+     * @return array{0: ?string, 1: ?string}
+     */
+    public static function resolveGenerationDates(?string $purchasedRaw, ?string $expiryRaw): array {
+        if (function_exists('validatePurchasedExpiryDates')) {
+            return validatePurchasedExpiryDates($purchasedRaw, $expiryRaw);
+        }
+        $norm = static function (?string $v): ?string {
+            $raw = trim((string)($v ?? ''));
+            if ($raw === '' || $raw === '0000-00-00') return null;
+            if (preg_match('/^(\d{4})-(\d{2})$/', $raw, $m)) $raw = $m[1] . '-' . $m[2] . '-01';
+            if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $raw, $m)) return null;
+            return checkdate((int)$m[2], (int)$m[3], (int)$m[1]) ? $raw : null;
+        };
+        $pur = $norm($purchasedRaw);
+        $exp = $norm($expiryRaw);
+        if ($pur !== null && $exp !== null && $exp < $pur) {
+            throw new InvalidArgumentException('Expiry Date cannot be earlier than Purchased Date.');
+        }
+        return [$pur, $exp];
     }
 
     /**
@@ -311,14 +340,20 @@ class QrGenerationService {
         $startSeq = (int)($lastSeqRow['max_seq'] ?? 0) + 1;
         $concernId = !empty($data['concern_id']) ? (int)$data['concern_id'] : (function_exists('currentConcernId') ? currentConcernId() : null);
 
+        [$purchasedDate, $expiryDate] = self::resolveGenerationDates(
+            $data['purchased_date'] ?? null,
+            $data['expiry_date'] ?? null
+        );
+
         Database::beginTransaction();
+
         try {
             Database::execute(
                 "INSERT INTO qr_generations 
                  (batch_code, generation_type, qr_source, concern_id, brand_name, category_id, subcategory_id, sub_subcategory_id,
                   category_name, subcategory_name, sub_subcategory_name, color_id, design_id, size_id,
-                  color_name, design_name, size_name, mrp, selling_price, quantity, qr_prefix, notes, created_by)
-                 VALUES (?, 'MANUAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                  color_name, design_name, size_name, mrp, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
+                 VALUES (?, 'MANUAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     $batchCode,
                     self::SOURCE_THIRD_PARTY,
@@ -338,6 +373,8 @@ class QrGenerationService {
                     $sizeName,
                     $mrp,
                     $sellingPrice,
+                    $purchasedDate,
+                    $expiryDate,
                     $quantity,
                     $qrPrefix,
                     trim($data['notes'] ?? ''),
@@ -505,13 +542,18 @@ class QrGenerationService {
         $concernId = !empty($data['concern_id']) ? (int)$data['concern_id'] : (function_exists('currentConcernId') ? currentConcernId() : null);
 
         Database::beginTransaction();
+        [$purchasedDate, $expiryDate] = self::resolveGenerationDates(
+            $data['purchased_date'] ?? ($variant['mfg_date'] ?? null),
+            $data['expiry_date'] ?? ($variant['expiry_date'] ?? null)
+        );
+
         try {
             Database::execute(
                 "INSERT INTO qr_generations 
                  (batch_code, generation_type, qr_source, concern_id, brand_name, category_id, subcategory_id, sub_subcategory_id,
                   category_name, subcategory_name, sub_subcategory_name, product_id, variant_id,
-                  color_id, design_id, size_id, color_name, design_name, size_name, mrp, selling_price, quantity, qr_prefix, notes, created_by)
-                 VALUES (?, 'CATALOG_VARIANT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                  color_id, design_id, size_id, color_name, design_name, size_name, mrp, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
+                 VALUES (?, 'CATALOG_VARIANT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     $batchCode,
                     self::SOURCE_THIRD_PARTY,
@@ -533,6 +575,8 @@ class QrGenerationService {
                     $sizeName !== '' ? $sizeName : null,
                     $mrp,
                     $sellingPrice,
+                    $purchasedDate,
+                    $expiryDate,
                     $quantity,
                     $qrPrefix,
                     trim($data['notes'] ?? ''),
@@ -540,6 +584,15 @@ class QrGenerationService {
                 ]
             );
             $generationId = (int)Database::lastInsertId();
+            if ($variantId > 0 && ($purchasedDate !== null || $expiryDate !== null)) {
+                Database::execute(
+                    "UPDATE product_variants
+                     SET mfg_date = COALESCE(mfg_date, ?),
+                         expiry_date = COALESCE(expiry_date, ?)
+                     WHERE id = ?",
+                    [$purchasedDate, $expiryDate, $variantId]
+                );
+            }
 
             $generatedCodes = [];
             $qrItemColumns = array_column(Database::fetchAll("SHOW COLUMNS FROM qr_generation_items"), 'Field');
@@ -842,14 +895,18 @@ class QrGenerationService {
             }
 
             $generationConcernId = !empty($item['concern_id']) ? (int)$item['concern_id'] : $activeCid;
+            [$purchasedDate, $expiryDate] = self::resolveGenerationDates(
+                $data['purchased_date'] ?? ($item['purchase_date'] ?? null),
+                $data['expiry_date'] ?? null
+            );
 
             Database::execute(
                 "INSERT INTO qr_generations
                     (batch_code, generation_type, qr_source, concern_id, source_purchase_id, source_purchase_item_id,
                      brand_name, category_id, subcategory_id, sub_subcategory_id,
                      category_name, subcategory_name, sub_subcategory_name,
-                     product_id, variant_id, color_name, design_name, size_name, mrp, selling_price, quantity, qr_prefix, notes, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     product_id, variant_id, color_name, design_name, size_name, mrp, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     $batchCode, $generationType, $source, $generationConcernId,
                     (int)$item['purchase_id'], $itemId,
@@ -857,11 +914,20 @@ class QrGenerationService {
                     $item['category_name'] ?? null, $item['subcategory_name'] ?? null, $item['sub_subcategory_name'] ?? null,
                     $productId ?: null, $variantId ?: null,
                     $item['color'] ?? null, $item['design_name'] ?? null, $item['size'] ?? null,
-                    $mrp, $sellingPrice, count($codes), $qrPrefix, $notes,
+                    $mrp, $sellingPrice, $purchasedDate, $expiryDate, count($codes), $qrPrefix, $notes,
                     (session_status() === PHP_SESSION_ACTIVE && class_exists('Auth') && Auth::check()) ? Auth::id() : null,
                 ]
             );
             $generationId = (int)Database::lastInsertId();
+            if ($variantId > 0 && ($purchasedDate !== null || $expiryDate !== null)) {
+                Database::execute(
+                    "UPDATE product_variants
+                     SET mfg_date = COALESCE(mfg_date, ?),
+                         expiry_date = COALESCE(expiry_date, ?)
+                     WHERE id = ?",
+                    [$purchasedDate, $expiryDate, $variantId]
+                );
+            }
 
             $inserted = 0;
             $qrItemColumns = array_column(Database::fetchAll("SHOW COLUMNS FROM qr_generation_items"), 'Field');
@@ -913,6 +979,15 @@ class QrGenerationService {
                 Database::execute(
                     "UPDATE product_variants SET qr_code = ? WHERE id = ? AND (qr_code IS NULL OR qr_code = '')",
                     [$codes[0]['code'], $variantId]
+                );
+            }
+            if ($variantId > 0 && ($purchasedDate !== null || $expiryDate !== null)) {
+                Database::execute(
+                    "UPDATE product_variants
+                     SET mfg_date = COALESCE(mfg_date, ?),
+                         expiry_date = COALESCE(expiry_date, ?)
+                     WHERE id = ?",
+                    [$purchasedDate, $expiryDate, $variantId]
                 );
             }
             Database::execute(
@@ -998,7 +1073,7 @@ class QrGenerationService {
         }
 
         $item = Database::fetchOne(
-            "SELECT mi.*, mb.invoice_number, mb.concern_id, mb.seller_id, mb.status AS bill_status, mb.purchase_id,
+            "SELECT mi.*, mb.invoice_number, mb.invoice_date, mb.concern_id, mb.seller_id, mb.status AS bill_status, mb.purchase_id,
                     s.name AS seller_name, s.company AS seller_company,
                     pv.variant_code, pv.mrp AS variant_mrp, pv.selling_price AS variant_selling_price,
                     c.name AS category_name, c.code AS category_code,
@@ -1136,6 +1211,11 @@ class QrGenerationService {
             $notes = "Generated from Mapping Bill {$item['invoice_number']} — {$item['item_name']}";
         }
 
+        [$purchasedDate, $expiryDate] = self::resolveGenerationDates(
+            $data['purchased_date'] ?? ($item['purchased_date'] ?? ($item['invoice_date'] ?? null)),
+            $data['expiry_date'] ?? ($item['expiry_date'] ?? null)
+        );
+
         Database::beginTransaction();
         try {
             Database::execute(
@@ -1144,8 +1224,8 @@ class QrGenerationService {
                      source_mapping_item_id, source_variant_id,
                      brand_name, category_id, subcategory_id, sub_subcategory_id,
                      category_name, subcategory_name, sub_subcategory_name,
-                     product_id, variant_id, color_name, design_name, size_name, mrp, selling_price, quantity, qr_prefix, notes, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     product_id, variant_id, color_name, design_name, size_name, mrp, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     $batchCode, $generationType, $source, $generationConcernId,
                     !empty($item['purchase_id']) ? (int)$item['purchase_id'] : null,
@@ -1155,11 +1235,20 @@ class QrGenerationService {
                     $item['category_name'] ?? null, $item['subcategory_name'] ?? null, $item['sub_subcategory_name'] ?? null,
                     $productId ?: null, $variantId ?: null,
                     $item['color'] ?? null, $item['item_name'] ?? null, $item['size'] ?? null,
-                    $mrp, $sellingPrice, count($codes), $qrPrefix, $notes,
+                    $mrp, $sellingPrice, $purchasedDate, $expiryDate, count($codes), $qrPrefix, $notes,
                     (session_status() === PHP_SESSION_ACTIVE && class_exists('Auth') && Auth::check()) ? Auth::id() : null,
                 ]
             );
             $generationId = (int)Database::lastInsertId();
+            if ($variantId > 0 && ($purchasedDate !== null || $expiryDate !== null)) {
+                Database::execute(
+                    "UPDATE product_variants
+                     SET mfg_date = COALESCE(mfg_date, ?),
+                         expiry_date = COALESCE(expiry_date, ?)
+                     WHERE id = ?",
+                    [$purchasedDate, $expiryDate, $variantId]
+                );
+            }
 
             $inserted = 0;
             $qrItemColumns = array_column(Database::fetchAll("SHOW COLUMNS FROM qr_generation_items"), 'Field');
@@ -1204,8 +1293,12 @@ class QrGenerationService {
 
             Database::execute("UPDATE qr_generations SET quantity = ? WHERE id = ?", [$inserted, $generationId]);
             Database::execute(
-                "UPDATE third_party_mapping_items SET qr_generation_id = ? WHERE id = ?",
-                [$generationId, $mappingItemId]
+                "UPDATE third_party_mapping_items
+                 SET qr_generation_id = ?,
+                     purchased_date = COALESCE(?, purchased_date),
+                     expiry_date = COALESCE(?, expiry_date)
+                 WHERE id = ?",
+                [$generationId, $purchasedDate, $expiryDate, $mappingItemId]
             );
 
             if (!empty($item['purchase_item_id'])) {
@@ -1219,6 +1312,15 @@ class QrGenerationService {
                 Database::execute(
                     "UPDATE product_variants SET qr_code = ? WHERE id = ? AND (qr_code IS NULL OR qr_code = '')",
                     [$codes[0]['code'], $variantId]
+                );
+            }
+            if ($variantId > 0 && ($purchasedDate !== null || $expiryDate !== null)) {
+                Database::execute(
+                    "UPDATE product_variants
+                     SET mfg_date = COALESCE(mfg_date, ?),
+                         expiry_date = COALESCE(expiry_date, ?)
+                     WHERE id = ?",
+                    [$purchasedDate, $expiryDate, $variantId]
                 );
             }
 
@@ -1536,12 +1638,16 @@ class QrGenerationService {
             }
 
             $batchVariantId = count($uniqueVariants) === 1 ? (int)array_key_first($uniqueVariants) : null;
+            [$purchasedDate, $expiryDate] = self::resolveGenerationDates(
+                $data['purchased_date'] ?? null,
+                $data['expiry_date'] ?? null
+            );
             Database::execute("
                 INSERT INTO qr_generations (
                     batch_code, generation_type, qr_source, stitching_batch_id, program_id,
                     product_id, variant_id, category_name, subcategory_name, sub_subcategory_name,
-                    brand_name, quantity, qr_prefix, notes, stock_added, created_by, concern_id
-                ) VALUES (?, 'CATALOG_VARIANT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+                    brand_name, purchased_date, expiry_date, quantity, qr_prefix, notes, stock_added, created_by, concern_id
+                ) VALUES (?, 'CATALOG_VARIANT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
             ", [
                 $batchCode,
                 self::SOURCE_PRODUCTION,
@@ -1553,6 +1659,8 @@ class QrGenerationService {
                 $stitchingBatch['subcategory_name'] ?? null,
                 $stitchingBatch['sub_subcategory_name'] ?? null,
                 $brandName,
+                $purchasedDate,
+                $expiryDate,
                 $totalQty,
                 $cleanPrefix,
                 $notes,
@@ -1560,6 +1668,19 @@ class QrGenerationService {
                 $cid
             ]);
             $generationId = (int)Database::lastInsertId();
+            if (!empty($uniqueVariants) && ($purchasedDate !== null || $expiryDate !== null)) {
+                foreach (array_keys($uniqueVariants) as $uVid) {
+                    if ((int)$uVid > 0) {
+                        Database::execute(
+                            "UPDATE product_variants
+                             SET mfg_date = COALESCE(mfg_date, ?),
+                                 expiry_date = COALESCE(expiry_date, ?)
+                             WHERE id = ?",
+                            [$purchasedDate, $expiryDate, (int)$uVid]
+                        );
+                    }
+                }
+            }
 
             $itemStmt = Database::getInstance()->prepare("
                 INSERT INTO qr_generation_items (
@@ -2166,7 +2287,7 @@ class QrGenerationService {
                     sb.batch_number as stitching_batch_number, sb.name as stitching_batch_name,
                     pp.program_number, pp.name as program_name,
                     qb.id as qc_batch_id_resolved, qb.batch_number as qc_batch_number, qb.status as qc_batch_status, qb.passed_qty as qc_passed_qty,
-                    purchase.purchase_date AS source_purchase_date
+                    COALESCE(qrg.purchased_date, purchase.purchase_date) AS source_purchase_date
              FROM qr_generations qrg
              LEFT JOIN production_purchases purchase ON purchase.id = qrg.source_purchase_id
              LEFT JOIN product_variants pv ON pv.id = qrg.variant_id

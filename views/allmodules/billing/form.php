@@ -1936,6 +1936,30 @@ document.addEventListener('DOMContentLoaded', () => {
             details.textContent = [item.sku, item.size_name ? `Size: ${item.size_name}` : '', item.color_name ? `Color: ${item.color_name}` : ''].filter(Boolean).join(' · ');
             productCell.append(details);
 
+            const availLots = Array.isArray(item.available_lots) ? item.available_lots : [];
+            const activeLot = availLots.find(l => l.qr_generation_id && String(l.qr_generation_id) === String(item.selected_qr_generation_id || ''))
+                || availLots[0]
+                || null;
+            const chosenLotId = item.selected_qr_generation_id || (activeLot?.qr_generation_id ?? '');
+            if (chosenLotId && !item.selected_qr_generation_id) {
+                item.selected_qr_generation_id = chosenLotId;
+            }
+            if (activeLot && activeLot.label && activeLot.label !== 'Standard Lot') {
+                const lotBadgeWrap = document.createElement('div');
+                lotBadgeWrap.className = 'mt-1';
+                const lotBadge = document.createElement('span');
+                lotBadge.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
+                lotBadge.style.fontSize = '0.72rem';
+                lotBadge.textContent = activeLot.label;
+                lotBadgeWrap.append(lotBadge);
+                productCell.append(lotBadgeWrap);
+            }
+            const hiddenLot = document.createElement('input');
+            hiddenLot.type = 'hidden';
+            hiddenLot.name = `items[${index}][selected_qr_generation_id]`;
+            hiddenLot.value = chosenLotId ? String(chosenLotId) : '';
+            productCell.append(hiddenLot);
+
             const hiddenQc = document.createElement('input');
             hiddenQc.type = 'hidden';
             hiddenQc.name = `items[${index}][qc_item_id]`;
@@ -2606,6 +2630,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const existing = cart.get(groupKey);
         if (existing) {
             existing.available_tags = [...pool];
+            if (Array.isArray(item.available_lots) && item.available_lots.length && (!Array.isArray(existing.available_lots) || !existing.available_lots.length)) {
+                existing.available_lots = item.available_lots;
+            }
+            if (!existing.selected_qr_generation_id && item.selected_qr_generation_id) {
+                existing.selected_qr_generation_id = item.selected_qr_generation_id;
+            }
             if (!Array.isArray(existing.tags)) existing.tags = [];
             existing.tags.push(chosenTag);
         } else {
@@ -2613,6 +2643,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 ...item,
                 is_coupon_product: isProductBuyExtraScan ? 1 : 0,
                 discount_percentage: resolveDiscountPercentage(item),
+                available_lots: Array.isArray(item.available_lots) ? item.available_lots : [],
+                selected_qr_generation_id: item.selected_qr_generation_id || (Array.isArray(item.available_lots) && item.available_lots[0]?.qr_generation_id ? item.available_lots[0].qr_generation_id : null),
                 available_tags: [...pool],
                 tags: [chosenTag]
             };

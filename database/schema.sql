@@ -759,6 +759,9 @@ CREATE TABLE IF NOT EXISTS `production_bill_items` (
   `bill_id` int(10) unsigned NOT NULL,
   `qc_item_id` int(10) unsigned NOT NULL,
   `variant_id` int(10) unsigned DEFAULT NULL,
+  `qr_generation_id` int(10) unsigned DEFAULT NULL,
+  `purchased_date` date DEFAULT NULL,
+  `expiry_date` date DEFAULT NULL,
   `product_name` varchar(255) NOT NULL,
   `sku` varchar(100) DEFAULT NULL,
   `hsn_code` varchar(20) DEFAULT NULL,
@@ -1902,6 +1905,8 @@ CREATE TABLE IF NOT EXISTS `qr_generations` (
   `size_name` varchar(100) DEFAULT NULL,
   `mrp` decimal(10,2) DEFAULT 0.00,
   `selling_price` decimal(10,2) DEFAULT 0.00,
+  `purchased_date` date DEFAULT NULL,
+  `expiry_date` date DEFAULT NULL,
   `quantity` int(11) NOT NULL DEFAULT 1,
   `qr_prefix` varchar(100) DEFAULT NULL,
   `notes` text DEFAULT NULL,
@@ -2462,6 +2467,9 @@ CREATE TABLE IF NOT EXISTS `stock_transactions` (
   `balance_after` decimal(10,2) NOT NULL DEFAULT 0.00,
   `reference_type` varchar(50) DEFAULT NULL,
   `reference_id` int(10) unsigned DEFAULT NULL,
+  `qr_generation_id` int(10) unsigned DEFAULT NULL,
+  `purchased_date` date DEFAULT NULL,
+  `expiry_date` date DEFAULT NULL,
   `notes` text DEFAULT NULL,
   `user_id` int(10) unsigned DEFAULT NULL,
   `created_at` datetime DEFAULT current_timestamp(),
@@ -2621,6 +2629,8 @@ CREATE TABLE IF NOT EXISTS `third_party_mapping_items` (
   `sub_subcategory_id` int(10) unsigned DEFAULT NULL,
   `is_complementary` tinyint(1) NOT NULL DEFAULT 0,
   `qr_generation_id` int(10) unsigned DEFAULT NULL,
+  `purchased_date` date DEFAULT NULL,
+  `expiry_date` date DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `idx_tpmi_bill` (`mapping_bill_id`),
@@ -2658,6 +2668,8 @@ CREATE TABLE IF NOT EXISTS `third_party_product_variants` (
   `hsn_code` varchar(20) DEFAULT NULL,
   `qr_generation_id` int(10) unsigned DEFAULT NULL,
   `qr_batch_code` varchar(100) DEFAULT NULL,
+  `purchased_date` date DEFAULT NULL,
+  `expiry_date` date DEFAULT NULL,
   `is_complementary` tinyint(1) DEFAULT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` datetime DEFAULT current_timestamp(),
@@ -3446,6 +3458,57 @@ CREATE TABLE IF NOT EXISTS `cutting_outward_items` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_cutting_outward_batch` (`cutting_batch_id`),
   KEY `idx_cutting_outward_items_parent` (`cutting_outward_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `stock_lot_balances`
+--
+
+CREATE TABLE IF NOT EXISTS `stock_lot_balances` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `variant_id` int(10) unsigned NOT NULL,
+  `qr_generation_id` int(10) unsigned DEFAULT NULL,
+  `location_type` enum('WAREHOUSE','SHOP','PRODUCTION_UNIT','CHANNEL','OFFICE') NOT NULL,
+  `location_id` int(10) unsigned NOT NULL,
+  `stock_state` enum('AVAILABLE','RESERVED','DAMAGED','RETURNED') NOT NULL DEFAULT 'AVAILABLE',
+  `purchased_date` date DEFAULT NULL,
+  `expiry_date` date DEFAULT NULL,
+  `lot_key` varchar(64) NOT NULL,
+  `quantity` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `concern_id` int(11) DEFAULT NULL,
+  `created_at` datetime DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_stock_lot_balance` (`variant_id`,`location_type`,`location_id`,`stock_state`,`lot_key`),
+  KEY `idx_slb_fefo` (`variant_id`,`location_type`,`location_id`,`stock_state`,`expiry_date`,`purchased_date`,`id`),
+  KEY `idx_slb_qr_gen` (`qr_generation_id`),
+  CONSTRAINT `stock_lot_balances_ibfk_1` FOREIGN KEY (`variant_id`) REFERENCES `product_variants` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `production_bill_item_lots`
+--
+
+CREATE TABLE IF NOT EXISTS `production_bill_item_lots` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `bill_id` int(10) unsigned NOT NULL,
+  `bill_item_id` int(10) unsigned NOT NULL,
+  `variant_id` int(10) unsigned NOT NULL,
+  `qr_generation_id` int(10) unsigned DEFAULT NULL,
+  `location_type` enum('WAREHOUSE','SHOP','PRODUCTION_UNIT','CHANNEL','OFFICE') NOT NULL DEFAULT 'PRODUCTION_UNIT',
+  `location_id` int(10) unsigned NOT NULL DEFAULT 0,
+  `stock_state` enum('AVAILABLE','RESERVED','DAMAGED','RETURNED') NOT NULL DEFAULT 'AVAILABLE',
+  `purchased_date` date DEFAULT NULL,
+  `expiry_date` date DEFAULT NULL,
+  `lot_key` varchar(64) NOT NULL,
+  `quantity` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `created_at` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_pbil_bill` (`bill_id`),
+  KEY `idx_pbil_bill_item` (`bill_item_id`),
+  KEY `idx_pbil_variant` (`variant_id`),
+  CONSTRAINT `production_bill_item_lots_ibfk_1` FOREIGN KEY (`bill_id`) REFERENCES `production_bills` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `production_bill_item_lots_ibfk_2` FOREIGN KEY (`bill_item_id`) REFERENCES `production_bill_items` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

@@ -12,7 +12,7 @@ class AllmodulesBillingController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v7_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v8_lot_checked'])) {
             $checked = true;
             return;
         }
@@ -84,8 +84,15 @@ class AllmodulesBillingController
                 Database::execute("ALTER TABLE production_bill_item_tags DROP INDEX uniq_production_bill_tag, ADD UNIQUE KEY uniq_production_bill_tag (concern_id, tag_code)");
             }
 
+            Database::ensureColumn('production_bill_items', 'qr_generation_id', 'INT UNSIGNED DEFAULT NULL AFTER variant_id');
+            Database::ensureColumn('production_bill_items', 'purchased_date', 'DATE DEFAULT NULL AFTER qr_generation_id');
+            Database::ensureColumn('production_bill_items', 'expiry_date', 'DATE DEFAULT NULL AFTER purchased_date');
+            if (class_exists('StockService') && method_exists('StockService', 'ensureLotSchema')) {
+                StockService::ensureLotSchema();
+            }
+
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_billing_schema_v7_checked'] = true;
+                $_SESSION['_allmodules_billing_schema_v8_lot_checked'] = true;
             }
         } catch (\Throwable $e) {}
     }
@@ -746,7 +753,8 @@ class AllmodulesBillingController
             }
         }
         // Helper to cross-check scanned QR price against active catalog prices and price revision logs
-        $checkPriceForItems = static function(array &$itemList, string $scannedQuery) {
+        $attachLotsFn = fn(array &$itemList) => $this->attachLotsToInventoryItems($itemList);
+        $checkPriceForItems = static function(array &$itemList, string $scannedQuery) use ($attachLotsFn) {
             Database::ensureColumn('product_price_logs', 'dont_affect_old_qr', 'TINYINT(1) DEFAULT 0');
 
             foreach ($itemList as &$it) {
@@ -829,6 +837,7 @@ class AllmodulesBillingController
                 }
             }
             unset($it);
+            $attachLotsFn($itemList);
         };
 
         if ($exactAvailableItems) {
@@ -1281,6 +1290,7 @@ class AllmodulesBillingController
             }
         }
 
+        $this->attachLotsToInventoryItems($matches);
         Response::jsonSuccess('Inventory items loaded.', ['items' => $matches]);
     }
 
@@ -1412,23 +1422,8 @@ class AllmodulesBillingController
         }
         try {
             $billRow = $this->findBill($billId);
-            $oldItems = Database::fetchAll("SELECT variant_id, quantity FROM production_bill_items WHERE bill_id = ?", [$billId]);
             $pUnitId = (int)($billRow['production_unit_id'] ?? 0);
-            foreach ($oldItems as $oi) {
-                $vId = (int)($oi['variant_id'] ?? 0);
-                $qty = (float)($oi['quantity'] ?? 0);
-                if ($vId > 0 && $qty > 0 && class_exists('StockService')) {
-                    $whBal = Database::fetchOne(
-                        "SELECT location_type, location_id FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE' ORDER BY (location_type = 'WAREHOUSE') DESC, id ASC LIMIT 1",
-                        [$vId]
-                    );
-                    $locType = $whBal['location_type'] ?? 'PRODUCTION_UNIT';
-                    $locId = (int)($whBal['location_id'] ?? ($pUnitId ?: 1));
-                    try {
-                        StockService::increase($vId, $locType, $locId, 'AVAILABLE', $qty, 'PRODUCTION_BILL_DELETE_RESTORE', 'production_bills', $billId, (int)(Auth::id() ?? 0) ?: null, "Restored stock on delete of Bill #{$billId}");
-                    } catch (Throwable $se) {}
-                }
-            }
+            $this->restoreBillStock($billId, $pUnitId, 'PRODUCTION_BILL_DELETE_RESTORE', "Restored stock on delete of Bill #{$billId}");
             if (!empty($billRow['applied_coupon_id'])) {
                 Database::execute(
                     "UPDATE pos_coupons
@@ -1808,9 +1803,115 @@ class AllmodulesBillingController
                 $baseVariant = preg_replace('/-\d+$/', '', $rawSku) ?? $rawSku;
             }
             $item['display_variant_id'] = $baseVariant;
+            $item['selected_qr_generation_id'] = !empty($item['qr_generation_id']) ? (int)$item['qr_generation_id'] : null;
         }
         unset($item);
+        $this->attachLotsToInventoryItems($items);
         return $items;
+    }
+
+    /**
+     * Attach FEFO/FIFO sorted stock lots for variant-based items returned to POS Billing.
+     */
+    private function attachLotsToInventoryItems(array &$items): void
+    {
+        if (!class_exists('StockService') || !method_exists('StockService', 'getAvailableLotsForVariant')) {
+            return;
+        }
+        $cid = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : null;
+        $lotCache = [];
+        foreach ($items as &$it) {
+            $vId = (int)($it['variant_id'] ?? 0);
+            if ($vId <= 0) {
+                $it['available_lots'] = [];
+                continue;
+            }
+            if (!array_key_exists($vId, $lotCache)) {
+                try {
+                    $lotCache[$vId] = StockService::getAvailableLotsForVariant($vId, ($cid && $cid > 0) ? $cid : null);
+                } catch (\Throwable $e) {
+                    $lotCache[$vId] = [];
+                }
+            }
+            $it['available_lots'] = $lotCache[$vId];
+            if (empty($it['selected_qr_generation_id']) && !empty($it['available_lots'][0]['qr_generation_id'])) {
+                $it['selected_qr_generation_id'] = (int)$it['available_lots'][0]['qr_generation_id'];
+            }
+        }
+        unset($it);
+    }
+
+    /**
+     * Restore exact deducted lot slices (or fallback legacy aggregate stock) on POS bill edit/delete.
+     */
+    private function restoreBillStock(int $billId, int $productionUnitId, string $transactionType, string $notes): void
+    {
+        if (!class_exists('StockService')) {
+            return;
+        }
+        StockService::ensureLotSchema();
+        $userId = (int)(Auth::id() ?? 0) ?: null;
+        $trackedLots = [];
+        try {
+            $trackedLots = Database::fetchAll(
+                "SELECT * FROM production_bill_item_lots WHERE bill_id = ? ORDER BY id ASC",
+                [$billId]
+            );
+        } catch (\Throwable $e) {
+            $trackedLots = [];
+        }
+
+        $restoredBillItemIds = [];
+        foreach ($trackedLots as $lot) {
+            $vId = (int)($lot['variant_id'] ?? 0);
+            $qty = (float)($lot['quantity'] ?? 0);
+            $locType = (string)($lot['location_type'] ?: 'PRODUCTION_UNIT');
+            $locId = (int)($lot['location_id'] ?: ($productionUnitId ?: 1));
+            $restoredBillItemIds[(int)$lot['bill_item_id']] = true;
+            if ($vId <= 0 || $qty <= 0) {
+                continue;
+            }
+            try {
+                StockService::increase(
+                    $vId,
+                    $locType,
+                    $locId,
+                    'AVAILABLE',
+                    $qty,
+                    $transactionType,
+                    'production_bills',
+                    $billId,
+                    $userId,
+                    $notes,
+                    [
+                        'qr_generation_id' => !empty($lot['qr_generation_id']) ? (int)$lot['qr_generation_id'] : null,
+                        'purchased_date'   => $lot['purchased_date'] ?? null,
+                        'expiry_date'      => $lot['expiry_date'] ?? null,
+                        'legacy'           => (($lot['lot_key'] ?? '') === 'LEGACY'),
+                    ]
+                );
+            } catch (Throwable $se) {}
+        }
+
+        $oldItems = Database::fetchAll("SELECT id, variant_id, quantity FROM production_bill_items WHERE bill_id = ?", [$billId]);
+        foreach ($oldItems as $oi) {
+            if (isset($restoredBillItemIds[(int)$oi['id']])) {
+                continue;
+            }
+            $vId = (int)($oi['variant_id'] ?? 0);
+            $qty = (float)($oi['quantity'] ?? 0);
+            if ($vId > 0 && $qty > 0) {
+                $whBal = Database::fetchOne(
+                    "SELECT location_type, location_id FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE' ORDER BY (location_type = 'WAREHOUSE') DESC, id ASC LIMIT 1",
+                    [$vId]
+                );
+                $locType = $whBal['location_type'] ?? 'PRODUCTION_UNIT';
+                $locId = (int)($whBal['location_id'] ?? ($productionUnitId ?: 1));
+                try {
+                    StockService::increase($vId, $locType, $locId, 'AVAILABLE', $qty, $transactionType, 'production_bills', $billId, $userId, $notes);
+                } catch (Throwable $se) {}
+            }
+        }
     }
 
     /**
@@ -2692,6 +2793,7 @@ class AllmodulesBillingController
                 'stock' => $stock,
                 'tags' => $tags,
                 'quantity' => $lineQty,
+                'selected_qr_generation_id' => !empty($submitted['selected_qr_generation_id']) ? (int)$submitted['selected_qr_generation_id'] : null,
                 'unit_price' => round((float)$unitPrice, 2),
                 'is_complementary' => $isComplementary ? 1 : 0,
                 'is_coupon_product' => !empty($submitted['is_coupon_product']) ? 1 : 0,
@@ -3058,23 +3160,11 @@ class AllmodulesBillingController
                      WHERE id = ?",
                     array_merge([$destinationConcernId], $header, [$billId])
                 );
-                // Restore stock for previous items before replacing them on edit
-                $prevItems = Database::fetchAll("SELECT variant_id, quantity FROM production_bill_items WHERE bill_id = ?", [$billId]);
-                foreach ($prevItems as $pi) {
-                    $pvId = (int)($pi['variant_id'] ?? 0);
-                    $pQty = (float)($pi['quantity'] ?? 0);
-                    if ($pvId > 0 && $pQty > 0 && class_exists('StockService')) {
-                        $whBal = Database::fetchOne(
-                            "SELECT location_type, location_id FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE' ORDER BY (location_type = 'WAREHOUSE') DESC, id ASC LIMIT 1",
-                            [$pvId]
-                        );
-                        $locType = $whBal['location_type'] ?? 'PRODUCTION_UNIT';
-                        $locId = (int)($whBal['location_id'] ?? ($productionUnitId ?: 1));
-                        try {
-                            StockService::increase($pvId, $locType, $locId, 'AVAILABLE', $pQty, 'PRODUCTION_BILL_EDIT_RESTORE', 'production_bills', $billId, (int)(Auth::id() ?? 0) ?: null, "Restored stock on edit of Bill #{$billId}");
-                        } catch (Throwable $se) {}
-                    }
-                }
+                // Restore exact lot balances for previous items before replacing them on edit
+                $this->restoreBillStock($billId, $productionUnitId, 'PRODUCTION_BILL_EDIT_RESTORE', "Restored stock on edit of Bill #{$billId}");
+                try {
+                    Database::execute("DELETE FROM production_bill_item_lots WHERE bill_id = ?", [$billId]);
+                } catch (\Throwable $e) {}
                 Database::execute("DELETE FROM production_bill_items WHERE bill_id = ?", [$billId]);
                 Database::execute("DELETE FROM production_bill_item_tags WHERE bill_id = ?", [$billId]);
             }
@@ -3113,27 +3203,83 @@ class AllmodulesBillingController
                     );
                 }
 
-                // Inventory integration: Deduct stock from stock_balances immediately for all POS bills (Customer, B2B Company, Direct)
+                // Inventory integration: Deduct FEFO -> FIFO lots (or preferred lot) and save lot trace for returns/edits
                 $vId = (int)($stock['variant_id'] ?? 0);
                 if ($vId > 0) {
                     try {
                         $remainingToDeduct = (float)$item['quantity'];
-                        if ($productionUnitId > 0) {
+                        $preferredQrGenId = !empty($item['selected_qr_generation_id']) ? (int)$item['selected_qr_generation_id'] : null;
+                        $billUid = (int)(Auth::id() ?? 0) ?: null;
+                        $primaryLotResult = null;
+                        $capturePrimary = static function (array $res) use (&$primaryLotResult): void {
+                            if ($primaryLotResult === null && !empty($res['primary_qr_generation_id'])) {
+                                $primaryLotResult = $res;
+                            } elseif ($primaryLotResult === null && (!empty($res['primary_purchased_date']) || !empty($res['primary_expiry_date']))) {
+                                $primaryLotResult = $res;
+                            }
+                        };
+
+                        if ($preferredQrGenId !== null && $preferredQrGenId > 0 && $remainingToDeduct > 0) {
+                            StockService::ensureLotSchema();
+                            [$prefCidSql, $prefCidParams] = $this->buildStockBalanceConcernFilter('sb');
+                            $prefRows = Database::fetchAll(
+                                "SELECT slb.location_type, slb.location_id,
+                                        LEAST(slb.quantity, sb.quantity) AS deductable_qty
+                                 FROM stock_lot_balances slb
+                                 JOIN stock_balances sb
+                                   ON sb.variant_id = slb.variant_id
+                                  AND sb.location_type = slb.location_type
+                                  AND sb.location_id = slb.location_id
+                                  AND sb.stock_state = slb.stock_state
+                                 WHERE slb.variant_id = ?
+                                   AND slb.qr_generation_id = ?
+                                   AND slb.stock_state = 'AVAILABLE'
+                                   AND slb.quantity > 0
+                                   AND sb.quantity > 0{$prefCidSql}
+                                 ORDER BY (slb.location_type = 'PRODUCTION_UNIT' AND slb.location_id = ?) DESC,
+                                          (slb.location_type = 'PRODUCTION_UNIT') DESC,
+                                          slb.id ASC",
+                                array_merge([$vId, $preferredQrGenId], $prefCidParams, [$productionUnitId])
+                            );
+                            foreach ($prefRows as $pr) {
+                                if ($remainingToDeduct <= 0) break;
+                                $take = min((float)($pr['deductable_qty'] ?? 0), $remainingToDeduct);
+                                if ($take > 0) {
+                                    $resLot = StockService::decreaseForBillItem(
+                                        $vId,
+                                        (string)$pr['location_type'],
+                                        (int)$pr['location_id'],
+                                        $take,
+                                        'PRODUCTION_SALE',
+                                        $billId,
+                                        $billItemId,
+                                        $preferredQrGenId,
+                                        $billUid,
+                                        "Billed in Production Bill #{$billId}"
+                                    );
+                                    $capturePrimary($resLot);
+                                    $remainingToDeduct -= $take;
+                                }
+                            }
+                        }
+
+                        if ($productionUnitId > 0 && $remainingToDeduct > 0) {
                             $puBal = StockService::getBalance($vId, 'PRODUCTION_UNIT', $productionUnitId, 'AVAILABLE');
                             if ($puBal > 0) {
                                 $deductPu = min($puBal, $remainingToDeduct);
-                                StockService::decrease(
+                                $resLot = StockService::decreaseForBillItem(
                                     $vId,
                                     'PRODUCTION_UNIT',
                                     $productionUnitId,
-                                    'AVAILABLE',
                                     $deductPu,
                                     'PRODUCTION_SALE',
-                                    'production_bills',
                                     $billId,
-                                    (int)(Auth::id() ?? 0) ?: null,
+                                    $billItemId,
+                                    $preferredQrGenId,
+                                    $billUid,
                                     "Billed in Production Bill #{$billId}"
                                 );
+                                $capturePrimary($resLot);
                                 $remainingToDeduct -= $deductPu;
                             }
                         }
@@ -3151,18 +3297,19 @@ class AllmodulesBillingController
                                 $obQty = (float)$ob['quantity'];
                                 $take = min($obQty, $remainingToDeduct);
                                 if ($take > 0) {
-                                    StockService::decrease(
+                                    $resLot = StockService::decreaseForBillItem(
                                         $vId,
                                         (string)$ob['location_type'],
                                         (int)$ob['location_id'],
-                                        'AVAILABLE',
                                         $take,
                                         'PRODUCTION_SALE',
-                                        'production_bills',
                                         $billId,
-                                        (int)(Auth::id() ?? 0) ?: null,
+                                        $billItemId,
+                                        $preferredQrGenId,
+                                        $billUid,
                                         "Billed in Production Bill #{$billId}"
                                     );
+                                    $capturePrimary($resLot);
                                     $remainingToDeduct -= $take;
                                 }
                             }
@@ -3177,20 +3324,34 @@ class AllmodulesBillingController
                                 'QC_INSPECTION_PASSED',
                                 'qc_items',
                                 (int)$stock['qc_item_id'],
-                                (int)(Auth::id() ?? 0) ?: null,
+                                $billUid,
                                 "Pre-bill sync for manufactured stock (Bill #{$billId})"
                             );
-                            StockService::decrease(
+                            $resLot = StockService::decreaseForBillItem(
                                 $vId,
                                 'PRODUCTION_UNIT',
                                 $productionUnitId,
-                                'AVAILABLE',
                                 $remainingToDeduct,
                                 'PRODUCTION_SALE',
-                                'production_bills',
                                 $billId,
-                                (int)(Auth::id() ?? 0) ?: null,
+                                $billItemId,
+                                $preferredQrGenId,
+                                $billUid,
                                 "Billed in Production Bill #{$billId}"
+                            );
+                            $capturePrimary($resLot);
+                        }
+                        if ($primaryLotResult !== null) {
+                            Database::execute(
+                                "UPDATE production_bill_items
+                                 SET qr_generation_id = ?, purchased_date = ?, expiry_date = ?
+                                 WHERE id = ?",
+                                [
+                                    $primaryLotResult['primary_qr_generation_id'],
+                                    $primaryLotResult['primary_purchased_date'],
+                                    $primaryLotResult['primary_expiry_date'],
+                                    $billItemId,
+                                ]
                             );
                         }
                     } catch (Throwable $se) {

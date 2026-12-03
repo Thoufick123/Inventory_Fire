@@ -316,18 +316,25 @@ $umeSavedColumnPrefs = ($umeAllowed && $umeUserId > 0 && class_exists('User'))
             .trim();
     }
 
-    function parseRowDateIso(cells) {
+    function parseRowDateIso(cells, explicitDate = '') {
         const months = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-        for (const txt of cells) {
-            let m = txt.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+        const candidates = explicitDate ? [explicitDate, ...cells] : cells;
+        for (const raw of candidates) {
+            const txt = String(raw || '');
+            let m = txt.match(/\b(\d{4})[-\/](\d{2})[-\/](\d{2})\b/);
             if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-            m = txt.match(/\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{4})\b/i);
+            m = txt.match(/\b(\d{1,2})[\s-]+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s,-]+(\d{4})\b/i);
             if (m) {
                 const mo = months[m[2].slice(0, 3).toLowerCase()];
                 if (mo) return `${m[3]}-${String(mo).padStart(2, '0')}-${String(parseInt(m[1], 10)).padStart(2, '0')}`;
             }
-            m = txt.match(/\b(\d{2})[\/-](\d{2})[\/-](\d{4})\b/);
-            if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+            m = txt.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2}),?\s+(\d{4})\b/i);
+            if (m) {
+                const mo = months[m[1].slice(0, 3).toLowerCase()];
+                if (mo) return `${m[3]}-${String(mo).padStart(2, '0')}-${String(parseInt(m[2], 10)).padStart(2, '0')}`;
+            }
+            m = txt.match(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})\b/);
+            if (m) return `${m[3]}-${String(parseInt(m[2], 10)).padStart(2, '0')}-${String(parseInt(m[1], 10)).padStart(2, '0')}`;
         }
         return '';
     }
@@ -363,11 +370,12 @@ $umeSavedColumnPrefs = ($umeAllowed && $umeUserId > 0 && class_exists('User'))
 
         const parsedRows = bodyRows.map(tr => {
             const cells = Array.from(tr.children);
-            const values = exportCols.map(c => extractCleanCellText(cells[c.idx]));
+            const allCellTexts = cells.map(c => extractCleanCellText(c));
+            const values = exportCols.map(c => allCellTexts[c.idx] ?? '');
             return {
                 values,
                 searchBlob: (values.join(' ') + ' ' + (tr.getAttribute('data-search') || '')).toLowerCase(),
-                dateIso: parseRowDateIso(values)
+                dateIso: parseRowDateIso(allCellTexts, tr.getAttribute('data-date') || '')
             };
         });
 
@@ -550,8 +558,11 @@ $umeSavedColumnPrefs = ($umeAllowed && $umeUserId > 0 && class_exists('User'))
 
         const scope = document.getElementById('umeScopeSelect')?.value || 'filtered';
         const keyword = String(document.getElementById('umeKeywordInput')?.value || '').toLowerCase().trim();
-        const dateFrom = String(document.getElementById('umeDateFrom')?.value || '').trim();
-        const dateTo = String(document.getElementById('umeDateTo')?.value || '').trim();
+        let dateFrom = String(document.getElementById('umeDateFrom')?.value || '').trim();
+        let dateTo = String(document.getElementById('umeDateTo')?.value || '').trim();
+        if (dateFrom && dateTo && dateFrom > dateTo) {
+            [dateFrom, dateTo] = [dateTo, dateFrom];
+        }
 
         const extracted = extractTableColumnsAndRows(entry.table, scope);
         let selectedColIdx = Array.from(document.querySelectorAll('.ume-col-cb:checked')).map(cb => parseInt(cb.value, 10));

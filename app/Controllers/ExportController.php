@@ -104,22 +104,8 @@ class ExportController {
      * Process export download (CSV or Printable Summary)
      */
     public function download(): void {
-        $periodType = trim((string)($_REQUEST['period_type'] ?? 'MONTH'));
-        $format     = strtoupper(trim((string)($_REQUEST['format'] ?? 'CSV')));
-
-        if ($periodType === 'MONTH') {
-            $month = (int)($_REQUEST['selected_month'] ?? date('n'));
-            $year  = (int)($_REQUEST['selected_year'] ?? date('Y'));
-            $month = max(1, min(12, $month));
-            $year  = max(2020, min(2035, $year));
-            $startDate   = sprintf('%04d-%02d-01', $year, $month);
-            $endDate     = date('Y-m-t', strtotime($startDate));
-            $periodLabel = date('F Y', strtotime($startDate));
-        } else {
-            $startDate   = trim((string)($_REQUEST['date_from'] ?? date('Y-m-01')));
-            $endDate     = trim((string)($_REQUEST['date_to'] ?? date('Y-m-d')));
-            $periodLabel = date('d M Y', strtotime($startDate)) . ' to ' . date('d M Y', strtotime($endDate));
-        }
+        $format = strtoupper(trim((string)($_REQUEST['format'] ?? 'CSV')));
+        [$startDate, $endDate, $periodLabel] = $this->resolveDatePeriod($_REQUEST);
 
         $allModules = [
             'purchases', 'rolls', 'raw_materials', 'third_party_products', 'qr_generations', 'suppliers', 'goods_inward',
@@ -221,6 +207,9 @@ class ExportController {
             return;
         }
 
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
         ExportService::streamCsv($periodLabel, $startDate, $endDate, $data, $activeFacility, $selectedConcerns, $selectedStaff);
     }
 
@@ -448,16 +437,7 @@ class ExportController {
      * AJAX endpoint: Return live per-module record counts for selected concern(s) and date range
      */
     public function ajaxConcernSummary(): void {
-        $periodType = trim((string)($_GET['period_type'] ?? 'MONTH'));
-        if ($periodType === 'MONTH') {
-            $month = max(1, min(12, (int)($_GET['selected_month'] ?? date('n'))));
-            $year  = max(2020, min(2035, (int)($_GET['selected_year'] ?? date('Y'))));
-            $startDate = sprintf('%04d-%02d-01', $year, $month);
-            $endDate   = date('Y-m-t', strtotime($startDate));
-        } else {
-            $startDate = trim((string)($_GET['date_from'] ?? date('Y-m-01')));
-            $endDate   = trim((string)($_GET['date_to'] ?? date('Y-m-d')));
-        }
+        [$startDate, $endDate] = $this->resolveDatePeriod($_GET);
 
         $requestedConcernIds = $_GET['concern_ids'] ?? [];
         if (!is_array($requestedConcernIds)) {
@@ -483,6 +463,49 @@ class ExportController {
             'end_date'   => $endDate,
             'counts'     => $counts,
         ]);
+    }
+
+    /**
+     * Resolve and normalize export start date, end date, and human-readable period label.
+     *
+     * @return array{0: string, 1: string, 2: string}
+     */
+    private function resolveDatePeriod(array $source): array {
+        $periodType = strtoupper(trim((string)($source['period_type'] ?? 'MONTH')));
+        if ($periodType === 'MONTH') {
+            $month = max(1, min(12, (int)($source['selected_month'] ?? date('n'))));
+            $year  = max(2020, min(2035, (int)($source['selected_year'] ?? date('Y'))));
+            $startDate   = sprintf('%04d-%02d-01', $year, $month);
+            $endDate     = date('Y-m-t', strtotime($startDate));
+            $periodLabel = date('F Y', strtotime($startDate));
+            return [$startDate, $endDate, $periodLabel];
+        }
+
+        $startDate = $this->normalizeExportDate((string)($source['date_from'] ?? ''), date('Y-m-01'));
+        $endDate   = $this->normalizeExportDate((string)($source['date_to'] ?? ''), date('Y-m-d'));
+        if ($startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+        $periodLabel = date('d M Y', strtotime($startDate)) . ' to ' . date('d M Y', strtotime($endDate));
+        return [$startDate, $endDate, $periodLabel];
+    }
+
+    /**
+     * Parse common user/browser date strings into YYYY-MM-DD with fallback.
+     */
+    private function normalizeExportDate(string $raw, string $fallback): string {
+        $val = trim($raw);
+        if ($val === '') {
+            return $fallback;
+        }
+        foreach (['Y-m-d', 'd-m-Y', 'Y/m/d', 'd/m/Y'] as $fmt) {
+            $dt = \DateTime::createFromFormat('!' . $fmt, $val);
+            if ($dt instanceof \DateTime && $dt->format($fmt) === $val) {
+                return $dt->format('Y-m-d');
+            }
+        }
+        $ts = strtotime($val);
+        return $ts !== false ? date('Y-m-d', $ts) : $fallback;
     }
 
     private function getScopedConcernsForExport(): array {

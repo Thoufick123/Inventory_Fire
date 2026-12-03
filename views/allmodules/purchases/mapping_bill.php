@@ -659,6 +659,8 @@ tr.table-danger, tr.table-danger > td {
                 <input class="form-control form-control-sm text-end var-gst" name="variants[<?= $index ?>][gst_rate]" type="text" inputmode="decimal" value="<?= number_format($vGst, 2, '.', '') ?>" required placeholder="GST %" style="min-width: 75px;" autocomplete="off">
             </td>
             <td style="width: 115px; min-width: 110px;">
+                <input type="hidden" class="var-purchased-date" name="variants[<?= $index ?>][purchased_date]" value="">
+                <input type="hidden" class="var-expiry-date" name="variants[<?= $index ?>][expiry_date]" value="">
                 <input class="form-control form-control-sm font-monospace var-hsn" name="variants[<?= $index ?>][hsn_code]" value="<?= e($vHsn) ?>" maxlength="20" required placeholder="HSN" style="min-width: 95px;">
             </td>
             <td class="text-center" style="width: 50px; min-width: 50px;">
@@ -743,7 +745,7 @@ tr.table-danger, tr.table-danger > td {
                             <label class="form-label small fw-semibold mb-1">GST %</label>
                             <input type="text" inputmode="decimal" class="form-control form-control-sm" id="billGenGst" value="<?= number_format((float)($gstRate ?? 5), 2, '.', '') ?>">
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label small fw-semibold mb-1">GST Mode</label>
                             <?php $initGstMode = strtoupper((string)($activeItem['tax_treatment'] ?? 'EXCLUDED')) === 'INCLUDED' ? 'INCLUDED' : 'EXCLUDED'; ?>
                             <div class="btn-group btn-group-sm w-100" role="group">
@@ -753,7 +755,15 @@ tr.table-danger, tr.table-danger > td {
                                 <label class="btn btn-outline-primary fw-semibold" for="billGstExc">GST Excluded</label>
                             </div>
                         </div>
-                        <div class="col-md-3 text-end">
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Purchased Date</label>
+                            <input type="date" class="form-control form-control-sm" id="billGenPurchasedDate" value="<?= e(!empty($purchase['purchase_date']) ? date('Y-m-d', strtotime((string)$purchase['purchase_date'])) : date('Y-m-d')) ?>">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Expiry Date <span class="text-muted fw-normal">(Opt.)</span></label>
+                            <input type="date" class="form-control form-control-sm" id="billGenExpiryDate" value="">
+                        </div>
+                        <div class="col-md-2 text-end">
                             <button type="button" class="btn btn-primary btn-sm w-100 fw-semibold" id="btnGenerateSaveBillVariants">
                                 <i class="bi bi-lightning-charge me-1"></i>Generate &amp; Save
                             </button>
@@ -1241,6 +1251,11 @@ tr.table-danger, tr.table-danger > td {
 
                 <h6 class="fw-bold mb-3"><i class="bi bi-upc-scan me-1 text-primary"></i>Generated Labels (<?= count($batchQrItems) ?>)</h6>
                 <div class="row g-3">
+                    <?php
+                        $billDateCaption = function_exists('formatQrStickerDateLine')
+                            ? formatQrStickerDateLine($itemVar['purchased_date'] ?? ($purchase['purchase_date'] ?? null), $itemVar['expiry_date'] ?? null)
+                            : '';
+                    ?>
                     <?php if (empty($batchQrItems)): ?>
                         <div class="col-12 text-center text-muted py-3">No QR label records found for this batch.</div>
                     <?php else: foreach ($batchQrItems as $q): ?>
@@ -1252,6 +1267,7 @@ tr.table-danger, tr.table-danger > td {
                                  data-sub-subcategory="<?= e($itemVar['sub_subcategory_name'] ?? '') ?>"
                                  data-product-name="<?= e($activeItem['item_name']) ?>"
                                  data-attributes="<?= e(trim(implode(' / ', array_filter([$itemVar['size'] ?? '', $itemVar['color'] ?? ''])))) ?>"
+                                 data-date-caption="<?= e($billDateCaption) ?>"
                                  data-mrp="<?= e(formatCurrency((float)($itemVar['mrp'] ?? 0))) ?>"
                                  data-selling-price="<?= e(formatCurrency((float)($itemVar['selling_price'] ?? 0))) ?>">
                                 <div class="small fw-bold text-truncate text-dark mb-1"><?= e($activeItem['item_name']) ?></div>
@@ -1260,7 +1276,10 @@ tr.table-danger, tr.table-danger > td {
                                     <div class="panel-qr-canvas p-1 bg-white border rounded" data-code="<?= e($q['qr_code']) ?>"></div>
                                 </div>
                                 <div class="font-monospace fw-bold text-primary small mt-1"><?= e($q['qr_code']) ?></div>
-                                <div class="small text-muted mt-1"><?= formatCurrency((float)((float)$itemVar['selling_price'])) ?></div>
+                                <?php if ($billDateCaption !== ''): ?>
+                                    <div class="text-secondary fw-semibold mt-1" style="font-size: 10.5px;"><?= e($billDateCaption) ?></div>
+                                <?php endif; ?>
+                                <div class="small text-muted mt-0.5"><?= formatCurrency((float)((float)$itemVar['selling_price'])) ?></div>
                             </div>
                         </div>
                     <?php endforeach; endif; ?>
@@ -1891,6 +1910,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <div style="font-size:${fontPt}pt;font-weight:700;color:#881337;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${esc(brandTxt)}</div>
                                 ${titleTxt ? `<div style="font-size:${Math.max(4.8, fontPt - 1.0)}pt;font-weight:600;color:#0f172a;text-transform:uppercase;white-space:nowrap;overflow:hidden;">${esc(titleTxt)}</div>` : ''}
                                 <div style="font-size:${Math.max(5, fontPt - 0.4)}pt;font-weight:600;color:#111827;white-space:nowrap;overflow:hidden;">${esc(d.attributes)}</div>
+                                ${d.dateCaption ? `<div style="font-size:${Math.max(4.4, fontPt - 1.4)}pt;font-weight:600;color:#475569;white-space:nowrap;overflow:hidden;">${esc(d.dateCaption)}</div>` : ''}
                                 ${d.mrp ? `<div style="font-size:${Math.max(4.8, fontPt - 1.1)}pt;color:#64748b;text-decoration:line-through;white-space:nowrap;">MRP: ${esc(d.mrp)}</div>` : ''}
                                 ${d.sellingPrice ? `<div style="font-size:${fontPt}pt;font-weight:700;color:#15803d;white-space:nowrap;">Disc: ${esc(d.sellingPrice)}</div>` : ''}
                             </div>
@@ -3196,6 +3216,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const hsnVal = billHsnInput?.value.trim() || '6109';
         const gstMode = document.querySelector('.bill-gen-gst-mode:checked')?.value || 'EXCLUDED';
         const gstNum = parseFloat(gstVal) || 0;
+        const billPurDate = (document.getElementById('billGenPurchasedDate')?.value || '').trim();
+        const billExpDate = (document.getElementById('billGenExpiryDate')?.value || '').trim();
+        if (billPurDate && billExpDate && billExpDate < billPurDate) {
+            showBillAlert('Expiry Date cannot be earlier than Purchased Date.');
+            document.getElementById('billGenExpiryDate')?.focus();
+            return;
+        }
 
         tbodyVariantRows.innerHTML = '';
         for (let i = 0; i < rateRows.length; i++) {
@@ -3226,6 +3253,8 @@ document.addEventListener('DOMContentLoaded', function () {
             set('.var-sp', sp.toFixed(2));
             set('.var-gst', gstVal);
             set('.var-hsn', hsnVal);
+            set('.var-purchased-date', billPurDate);
+            set('.var-expiry-date', billExpDate);
             tbodyVariantRows.appendChild(row);
         }
         formMapProductBill?.requestSubmit ? formMapProductBill.requestSubmit() : formMapProductBill?.submit();
