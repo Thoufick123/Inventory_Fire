@@ -9,7 +9,7 @@
     const TSC_VENDOR_ID = 0x1203; // TSC Auto ID Technology Co., Ltd.
     let cachedDevice = null;
 
-    const TSC_CFG_STORAGE_KEY = 'grm_tsc_label_config_v1';
+    const TSC_CFG_STORAGE_KEY = 'grm_tsc_label_config_v2';
 
     function encodeAscii(str) {
         const encoder = new TextEncoder();
@@ -31,22 +31,22 @@
 
     function getDefaultConfig() {
         return {
-            widthMm: 40,
-            heightMm: 25,
+            widthMm: 41,
+            heightMm: 24,
             columns: 2,
             gapMm: 2,
             col2Shift: 0,
-            qrX: 12,
-            qrY: 35,
+            qrX: 16,
+            qrY: 34,
             qrSize: 3,
-            subX: 12,
-            subY: 125,
-            textX: 115,
+            subX: 16,
+            subY: 128,
+            textX: 116,
             fontSize: 2,
-            titleY: 35,
-            varY: 62,
-            mrpY: 90,
-            spY: 118
+            titleY: 34,
+            varY: 58,
+            mrpY: 100,
+            spY: 120
         };
     }
 
@@ -112,6 +112,34 @@
         }
     }
 
+    function formatCompactTsplDate(dateStr) {
+        const clean = sanitizeTsplText(dateStr);
+        if (!clean) return '';
+        const purMatch = clean.match(/Pur:\s*(\d{2})\/(\d{4})/i);
+        const expMatch = clean.match(/Exp:\s*(\d{2})\/(\d{4})/i);
+        if (purMatch && expMatch) {
+            return `P:${purMatch[1]}/${purMatch[2].slice(2)} E:${expMatch[1]}/${expMatch[2].slice(2)}`;
+        }
+        return clean;
+    }
+
+    function fitTsplText(text, availDots, preferredFont) {
+        const str = sanitizeTsplText(text);
+        if (!str) return null;
+        const charDots = { '1': 9, '2': 14, '3': 18, '4': 26 };
+        const pFont = String(preferredFont || '2');
+        const pWidth = charDots[pFont] || 14;
+        if (str.length * pWidth <= availDots) {
+            return { font: pFont, text: str };
+        }
+        if (pFont !== '1' && str.length * charDots['1'] <= availDots) {
+            return { font: '1', text: str };
+        }
+        const useFont = pFont !== '1' ? '1' : pFont;
+        const maxChars = Math.max(6, Math.floor(availDots / (charDots[useFont] || 9)));
+        return { font: useFont, text: str.slice(0, maxChars) };
+    }
+
     /**
      * Build TSPL commands for 1-column or 2-column (dual roll) labels.
      * @param {Array<{code: string, subtitle?: string, concern?: string, brand?: string, productName?: string, title?: string, attributes?: string, dateCaption?: string, mrp?: string, sellingPrice?: string, itemType?: string}>} labels
@@ -119,26 +147,29 @@
      */
     function buildTspl(labels, cfg) {
         const mergedCfg = Object.assign({}, getSavedConfig(), cfg || {});
-        const widthMm = Number(mergedCfg.widthMm || 40);
-        const heightMm = Number(mergedCfg.heightMm || 25);
+        const widthMm = Number(mergedCfg.widthMm || 41);
+        const heightMm = Number(mergedCfg.heightMm || 24);
         const heightDots = Math.round(heightMm * 8);
+        const colWidthDots = Math.round(widthMm * 8);
         const columns = parseInt(mergedCfg.columns || 2, 10) === 2 ? 2 : 1;
         const gapMm = Number(mergedCfg.gapMm ?? 2);
         const rightShiftDots = parseInt(mergedCfg.col2Shift ?? mergedCfg.rightShiftDots ?? 0, 10);
-        const qrX = parseInt(mergedCfg.qrX ?? 12, 10);
-        const qrY = parseInt(mergedCfg.qrY ?? 35, 10);
+        const qrX = parseInt(mergedCfg.qrX ?? 16, 10);
+        const qrY = parseInt(mergedCfg.qrY ?? 34, 10);
         const qrSize = parseInt(mergedCfg.qrSize ?? 3, 10);
-        const subX = parseInt(mergedCfg.subX ?? mergedCfg.subtitleX ?? 12, 10);
-        const subY = parseInt(mergedCfg.subY ?? mergedCfg.subtitleY ?? 125, 10);
-        const textX = parseInt(mergedCfg.textX ?? 115, 10);
+        const subX = parseInt(mergedCfg.subX ?? mergedCfg.subtitleX ?? 16, 10);
+        const subY = parseInt(mergedCfg.subY ?? mergedCfg.subtitleY ?? 128, 10);
+        const textX = parseInt(mergedCfg.textX ?? 116, 10);
         const font = String(mergedCfg.fontSize || '2');
-        const titleY = parseInt(mergedCfg.titleY ?? 35, 10);
-        const varY = parseInt(mergedCfg.varY ?? 62, 10);
-        const mrpY = parseInt(mergedCfg.mrpY ?? 90, 10);
-        const spY = parseInt(mergedCfg.spY ?? 118, 10);
+        const titleY = parseInt(mergedCfg.titleY ?? 34, 10);
+        const varY = parseInt(mergedCfg.varY ?? 58, 10);
+        const mrpY = parseInt(mergedCfg.mrpY ?? 100, 10);
+        const spY = parseInt(mergedCfg.spY ?? 120, 10);
 
         const totalWidthMm = columns === 2 ? (widthMm * 2 + gapMm) : widthMm;
         const col2OffsetDots = Math.round((widthMm + gapMm) * 8) + rightShiftDots; // 203 DPI ~ 8 dots/mm
+        const availRightDots = Math.max(84, colWidthDots - 10 - textX);
+        const availSubDots = Math.max(54, textX - subX - 6);
 
         const lines = [
             `SIZE ${totalWidthMm} mm, ${heightMm} mm`,
@@ -157,7 +188,7 @@
                 const offsetX = c === 1 ? col2OffsetDots : 0;
                 const code = sanitizeTsplText(item.code || item.qrCode);
                 if (!code) continue;
-                const subtitle = sanitizeTsplText(item.subtitle || item.vid || code);
+                const rawSubtitle = sanitizeTsplText(item.subtitle || item.vid || code);
                 const isRollOnly = String(item.itemType || '').toUpperCase() === 'FABRIC_ROLL';
 
                 const concernLine = sanitizeTsplText(item.concern || '');
@@ -167,39 +198,68 @@
                         : (item.title || item.productName || '')
                 );
                 const attrLine = sanitizeTsplText(item.attributes || item.meta || '');
-                const dateLine = sanitizeTsplText(item.dateCaption || '');
+                const dateLine = formatCompactTsplDate(item.dateCaption || '');
                 const mrpRaw = sanitizeTsplText(item.mrp || '');
                 const spRaw = sanitizeTsplText(item.sellingPrice || '');
                 const hasRightText = !isRollOnly && Boolean(brandOrTitle || attrLine || dateLine || mrpRaw || spRaw);
 
                 if (hasRightText) {
-                    if (concernLine && qrY >= 24 && titleY >= 24) {
-                        lines.push(`TEXT ${qrX + offsetX},8,"1",0,1,1,"${concernLine.slice(0, 28)}"`);
+                    if (concernLine && qrY >= 30 && titleY >= 30) {
+                        const hdr = fitTsplText(concernLine, colWidthDots - qrX - 10, '1');
+                        if (hdr) {
+                            lines.push(`TEXT ${qrX + offsetX},14,"1",0,1,1,"${hdr.text}"`);
+                        }
                     }
                     lines.push(`QRCODE ${qrX + offsetX},${qrY},M,${qrSize},A,0,"${code}"`);
-                    lines.push(`TEXT ${subX + offsetX},${subY},"1",0,1,1,"${subtitle.slice(0, 16)}"`);
+
+                    const shortSub = rawSubtitle.replace(/^(?:Pur|Exp):[^-]+\s*-\s*/i, '').trim() || code;
+                    const subFit = fitTsplText(shortSub, availSubDots, '1');
+                    if (subFit) {
+                        lines.push(`TEXT ${subX + offsetX},${subY},"1",0,1,1,"${subFit.text}"`);
+                    }
 
                     if (brandOrTitle) {
-                        lines.push(`TEXT ${textX + offsetX},${titleY},"${font}",0,1,1,"${brandOrTitle.slice(0, 18)}"`);
+                        const tFit = fitTsplText(brandOrTitle, availRightDots, font);
+                        if (tFit) {
+                            lines.push(`TEXT ${textX + offsetX},${titleY},"${tFit.font}",0,1,1,"${tFit.text}"`);
+                        }
                     }
                     if (attrLine) {
-                        lines.push(`TEXT ${textX + offsetX},${varY},"${font}",0,1,1,"${attrLine.slice(0, 18)}"`);
+                        const aFit = fitTsplText(attrLine, availRightDots, font);
+                        if (aFit) {
+                            lines.push(`TEXT ${textX + offsetX},${varY},"${aFit.font}",0,1,1,"${aFit.text}"`);
+                        }
+                    }
+                    if (dateLine) {
+                        const dFit = fitTsplText(dateLine, availRightDots, '1');
+                        if (dFit) {
+                            const gapBetweenVarMrp = mrpY - varY;
+                            const dateY = gapBetweenVarMrp >= 34
+                                ? (varY + 24)
+                                : Math.min(heightDots - 16, Math.max(subY, spY) + 22);
+                            lines.push(`TEXT ${textX + offsetX},${dateY},"1",0,1,1,"${dFit.text}"`);
+                        }
                     }
                     if (mrpRaw) {
                         const mrpText = /^mrp/i.test(mrpRaw) ? mrpRaw : `MRP: ${mrpRaw}`;
-                        lines.push(`TEXT ${textX + offsetX},${mrpY},"1",0,1,1,"${mrpText.slice(0, 22)}"`);
+                        const mFit = fitTsplText(mrpText, availRightDots, '1');
+                        if (mFit) {
+                            lines.push(`TEXT ${textX + offsetX},${mrpY},"1",0,1,1,"${mFit.text}"`);
+                        }
                     }
                     if (spRaw) {
                         const spText = /^(disc|price)/i.test(spRaw) ? spRaw : `Disc: ${spRaw}`;
-                        lines.push(`TEXT ${textX + offsetX},${spY},"${font}",0,1,1,"${spText.slice(0, 18)}"`);
-                    }
-                    if (dateLine) {
-                        const dateY = Math.min(Math.max(0, heightDots - 16), Math.max(subY, spY) + 26);
-                        lines.push(`TEXT ${qrX + offsetX},${dateY},"1",0,1,1,"${dateLine.slice(0, 30)}"`);
+                        const sFit = fitTsplText(spText, availRightDots, font);
+                        if (sFit) {
+                            lines.push(`TEXT ${textX + offsetX},${spY},"${sFit.font}",0,1,1,"${sFit.text}"`);
+                        }
                     }
                 } else {
                     lines.push(`QRCODE ${qrX + offsetX},${qrY},M,${qrSize},A,0,"${code}"`);
-                    lines.push(`TEXT ${subX + offsetX},${subY},"${font}",0,1,1,"${subtitle.slice(0, 28)}"`);
+                    const rollFit = fitTsplText(rawSubtitle, colWidthDots - subX - 10, font);
+                    if (rollFit) {
+                        lines.push(`TEXT ${subX + offsetX},${subY},"${rollFit.font}",0,1,1,"${rollFit.text}"`);
+                    }
                 }
             }
             lines.push('PRINT 1,1');

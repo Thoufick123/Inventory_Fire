@@ -2283,11 +2283,11 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <div class="row g-2">
                                     <div class="col-6">
                                         <label class="form-label small text-muted mb-1">Sticker Width (mm)</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscWidthMm" value="40" min="15" max="120">
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscWidthMm" value="41" min="15" max="120">
                                     </div>
                                     <div class="col-6">
                                         <label class="form-label small text-muted mb-1">Sticker Height (mm)</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscHeightMm" value="25" min="15" max="120">
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscHeightMm" value="24" min="15" max="120">
                                     </div>
                                     <div class="col-6">
                                         <label class="form-label small text-muted mb-1">Roll Columns</label>
@@ -2315,11 +2315,11 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <div class="row g-2">
                                     <div class="col-4">
                                         <label class="form-label small text-muted mb-1">QR X (dots)</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscQrX" value="12" min="0" max="300">
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscQrX" value="16" min="0" max="300">
                                     </div>
                                     <div class="col-4">
                                         <label class="form-label small text-muted mb-1">QR Y (dots)</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscQrY" value="35" min="0" max="300">
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscQrY" value="34" min="0" max="300">
                                     </div>
                                     <div class="col-4">
                                         <label class="form-label small text-muted mb-1">QR Size</label>
@@ -2332,11 +2332,11 @@ document.addEventListener('DOMContentLoaded', () => {
                                     </div>
                                     <div class="col-6">
                                         <label class="form-label small text-muted mb-1">Code Subtitle X</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscSubX" value="12" min="0" max="300">
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscSubX" value="16" min="0" max="300">
                                     </div>
                                     <div class="col-6">
                                         <label class="form-label small text-muted mb-1">Code Subtitle Y</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscSubY" value="125" min="0" max="300">
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscSubY" value="128" min="0" max="300">
                                     </div>
                                 </div>
                             </div>
@@ -2349,7 +2349,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <div class="row g-2">
                                     <div class="col-6">
                                         <label class="form-label small text-muted mb-1">Right Text X Offset</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscTextX" value="115" min="0" max="400">
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscTextX" value="116" min="0" max="400">
                                     </div>
                                     <div class="col-6">
                                         <label class="form-label small text-muted mb-1">TSPL Font Size</label>
@@ -2362,19 +2362,19 @@ document.addEventListener('DOMContentLoaded', () => {
                                     </div>
                                     <div class="col-3">
                                         <label class="form-label small text-muted mb-1">Title Y</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscTitleY" value="35" min="0" max="300">
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscTitleY" value="34" min="0" max="300">
                                     </div>
                                     <div class="col-3">
                                         <label class="form-label small text-muted mb-1">Variant Y</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscVarY" value="62" min="0" max="300">
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscVarY" value="58" min="0" max="300">
                                     </div>
                                     <div class="col-3">
                                         <label class="form-label small text-muted mb-1">MRP Y</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscMrpY" value="90" min="0" max="300">
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscMrpY" value="100" min="0" max="300">
                                     </div>
                                     <div class="col-3">
                                         <label class="form-label small text-muted mb-1">Disc Y</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscSpY" value="118" min="0" max="300">
+                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscSpY" value="120" min="0" max="300">
                                     </div>
                                 </div>
                             </div>
