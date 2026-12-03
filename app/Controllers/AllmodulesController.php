@@ -5598,20 +5598,22 @@ class AllmodulesController {
             }
         }
 
-        $existingDraft = Database::fetchOne(
-            "SELECT id FROM third_party_mapping_bills
-             WHERE seller_id = ? AND concern_id = ? AND UPPER(TRIM(invoice_number)) = UPPER(TRIM(?)) AND status = 'DRAFT'
-             ORDER BY id DESC LIMIT 1",
-            [$sellerId, $cid, $invoiceNumber]
-        );
-        if ($existingDraft) {
-            $draftId = (int)$existingDraft['id'];
-            Response::json([
-                'success' => true,
-                'mapping_bill_id' => $draftId,
-                'items' => $this->fetchMappingDraftItemsForUi($draftId),
-            ]);
-            return;
+        if ($fromMappingCreate) {
+            $existingDraft = Database::fetchOne(
+                "SELECT id FROM third_party_mapping_bills
+                 WHERE seller_id = ? AND concern_id = ? AND UPPER(TRIM(invoice_number)) = UPPER(TRIM(?)) AND status = 'DRAFT'
+                 ORDER BY id DESC LIMIT 1",
+                [$sellerId, $cid, $invoiceNumber]
+            );
+            if ($existingDraft) {
+                $draftId = (int)$existingDraft['id'];
+                Response::json([
+                    'success' => true,
+                    'mapping_bill_id' => $draftId,
+                    'items' => $this->fetchMappingDraftItemsForUi($draftId),
+                ]);
+                return;
+            }
         }
 
         try {

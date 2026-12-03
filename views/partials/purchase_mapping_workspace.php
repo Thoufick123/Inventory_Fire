@@ -444,6 +444,22 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
     </div>
 </div>
 
+<!-- Modern Alert Modal for Purchase Mapping Workspace -->
+<div class="modal fade" id="pmModernAlertModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-body p-4 text-center">
+                <div id="pmModernAlertIconWrap" class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle" style="width: 56px; height: 56px; background: #dcfce7; color: #16a34a;">
+                    <i id="pmModernAlertIcon" class="bi bi-check-circle-fill fs-3"></i>
+                </div>
+                <h5 class="fw-bold text-dark mb-2" id="pmModernAlertTitle">Success</h5>
+                <p class="text-secondary small mb-3" id="pmModernAlertMsg"></p>
+                <button type="button" class="btn btn-success px-4 rounded-pill fw-semibold" data-bs-dismiss="modal">OK</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const pmHsnList = <?= json_encode($pmHsnList, JSON_UNESCAPED_UNICODE) ?>;
@@ -456,6 +472,65 @@ document.addEventListener('DOMContentLoaded', function () {
     const savedCountBadge = document.getElementById('pmSavedCountBadge');
 
     const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const pmActiveTabStorageKey = 'pm_active_tab_' + (pmPurchaseId > 0 ? 'edit_' + pmPurchaseId : 'create');
+
+    function showPmModernAlert(message, title = 'Notice', type = 'warning') {
+        const modalEl = document.getElementById('pmModernAlertModal');
+        if (!modalEl || typeof bootstrap === 'undefined') {
+            alert(message);
+            return;
+        }
+        const msgStr = String(message ?? '');
+        const styles = {
+            success: { bg: '#dcfce7', color: '#16a34a', icon: 'bi bi-check-circle-fill fs-3', title: title || 'Success', btn: 'btn btn-success px-4 rounded-pill fw-semibold' },
+            danger:  { bg: '#fee2e2', color: '#dc2626', icon: 'bi bi-x-circle-fill fs-3', title: title || 'Error', btn: 'btn btn-primary px-4 rounded-pill fw-semibold' },
+            warning: { bg: '#fef3c7', color: '#d97706', icon: 'bi bi-exclamation-triangle-fill fs-3', title: title || 'Notice', btn: 'btn btn-primary px-4 rounded-pill fw-semibold' },
+        };
+        const st = styles[type] || styles.warning;
+        const iconWrap = document.getElementById('pmModernAlertIconWrap');
+        const iconEl = document.getElementById('pmModernAlertIcon');
+        const titleEl = document.getElementById('pmModernAlertTitle');
+        const msgEl = document.getElementById('pmModernAlertMsg');
+        const okBtn = modalEl.querySelector('button[data-bs-dismiss="modal"]');
+        if (iconWrap) { iconWrap.style.background = st.bg; iconWrap.style.color = st.color; }
+        if (iconEl) iconEl.className = st.icon;
+        if (titleEl) titleEl.textContent = st.title;
+        if (msgEl) msgEl.textContent = msgStr;
+        if (okBtn) okBtn.className = st.btn;
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+
+    function buildPmCreateRefreshUrl(draftId) {
+        if (pmPurchaseId > 0 || !(draftId > 0)) return null;
+        try {
+            const u = new URL(<?= json_encode(url('purchases/create')) ?>, window.location.origin);
+            u.searchParams.set('mapping_bill_id', String(draftId));
+            return u.toString();
+        } catch (e) {
+            return <?= json_encode(url('purchases/create')) ?> + '?mapping_bill_id=' + encodeURIComponent(String(draftId));
+        }
+    }
+
+    function showPmSuccessAndRefresh(message, targetUrl = null, delayMs = 1200) {
+        const modalEl = document.getElementById('pmModernAlertModal');
+        let reloaded = false;
+        const doRefresh = () => {
+            if (reloaded) return;
+            reloaded = true;
+            if (targetUrl) {
+                window.location.href = targetUrl;
+            } else {
+                window.location.reload();
+            }
+        };
+        if (modalEl && typeof bootstrap !== 'undefined') {
+            modalEl.addEventListener('hidden.bs.modal', doRefresh, { once: true });
+            showPmModernAlert(message, 'Success', 'success');
+            window.setTimeout(doRefresh, delayMs);
+        } else {
+            doRefresh();
+        }
+    }
 
     window.switchPmEntryTab = function (tab) {
         const isFr = tab === 'FABRIC_ROLL';
@@ -470,6 +545,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (btnRm) {
             btnRm.className = isRm ? 'btn btn-primary fw-semibold' : 'btn btn-outline-primary fw-semibold';
         }
+        try { sessionStorage.setItem(pmActiveTabStorageKey, isRm ? 'RAW_MATERIAL' : 'FABRIC_ROLL'); } catch (e) {}
     };
 
     window.togglePmMappingCompact = function () {
@@ -732,14 +808,30 @@ document.addEventListener('DOMContentLoaded', function () {
             });
             const data = await res.json();
             if (!data.success) {
-                alert(data.message || 'Could not save fabric roll.');
+                showPmModernAlert(data.message || 'Could not save fabric roll.', 'Error', 'danger');
             } else {
                 renderSavedItems(data.items || []);
-                document.getElementById('pmRollCode').value = '';
-                document.getElementById('pmRollWeight').value = '';
+                savePmHeaderState();
+                ['pmRollCode', 'pmRollFabricName', 'pmRollBrandName', 'pmRollColor', 'pmRollDesign', 'pmRollWeight', 'pmRollRate'].forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = '';
+                });
+                const rollQtyEl = document.getElementById('pmRollQty');
+                if (rollQtyEl) rollQtyEl.value = '1';
+                const rollHsnEl = document.getElementById('pmRollHsn');
+                if (rollHsnEl) rollHsnEl.value = '5208';
+                if (rollGstTypeSel) rollGstTypeSel.value = 'BOTH';
+                if (rollGstInput) rollGstInput.value = '5';
+                const rollGstExcEl = document.getElementById('pmRollGstExc');
+                if (rollGstExcEl) rollGstExcEl.checked = true;
+                updatePmGstSplitPreview(rollGstTypeSel, rollGstInput, rollGstSplitEl);
+                showPmSuccessAndRefresh(
+                    data.message || 'Fabric roll saved to product variants.',
+                    buildPmCreateRefreshUrl(draftId)
+                );
             }
         } catch (err) {
-            alert('Error saving fabric roll: ' + err.message);
+            showPmModernAlert('Error saving fabric roll: ' + err.message, 'Error', 'danger');
         } finally {
             this.disabled = false;
         }
@@ -798,17 +890,31 @@ document.addEventListener('DOMContentLoaded', function () {
             });
             const data = await res.json();
             if (!data.success) {
-                alert(data.message || 'Could not save raw material.');
+                showPmModernAlert(data.message || 'Could not save raw material.', 'Error', 'danger');
             } else {
                 renderSavedItems(data.items || []);
-                document.getElementById('pmRawMaterialName').value = '';
-                document.getElementById('pmRawColor').value = '';
-                document.getElementById('pmRawSize').value = '';
-                document.getElementById('pmRawQty').value = '1';
-                document.getElementById('pmRawRate').value = '';
+                savePmHeaderState();
+                ['pmRawMaterialName', 'pmRawBrandName', 'pmRawColor', 'pmRawSize', 'pmRawRate', 'pmRawCustomUnit'].forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = '';
+                });
+                if (rawUnitSel) rawUnitSel.value = 'Pieces';
+                if (rawCustomUnitInput) rawCustomUnitInput.classList.add('d-none');
+                const rawQtyEl = document.getElementById('pmRawQty');
+                if (rawQtyEl) rawQtyEl.value = '1';
+                if (rawHsnInput) rawHsnInput.value = '';
+                if (rawGstTypeSel) rawGstTypeSel.value = 'BOTH';
+                if (rawGstInput) rawGstInput.value = '5';
+                const rawGstExcEl = document.getElementById('pmRawGstExc');
+                if (rawGstExcEl) rawGstExcEl.checked = true;
+                updatePmGstSplitPreview(rawGstTypeSel, rawGstInput, rawGstSplitEl);
+                showPmSuccessAndRefresh(
+                    data.message || 'Raw material saved to product variants.',
+                    buildPmCreateRefreshUrl(draftId)
+                );
             }
         } catch (err) {
-            alert('Error saving raw material: ' + err.message);
+            showPmModernAlert('Error saving raw material: ' + err.message, 'Error', 'danger');
         } finally {
             this.disabled = false;
         }
@@ -999,6 +1105,18 @@ document.addEventListener('DOMContentLoaded', function () {
     const pmNotesEl = document.getElementById('purchaseNotes');
     const pmConcernEl = document.querySelector('select[name="concern_id"]');
 
+    const pmUrlParams = new URLSearchParams(window.location.search);
+    const hasExplicitDraftQuery = pmUrlParams.has('mapping_bill_id') && parseInt(pmUrlParams.get('mapping_bill_id') || '0', 10) > 0;
+    const isFreshCreateBill = (pmPurchaseId === 0 && !hasExplicitDraftQuery);
+
+    if (isFreshCreateBill) {
+        try {
+            sessionStorage.removeItem(pmHeaderStorageKey);
+            sessionStorage.removeItem(pmActiveTabStorageKey);
+            sessionStorage.removeItem('pm_create_draft_bill_id');
+        } catch (e) {}
+    }
+
     function savePmHeaderState() {
         try {
             sessionStorage.setItem(pmHeaderStorageKey, JSON.stringify({
@@ -1011,34 +1129,36 @@ document.addEventListener('DOMContentLoaded', function () {
         } catch (e) {}
     }
 
-    (function restorePmHeaderState() {
-        try {
-            const raw = sessionStorage.getItem(pmHeaderStorageKey);
-            if (!raw) return;
-            const saved = JSON.parse(raw);
-            if (!saved || typeof saved !== 'object') return;
-            if (pmSellerEl && typeof saved.seller_id === 'string') {
-                const hasOpt = Array.from(pmSellerEl.options).some(o => o.value === saved.seller_id);
-                if (hasOpt) {
-                    pmSellerEl.value = saved.seller_id;
-                    const optBtn = document.querySelector(`#supplierListContainer .supplier-opt-item[data-id="${CSS.escape(saved.seller_id)}"]`);
-                    const selTextEl = document.getElementById('supplierDropdownSelectedText');
-                    if (optBtn && selTextEl) {
-                        selTextEl.textContent = optBtn.dataset.display || '-- Select registered supplier --';
-                        document.querySelectorAll('#supplierListContainer .supplier-opt-item').forEach(b => b.classList.remove('active'));
-                        optBtn.classList.add('active');
+    if (!isFreshCreateBill) {
+        (function restorePmHeaderState() {
+            try {
+                const raw = sessionStorage.getItem(pmHeaderStorageKey);
+                if (!raw) return;
+                const saved = JSON.parse(raw);
+                if (!saved || typeof saved !== 'object') return;
+                if (pmSellerEl && typeof saved.seller_id === 'string') {
+                    const hasOpt = Array.from(pmSellerEl.options).some(o => o.value === saved.seller_id);
+                    if (hasOpt) {
+                        pmSellerEl.value = saved.seller_id;
+                        const optBtn = document.querySelector(`#supplierListContainer .supplier-opt-item[data-id="${CSS.escape(saved.seller_id)}"]`);
+                        const selTextEl = document.getElementById('supplierDropdownSelectedText');
+                        if (optBtn && selTextEl) {
+                            selTextEl.textContent = optBtn.dataset.display || '-- Select registered supplier --';
+                            document.querySelectorAll('#supplierListContainer .supplier-opt-item').forEach(b => b.classList.remove('active'));
+                            optBtn.classList.add('active');
+                        }
                     }
                 }
-            }
-            if (pmDateEl && saved.purchase_date) pmDateEl.value = saved.purchase_date;
-            if (pmInvEl && typeof saved.invoice_number === 'string') pmInvEl.value = saved.invoice_number;
-            if (pmNotesEl && typeof saved.notes === 'string') pmNotesEl.value = saved.notes;
-            if (pmConcernEl && saved.concern_id) {
-                const hasConcern = Array.from(pmConcernEl.options).some(o => o.value === saved.concern_id);
-                if (hasConcern) pmConcernEl.value = saved.concern_id;
-            }
-        } catch (e) {}
-    })();
+                if (pmDateEl && saved.purchase_date) pmDateEl.value = saved.purchase_date;
+                if (pmInvEl && typeof saved.invoice_number === 'string') pmInvEl.value = saved.invoice_number;
+                if (pmNotesEl && typeof saved.notes === 'string') pmNotesEl.value = saved.notes;
+                if (pmConcernEl && saved.concern_id) {
+                    const hasConcern = Array.from(pmConcernEl.options).some(o => o.value === saved.concern_id);
+                    if (hasConcern) pmConcernEl.value = saved.concern_id;
+                }
+            } catch (e) {}
+        })();
+    }
 
     pmSellerEl?.addEventListener('change', savePmHeaderState);
     pmDateEl?.addEventListener('change', savePmHeaderState);
@@ -1046,34 +1166,34 @@ document.addEventListener('DOMContentLoaded', function () {
     pmNotesEl?.addEventListener('input', savePmHeaderState);
     pmConcernEl?.addEventListener('change', savePmHeaderState);
 
+    (function restorePmActiveTab() {
+        try {
+            if (isFreshCreateBill) {
+                const urlType = (pmUrlParams.get('type') || '').toUpperCase();
+                window.switchPmEntryTab(urlType === 'RAW_MATERIAL' ? 'RAW_MATERIAL' : 'FABRIC_ROLL');
+                return;
+            }
+            const savedTab = sessionStorage.getItem(pmActiveTabStorageKey);
+            if (savedTab === 'RAW_MATERIAL' || savedTab === 'FABRIC_ROLL') {
+                window.switchPmEntryTab(savedTab);
+            }
+        } catch (e) {}
+    })();
+
     const formEl = billIdInput?.closest('form');
     formEl?.addEventListener('submit', function () {
         try {
             sessionStorage.removeItem(pmHeaderStorageKey);
+            sessionStorage.removeItem(pmActiveTabStorageKey);
             if (pmPurchaseId === 0) sessionStorage.removeItem('pm_create_draft_bill_id');
         } catch (e) {}
     });
     document.querySelector('#pmSavedVariantsCard .card-footer a.btn-outline-secondary')?.addEventListener('click', function () {
         try {
             sessionStorage.removeItem(pmHeaderStorageKey);
+            sessionStorage.removeItem(pmActiveTabStorageKey);
             if (pmPurchaseId === 0) sessionStorage.removeItem('pm_create_draft_bill_id');
         } catch (e) {}
     });
-
-    if (pmPurchaseId === 0) {
-        let savedDraftId = 0;
-        try { savedDraftId = parseInt(sessionStorage.getItem('pm_create_draft_bill_id') || '0', 10); } catch (e) {}
-        if (savedDraftId > 0 && (!billIdInput || parseInt(billIdInput.value || '0', 10) <= 0)) {
-            if (billIdInput) billIdInput.value = String(savedDraftId);
-            fetch('<?= url("api/purchases/mapping/draft/") ?>' + savedDraftId + '/items', { headers: { 'Accept': 'application/json' } })
-                .then(r => r.json())
-                .then(data => {
-                    if (data && data.success) {
-                        renderSavedItems(data.items || []);
-                    }
-                })
-                .catch(() => {});
-        }
-    }
 });
 </script>
