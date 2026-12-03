@@ -149,6 +149,7 @@ class Router {
         $this->get('api/admin/dashboard/revenue', 'AdminController', 'ajaxDashboardRevenue', ['AuthMiddleware']);
         $this->get('admin/staff', 'AdminController', 'staffList', ['AuthMiddleware', ['PermissionMiddleware', 'staff', 'view']]);
         $this->get('admin/staff/check-phone', 'AdminController', 'checkPhoneAvailability', ['AuthMiddleware', ['PermissionMiddleware', 'staff', 'view']]);
+        $this->get('admin/staff/check-emp-id', 'AdminController', 'checkEmpIdAvailability', ['AuthMiddleware', ['PermissionMiddleware', 'staff', 'view']]);
         $this->get('admin/staff/create', 'AdminController', 'createStaff', ['AuthMiddleware', ['PermissionMiddleware', 'staff', 'create']]);
         $this->post('admin/staff/store', 'AdminController', 'storeStaff', ['AuthMiddleware', ['PermissionMiddleware', 'staff', 'create']]);
         $this->get('admin/staff/view/{id}', 'AdminController', 'viewStaff', ['AuthMiddleware', ['PermissionMiddleware', 'staff', 'view']]);

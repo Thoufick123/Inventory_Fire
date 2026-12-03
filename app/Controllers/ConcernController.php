@@ -681,14 +681,16 @@ class ConcernController {
             $department = $role['primary_department'] ?? 'GENERAL';
 
             $newUserId = User::create([
-                'full_name'     => $fullName,
-                'username'      => $username,
-                'email'         => $email ?: null,
-                'phone'         => $phone ?: null,
-                'role_id'       => $roleId,
-                'department'    => $department,
-                'password'      => $password,
-                'is_active'     => 1,
+                'full_name'       => $fullName,
+                'username'        => $username,
+                'email'           => $email ?: null,
+                'phone'           => $phone ?: null,
+                'role_id'         => $roleId,
+                'department'      => $department,
+                'password'        => $password,
+                'is_active'       => 1,
+                'created_by'      => Session::userId(),
+                'creation_source' => isSuperAdmin() ? 'ADMIN_STAFF' : 'STAFF_CREATED',
             ]);
 
             Response::json([

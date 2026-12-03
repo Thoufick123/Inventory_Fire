@@ -719,6 +719,20 @@ class AdminController {
         $roles           = Role::getActive();
         $productionUnits = ProductionUnit::getWithMetrics();
 
+        $adminCreatedStaff = [];
+        $staffCreatedNames = [];
+        foreach ($staff as $staffRow) {
+            if (User::isStaffCreatedEntry($staffRow)) {
+                $staffCreatedNames[] = $staffRow;
+            } else {
+                $adminCreatedStaff[] = $staffRow;
+            }
+        }
+        $activeTab = strtolower(trim((string)($_GET['tab'] ?? 'admin')));
+        if (!in_array($activeTab, ['admin', 'staff'], true)) {
+            $activeTab = 'admin';
+        }
+
         $activeMenu = 'staff-all';
         $deptLower = strtolower($department);
         if ($deptLower === 'all') $activeMenu = 'staff-all';
@@ -730,15 +744,18 @@ class AdminController {
         elseif ($deptLower === 'reports') $activeMenu = 'staff-reports';
 
         Response::view('admin.staff_list', [
-            'pageTitle'       => 'Staff Management',
-            'activeModule'    => 'staff',
-            'activeMenu'      => $activeMenu,
-            'breadcrumb'      => [['label' => 'Staff']],
-            'staff'           => $staff,
-            'roles'           => $roles,
-            'productionUnits' => $productionUnits,
-            'concerns'        => $concerns,
-            'filters'         => $filters,
+            'pageTitle'         => 'Staff Management',
+            'activeModule'      => 'staff',
+            'activeMenu'        => $activeMenu,
+            'breadcrumb'        => [['label' => 'Staff']],
+            'staff'             => $staff,
+            'adminCreatedStaff' => $adminCreatedStaff,
+            'staffCreatedNames' => $staffCreatedNames,
+            'activeTab'         => $activeTab,
+            'roles'             => $roles,
+            'productionUnits'   => $productionUnits,
+            'concerns'          => $concerns,
+            'filters'           => $filters,
         ]);
     }
 
@@ -858,6 +875,14 @@ class AdminController {
         if ($_POST['emp_id'] === '') {
             $_POST['emp_id'] = User::generateNextEmpId();
         }
+        $dupEmp = Database::fetchOne(
+            "SELECT id, full_name, username FROM users WHERE emp_id IS NOT NULL AND emp_id != '' AND LOWER(TRIM(emp_id)) = LOWER(?) LIMIT 1",
+            [$_POST['emp_id']]
+        );
+        if ($dupEmp) {
+            Session::set('_old_input', $_POST);
+            Response::back('error', "Employee ID '{$_POST['emp_id']}' is already used for {$dupEmp['full_name']} (@{$dupEmp['username']}).");
+        }
         $validator->unique('emp_id', 'users', 'emp_id', null, 'Employee ID');
 
         if (!empty($_POST['phone'])) {
@@ -920,6 +945,8 @@ class AdminController {
 
             $_POST['concerns'] = $assignedConcerns;
             $_POST['default_concern_id'] = $defaultConcernId;
+            $_POST['created_by'] = Session::userId();
+            $_POST['creation_source'] = isSuperAdmin() ? 'ADMIN_STAFF' : 'STAFF_CREATED';
 
             $id = User::create($_POST);
 
@@ -1205,6 +1232,13 @@ class AdminController {
                 ? strtoupper(trim((string)$oldStaff['emp_id']))
                 : User::generateNextEmpId();
         }
+        $dupEmp = Database::fetchOne(
+            "SELECT id, full_name, username FROM users WHERE emp_id IS NOT NULL AND emp_id != '' AND LOWER(TRIM(emp_id)) = LOWER(?) AND id != ? LIMIT 1",
+            [$_POST['emp_id'], $staffId]
+        );
+        if ($dupEmp) {
+            Response::back('error', "Employee ID '{$_POST['emp_id']}' is already used for {$dupEmp['full_name']} (@{$dupEmp['username']}).");
+        }
         $validator->unique('emp_id', 'users', 'emp_id', $staffId, 'Employee ID');
 
         if (!empty($_POST['phone'])) {
@@ -1393,6 +1427,47 @@ class AdminController {
             'valid' => true,
             'available' => true,
             'message' => 'Phone number is valid and available.'
+        ]);
+    }
+
+    /**
+     * AJAX check Employee ID uniqueness.
+     */
+    public function checkEmpIdAvailability(): void {
+        User::ensureSchema();
+        $empId = strtoupper(trim((string)($_GET['emp_id'] ?? '')));
+        $exceptId = !empty($_GET['except_id']) ? (int)$_GET['except_id'] : null;
+
+        if ($empId === '') {
+            Response::json(['valid' => true, 'available' => true, 'message' => '']);
+            return;
+        }
+
+        $sql = "SELECT id, full_name, username, emp_id FROM users WHERE emp_id IS NOT NULL AND emp_id != '' AND LOWER(TRIM(emp_id)) = LOWER(?)";
+        $params = [$empId];
+        if ($exceptId !== null) {
+            $sql .= " AND id != ?";
+            $params[] = $exceptId;
+        }
+        $sql .= " LIMIT 1";
+
+        $existing = Database::fetchOne($sql, $params);
+        if ($existing) {
+            Response::json([
+                'valid'      => true,
+                'available'  => false,
+                'staff_name' => $existing['full_name'],
+                'username'   => $existing['username'],
+                'emp_id'     => $existing['emp_id'],
+                'message'    => "This Employee ID ({$empId}) is already used for {$existing['full_name']} (@{$existing['username']})."
+            ]);
+            return;
+        }
+
+        Response::json([
+            'valid'     => true,
+            'available' => true,
+            'message'   => 'Employee ID is available.'
         ]);
     }
 

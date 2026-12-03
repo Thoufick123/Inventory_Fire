@@ -22042,11 +22042,13 @@ class AllmodulesController {
         $roleId = (int)$role['id'];
 
         $passwordHash = password_hash('grm@123', PASSWORD_BCRYPT);
+        $createdBy = Session::userId();
 
         try {
+            User::ensureSchema();
             Database::execute(
-                "INSERT INTO users (username, emp_id, email, password_hash, full_name, phone, role_id, department, staff_role, is_active, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, 'QUALITY CONTROL', 'QC_INSPECTOR', 1, NOW(), NOW())",
+                "INSERT INTO users (username, emp_id, email, password_hash, full_name, phone, role_id, department, staff_role, created_by, creation_source, is_active, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 'QUALITY CONTROL', 'QC_INSPECTOR', ?, 'STAFF_QUICK_ADD', 1, NOW(), NOW())",
                 [
                     $username,
                     $empId,
@@ -22054,7 +22056,8 @@ class AllmodulesController {
                     $passwordHash,
                     $fullName,
                     $cleanPhone,
-                    $roleId
+                    $roleId,
+                    $createdBy
                 ]
             );
             $newId = (int)Database::lastInsertId();
@@ -29302,11 +29305,13 @@ class AllmodulesController {
         }
 
         $passwordHash = password_hash('Operator@123', PASSWORD_BCRYPT);
+        $createdBy = Session::userId();
 
+        User::ensureSchema();
         Database::execute(
-            "INSERT INTO users (username, full_name, phone, role_id, department, staff_role, password_hash, is_active, created_at, updated_at) 
-             VALUES (?, ?, ?, ?, 'PRODUCTION', 'CUTTING_MASTER', ?, 1, NOW(), NOW())",
-            [$username, $fullName, $phone ?: null, $roleId, $passwordHash]
+            "INSERT INTO users (username, full_name, phone, role_id, department, staff_role, created_by, creation_source, password_hash, is_active, created_at, updated_at) 
+             VALUES (?, ?, ?, ?, 'PRODUCTION', 'CUTTING_MASTER', ?, 'STAFF_QUICK_ADD', ?, 1, NOW(), NOW())",
+            [$username, $fullName, $phone ?: null, $roleId, $createdBy, $passwordHash]
         );
 
         $newId = (int)Database::lastInsertId();
@@ -29362,11 +29367,13 @@ class AllmodulesController {
 
         $passwordHash = password_hash('Tailor@123', PASSWORD_BCRYPT);
         $scopedUnitId = function_exists('currentProductionUnitId') ? currentProductionUnitId() : null;
+        $createdBy = Session::userId();
 
+        User::ensureSchema();
         Database::execute(
-            "INSERT INTO users (username, full_name, phone, role_id, department, staff_role, production_unit_id, password_hash, is_active, created_at, updated_at) 
-             VALUES (?, ?, ?, ?, 'PRODUCTION', 'TAILOR', ?, ?, 1, NOW(), NOW())",
-            [$username, $fullName, $phone ?: null, $roleId, $scopedUnitId, $passwordHash]
+            "INSERT INTO users (username, full_name, phone, role_id, department, staff_role, production_unit_id, created_by, creation_source, password_hash, is_active, created_at, updated_at) 
+             VALUES (?, ?, ?, ?, 'PRODUCTION', 'TAILOR', ?, ?, 'STAFF_QUICK_ADD', ?, 1, NOW(), NOW())",
+            [$username, $fullName, $phone ?: null, $roleId, $scopedUnitId, $createdBy, $passwordHash]
         );
 
         $newId = (int)Database::lastInsertId();
