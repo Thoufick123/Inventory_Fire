@@ -737,42 +737,50 @@
                                 </div>
                                 <div class="card-body p-3">
                                     <div class="row g-3">
-                                        <div class="col-lg-2 col-md-4">
-                                            <label class="form-label required small fw-bold">Roll No. / Code *</label>
-                                            <input type="text" name="replacement_roll_number" id="inputReplacementRoll" class="form-control text-uppercase" placeholder="ROLL #1" maxlength="50">
+                                        <!-- Row 1 -->
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Roll Code / #</label>
+                                            <input type="text" name="replacement_roll_number" id="inputReplacementRoll" class="form-control text-uppercase" placeholder="ROLL-01" maxlength="50">
                                         </div>
-                                        <div class="col-lg-2 col-md-4">
-                                            <label class="form-label required small fw-bold">Color / Shade *</label>
-                                            <input type="text" name="replacement_color" id="inputReplacementColor" class="form-control text-uppercase" placeholder="E.G. NAVY BLUE" maxlength="100">
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Fabric / Material Name</label>
+                                            <input type="text" name="replacement_fabric_name" id="inputReplacementFabricName" class="form-control" placeholder="e.g. Cotton Single Jersey 180 GSM...">
                                         </div>
-                                        <div class="col-lg-2 col-md-4">
-                                            <label class="form-label required small fw-bold">Design Name / Pattern *</label>
-                                            <input type="text" name="replacement_design_name" id="inputReplacementDesign" class="form-control text-uppercase" placeholder="E.G. FLORAL 01" maxlength="150">
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Brand</label>
+                                            <input type="text" name="replacement_brand" id="inputReplacementBrand" class="form-control" placeholder="E.G. GRM...">
                                         </div>
-                                        <div class="col-lg-1 col-md-3">
-                                            <label class="form-label required small fw-bold">Designs *</label>
-                                            <input type="text" inputmode="numeric" data-integer="true" name="replacement_design_count" id="inputReplacementDesignCount" class="form-control" value="1" placeholder="1">
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Color / Shade</label>
+                                            <input type="text" name="replacement_color" id="inputReplacementColor" class="form-control text-uppercase" placeholder="Navy Blue" maxlength="100">
                                         </div>
-                                        <div class="col-lg-1 col-md-3">
-                                            <label class="form-label required small fw-bold">RQ *</label>
+
+                                        <!-- Row 2 -->
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Design / Pattern</label>
+                                            <input type="text" name="replacement_design_name" id="inputReplacementDesign" class="form-control text-uppercase" placeholder="Solid, Printed..." maxlength="150">
+                                        </div>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Qty</label>
                                             <input type="text" inputmode="numeric" data-integer="true" name="replacement_quantity" id="inputReplacementQuantity" class="form-control" value="1" placeholder="1">
                                         </div>
-                                        <div class="col-lg-2 col-md-3">
-                                            <label class="form-label required small fw-bold">Weight (kg) *</label>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Weight (KG)</label>
                                             <div class="input-group">
-                                                <input type="text" inputmode="decimal" name="replacement_weight" id="inputReplacementWeight" class="form-control" placeholder="0.00">
+                                                <input type="text" inputmode="decimal" name="replacement_weight" id="inputReplacementWeight" class="form-control" placeholder="22.50">
                                                 <span class="input-group-text">kg</span>
                                             </div>
                                         </div>
-                                        <div class="col-lg-2 col-md-3">
-                                            <label class="form-label required small fw-bold">Price (₹) *</label>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">Purchase Rate (₹)</label>
                                             <div class="input-group">
                                                 <span class="input-group-text">₹</span>
-                                                <input type="text" inputmode="decimal" name="replacement_price" id="inputReplacementPrice" class="form-control" placeholder="0.00">
+                                                <input type="text" inputmode="decimal" name="replacement_price" id="inputReplacementPrice" class="form-control" placeholder="150.00">
                                             </div>
                                         </div>
 
-                                        <div class="col-lg-3 col-md-4">
+                                        <!-- Row 3 -->
+                                        <div class="col-lg-3 col-md-6">
                                             <div class="d-flex justify-content-between align-items-center mb-1">
                                                 <label class="form-label mb-0 small fw-bold">HSN Code</label>
                                                 <button type="button" class="btn btn-link p-0 text-decoration-none small text-primary fw-semibold btn-add-hsn-trigger" style="font-size: 11px;" title="Add new HSN Code">
@@ -794,7 +802,7 @@
                                             </div>
                                         </div>
 
-                                        <div class="col-lg-2 col-md-4">
+                                        <div class="col-lg-3 col-md-6">
                                             <label class="form-label small fw-bold">GST</label>
                                             <select name="replacement_gst_type" id="inputReplacementGstType" class="form-select" onchange="updateReplacementTaxFields()">
                                                 <option value="EXEMPTED">Exempted</option>
@@ -803,6 +811,21 @@
                                                 <option value="IGST">IGST</option>
                                                 <option value="BOTH">Both (CGST and SGST)</option>
                                             </select>
+                                        </div>
+
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">GST %</label>
+                                            <input type="text" inputmode="decimal" name="replacement_gst_percent" id="inputReplacementGstPercent" class="form-control" value="5" placeholder="5">
+                                        </div>
+
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold">GST Mode</label>
+                                            <div class="btn-group w-100" role="group">
+                                                <input type="radio" class="btn-check" name="replacement_gst_mode" id="replGstIncl" value="INCL" autocomplete="off">
+                                                <label class="btn btn-outline-primary" for="replGstIncl">Incl.</label>
+                                                <input type="radio" class="btn-check" name="replacement_gst_mode" id="replGstExcl" value="EXCL" autocomplete="off" checked>
+                                                <label class="btn btn-outline-primary" for="replGstExcl">Excl.</label>
+                                            </div>
                                         </div>
 
                                         <div class="col-lg-2 col-md-4" id="fieldReplacementTaxMode" style="display: none;">
@@ -823,7 +846,7 @@
                                             <input type="text" inputmode="decimal" name="replacement_cgst_value" id="inputReplacementCgstValue" class="form-control" placeholder="0.00" value="0">
                                         </div>
 
-                                        <div class="col-lg-5 col-md-8" id="fieldReplacementPhotoBox">
+                                        <div class="col-lg-6 col-md-8" id="fieldReplacementPhotoBox">
                                             <label class="form-label small fw-bold">Roll Sample Photo <small class="text-muted fw-normal">(Optional — JPG, PNG, WEBP)</small></label>
                                             <input type="file" name="replacement_photo" id="inputReplacementPhoto" class="form-control" accept=".jpg,.jpeg,.png,.webp">
                                             <div id="replacementPhotoPreview" class="small mt-1" style="display:none;">
@@ -851,24 +874,24 @@
                                 </div>
                                 <div class="card-body p-3">
                                     <div class="row g-3">
-                                        <div class="col-lg-2 col-md-4">
-                                            <label class="form-label small fw-bold">Category</label>
+                                        <div class="col-lg col-md-4">
+                                            <label class="form-label small fw-bold text-nowrap">Category</label>
                                             <input type="text" name="tp_category" id="inputTpCategory" class="form-control" placeholder="-- Category --" list="tpCategoryList">
                                         </div>
-                                        <div class="col-lg-2 col-md-4">
-                                            <label class="form-label small fw-bold">Sub Category</label>
+                                        <div class="col-lg col-md-4">
+                                            <label class="form-label small fw-bold text-nowrap">Sub Category</label>
                                             <input type="text" name="tp_sub_category" id="inputTpSubCategory" class="form-control" placeholder="-- Sub Category --">
                                         </div>
-                                        <div class="col-lg-2 col-md-4">
-                                            <label class="form-label small fw-bold">Sub Sub Category</label>
+                                        <div class="col-lg col-md-4">
+                                            <label class="form-label small fw-bold text-nowrap">Sub Sub Category</label>
                                             <input type="text" name="tp_sub_sub_category" id="inputTpSubSubCategory" class="form-control" placeholder="-- Sub Sub --">
                                         </div>
                                         <div class="col-lg-3 col-md-6">
-                                            <label class="form-label small fw-bold">Product / Style Name</label>
+                                            <label class="form-label small fw-bold text-nowrap">Product / Style Name</label>
                                             <input type="text" name="tp_product_name" id="inputTpProductName" class="form-control" placeholder="e.g. Shirt, Pant...">
                                         </div>
-                                        <div class="col-lg-3 col-md-6">
-                                            <label class="form-label small fw-bold">Brand</label>
+                                        <div class="col-lg-2 col-md-6">
+                                            <label class="form-label small fw-bold text-nowrap">Brand</label>
                                             <input type="text" name="tp_brand" id="inputTpBrand" class="form-control" placeholder="E.G. GRM...">
                                         </div>
 
@@ -903,7 +926,7 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="col-lg-2 col-md-4">
+                                        <div class="col-lg-3 col-md-4">
                                             <label class="form-label small fw-bold">GST Type</label>
                                             <select name="tp_gst_type" id="inputTpGstType" class="form-select">
                                                 <option value="BOTH">Both (CGST and SGST)</option>
@@ -915,7 +938,7 @@
                                             <label class="form-label small fw-bold">GST %</label>
                                             <input type="text" inputmode="decimal" name="tp_gst_percent" id="inputTpGstPercent" class="form-control" value="5" placeholder="5">
                                         </div>
-                                        <div class="col-lg-3 col-md-4">
+                                        <div class="col-lg-2 col-md-4">
                                             <label class="form-label small fw-bold">GST Mode</label>
                                             <div class="btn-group w-100" role="group">
                                                 <input type="radio" class="btn-check" name="tp_gst_mode" id="tpGstIncl" value="INCL" autocomplete="off">
