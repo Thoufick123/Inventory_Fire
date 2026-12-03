@@ -1406,6 +1406,15 @@ class AllmodulesController {
             $params[] = $filterType;
         } elseif ($filterType === 'MAPPING') {
             $where[] = "((mb.id IS NOT NULL AND COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION') OR pp.notes LIKE '%Mapping Invoice%')";
+        } else {
+            // In All (and standard type tabs), hide unapproved From-Mapping bills until Accounts verifies them
+            $where[] = "NOT (
+                pp.accounts_status = 'PENDING_ACCOUNTS'
+                AND (
+                    (mb.id IS NOT NULL AND COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION')
+                    OR COALESCE(pp.notes, '') LIKE '%Mapping Invoice%'
+                )
+            )";
         }
         if ($search !== '') {
             $where[] = "(pp.purchase_number LIKE ? OR pp.invoice_number LIKE ? OR s.company LIKE ? OR s.name LIKE ?)";
@@ -1469,6 +1478,10 @@ class AllmodulesController {
         }
         $metricWhereSql = $metricWhere ? ('WHERE ' . implode(' AND ', $metricWhere)) : '';
 
+        $pendingMappingCond = "accounts_status = 'PENDING_ACCOUNTS' AND (EXISTS (SELECT 1 FROM third_party_mapping_bills mb2 WHERE mb2.purchase_id = production_purchases.id AND COALESCE(mb2.source_module, 'QR_GENERATION') = 'QR_GENERATION') OR COALESCE(notes, '') LIKE '%Mapping Invoice%')";
+        $approvedMetricWhere = array_merge($metricWhere, ["NOT ($pendingMappingCond)"]);
+        $approvedMetricWhereSql = 'WHERE ' . implode(' AND ', $approvedMetricWhere);
+
         $metrics = Database::fetchOne(
             "SELECT 
                 COUNT(*) AS total_count,
@@ -1479,12 +1492,11 @@ class AllmodulesController {
                 COUNT(CASE WHEN purchase_type = 'OWN_PRODUCT' THEN 1 END) AS own_product_count,
                 COUNT(CASE WHEN purchase_type = 'MIXED' THEN 1 END) AS mixed_count
              FROM production_purchases
-             $metricWhereSql",
+             $approvedMetricWhereSql",
             $metricParams
         );
         $totalPurchaseValue = (float)($metrics['total_value'] ?? 0);
 
-        $pendingMappingCond = "accounts_status = 'PENDING_ACCOUNTS' AND (EXISTS (SELECT 1 FROM third_party_mapping_bills mb2 WHERE mb2.purchase_id = production_purchases.id AND COALESCE(mb2.source_module, 'QR_GENERATION') = 'QR_GENERATION') OR notes LIKE '%Mapping Invoice%')";
         $pendingMappingWhere = $metricWhere ? ($metricWhereSql . " AND " . $pendingMappingCond) : ("WHERE " . $pendingMappingCond);
         $pendingMappingCount = (int)(Database::fetchOne(
             "SELECT COUNT(*) AS cnt FROM production_purchases $pendingMappingWhere",

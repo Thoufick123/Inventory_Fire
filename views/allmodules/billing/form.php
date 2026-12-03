@@ -664,6 +664,43 @@ $defaultStaffDisplay = $defaultStaffName
     </div>
 </div>
 
+<!-- Modern Complementary Product Charge Choice Modal -->
+<div class="modal fade" id="complementaryChoiceModal" tabindex="-1" aria-labelledby="complementaryChoiceTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header border-0 bg-info-subtle py-3 px-4 d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-info text-dark fw-bold px-2.5 py-1"><i class="bi bi-gift-fill me-1"></i>Complementary Product</span>
+                    <h6 class="mb-0 fw-bold text-dark" id="complementaryChoiceTitle">Choose Billing Option</h6>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4 text-center">
+                <div class="rounded-circle bg-info-subtle text-info-emphasis d-inline-flex align-items-center justify-content-center mb-3 shadow-sm" style="width:64px;height:64px;">
+                    <i class="bi bi-gift-fill fs-2"></i>
+                </div>
+                <h5 class="fw-bold text-dark mb-1" id="compModalProductName">Complementary Item</h5>
+                <div class="small text-muted mb-3" id="compModalProductMeta"></div>
+                <div class="alert alert-light border rounded-3 py-2 px-3 mb-4 small text-secondary">
+                    This product is marked as <strong>Complementary</strong>. Select whether to give it <strong>Free (&#8377;0.00)</strong> or <strong>Pay</strong> the set amount (<strong class="text-dark" id="compModalPaidPriceText">&#8377;0.00</strong>).
+                </div>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <button type="button" class="btn btn-info w-100 py-2.5 fw-bold rounded-3 shadow-sm" id="btnCompChoiceFree">
+                            <i class="bi bi-gift-fill me-1"></i> Free (&#8377;0.00)
+                        </button>
+                    </div>
+                    <div class="col-6">
+                        <button type="button" class="btn btn-primary w-100 py-2.5 fw-bold rounded-3 shadow-sm" id="btnCompChoicePay">
+                            <i class="bi bi-cash-coin me-1"></i> Pay (<span id="compModalPayBtnAmt">&#8377;0.00</span>)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 let lastComputedGrandTotal = 0;
 let lastPreCouponTotal = 0;
@@ -1646,10 +1683,16 @@ document.addEventListener('DOMContentLoaded', () => {
         playBeep('success');
     }
 
-    function getGroupKey(item) {
+    function getBaseGroupKey(item) {
         return (item.qc_item_id && item.qc_item_id > 0)
             ? `qc_${item.qc_item_id}`
             : `var_${item.variant_id || 0}`;
+    }
+
+    function getGroupKey(item) {
+        const base = getBaseGroupKey(item);
+        const compMode = item.complementary_charge_mode ? `__COMP_${item.complementary_charge_mode}` : '';
+        return `${base}${compMode}`;
     }
 
     function getItemKey(item, tag = null) {
@@ -1668,7 +1711,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function poolTagsForGroup(item) {
-        const groupKey = getGroupKey(item);
+        const baseGroupKey = getBaseGroupKey(item);
         const seen = new Set();
         const pool = [];
         const addTag = (t) => {
@@ -1681,7 +1724,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         (item.available_tags || []).forEach(addTag);
         cart.forEach((entry) => {
-            if (getGroupKey(entry) === groupKey) {
+            if (getBaseGroupKey(entry) === baseGroupKey) {
                 (entry.available_tags || []).forEach(addTag);
                 (entry.tags || []).forEach(addTag);
             }
@@ -2122,18 +2165,32 @@ document.addEventListener('DOMContentLoaded', () => {
                 priceInput.classList.add('bg-light', 'text-info-emphasis');
                 const compBadge = document.createElement('div');
                 compBadge.className = 'small text-info-emphasis fw-semibold text-end mt-1';
-                compBadge.innerHTML = '<i class="bi bi-gift-fill me-1"></i>Complementary';
+                compBadge.innerHTML = '<i class="bi bi-gift-fill me-1"></i>Complementary (Free)';
                 priceCell.append(priceInput, compBadge);
                 const hiddenComp = document.createElement('input');
                 hiddenComp.type = 'hidden';
                 hiddenComp.name = `items[${index}][is_complementary]`;
                 hiddenComp.value = '1';
-                priceCell.append(hiddenComp);
+                const hiddenCompMode = document.createElement('input');
+                hiddenCompMode.type = 'hidden';
+                hiddenCompMode.name = `items[${index}][complementary_charge_mode]`;
+                hiddenCompMode.value = 'FREE';
+                priceCell.append(hiddenComp, hiddenCompMode);
             } else if (!canEditBillingPrice) {
                 priceInput.readOnly = true;
                 priceInput.classList.add('bg-light', 'text-muted');
                 priceInput.title = 'POS billing price editing is restricted for your staff role';
                 priceCell.append(priceInput);
+                if (item.complementary_charge_mode === 'PAY') {
+                    const paidBadge = document.createElement('div');
+                    paidBadge.className = 'small text-success fw-semibold text-end mt-1';
+                    paidBadge.innerHTML = '<i class="bi bi-cash-coin me-1"></i>Complementary (Paid)';
+                    const hiddenCompMode = document.createElement('input');
+                    hiddenCompMode.type = 'hidden';
+                    hiddenCompMode.name = `items[${index}][complementary_charge_mode]`;
+                    hiddenCompMode.value = 'PAY';
+                    priceCell.append(paidBadge, hiddenCompMode);
+                }
             } else {
                 const applyPriceValue = (rawPrice) => {
                     const parsed = parseFloat(rawPrice);
@@ -2154,6 +2211,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     applyPriceValue(priceInput.value);
                 });
                 priceCell.append(priceInput);
+                if (item.complementary_charge_mode === 'PAY') {
+                    const paidBadge = document.createElement('div');
+                    paidBadge.className = 'small text-success fw-semibold text-end mt-1';
+                    paidBadge.innerHTML = '<i class="bi bi-cash-coin me-1"></i>Complementary (Paid)';
+                    const hiddenCompMode = document.createElement('input');
+                    hiddenCompMode.type = 'hidden';
+                    hiddenCompMode.name = `items[${index}][complementary_charge_mode]`;
+                    hiddenCompMode.value = 'PAY';
+                    priceCell.append(paidBadge, hiddenCompMode);
+                }
             }
 
             // 6. HSN cell (next to Price / Pc incl. tax)
@@ -2441,6 +2508,54 @@ document.addEventListener('DOMContentLoaded', () => {
         updateCashAndChange(grandTotal);
     }
 
+    function promptComplementaryChoice(item, selectedTag) {
+        const modalEl = document.getElementById('complementaryChoiceModal');
+        const paidAmount = Math.max(0, Number(item.paid_unit_price || item.mrp || 0));
+        if (!modalEl || typeof bootstrap === 'undefined') {
+            addResult({
+                ...item,
+                source_is_complementary: 1,
+                is_complementary: 1,
+                complementary_charge_mode: 'FREE',
+                complementary_choice_resolved: true,
+                unit_price: 0,
+            }, selectedTag);
+            return;
+        }
+        const nameEl = document.getElementById('compModalProductName');
+        const metaEl = document.getElementById('compModalProductMeta');
+        const priceTextEl = document.getElementById('compModalPaidPriceText');
+        const payBtnAmtEl = document.getElementById('compModalPayBtnAmt');
+        const freeBtn = document.getElementById('btnCompChoiceFree');
+        const payBtn = document.getElementById('btnCompChoicePay');
+
+        if (nameEl) nameEl.textContent = item.product_name || 'Complementary Item';
+        if (metaEl) {
+            const parts = [item.variant_code || '', item.size_name || '', item.color_name || ''].filter(Boolean);
+            metaEl.textContent = parts.join(' • ');
+        }
+        if (priceTextEl) priceTextEl.textContent = money(paidAmount);
+        if (payBtnAmtEl) payBtnAmtEl.textContent = money(paidAmount);
+
+        const modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+        const finalize = (mode) => {
+            modalInstance.hide();
+            const isPay = mode === 'PAY';
+            addResult({
+                ...item,
+                source_is_complementary: 1,
+                is_complementary: isPay ? 0 : 1,
+                complementary_charge_mode: mode,
+                complementary_choice_resolved: true,
+                unit_price: isPay ? paidAmount : 0,
+                discount_percentage: isPay ? resolveDiscountPercentage({ ...item, unit_price: paidAmount, discount_percentage: '' }) : 100,
+            }, selectedTag);
+        };
+        if (freeBtn) freeBtn.onclick = () => finalize('FREE');
+        if (payBtn) payBtn.onclick = () => finalize('PAY');
+        modalInstance.show();
+    }
+
     function addResult(item, selectedTag) {
         const availableTags = Array.isArray(item.available_tags) ? item.available_tags : [];
         const pool = poolTagsForGroup({ ...item, available_tags: availableTags });
@@ -2464,6 +2579,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 'Available stock limit reached',
                 msg
             );
+            return;
+        }
+
+        if (Number(item.is_complementary || 0) === 1 && !item.complementary_choice_resolved) {
+            promptComplementaryChoice(item, selectedTag);
             return;
         }
 

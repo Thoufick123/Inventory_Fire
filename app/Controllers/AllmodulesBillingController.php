@@ -750,6 +750,7 @@ class AllmodulesBillingController
             Database::ensureColumn('product_price_logs', 'dont_affect_old_qr', 'TINYINT(1) DEFAULT 0');
 
             foreach ($itemList as &$it) {
+                $isCompItem = !empty($it['is_complementary']);
                 $tagCode = $it['matched_tag'] ?? $scannedQuery;
                 $vId = (int)($it['variant_id'] ?? 0);
 
@@ -774,7 +775,9 @@ class AllmodulesBillingController
                     );
                 }
 
-                $catalogPrice = (float)($it['unit_price'] ?? 0);
+                $catalogPrice = $isCompItem
+                    ? (float)($it['paid_unit_price'] ?? $it['mrp'] ?? 0)
+                    : (float)($it['unit_price'] ?? 0);
                 $catalogMrp = (float)($it['mrp'] ?? 0);
 
                 if ($qrItem && !empty($qrItem['selling_price'])) {
@@ -790,11 +793,19 @@ class AllmodulesBillingController
 
                         $isProtected = $priceLog && !empty($priceLog['dont_affect_old_qr']);
                         if ($isProtected) {
-                            $it['unit_price'] = $printedPrice;
+                            if ($isCompItem) {
+                                $it['paid_unit_price'] = $printedPrice;
+                            } else {
+                                $it['unit_price'] = $printedPrice;
+                            }
                             if ($printedMrp > 0) $it['mrp'] = $printedMrp;
                             $it['price_alert'] = "Printed Tag Honored: ₹" . number_format($printedPrice, 2) . " (Current Catalog: ₹" . number_format($catalogPrice, 2) . ")";
                         } else {
-                            $it['unit_price'] = $catalogPrice;
+                            if ($isCompItem) {
+                                $it['paid_unit_price'] = $catalogPrice;
+                            } else {
+                                $it['unit_price'] = $catalogPrice;
+                            }
                             $it['price_alert'] = "Price Updated: Tag was ₹" . number_format($printedPrice, 2) . " -> Billed at Updated ₹" . number_format($catalogPrice, 2);
                         }
                     }
@@ -808,8 +819,12 @@ class AllmodulesBillingController
                         $it['current_catalog_price'] = $catalogPrice > 0 ? $catalogPrice : $newLogPrice;
                         $it['current_catalog_mrp'] = $catalogMrp > 0 ? $catalogMrp : (float)$priceLog['new_mrp'];
                         // No individual printed QR tag matched (e.g. Variant ID scan): always bill at current catalog price
-                        $it['unit_price'] = $it['current_catalog_price'];
-                        $it['price_alert'] = "Price Updated: Was ₹" . number_format($oldLogPrice, 2) . " -> Billed at Current ₹" . number_format($it['unit_price'], 2);
+                        if ($isCompItem) {
+                            $it['paid_unit_price'] = $it['current_catalog_price'];
+                        } else {
+                            $it['unit_price'] = $it['current_catalog_price'];
+                        }
+                        $it['price_alert'] = "Price Updated: Was ₹" . number_format($oldLogPrice, 2) . " -> Billed at Current ₹" . number_format($it['current_catalog_price'], 2);
                     }
                 }
             }
@@ -992,6 +1007,7 @@ class AllmodulesBillingController
                         continue;
                     }
 
+                    $isDirectComp = (!empty($dRow['prod_is_comp']) || !empty($variantMatch['is_complementary']));
                     $variantItems[] = [
                         'qc_item_id'       => (int)$dRow['qc_item_id'],
                         'qc_batch_id'      => (int)$dRow['qc_batch_id'],
@@ -1003,8 +1019,9 @@ class AllmodulesBillingController
                         'size_name'        => (string)($dRow['size_name'] ?: ($variantMatch['size_name'] ?? 'STD')),
                         'color_name'       => (string)($dRow['color_name'] ?: ($variantMatch['color_name'] ?? 'STD')),
                         'mrp'              => $mrp,
-                        'unit_price'       => $sellingPrice,
-                        'is_complementary' => !empty($dRow['prod_is_comp']) ? 1 : 0,
+                        'unit_price'       => $isDirectComp ? 0.00 : $sellingPrice,
+                        'paid_unit_price'  => $sellingPrice,
+                        'is_complementary' => $isDirectComp ? 1 : 0,
                         'gst_percentage'   => max(0, (float)($dRow['gst_percentage'] ?? 0)),
                         'hsn_code'         => (string)($dRow['hsn_code'] ?? '6109'),
                         'available_tags'   => $vTags,
@@ -1050,6 +1067,7 @@ class AllmodulesBillingController
                 if ($sellingPrice <= 0) $sellingPrice = $mrp;
 
                 $isComp = (!empty($variantMatch['is_complementary']) || !empty($variantMatch['prod_is_comp']));
+                $paidSellingPrice = $sellingPrice;
                 if ($isComp) {
                     $sellingPrice = 0.00;
                 }
@@ -1110,6 +1128,7 @@ class AllmodulesBillingController
                         'color_name' => (string)($variantMatch['color_name'] ?? 'STD'),
                         'mrp' => $mrp,
                         'unit_price' => $sellingPrice,
+                        'paid_unit_price' => $paidSellingPrice,
                         'is_complementary' => $isComp ? 1 : 0,
                         'gst_percentage' => max(0, (float)($variantMatch['gst_rate'] ?? $variantMatch['prod_gst'] ?? 0)),
                         'hsn_code' => (string)($variantMatch['hsn_code'] ?? $variantMatch['prod_hsn'] ?? '6109'),
@@ -1612,6 +1631,7 @@ class AllmodulesBillingController
 
             $mrp = (float)($r['variant_mrp'] ?: ($r['base_price'] ?: 0));
             $unitPrice = (float)($r['selling_price'] ?: ($r['discount_price'] ?: ($r['base_price'] ?: $mrp)));
+            $paidUnitPrice = $unitPrice;
             $isComp = (!empty($r['prod_is_comp']) || !empty($r['var_is_comp']));
             if ($isComp) {
                 $unitPrice = 0.00;
@@ -1627,6 +1647,7 @@ class AllmodulesBillingController
                 'color_name'     => $r['color_name'] ?? '',
                 'mrp'            => $mrp,
                 'unit_price'     => $unitPrice,
+                'paid_unit_price'=> $paidUnitPrice,
                 'is_complementary' => $isComp ? 1 : 0,
                 'gst_percentage' => $gstRate,
                 'gst_type'       => $gstRate > 0 ? 'BOTH' : 'EXEMPTED',
@@ -2118,6 +2139,7 @@ class AllmodulesBillingController
             }
 
             $isComp = (!empty($row['prod_is_comp']) || !empty($row['var_is_comp']));
+            $paidDefaultPrice = $defaultPrice;
             if ($isComp) {
                 $defaultPrice = 0.00;
             }
@@ -2134,6 +2156,7 @@ class AllmodulesBillingController
                 'color_name' => (string)(!empty($row['color_name']) ? $row['color_name'] : ($row['color_from_variant'] ?? '')),
                 'mrp' => $mrp,
                 'unit_price' => $defaultPrice,
+                'paid_unit_price' => $paidDefaultPrice,
                 'is_complementary' => $isComp ? 1 : 0,
                 'gst_percentage' => max(0, (float)($row['gst_percentage'] ?? 0)),
                 'hsn_code' => (string)($row['hsn_code'] ?? '6109'),
@@ -2198,6 +2221,7 @@ class AllmodulesBillingController
                     $mrp = (float)($iRow['variant_mrp'] ?? 0);
                     $price = (float)($iRow['selling_price'] ?? 0);
                     if ($price <= 0) $price = $mrp;
+                    $paidInwardPrice = $price;
                     $isComp = (!empty($iRow['prod_is_comp']) || !empty($iRow['var_is_comp']));
                     if ($isComp) $price = 0.00;
 
@@ -2213,6 +2237,7 @@ class AllmodulesBillingController
                         'color_name' => (string)($iRow['color_name'] ?? 'Std'),
                         'mrp' => $mrp,
                         'unit_price' => $price,
+                        'paid_unit_price' => $paidInwardPrice,
                         'is_complementary' => $isComp ? 1 : 0,
                         'gst_percentage' => max(0, (float)($iRow['gst_percentage'] ?? 0)),
                         'hsn_code' => (string)($iRow['hsn_code'] ?? '6109'),
@@ -2439,6 +2464,8 @@ class AllmodulesBillingController
                 }
                 $variantRequestedQuantities[$variantId] = $requestedVariantQty;
                 $isComp = (!empty($varRow['is_complementary']) || !empty($varRow['prod_is_comp']));
+                $varSellingPrice = max(0.0, (float)($varRow['selling_price'] ?? 0));
+                if ($varSellingPrice <= 0) $varSellingPrice = (float)($varRow['mrp'] ?? 0);
                 $stock = [
                     'qc_item_id' => 0,
                     'qc_batch_id' => 0,
@@ -2449,7 +2476,8 @@ class AllmodulesBillingController
                     'size_name' => $varRow['size_name'] ?? 'STD',
                     'color_name' => $varRow['color_name'] ?? 'STD',
                     'mrp' => (float)$varRow['mrp'],
-                    'unit_price' => $isComp ? 0.00 : (float)$varRow['selling_price'],
+                    'unit_price' => $isComp ? 0.00 : $varSellingPrice,
+                    'paid_unit_price' => $varSellingPrice,
                     'is_complementary' => $isComp ? 1 : 0,
                     'gst_percentage' => (float)($varRow['gst_rate'] ?? $varRow['prod_gst'] ?? 0),
                     'hsn_code' => (string)($varRow['hsn_code'] ?? $varRow['prod_hsn'] ?? '6109'),
@@ -2614,11 +2642,25 @@ class AllmodulesBillingController
                 $igstRate = 0.0;
             }
 
-            $isComplementary = $canEditBillingPrice
-                ? (!empty($submitted['is_complementary']) || !empty($stock['is_complementary']))
-                : !empty($stock['is_complementary']);
+            $compMode = strtoupper(trim((string)($submitted['complementary_charge_mode'] ?? '')));
+            $sourceIsComp = !empty($stock['is_complementary']);
+            if ($sourceIsComp) {
+                $isPaidComplementary = ($compMode === 'PAY');
+                $isComplementary = !$isPaidComplementary;
+            } else {
+                $isComplementary = $canEditBillingPrice ? !empty($submitted['is_complementary']) : false;
+            }
+
             if ($isComplementary) {
                 $unitPrice = 0.00;
+            } elseif ($sourceIsComp && $compMode === 'PAY') {
+                $configuredPaid = (float)($stock['paid_unit_price'] ?? 0);
+                if ($configuredPaid <= 0) {
+                    $configuredPaid = (float)($stock['mrp'] ?? 0);
+                }
+                if (!$canEditBillingPrice || (float)$unitPrice <= 0) {
+                    $unitPrice = $configuredPaid;
+                }
             } elseif (!$canEditBillingPrice) {
                 $lockedPrice = (float)($stock['unit_price'] ?? 0);
                 $firstTagCode = !empty($tags[0]) ? strtoupper(trim((string)$tags[0])) : '';
