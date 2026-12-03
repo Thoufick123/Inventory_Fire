@@ -874,27 +874,38 @@
                                 </div>
                                 <div class="card-body p-3">
                                     <div class="row g-3">
-                                        <div class="col-lg col-md-4">
+                                        <!-- Row 1 -->
+                                        <div class="col-lg-3 col-md-6">
                                             <label class="form-label small fw-bold text-nowrap">Category</label>
-                                            <input type="text" name="tp_category" id="inputTpCategory" class="form-control" placeholder="-- Category --" list="tpCategoryList">
+                                            <select name="tp_category" id="inputTpCategory" class="form-select" onchange="filterTpSubCategories()">
+                                                <option value="">-- Category --</option>
+                                                <?php foreach (($tpCategories ?? []) as $cat): ?>
+                                                    <option value="<?= htmlspecialchars($cat['name']) ?>" data-id="<?= (int)$cat['id'] ?>"><?= htmlspecialchars($cat['name']) ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
                                         </div>
-                                        <div class="col-lg col-md-4">
+                                        <div class="col-lg-3 col-md-6">
                                             <label class="form-label small fw-bold text-nowrap">Sub Category</label>
-                                            <input type="text" name="tp_sub_category" id="inputTpSubCategory" class="form-control" placeholder="-- Sub Category --">
+                                            <select name="tp_sub_category" id="inputTpSubCategory" class="form-select" onchange="filterTpSubSubCategories()">
+                                                <option value="">-- Sub Category --</option>
+                                            </select>
                                         </div>
-                                        <div class="col-lg col-md-4">
+                                        <div class="col-lg-3 col-md-6">
                                             <label class="form-label small fw-bold text-nowrap">Sub Sub Category</label>
-                                            <input type="text" name="tp_sub_sub_category" id="inputTpSubSubCategory" class="form-control" placeholder="-- Sub Sub --">
+                                            <select name="tp_sub_sub_category" id="inputTpSubSubCategory" class="form-select">
+                                                <option value="">-- Sub Sub --</option>
+                                            </select>
                                         </div>
                                         <div class="col-lg-3 col-md-6">
                                             <label class="form-label small fw-bold text-nowrap">Product / Style Name</label>
                                             <input type="text" name="tp_product_name" id="inputTpProductName" class="form-control" placeholder="e.g. Shirt, Pant...">
                                         </div>
-                                        <div class="col-lg-2 col-md-6">
+
+                                        <!-- Row 2 -->
+                                        <div class="col-lg-2 col-md-4">
                                             <label class="form-label small fw-bold text-nowrap">Brand</label>
                                             <input type="text" name="tp_brand" id="inputTpBrand" class="form-control" placeholder="E.G. GRM...">
                                         </div>
-
                                         <div class="col-lg-2 col-md-4">
                                             <label class="form-label small fw-bold">Unit</label>
                                             <select name="tp_unit" id="inputTpUnit" class="form-select">
@@ -926,7 +937,7 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="col-lg-3 col-md-4">
+                                        <div class="col-lg-3 col-md-6">
                                             <label class="form-label small fw-bold">GST Type</label>
                                             <select name="tp_gst_type" id="inputTpGstType" class="form-select">
                                                 <option value="BOTH">Both (CGST and SGST)</option>
@@ -934,11 +945,13 @@
                                                 <option value="EXEMPTED">Exempted</option>
                                             </select>
                                         </div>
-                                        <div class="col-lg-2 col-md-4">
+                                        <div class="col-lg-2 col-md-6">
                                             <label class="form-label small fw-bold">GST %</label>
                                             <input type="text" inputmode="decimal" name="tp_gst_percent" id="inputTpGstPercent" class="form-control" value="5" placeholder="5">
                                         </div>
-                                        <div class="col-lg-2 col-md-4">
+
+                                        <!-- Row 3 -->
+                                        <div class="col-lg-3 col-md-4">
                                             <label class="form-label small fw-bold">GST Mode</label>
                                             <div class="btn-group w-100" role="group">
                                                 <input type="radio" class="btn-check" name="tp_gst_mode" id="tpGstIncl" value="INCL" autocomplete="off">
@@ -1856,8 +1869,10 @@ function openResolveModal(damageData) {
         damageData.replacement_roll_color || damageData.roll_color || 'STANDARD';
     document.getElementById('inputReplacementDesign').value =
         damageData.replacement_roll_design || damageData.roll_design || 'PLAIN';
-    document.getElementById('inputReplacementDesignCount').value =
-        damageData.replacement_roll_design_count || damageData.roll_design_count || '1';
+    const designCountEl = document.getElementById('inputReplacementDesignCount');
+    if (designCountEl) {
+        designCountEl.value = damageData.replacement_roll_design_count || damageData.roll_design_count || '1';
+    }
     document.getElementById('inputReplacementQuantity').value =
         damageData.replacement_roll_quantity || damageData.initial_roll_quantity || damageData.damaged_quantity || '1';
     const replacementWeight = Number(damageData.replacement_roll_weight) || sourceWeight;
@@ -2025,6 +2040,52 @@ function handleResolutionTypeChange(type) {
 }
 
 window.hsnCodesList = <?= json_encode($hsnCodes ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+window.tpSubCategoriesList = <?= json_encode($tpSubCategories ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+window.tpSubSubCategoriesList = <?= json_encode($tpSubSubCategories ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+
+function filterTpSubCategories() {
+    const catSelect = document.getElementById('inputTpCategory');
+    const subSelect = document.getElementById('inputTpSubCategory');
+    const subSubSelect = document.getElementById('inputTpSubSubCategory');
+    if (!catSelect || !subSelect || !subSubSelect) return;
+
+    const selectedOpt = catSelect.options[catSelect.selectedIndex];
+    const catId = selectedOpt ? selectedOpt.getAttribute('data-id') : '';
+    subSelect.innerHTML = '<option value="">-- Sub Category --</option>';
+    subSubSelect.innerHTML = '<option value="">-- Sub Sub --</option>';
+
+    if (!catId) return;
+    (window.tpSubCategoriesList || []).forEach(sub => {
+        if (String(sub.category_id) === String(catId)) {
+            const opt = document.createElement('option');
+            opt.value = sub.name;
+            opt.textContent = sub.name;
+            opt.setAttribute('data-id', sub.id);
+            subSelect.appendChild(opt);
+        }
+    });
+}
+
+function filterTpSubSubCategories() {
+    const subSelect = document.getElementById('inputTpSubCategory');
+    const subSubSelect = document.getElementById('inputTpSubSubCategory');
+    if (!subSelect || !subSubSelect) return;
+
+    const selectedOpt = subSelect.options[subSelect.selectedIndex];
+    const subId = selectedOpt ? selectedOpt.getAttribute('data-id') : '';
+    subSubSelect.innerHTML = '<option value="">-- Sub Sub --</option>';
+
+    if (!subId) return;
+    (window.tpSubSubCategoriesList || []).forEach(ss => {
+        if (String(ss.sub_category_id) === String(subId)) {
+            const opt = document.createElement('option');
+            opt.value = ss.name;
+            opt.textContent = ss.name;
+            opt.setAttribute('data-id', ss.id);
+            subSubSelect.appendChild(opt);
+        }
+    });
+}
 let activeHsnTarget = null;
 
 function safeHtml(str) {

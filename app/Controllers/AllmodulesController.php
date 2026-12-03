@@ -1936,6 +1936,17 @@ class AllmodulesController {
             [(int)$purchase['id']]
         );
         $hsnCodes = Database::fetchAll("SELECT id, hsn_code, description, gst_rate FROM hsn_codes ORDER BY hsn_code ASC");
+
+        $tpCategories = [];
+        $tpSubCategories = [];
+        $tpSubSubCategories = [];
+        try {
+            $tpCategories = Database::fetchAll("SELECT id, name FROM categories ORDER BY name ASC");
+            $tpSubCategories = Database::fetchAll("SELECT id, category_id, name FROM sub_categories ORDER BY name ASC");
+            $tpSubSubCategories = Database::fetchAll("SELECT id, sub_category_id, name FROM sub_sub_categories ORDER BY name ASC");
+        } catch (Throwable $e) {
+            // Catalog tables optional
+        }
         $documents = self::getPurchaseDocuments((int)$purchase['id'], $purchase['document_url'] ?? null, $purchase['document_urls'] ?? null);
         $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
         $sellerWhere = "WHERE production_deleted_at IS NULL";
@@ -11678,6 +11689,17 @@ class AllmodulesController {
         $sellers = Database::fetchAll("SELECT id, name, company FROM sellers $damSellerWhere ORDER BY name ASC", $damSellerParams);
         $hsnCodes = Database::fetchAll("SELECT id, hsn_code, description, gst_rate FROM hsn_codes ORDER BY hsn_code ASC");
 
+        $tpCategories = [];
+        $tpSubCategories = [];
+        $tpSubSubCategories = [];
+        try {
+            $tpCategories = Database::fetchAll("SELECT id, name FROM categories ORDER BY name ASC");
+            $tpSubCategories = Database::fetchAll("SELECT id, category_id, name FROM sub_categories ORDER BY name ASC");
+            $tpSubSubCategories = Database::fetchAll("SELECT id, sub_category_id, name FROM sub_sub_categories ORDER BY name ASC");
+        } catch (Throwable $e) {
+            // Catalog tables optional
+        }
+
         self::ensureDamageOutwardSchema();
         $targetConcerns = Database::fetchAll(
             "SELECT id, name, code FROM concerns WHERE is_active = 1" . ($activeCid ? " AND id != " . (int)$activeCid : "") . " ORDER BY name ASC"
@@ -11707,7 +11729,10 @@ class AllmodulesController {
             'damages'        => $damages,
             'stats'          => $stats,
             'sellers'        => $sellers,
-            'hsnCodes'       => $hsnCodes,
+            'hsnCodes'           => $hsnCodes,
+            'tpCategories'       => $tpCategories,
+            'tpSubCategories'    => $tpSubCategories,
+            'tpSubSubCategories' => $tpSubSubCategories,
             'targetConcerns' => $targetConcerns,
             'damageOutwards' => $damageOutwards,
             'search'         => $search,
@@ -13255,6 +13280,17 @@ class AllmodulesController {
         $sizes = Database::fetchAll("SELECT * FROM sizes WHERE is_active = 1 ORDER BY sort_order ASC, id ASC");
         $colors = Database::fetchAll("SELECT * FROM colors WHERE is_active = 1 ORDER BY name ASC");
         $hsnCodes = Database::fetchAll("SELECT id, hsn_code, description, gst_rate FROM hsn_codes ORDER BY hsn_code ASC");
+
+        $tpCategories = [];
+        $tpSubCategories = [];
+        $tpSubSubCategories = [];
+        try {
+            $tpCategories = Database::fetchAll("SELECT id, name FROM categories ORDER BY name ASC");
+            $tpSubCategories = Database::fetchAll("SELECT id, category_id, name FROM sub_categories ORDER BY name ASC");
+            $tpSubSubCategories = Database::fetchAll("SELECT id, sub_category_id, name FROM sub_sub_categories ORDER BY name ASC");
+        } catch (Throwable $e) {
+            // Catalog tables optional
+        }
 
         // Generate auto style code suggestion
         $count = Database::fetchOne("SELECT COUNT(*) as c FROM products WHERE source_type = 'OWN_PRODUCTION'")['c'] ?? 0;
