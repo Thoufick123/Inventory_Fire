@@ -171,40 +171,83 @@ class Concern {
         }
 
         $disabledProduction = [];
+        $explicitProductionEnabled = [];
         try {
-            $modRows = Database::fetchAll("SELECT concern_id, is_enabled FROM concern_modules WHERE module_key = 'production'") ?: [];
+            $modRows = Database::fetchAll("SELECT concern_id, module_key, is_enabled FROM concern_modules") ?: [];
+            $hasAnyDisabledByCid = [];
+            $prodEnabledByCid = [];
             foreach ($modRows as $mr) {
-                if ((int)($mr['is_enabled'] ?? 1) === 0) {
-                    $disabledProduction[(int)$mr['concern_id']] = true;
+                $mCid = (int)$mr['concern_id'];
+                $mKey = (string)($mr['module_key'] ?? '');
+                $isEn = (int)($mr['is_enabled'] ?? 1);
+                if ($mKey === 'production') {
+                    if ($isEn === 0) {
+                        $disabledProduction[$mCid] = true;
+                    } else {
+                        $prodEnabledByCid[$mCid] = true;
+                    }
+                } elseif ($isEn === 0) {
+                    $hasAnyDisabledByCid[$mCid] = true;
+                }
+            }
+            // If Module Entitlement Matrix was explicitly customized for a concern and kept 'production' ON
+            foreach ($prodEnabledByCid as $mCid => $_) {
+                if (!empty($hasAnyDisabledByCid[$mCid])) {
+                    $explicitProductionEnabled[$mCid] = true;
                 }
             }
         } catch (Throwable $e) {}
 
+        if (!class_exists('User') && file_exists(__DIR__ . '/User.php')) {
+            require_once __DIR__ . '/User.php';
+        }
         $staffProdConcerns = [];
         try {
             $staffRows = Database::fetchAll(
-                "SELECT DISTINCT uc.concern_id
+                "SELECT uc.concern_id, u.id AS user_id, COALESCE(NULLIF(uc.role_id, 0), u.role_id) AS effective_role_id
                  FROM user_concerns uc
                  JOIN users u ON u.id = uc.user_id
                  WHERE u.is_active = 1
-                   AND (u.role_id != 1 AND u.username != 'admin')
-                   AND (
-                       EXISTS (
-                           SELECT 1 FROM user_concern_permissions ucp
-                           JOIN permissions p ON p.id = ucp.permission_id
-                           WHERE ucp.user_id = u.id AND ucp.concern_id = uc.concern_id
-                             AND p.module IN ('production', 'cutting', 'stitching', 'qc')
-                       )
-                       OR EXISTS (
-                           SELECT 1 FROM role_permissions rp
-                           JOIN permissions p ON p.id = rp.permission_id
-                           WHERE rp.role_id = COALESCE(uc.role_id, u.role_id)
-                             AND p.module IN ('production', 'cutting', 'stitching', 'qc')
-                       )
-                   )"
+                   AND (u.role_id != 1 AND u.username != 'admin')"
             ) ?: [];
             foreach ($staffRows as $sr) {
-                $staffProdConcerns[(int)$sr['concern_id']] = true;
+                $sCid = (int)$sr['concern_id'];
+                $sUid = (int)$sr['user_id'];
+                $sRid = (int)$sr['effective_role_id'];
+                if ($sCid <= 0 || $sUid <= 0 || !empty($staffProdConcerns[$sCid])) {
+                    continue;
+                }
+                if (class_exists('User') && User::hasConcernPermissionOverride($sUid, $sCid)) {
+                    $hasMod = (bool)Database::fetchOne(
+                        "SELECT 1 FROM user_concern_permissions ucp
+                         JOIN permissions p ON p.id = ucp.permission_id
+                         WHERE ucp.user_id = ? AND ucp.concern_id = ?
+                           AND p.module IN ('production', 'cutting', 'stitching')
+                         LIMIT 1",
+                        [$sUid, $sCid]
+                    );
+                } elseif (class_exists('User') && User::hasPermissionOverride($sUid)) {
+                    $hasMod = (bool)Database::fetchOne(
+                        "SELECT 1 FROM user_permissions up
+                         JOIN permissions p ON p.id = up.permission_id
+                         WHERE up.user_id = ?
+                           AND p.module IN ('production', 'cutting', 'stitching')
+                         LIMIT 1",
+                        [$sUid]
+                    );
+                } else {
+                    $hasMod = $sRid > 0 && (bool)Database::fetchOne(
+                        "SELECT 1 FROM role_permissions rp
+                         JOIN permissions p ON p.id = rp.permission_id
+                         WHERE rp.role_id = ?
+                           AND p.module IN ('production', 'cutting', 'stitching')
+                         LIMIT 1",
+                        [$sRid]
+                    );
+                }
+                if ($hasMod) {
+                    $staffProdConcerns[$sCid] = true;
+                }
             }
         } catch (Throwable $e) {}
 
@@ -214,7 +257,8 @@ class Concern {
             if (!empty($disabledProduction[$cid])) {
                 continue;
             }
-            $hasProdAccess = (function_exists('isProductionConcern') && isProductionConcern($cid))
+            $hasProdAccess = !empty($explicitProductionEnabled[$cid])
+                || (function_exists('isProductionConcern') && isProductionConcern($cid))
                 || !empty($staffProdConcerns[$cid]);
             if ($hasProdAccess) {
                 $result[] = $c;
