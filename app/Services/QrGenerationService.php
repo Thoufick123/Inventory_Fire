@@ -64,7 +64,7 @@ class QrGenerationService {
         if ($done) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && (int)($_SESSION['_qr_schema_ensured'] ?? 0) >= 4) {
+        if (session_status() === PHP_SESSION_ACTIVE && (int)($_SESSION['_qr_schema_ensured'] ?? 0) >= 5) {
             $done = true;
             return;
         }
@@ -103,6 +103,9 @@ class QrGenerationService {
         Database::ensureColumn('qr_generations', 'labels_print_count', 'INT UNSIGNED NOT NULL DEFAULT 0 AFTER labels_printed_at');
         Database::ensureColumn('qr_generations', 'purchased_date', 'DATE DEFAULT NULL AFTER selling_price');
         Database::ensureColumn('qr_generations', 'expiry_date', 'DATE DEFAULT NULL AFTER purchased_date');
+        if (Database::fetchOne("SHOW TABLES LIKE 'third_party_mapping_bills'")) {
+            Database::ensureColumn('third_party_mapping_bills', 'invoice_date', 'DATE DEFAULT NULL AFTER invoice_number');
+        }
         if (Database::fetchOne("SHOW TABLES LIKE 'third_party_mapping_items'")) {
             Database::ensureColumn('third_party_mapping_items', 'purchased_date', 'DATE DEFAULT NULL AFTER qr_generation_id');
             Database::ensureColumn('third_party_mapping_items', 'expiry_date', 'DATE DEFAULT NULL AFTER purchased_date');
@@ -137,7 +140,7 @@ class QrGenerationService {
         }
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_qr_schema_ensured'] = 4;
+            $_SESSION['_qr_schema_ensured'] = 5;
         }
         $done = true;
     }
