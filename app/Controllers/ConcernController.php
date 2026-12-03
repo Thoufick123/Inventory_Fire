@@ -86,6 +86,7 @@ class ConcernController {
                     JOIN users assigned_user ON assigned_user.id = uc.user_id
                     LEFT JOIN roles assigned_role ON assigned_role.id = assigned_user.role_id
                     WHERE uc.concern_id = c.id
+                      AND assigned_user.is_active = 1
                       AND (assigned_user.role_id IS NULL OR assigned_user.role_id != 1)
                       AND (assigned_role.slug IS NULL OR assigned_role.slug != 'super_admin')) AS assigned_users_count,
                    (SELECT COUNT(*) FROM production_units pu WHERE pu.concern_id = c.id) AS production_units_count
@@ -131,7 +132,27 @@ class ConcernController {
             ORDER BY u.full_name ASC
         ");
 
-        // Fetch assigned staff by concern
+        // Fetch active staff scoped to each concern (via user_concerns or default_concern_id) for Manage Staff modals
+        $concernStaffRows = Database::fetchAll("
+            SELECT DISTINCT c.id AS concern_id, u.id, u.username, u.full_name, u.email, u.phone, u.department, u.staff_role,
+                   r.name AS role_name, r.slug AS role_slug
+            FROM concerns c
+            JOIN users u ON (
+                u.default_concern_id = c.id
+                OR EXISTS (SELECT 1 FROM user_concerns uc WHERE uc.user_id = u.id AND uc.concern_id = c.id)
+            )
+            LEFT JOIN roles r ON u.role_id = r.id
+            WHERE u.is_active = 1
+              AND (u.role_id IS NULL OR u.role_id != 1)
+              AND (r.slug IS NULL OR r.slug != 'super_admin')
+            ORDER BY u.full_name ASC
+        ");
+        $modalStaffByConcern = [];
+        foreach ($concernStaffRows as $row) {
+            $modalStaffByConcern[(int)$row['concern_id']][] = $row;
+        }
+
+        // Fetch assigned active staff by concern
         $allUserConcerns = Database::fetchAll("
             SELECT uc.concern_id, uc.user_id, uc.is_default, u.full_name, u.username, u.email, u.phone, u.department,
                    r.name as role_name
@@ -153,13 +174,14 @@ class ConcernController {
         $activeConcernId = currentConcernId();
 
         Response::view('admin.concerns.index', [
-            'pageTitle'        => 'Business Concerns & Entities',
-            'activeModule'     => 'concerns',
-            'activeMenu'       => 'concerns-list',
-            'concerns'         => $concerns,
-            'modulesByConcern' => $modulesByConcern,
-            'allStaff'         => $allStaff,
-            'staffByConcern'   => $staffByConcern,
+            'pageTitle'           => 'Business Concerns & Entities',
+            'activeModule'        => 'concerns',
+            'activeMenu'          => 'concerns-list',
+            'concerns'            => $concerns,
+            'modulesByConcern'    => $modulesByConcern,
+            'allStaff'            => $allStaff,
+            'modalStaffByConcern' => $modalStaffByConcern,
+            'staffByConcern'      => $staffByConcern,
             'totalConcerns'    => $totalConcerns,
             'activeConcerns'   => $activeConcerns,
             'activeConcernId'  => $activeConcernId,
@@ -184,7 +206,7 @@ class ConcernController {
             return;
         }
 
-        // Assigned staff with role info
+        // Assigned active staff with role info
         $assignedStaff = Database::fetchAll("
             SELECT u.id, u.full_name, u.username, u.email, u.phone, u.is_active, u.department,
                    r.name AS role_name,
@@ -193,6 +215,9 @@ class ConcernController {
             JOIN users u ON u.id = uc.user_id
             LEFT JOIN roles r ON r.id = u.role_id
             WHERE uc.concern_id = ?
+              AND u.is_active = 1
+              AND (u.role_id IS NULL OR u.role_id != 1)
+              AND (r.slug IS NULL OR r.slug != 'super_admin')
             ORDER BY uc.is_default DESC, u.full_name ASC
         ", [(int)$id]);
 

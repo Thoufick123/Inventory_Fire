@@ -1282,6 +1282,7 @@ class AdminController {
             }
             $_POST['production_unit_id'] = null;
             $_POST['staff_role'] = null;
+            $_POST['is_active'] = !empty($_POST['is_active']) ? 1 : 0;
 
             // Process concern assignment and default login session concern
             if (isset($_POST['concern_assignment_submitted']) || isset($_POST['concerns'])) {

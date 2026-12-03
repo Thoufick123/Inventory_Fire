@@ -263,6 +263,7 @@ document.addEventListener('DOMContentLoaded', function() {
 <!-- ========================================================================= -->
 <?php if (!empty($concerns)): foreach ($concerns as $c): 
     $cStaff = $staffByConcern[$c['id']] ?? [];
+    $modalStaffList = $modalStaffByConcern[(int)$c['id']] ?? [];
     $assignedIds = array_map('intval', array_column($cStaff, 'user_id'));
     $primaryId = null;
     foreach ($cStaff as $cs) {
@@ -293,7 +294,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     </div>
                     <div class="d-flex align-items-center gap-2">
                         <span class="badge bg-primary-subtle text-primary border" id="badge_count_<?= $c['id'] ?>">
-                            <span class="count-val"><?= count($assignedIds) ?></span> / <?= count($allStaff ?? []) ?> Staff
+                            <span class="count-val"><?= count($assignedIds) ?></span> / <?= count($modalStaffList) ?> Staff
                         </span>
                         <div class="btn-group btn-group-sm flex-shrink-0">
                             <button type="button" class="btn btn-outline-secondary text-nowrap" onclick="batchModalStaff(<?= $c['id'] ?>, true)">Select All</button>
@@ -310,9 +311,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 </div>
 
                 <div class="row g-2.5" id="modalStaffContainer_<?= $c['id'] ?>">
-                    <?php if (empty($allStaff)): ?>
-                        <div class="col-12 text-center text-muted py-4">No active staff members found.</div>
-                    <?php else: foreach ($allStaff as $st): 
+                    <?php if (empty($modalStaffList)): ?>
+                        <div class="col-12 text-center text-muted py-4">No active staff members assigned to this concern.</div>
+                    <?php else: foreach ($modalStaffList as $st): 
                         $stId = (int)$st['id'];
                         $isAssigned = in_array($stId, $assignedIds, true);
                         $isPrimary = ($stId === $primaryId);
