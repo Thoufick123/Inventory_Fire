@@ -2661,10 +2661,20 @@ document.addEventListener('DOMContentLoaded', function() {
             lastActiveQrBatchModal = modalEl;
             applyTscConfigToModal(modalEl);
         });
+        modalEl.addEventListener('hide.bs.modal', function () {
+            if (document.activeElement && modalEl.contains(document.activeElement)) {
+                document.activeElement.blur();
+            }
+        });
     });
 
     const tscConfigModalEl = document.getElementById('modalTscPrinterConfig');
     if (tscConfigModalEl) {
+        tscConfigModalEl.addEventListener('hide.bs.modal', function () {
+            if (document.activeElement && tscConfigModalEl.contains(document.activeElement)) {
+                document.activeElement.blur();
+            }
+        });
         tscConfigModalEl.addEventListener('shown.bs.modal', function () {
             const cfg = getSavedTscConfig();
             writeTscConfigToInputs(cfg);

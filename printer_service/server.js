@@ -230,7 +230,12 @@ public class RawPrinter {
 "@
 Add-Type -TypeDefinition $code
 $bytes = [System.IO.File]::ReadAllBytes('${escapedPath}')
-[RawPrinter]::SendBytesToPrinter('${escapedPrinter}', $bytes)
+$ok = [RawPrinter]::SendBytesToPrinter('${escapedPrinter}', $bytes)
+if (-not $ok) {
+    $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+    Write-Error ("Failed to send RAW bytes to printer '${escapedPrinter}' (Win32 error: " + $err + ")")
+    exit 1
+}
 `;
 
         const psFile = path.join(__dirname, `temp_script_${Date.now()}.ps1`);
@@ -255,10 +260,13 @@ $bytes = [System.IO.File]::ReadAllBytes('${escapedPath}')
 
 // Create HTTP Server on 127.0.0.1
 const server = http.createServer(async (req, res) => {
-    // Enable CORS for localhost web requests
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    // Enable CORS + Chrome Private Network Access for HTTPS -> 127.0.0.1 requests
+    const reqOrigin = req.headers.origin;
+    res.setHeader('Access-Control-Allow-Origin', reqOrigin || '*');
+    res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Printer-Name');
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
 
     if (req.method === 'OPTIONS') {
         res.writeHead(204);
@@ -406,6 +414,16 @@ const server = http.createServer(async (req, res) => {
                 if (!rawTspl || typeof rawTspl !== 'string') {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ success: false, message: 'Missing raw TSPL payload string.' }));
+                    return;
+                }
+
+                const pStatus = await checkPrinterStatus(targetPrinter);
+                if (!pStatus.exists) {
+                    res.writeHead(503, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({
+                        success: false,
+                        message: pStatus.message || `Printer '${targetPrinter}' is not available.`
+                    }));
                     return;
                 }
 
