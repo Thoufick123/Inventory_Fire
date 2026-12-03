@@ -2710,27 +2710,26 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('btnTscTestPrint')?.addEventListener('click', async function () {
         const cfg = readTscConfigFromInputs();
         const sampleCard = (lastActiveQrBatchModal || document.querySelector('[id^="modalQrBatch_"]'))?.querySelector('.qr-label-card');
-<<<<<<< HEAD
-        const qrImg = document.querySelector('#tscLivePreviewStage .tsc-preview-qr img, #tscLivePreviewStage .tsc-preview-qr canvas');
+        const qrImg = document.querySelector('#tscLivePreviewStage .tsc-qr-target img, #tscLivePreviewStage .tsc-qr-target canvas, #tscLivePreviewStage .tsc-preview-qr img, #tscLivePreviewStage .tsc-preview-qr canvas');
         const qrSrc = qrImg ? (qrImg.src || (qrImg.toDataURL ? qrImg.toDataURL() : '')) : '';
         const title = sampleCard?.dataset.productName || 'GRM WAREHOUSE';
         const attrs = sampleCard?.dataset.attributes || 'S-BLUE';
         const dateCap = sampleCard?.dataset.dateCaption || '';
         const sp = sampleCard?.dataset.sellingPrice || '₹500';
         const code = sampleCard?.dataset.qrCode || 'WMF92601';
+        const subtitle = (dateCap ? dateCap + ' - ' : (sampleCard?.dataset.monthYear ? sampleCard.dataset.monthYear + ' - ' : '')) + (sampleCard?.dataset.vid || code);
+        if (window.TscWebUsb && navigator.usb) {
+            try {
+                await window.TscWebUsb.printLabels([{ code, subtitle }], cfg);
+                return;
+            } catch (err) {
+                // Fall back to browser test print preview when no WebUSB printer is connected
+            }
+        }
         const win = window.open('', '_blank', 'width=420,height=320');
         if (!win) return;
         win.document.write(`<!doctype html><html><head><title>Test Print</title><style>@page{size:${cfg.widthMm}mm ${cfg.heightMm}mm;margin:0}body{margin:0;font-family:sans-serif;padding:4px;display:flex;align-items:center;gap:8px;width:${cfg.widthMm}mm;height:${cfg.heightMm}mm;box-sizing:border-box}</style></head><body><div style="text-align:center">${qrSrc ? `<img src="${qrSrc}" style="width:48px;height:48px">` : ''}<div style="font-size:8px;font-family:monospace;font-weight:700">${code}</div></div><div style="font-size:9px;line-height:1.2">${dateCap ? `<div style="font-weight:700">${title}</div><div>${attrs}</div><div style="font-size:7.5px;color:#475569">${dateCap}</div>` : `<div style="font-weight:700">${title}</div><div>${attrs}</div>`}<div style="font-weight:700;color:#15803d">${sp}</div></div><script>window.onload=function(){window.print();}<\/script></body></html>`);
         win.document.close();
-=======
-        const code = sampleCard?.dataset.qrCode || 'WMF92601';
-        const subtitle = (sampleCard?.dataset.monthYear ? sampleCard.dataset.monthYear + ' - ' : '') + (sampleCard?.dataset.vid || code);
-        try {
-            await window.TscWebUsb.printLabels([{ code, subtitle }], cfg);
-        } catch (err) {
-            alert('TSC TE244 Test Print Error: ' + (err?.message || err));
-        }
->>>>>>> 9d41654c44b61deb8fe507e53d9d97724858b526
     });
 
     document.addEventListener('input', function (e) {
