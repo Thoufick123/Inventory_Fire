@@ -171,8 +171,15 @@
             <li class="nav-item" role="presentation">
                 <button class="nav-link fw-semibold text-dark d-flex align-items-center gap-2 py-3 px-3" id="tab-purchases" data-bs-toggle="tab" data-bs-target="#pane-purchases" type="button" role="tab" aria-selected="false">
                     <i class="bi bi-receipt text-dark"></i>
-                    <span>Purchase Invoices</span>
+                    <span>Purchase Bills</span>
                     <span class="badge bg-dark-subtle text-dark rounded-pill ms-1" style="font-size: 11px;"><?= count($purchases) ?></span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link fw-semibold text-dark d-flex align-items-center gap-2 py-3 px-3" id="tab-qr-bills" data-bs-toggle="tab" data-bs-target="#pane-qr-bills" type="button" role="tab" aria-selected="false">
+                    <i class="bi bi-qr-code-scan text-primary"></i>
+                    <span>QR Generation Bills</span>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill ms-1" style="font-size: 11px;"><?= count($qrGenerationBills ?? []) ?></span>
                 </button>
             </li>
         </ul>
@@ -686,19 +693,19 @@
                 <?php endif; ?>
             </div>
 
-            <!-- TAB 5: PURCHASE INVOICES -->
+            <!-- TAB 5: PURCHASE BILLS -->
             <div class="tab-pane fade p-3 p-md-4" id="pane-purchases" role="tabpanel">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                     <div>
-                        <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-receipt me-1.5 text-dark"></i>Supplier Purchase Orders</h6>
+                        <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-receipt me-1.5 text-dark"></i>Supplier Purchase Bills</h6>
                     </div>
                 </div>
 
                 <?php if (empty($purchases)): ?>
                     <div class="text-center py-5 text-muted">
                         <i class="bi bi-receipt fs-1 d-block mb-2 text-secondary"></i>
-                        <h6 class="fw-bold text-dark">No Purchase Orders</h6>
-                        <p class="small mb-0">No purchase invoices on record for this supplier.</p>
+                        <h6 class="fw-bold text-dark">No Purchase Bills</h6>
+                        <p class="small mb-0">No standard purchase bills on record for this supplier.</p>
                     </div>
                 <?php else: ?>
                     <div class="table-responsive">
@@ -740,6 +747,81 @@
                                         <td><span class="small text-muted"><?= e($p['created_by_name'] ?: 'System') ?></span></td>
                                         <td class="text-end">
                                             <a href="<?= url('production/purchases/view/' . (int)$p['id']) ?>" class="btn btn-sm btn-outline-primary" title="View Purchase">
+                                                <i class="bi bi-eye"></i>
+                                            </a>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <!-- TAB 6: QR GENERATION BILLS -->
+            <div class="tab-pane fade p-3 p-md-4" id="pane-qr-bills" role="tabpanel">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-qr-code-scan me-1.5 text-primary"></i>QR Generation Bills</h6>
+                    </div>
+                </div>
+
+                <?php if (empty($qrGenerationBills)): ?>
+                    <div class="text-center py-5 text-muted">
+                        <i class="bi bi-qr-code-scan fs-1 d-block mb-2 text-secondary"></i>
+                        <h6 class="fw-bold text-dark">No QR Generation Bills</h6>
+                        <p class="small mb-0">No QR generation bills on record for this supplier.</p>
+                    </div>
+                <?php else: ?>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Invoice #</th>
+                                    <th>Date &amp; Time</th>
+                                    <th>Status</th>
+                                    <th>Linked Purchase</th>
+                                    <th class="text-center">Items Count</th>
+                                    <th class="text-center">Total Quantity</th>
+                                    <th class="text-center">Total Weight</th>
+                                    <th class="text-end">Total Amount</th>
+                                    <th>Created By</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($qrGenerationBills as $qb): ?>
+                                    <tr>
+                                        <td>
+                                            <a href="<?= url('purchases/mapping/draft/' . (int)$qb['id'] . '/view') ?>" class="fw-bold font-monospace text-decoration-none">
+                                                <?= e($qb['invoice_number'] ?: ('DRAFT-' . (int)$qb['id'])) ?>
+                                            </a>
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold text-dark"><?= date('d M Y', strtotime($qb['created_at'] ?: ($qb['invoice_date'] ?: 'now'))) ?></div>
+                                            <div class="small text-muted font-monospace"><?= date('h:i:s A', strtotime($qb['created_at'] ?: ($qb['invoice_date'] ?: 'now'))) ?></div>
+                                        </td>
+                                        <td>
+                                            <span class="badge <?= ($qb['status'] ?? '') === 'MOVED' ? 'bg-success' : (($qb['status'] ?? '') === 'READY' ? 'bg-info text-dark' : 'bg-secondary') ?>">
+                                                <?= e($qb['status'] ?? 'DRAFT') ?>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <?php if (!empty($qb['purchase_number']) && !empty($qb['purchase_id'])): ?>
+                                                <a href="<?= url('production/purchases/view/' . (int)$qb['purchase_id']) ?>" class="fw-bold font-monospace text-primary text-decoration-none">
+                                                    <i class="bi bi-receipt me-1"></i><?= e($qb['purchase_number']) ?>
+                                                </a>
+                                            <?php else: ?>
+                                                <span class="badge bg-light text-muted border">Draft</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-center"><?= (int)$qb['items_count'] ?> items</td>
+                                        <td class="text-center fw-semibold"><?= number_format((float)$qb['total_qty']) ?> pcs</td>
+                                        <td class="text-center font-monospace"><?= number_format((float)$qb['total_weight'], 2) ?> kg</td>
+                                        <td class="text-end fw-bold font-monospace text-dark"><?= formatCurrency((float)$qb['total_amount']) ?></td>
+                                        <td><span class="small text-muted"><?= e($qb['created_by_name'] ?: 'System') ?></span></td>
+                                        <td class="text-end">
+                                            <a href="<?= url('purchases/mapping/draft/' . (int)$qb['id'] . '/view') ?>" class="btn btn-sm btn-outline-primary" title="View QR Generation Bill">
                                                 <i class="bi bi-eye"></i>
                                             </a>
                                         </td>

@@ -696,6 +696,9 @@ class AllmodulesController {
 
     public function viewSeller(string $id): void {
         self::ensureDatabaseSchema();
+        if (class_exists('PurchaseMappingFulfillmentService')) {
+            PurchaseMappingFulfillmentService::ensureSchema();
+        }
         $sellerId = (int)$id;
         $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
         $cWhere = "";
@@ -726,7 +729,7 @@ class AllmodulesController {
             $purchParams[] = $activeCid;
         }
 
-        // 1. All Purchases from this Supplier
+        // 1. Standard Purchase Bills from this Supplier (exclude QR Generation bills)
         $purchases = Database::fetchAll(
             "SELECT pp.*, u.full_name AS created_by_name,
                     (SELECT COUNT(*) FROM production_purchase_items ppi WHERE ppi.purchase_id = pp.id) AS items_count,
@@ -735,8 +738,49 @@ class AllmodulesController {
              FROM production_purchases pp
              LEFT JOIN users u ON pp.created_by = u.id
              WHERE pp.seller_id = ? $concernClausePp
+               AND NOT EXISTS (
+                   SELECT 1 FROM third_party_mapping_bills mb_qr
+                   WHERE mb_qr.purchase_id = pp.id
+                     AND COALESCE(mb_qr.source_module, 'QR_GENERATION') = 'QR_GENERATION'
+               )
+               AND COALESCE(pp.notes, '') NOT LIKE '%Mapping Invoice%'
              ORDER BY pp.created_at DESC, pp.id DESC",
             $purchParams
+        );
+
+        // 1b. QR Generation Bills from this Supplier
+        $qrConcernClause = '';
+        $qrBillParams = [$sellerId];
+        if ($activeCid) {
+            $qrConcernClause = $activeCid === 1
+                ? " AND (mb.concern_id = ? OR mb.concern_id IS NULL)"
+                : " AND mb.concern_id = ?";
+            $qrBillParams[] = $activeCid;
+        }
+        $qrGenerationBills = Database::fetchAll(
+            "SELECT mb.*, pp.purchase_number, pp.notes AS purchase_notes,
+                    u.full_name AS created_by_name,
+                    COALESCE(mi.items_count, 0) AS items_count,
+                    COALESCE(mi.total_qty, 0) AS total_qty,
+                    COALESCE(mi.total_weight, 0) AS total_weight,
+                    COALESCE(NULLIF(pp.total_amount, 0), COALESCE(mi.total_amount, 0)) AS total_amount
+             FROM third_party_mapping_bills mb
+             LEFT JOIN production_purchases pp ON pp.id = mb.purchase_id
+             LEFT JOIN users u ON mb.created_by = u.id
+             LEFT JOIN (
+                 SELECT tmi.mapping_bill_id,
+                        COUNT(*) AS items_count,
+                        SUM(tmi.quantity) AS total_qty,
+                        SUM(COALESCE(tmi.weight_kg, 0)) AS total_weight,
+                        SUM(tmi.quantity * tmi.unit_price * (1 + COALESCE(tmi.gst_rate, 0) / 100)) AS total_amount
+                 FROM third_party_mapping_items tmi
+                 GROUP BY tmi.mapping_bill_id
+             ) mi ON mi.mapping_bill_id = mb.id
+             WHERE mb.seller_id = ?
+               AND COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION'
+               $qrConcernClause
+             ORDER BY mb.created_at DESC, mb.id DESC",
+            $qrBillParams
         );
 
         // 2. All Purchased Rolls (Buying Log)
@@ -973,6 +1017,7 @@ class AllmodulesController {
             'activeMenu'                => 'prod-sellers',
             'seller'                    => $seller,
             'purchases'                 => $purchases,
+            'qrGenerationBills'         => $qrGenerationBills,
             'purchasedRolls'            => $purchasedRolls,
             'replacedRolls'             => $replacedRolls,
             'activeRolls'               => $activeRolls,
