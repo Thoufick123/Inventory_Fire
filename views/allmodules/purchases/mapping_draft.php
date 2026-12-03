@@ -4264,4 +4264,4 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
 </script>
 <?php endif; ?>
 
-<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-webusb-print.js'); ?></script>
+<script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-qz-print.js'); ?></script>
