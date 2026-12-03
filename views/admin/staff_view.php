@@ -40,11 +40,6 @@ foreach ($hierarchicalModules as $module) {
         <a href="<?= url('admin/staff') ?>" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i> Back to Staff
         </a>
-        <?php if (hasPermission('staff', 'edit')): ?>
-            <a href="<?= url('admin/staff/edit/' . $staff['id']) ?>" class="btn btn-outline-primary">
-                <i class="bi bi-pencil me-1"></i> Edit
-            </a>
-        <?php endif; ?>
     </div>
 </div>
 

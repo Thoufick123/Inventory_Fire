@@ -39,11 +39,6 @@ $STANDARD_MODULES = [
         </div>
     </div>
     <div class="d-flex gap-2">
-        <?php if (hasPermission('concerns', 'edit')): ?>
-            <a href="<?= url('admin/concerns/edit/' . $concern['id']) ?>" class="btn btn-primary">
-                <i class="bi bi-pencil me-1"></i> Edit Concern
-            </a>
-        <?php endif; ?>
         <a href="<?= url('admin/concerns') ?>" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i> Back to Concerns
         </a>

@@ -274,7 +274,7 @@
                                 <!-- Loss Valuation -->
                                 <td class="text-end">
                                     <div class="fw-bold text-dark fs-7">₹ <?= number_format($d['loss_amount'], 2) ?></div>
-                                    <?php if ($d['refund_amount'] > 0): ?>
+                                    <?php if ($d['refund_amount'] > 0 && !in_array($d['status'] ?? '', ['REPLACEMENT_RECEIVED', 'REPLACEMENT_THIRD_PARTY'], true) && !in_array($d['resolution_type'] ?? '', ['SUPPLIER_REPLACEMENT', 'SUPPLIER_REPLACEMENT_THIRD_PARTY'], true)): ?>
                                         <small class="text-success fw-semibold d-block">
                                             <i class="bi bi-check-all me-1"></i><?= formatCurrency((float)($d['refund_amount'])) ?> Refunded
                                         </small>
@@ -313,9 +313,6 @@
                                     <?php endif; ?>
                                     <?php if (!empty($d['replacement_roll_number']) || !empty($d['replacement_roll_code'])): ?>
                                         <small class="text-primary d-block font-monospace">Repl: <?= e($d['replacement_roll_code'] ?? $d['replacement_roll_number']) ?></small>
-                                    <?php endif; ?>
-                                    <?php if (($d['status'] === 'REPLACEMENT_THIRD_PARTY' || ($d['resolution_type'] ?? '') === 'SUPPLIER_REPLACEMENT_THIRD_PARTY') && !empty($d['resolution_notes'])): ?>
-                                        <small class="text-muted d-block mt-1" style="max-width: 240px; white-space: normal;"><?= nl2br(e($d['resolution_notes'])) ?></small>
                                     <?php endif; ?>
                                 </td>
 
