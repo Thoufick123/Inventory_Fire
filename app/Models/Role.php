@@ -35,8 +35,8 @@ class Role {
      */
     public const DEPT_MODULE_MAP = [
         'PRODUCTION' => [
-            'production', 'sellers', 'production_purchases', 'production_purchase_mapping', 'cash_flow', 'damages', 'catalog', 'programs', 'cutting', 'wastage',
-            'stitching', 'stitching_wastage', 'qc', 'inventory', 'production_expenses',
+            'production', 'sellers', 'production_purchases', 'production_purchase_mapping', 'cash_flow', 'damages', 'catalog', 'variants', 'purchased_stock', 'programs', 'cutting', 'wastage',
+            'stitching', 'qc', 'inventory', 'production_expenses',
             'production_billing', 'production_returns', 'batches', 'outward', 'production_stock_requests',
             'production_hsn', 'reports'
         ],
@@ -362,6 +362,9 @@ class Role {
             ['variants', 'edit', 'Edit Product Variants', 'variants.edit', null],
             ['variants', 'delete', 'Delete Product Variants', 'variants.delete', null],
 
+            ['purchased_stock', 'view', 'View Purchased Stock & QR Batches', 'purchased_stock.view', null],
+            ['purchased_stock', 'edit', 'Edit Purchased Stock Details & QR Prices', 'purchased_stock.edit', null],
+            ['purchased_stock', 'delete', 'Delete Purchased Stock Batches & Reverse Stock', 'purchased_stock.delete', null],
 
             ['programs', 'view', 'View Cutting Programs & Work Orders', 'programs.view', null],
             ['programs', 'create', 'Create Cutting Programs & Size Breakdowns', 'programs.create', null],
@@ -373,20 +376,15 @@ class Role {
             ['cutting', 'edit', 'Edit Cutting Records & Cut Counts', 'cutting.edit', null],
             ['cutting', 'delete', 'Delete Cutting Records & Bundles', 'cutting.delete', null],
 
-            ['wastage', 'view', 'View Wastage & Scrap Selling Records', 'wastage.view', null],
-            ['wastage', 'create', 'Create Scrap Selling Tickets & Invoices', 'wastage.create', null],
-            ['wastage', 'edit', 'Edit Scrap Records & Weights', 'wastage.edit', null],
-            ['wastage', 'delete', 'Delete Scrap & Wastage Records', 'wastage.delete', null],
+            ['wastage', 'view', 'View Wastage Selling (Cutting & Stitching Scrap) Records', 'wastage.view', null],
+            ['wastage', 'create', 'Create Wastage Selling Tickets & Invoices', 'wastage.create', null],
+            ['wastage', 'edit', 'Edit Wastage Selling Records & Weights', 'wastage.edit', null],
+            ['wastage', 'delete', 'Delete Wastage Selling Records', 'wastage.delete', null],
 
             ['stitching', 'view', 'View Stitching Lines & Bundle Allocations', 'stitching.view', null],
             ['stitching', 'create', 'Create Stitching Allocations & Piece Records', 'stitching.create', null],
             ['stitching', 'edit', 'Edit Stitching Allocations & Piece Rates', 'stitching.edit', null],
             ['stitching', 'delete', 'Delete Stitching Records & Allocations', 'stitching.delete', null],
-
-            ['stitching_wastage', 'view', 'View Stitching Wastage & Scrap Logs', 'stitching_wastage.view', null],
-            ['stitching_wastage', 'create', 'Log Thread/Trimming Scrap & Defects', 'stitching_wastage.create', null],
-            ['stitching_wastage', 'edit', 'Edit Stitching Wastage Records', 'stitching_wastage.edit', null],
-            ['stitching_wastage', 'delete', 'Delete Stitching Wastage Logs', 'stitching_wastage.delete', null],
 
             ['qc', 'view', 'View QC Inspections & Audit Results', 'qc.view', null],
             ['qc', 'create', 'Create QC Inspections & Rework Queues', 'qc.create', null],
@@ -695,14 +693,92 @@ class Role {
                                 );
                             }
                         }
+                        if ($mod === 'purchased_stock') {
+                            $hasUserConcernPerms = (bool)Database::fetchOne("SHOW TABLES LIKE 'user_concern_permissions'");
+                            $legacyMatchSql = $act === 'edit'
+                                ? "((legacy_p.module IN ('catalog', 'production_purchases') AND legacy_p.action = 'edit') OR (legacy_p.module = 'qr_generation' AND legacy_p.action IN ('create', 'edit')))"
+                                : "(legacy_p.module IN ('catalog', 'production_purchases', 'qr_generation') AND legacy_p.action = ?)";
+                            $legacyParams = $act === 'edit' ? [$newId] : [$newId, $act];
+
+                            Database::execute(
+                                "INSERT IGNORE INTO role_permissions (role_id, permission_id)
+                                 SELECT DISTINCT legacy_rp.role_id, ?
+                                 FROM role_permissions legacy_rp
+                                 JOIN permissions legacy_p ON legacy_p.id = legacy_rp.permission_id
+                                 WHERE {$legacyMatchSql}",
+                                $legacyParams
+                            );
+                            if (Database::fetchOne("SHOW TABLES LIKE 'user_permissions'")) {
+                                Database::execute(
+                                    "INSERT IGNORE INTO user_permissions (user_id, permission_id)
+                                     SELECT DISTINCT legacy_up.user_id, ?
+                                     FROM user_permissions legacy_up
+                                     JOIN permissions legacy_p ON legacy_p.id = legacy_up.permission_id
+                                     WHERE {$legacyMatchSql}",
+                                    $legacyParams
+                                );
+                            }
+                            if ($hasUserConcernPerms) {
+                                Database::execute(
+                                    "INSERT IGNORE INTO user_concern_permissions (user_id, concern_id, permission_id)
+                                     SELECT DISTINCT legacy_ucp.user_id, legacy_ucp.concern_id, ?
+                                     FROM user_concern_permissions legacy_ucp
+                                     JOIN permissions legacy_p ON legacy_p.id = legacy_ucp.permission_id
+                                     WHERE {$legacyMatchSql}",
+                                    $legacyParams
+                                );
+                            }
+                        }
                     }
                 } else {
-                    if ($mod === 'production_purchase_mapping') {
+                    if (in_array($mod, ['production_purchase_mapping', 'wastage', 'purchased_stock'], true)) {
                         Database::execute(
                             "UPDATE permissions SET description = ? WHERE id = ? AND description != ?",
                             [$desc, (int)$row['id'], $desc]
                         );
                     }
+                }
+            }
+            // Migrate legacy stitching_wastage assignments into unified wastage module permissions
+            $hasUserPermsTable = (bool)Database::fetchOne("SHOW TABLES LIKE 'user_permissions'");
+            $hasConcernPermsTable = (bool)Database::fetchOne("SHOW TABLES LIKE 'user_concern_permissions'");
+            $legacyStitchingWastageRows = Database::fetchAll(
+                "SELECT id, action FROM permissions WHERE module = 'stitching_wastage'"
+            );
+            foreach ($legacyStitchingWastageRows as $legacySwRow) {
+                $legacySwId = (int)$legacySwRow['id'];
+                $unifiedWastageRow = Database::fetchOne(
+                    "SELECT id FROM permissions WHERE module = 'wastage' AND action = ?",
+                    [(string)$legacySwRow['action']]
+                );
+                if ($unifiedWastageRow) {
+                    $unifiedWastageId = (int)$unifiedWastageRow['id'];
+                    Database::execute(
+                        "INSERT IGNORE INTO role_permissions (role_id, permission_id)
+                         SELECT role_id, ? FROM role_permissions WHERE permission_id = ?",
+                        [$unifiedWastageId, $legacySwId]
+                    );
+                    if ($hasUserPermsTable) {
+                        Database::execute(
+                            "INSERT IGNORE INTO user_permissions (user_id, permission_id)
+                             SELECT user_id, ? FROM user_permissions WHERE permission_id = ?",
+                            [$unifiedWastageId, $legacySwId]
+                        );
+                    }
+                    if ($hasConcernPermsTable) {
+                        Database::execute(
+                            "INSERT IGNORE INTO user_concern_permissions (user_id, concern_id, permission_id)
+                             SELECT user_id, concern_id, ? FROM user_concern_permissions WHERE permission_id = ?",
+                            [$unifiedWastageId, $legacySwId]
+                        );
+                    }
+                }
+                Database::execute("DELETE FROM role_permissions WHERE permission_id = ?", [$legacySwId]);
+                if ($hasUserPermsTable) {
+                    Database::execute("DELETE FROM user_permissions WHERE permission_id = ?", [$legacySwId]);
+                }
+                if ($hasConcernPermsTable) {
+                    Database::execute("DELETE FROM user_concern_permissions WHERE permission_id = ?", [$legacySwId]);
                 }
             }
             Database::execute("
@@ -712,7 +788,7 @@ class Role {
                 CROSS JOIN permissions p
                 WHERE (r.slug IN ('super-admin', 'super_admin', 'admin') OR r.id IN (1, 2))
                   AND (
-                      p.module IN ('cash_flow', 'production_hsn')
+                      p.module IN ('cash_flow', 'production_hsn', 'purchased_stock', 'wastage')
                       OR (p.module = 'production_billing' AND p.action = 'price_edit')
                   )
             ");
@@ -775,11 +851,11 @@ class Role {
                     'damages'                   => ['name' => 'Damages', 'icon' => 'bi-exclamation-octagon', 'desc' => 'Defective fabric, floor damages, damage outward, and scrap recovery logs', 'department' => 'PRODUCTION'],
                     'catalog'                   => ['name' => 'Catalog', 'icon' => 'bi-journal-bookmark', 'desc' => 'Design catalogs, style codes, and Bill of Materials (BOM)', 'department' => 'PRODUCTION'],
                     'variants'                  => ['name' => 'Product Variants', 'icon' => 'bi-tags', 'desc' => 'Manage sellable variants and collision-safe Variant IDs', 'department' => 'PRODUCTION'],
+                    'purchased_stock'           => ['name' => 'Purchased Stock', 'icon' => 'bi-boxes', 'desc' => 'View, edit, and manage stocked fabric rolls, raw materials, and third-party batches', 'department' => 'PRODUCTION'],
                     'programs'                  => ['name' => 'Programs', 'icon' => 'bi-calendar-check', 'desc' => 'Cutting programs, size breakdowns, and work order releases', 'department' => 'PRODUCTION'],
                     'cutting'                   => ['name' => 'Cutting', 'icon' => 'bi-scissors', 'desc' => 'Roll laying, table cuts, cut piece counts, cutting outward, and bundle creation', 'department' => 'PRODUCTION'],
-                    'wastage'                   => ['name' => 'Cutting Wastage', 'icon' => 'bi-recycle', 'desc' => 'Fabric scrap selling tickets, scrap weights, and scrap invoices', 'department' => 'PRODUCTION'],
+                    'wastage'                   => ['name' => 'Wastage Selling', 'icon' => 'bi-recycle', 'desc' => 'Cutting & stitching scrap wastage selling, weights, and buyer invoices', 'department' => 'PRODUCTION'],
                     'stitching'                 => ['name' => 'Stitching', 'icon' => 'bi-bounding-box', 'desc' => 'Line allocation, tailor piece-rate tracking, and bundle stitching', 'department' => 'PRODUCTION'],
-                    'stitching_wastage'         => ['name' => 'Stitching Wastage', 'icon' => 'bi-trash3', 'desc' => 'Thread/trimming scrap, defect logs, and floor disposal', 'department' => 'PRODUCTION'],
                     'qc'                        => ['name' => 'Quality Check', 'icon' => 'bi-shield-check', 'desc' => 'AQL inspections, passed/failed piece audits, and rework queues', 'department' => 'PRODUCTION'],
                     'inventory'                 => ['name' => 'Inventory', 'icon' => 'bi-boxes', 'desc' => 'Unassigned lot staging bays and finished goods floor storage', 'department' => 'PRODUCTION'],
                     'inward'                    => ['name' => 'Inward (GRN)', 'icon' => 'bi-box-arrow-in-down', 'desc' => 'Inward finished goods from production units and suppliers', 'department' => 'PRODUCTION'],

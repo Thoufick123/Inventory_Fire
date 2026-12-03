@@ -10,7 +10,7 @@
             </h4>
         </div>
         <div class="d-flex gap-2">
-            <?php if (hasPermission('stitching_wastage', 'create')): ?>
+            <?php if (hasPermission('wastage', 'create')): ?>
             <button type="button" class="btn btn-primary px-3 py-2 fw-semibold shadow-sm" style="border-radius: 8px;" data-bs-toggle="modal" data-bs-target="#recordStitchingWastageModal">
                 <i class="bi bi-plus-circle me-1"></i> Record Stitching Wastage Sale
             </button>
@@ -326,14 +326,14 @@
                                                 <i class="bi bi-printer"></i>
                                             </button>
 
-                                            <?php if (hasPermission('stitching_wastage', 'edit')): ?>
+                                            <?php if (hasPermission('wastage', 'edit')): ?>
                                             <!-- Edit Button -->
                                             <button type="button" class="btn btn-outline-primary btn-action-icon" title="Edit Sale Details" onclick='openEditStitchingWastageModal(<?= json_encode($s) ?>)'>
                                                 <i class="bi bi-pencil"></i>
                                             </button>
                                             <?php endif; ?>
 
-                                            <?php if (hasPermission('stitching_wastage', 'delete')): ?>
+                                            <?php if (hasPermission('wastage', 'delete')): ?>
                                             <!-- Delete Button -->
                                             <form method="POST" action="<?= url('production/stitching-wastage/delete/' . $s['id']) ?>" class="d-inline" onsubmit="return confirm('Are you sure you want to delete Stitching Wastage Sale #<?= e(addslashes($s['sale_number'])) ?>?');">
                                                 <?= CSRF::field() ?>

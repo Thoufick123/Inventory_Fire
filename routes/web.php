@@ -315,9 +315,9 @@ class Router {
         $this->post('allmodules/purchases/mapping/catalog/delete/{id}', 'AllmodulesController', 'deleteThirdPartyCatalog', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchase_mapping', 'delete']]);
 
         // Purchased Stock Sub-Module (Fabric Rolls, Raw Materials, Third-Party)
-        $purchasedStockViewPerms   = [['qr_generation', 'view'], ['catalog', 'view'], ['production_purchases', 'view']];
-        $purchasedStockEditPerms   = [['qr_generation', 'create'], ['qr_generation', 'edit'], ['catalog', 'edit'], ['production_purchases', 'edit']];
-        $purchasedStockDeletePerms = [['qr_generation', 'delete'], ['catalog', 'delete'], ['production_purchases', 'delete']];
+        $purchasedStockViewPerms   = [['purchased_stock', 'view']];
+        $purchasedStockEditPerms   = [['purchased_stock', 'edit']];
+        $purchasedStockDeletePerms = [['purchased_stock', 'delete']];
         $this->get('allmodules/purchased-stock', 'AllmodulesController', 'purchasedStockIndex', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockViewPerms]]);
         $this->get('allmodules/purchased-stock/view/{id}', 'AllmodulesController', 'purchasedStockView', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockViewPerms]]);
         $this->get('allmodules/purchased-stock/edit/{id}', 'AllmodulesController', 'purchasedStockEdit', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockEditPerms]]);
@@ -555,12 +555,12 @@ class Router {
         $this->post('allmodules/stitching/labels/{id}/mark-printed', 'AllmodulesController', 'markStitchingLabelsPrinted', ['AuthMiddleware', ['PermissionMiddleware', [['stitching', 'view'], ['stitching', 'create'], ['stitching', 'edit']]]]);
         $this->post('allmodules/stitching/delete/{id}', 'AllmodulesController', 'deleteStitching', ['AuthMiddleware', ['PermissionMiddleware', 'stitching', 'delete']]);
 
-        // Stitching Wastage Selling
-        $this->get('allmodules/stitching-wastage', 'AllmodulesController', 'stitchingWastageList', ['AuthMiddleware', ['PermissionMiddleware', 'stitching_wastage', 'view']]);
-        $this->post('allmodules/stitching-wastage/store', 'AllmodulesController', 'storeStitchingWastage', ['AuthMiddleware', ['PermissionMiddleware', 'stitching_wastage', 'create']]);
-        $this->post('allmodules/stitching-wastage/update/{id}', 'AllmodulesController', 'updateStitchingWastage', ['AuthMiddleware', ['PermissionMiddleware', 'stitching_wastage', 'edit']]);
-        $this->post('allmodules/stitching-wastage/delete/{id}', 'AllmodulesController', 'deleteStitchingWastage', ['AuthMiddleware', ['PermissionMiddleware', 'stitching_wastage', 'delete']]);
-        $this->get('allmodules/stitching-wastage/receipt/{id}', 'AllmodulesController', 'stitchingWastageReceipt', ['AuthMiddleware', ['PermissionMiddleware', 'stitching_wastage', 'view']]);
+        // Stitching Wastage Selling (Unified under Wastage Selling permissions)
+        $this->get('allmodules/stitching-wastage', 'AllmodulesController', 'stitchingWastageList', ['AuthMiddleware', ['PermissionMiddleware', 'wastage', 'view']]);
+        $this->post('allmodules/stitching-wastage/store', 'AllmodulesController', 'storeStitchingWastage', ['AuthMiddleware', ['PermissionMiddleware', 'wastage', 'create']]);
+        $this->post('allmodules/stitching-wastage/update/{id}', 'AllmodulesController', 'updateStitchingWastage', ['AuthMiddleware', ['PermissionMiddleware', 'wastage', 'edit']]);
+        $this->post('allmodules/stitching-wastage/delete/{id}', 'AllmodulesController', 'deleteStitchingWastage', ['AuthMiddleware', ['PermissionMiddleware', 'wastage', 'delete']]);
+        $this->get('allmodules/stitching-wastage/receipt/{id}', 'AllmodulesController', 'stitchingWastageReceipt', ['AuthMiddleware', ['PermissionMiddleware', 'wastage', 'view']]);
 
         // Production Expenses Management (Unit 1 & Unit 2)
         $this->get('allmodules/expenses', 'AllmodulesController', 'expensesList', ['AuthMiddleware', ['PermissionMiddleware', 'production_expenses', 'view']]);

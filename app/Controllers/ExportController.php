@@ -543,7 +543,7 @@ class ExportController {
             'direct_billing'       => ['production_billing'],
             'coupons'              => ['coupons'],
             'returns'              => ['production_returns'],
-            'wastage'              => ['wastage', 'stitching_wastage'],
+            'wastage'              => ['wastage'],
             'expenses'             => ['production_expenses'],
             'cash_flow'            => ['cash_flow', 'shop_cash'],
             'assets'               => ['asset_register'],

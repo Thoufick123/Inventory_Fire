@@ -30422,7 +30422,7 @@ class AllmodulesController {
                 third_party_category_id, third_party_subcategory_id, third_party_sub_subcategory_id,
                 category_code, subcategory_code, sub_subcategory_code, seller_id, color, size, unit,
                 hsn_code, mrp, selling_price, purchase_rate, attributes, description, is_active, created_by
-            ) VALUES (?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+            ) VALUES (?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
         ", [
             $cid, $name, $code, $code, $categoryId, $subcategoryId, $subSubcategoryId,
             $cat['code'] ?? null, $subcat['code'] ?? null, $subsub['code'] ?? null,
