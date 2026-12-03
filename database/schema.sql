@@ -2582,6 +2582,7 @@ CREATE TABLE IF NOT EXISTS `third_party_mapping_bills` (
   `concern_id` int(10) unsigned NOT NULL,
   `seller_id` int(10) unsigned NOT NULL,
   `invoice_number` varchar(100) NOT NULL,
+  `invoice_date` date DEFAULT NULL,
   `status` enum('DRAFT','READY','MOVED') NOT NULL DEFAULT 'DRAFT',
   `purchase_id` int(10) unsigned DEFAULT NULL,
   `created_by` int(10) unsigned DEFAULT NULL,

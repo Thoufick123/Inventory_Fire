@@ -29,7 +29,7 @@ class PurchaseMappingFulfillmentService {
         if (self::$schemaEnsured) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_pmf_schema_ensured_20261217_qrdates'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_pmf_schema_ensured_20261217_v2'])) {
             self::$schemaEnsured = true;
             return;
         }
@@ -190,6 +190,7 @@ class PurchaseMappingFulfillmentService {
             concern_id INT UNSIGNED NOT NULL,
             seller_id INT UNSIGNED NOT NULL,
             invoice_number VARCHAR(100) NOT NULL,
+            invoice_date DATE DEFAULT NULL,
             status ENUM('DRAFT','READY','MOVED') NOT NULL DEFAULT 'DRAFT',
             purchase_id INT UNSIGNED DEFAULT NULL,
             created_by INT UNSIGNED DEFAULT NULL,
@@ -260,7 +261,7 @@ class PurchaseMappingFulfillmentService {
         Database::ensureIndex('third_party_mapping_bills', 'idx_tpmb_match_inv', '`concern_id`, `seller_id`, `invoice_number`');
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_pmf_schema_ensured_20261217_qrdates'] = true;
+            $_SESSION['_pmf_schema_ensured_20261217_v2'] = true;
         }
         self::$schemaEnsured = true;
         Database::ensureIndex('third_party_mapping_bills', 'idx_tpmb_purchase_link', '`purchase_id`');

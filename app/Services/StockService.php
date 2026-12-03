@@ -23,7 +23,7 @@ class StockService {
         if (self::$lotSchemaEnsured) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_stock_lot_schema_v1'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_stock_lot_schema_v2'])) {
             self::$lotSchemaEnsured = true;
             return;
         }
@@ -70,12 +70,21 @@ class StockService {
             Database::ensureColumn('stock_transactions', 'qr_generation_id', 'INT UNSIGNED DEFAULT NULL AFTER reference_id');
             Database::ensureColumn('stock_transactions', 'purchased_date', 'DATE DEFAULT NULL AFTER qr_generation_id');
             Database::ensureColumn('stock_transactions', 'expiry_date', 'DATE DEFAULT NULL AFTER purchased_date');
+            Database::ensureColumn('qr_generations', 'purchased_date', 'DATE DEFAULT NULL AFTER selling_price');
+            Database::ensureColumn('qr_generations', 'expiry_date', 'DATE DEFAULT NULL AFTER purchased_date');
+            if (Database::fetchOne("SHOW TABLES LIKE 'third_party_mapping_bills'")) {
+                Database::ensureColumn('third_party_mapping_bills', 'invoice_date', 'DATE DEFAULT NULL AFTER invoice_number');
+            }
+            if (Database::fetchOne("SHOW TABLES LIKE 'third_party_mapping_items'")) {
+                Database::ensureColumn('third_party_mapping_items', 'purchased_date', 'DATE DEFAULT NULL AFTER qr_generation_id');
+                Database::ensureColumn('third_party_mapping_items', 'expiry_date', 'DATE DEFAULT NULL AFTER purchased_date');
+            }
             if (method_exists('StockTransaction', 'resetSchemaCache')) {
                 StockTransaction::resetSchemaCache();
             }
 
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_stock_lot_schema_v1'] = true;
+                $_SESSION['_stock_lot_schema_v2'] = true;
             }
             self::$lotSchemaEnsured = true;
         } catch (\Throwable $e) {

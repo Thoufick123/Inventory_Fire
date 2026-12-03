@@ -3896,6 +3896,9 @@ class AllmodulesController {
 
     private function renderThirdPartyMappingDraft(string $id, bool $viewOnly): void {
         PurchaseMappingFulfillmentService::ensureSchema();
+        if (class_exists('QrGenerationService')) {
+            QrGenerationService::ensureSourceSchema();
+        }
         $mappingBillId = (int)$id;
         $cid = currentConcernId();
         $params = [$mappingBillId];
@@ -3933,6 +3936,7 @@ class AllmodulesController {
                     mb.invoice_date,
                     c.name AS category_name, sc.name AS subcategory_name, ssc.name AS sub_subcategory_name
              FROM third_party_mapping_items mi
+             LEFT JOIN third_party_mapping_bills mb ON mb.id = mi.mapping_bill_id
              LEFT JOIN production_purchase_items ppi ON ppi.id = mi.purchase_item_id
              LEFT JOIN qr_generations qg ON qg.id = mi.qr_generation_id
              LEFT JOIN product_variants pv ON pv.id = COALESCE(NULLIF(mi.variant_id, 0), NULLIF(ppi.variant_id, 0), NULLIF(qg.variant_id, 0))
