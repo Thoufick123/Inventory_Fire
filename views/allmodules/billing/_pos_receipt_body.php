@@ -87,6 +87,53 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
         </tbody>
     </table>
 
+    <?php if (!empty($bill['returned_items'])): ?>
+    <div class="mb-2 pb-1" style="border-bottom: 1px dashed #cbd5e1;">
+        <div class="fw-bold text-danger small mb-1">
+            RETURNED ITEM(S)<?= !empty($bill['source_return_number']) ? ' (' . htmlspecialchars($bill['source_return_number']) . ')' : '' ?>
+        </div>
+        <?php if (!empty($bill['exchange_return']['original_bill_number'])): ?>
+            <div class="text-muted mb-1" style="font-size: 11px;">Orig Bill: <?= htmlspecialchars($bill['exchange_return']['original_bill_number']) ?></div>
+        <?php endif; ?>
+        <table class="table table-sm table-borderless mb-0" style="font-size: 11.5px;">
+            <thead style="border-bottom: 1px dashed #cbd5e1;">
+                <tr class="text-muted">
+                    <th class="ps-0 fw-semibold">Returned Item</th>
+                    <th class="text-center fw-semibold">Qty</th>
+                    <th class="pe-0 text-end fw-semibold">Paid Value</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($bill['returned_items'] as $rItem):
+                    $rMeta = array_filter([
+                        !empty($rItem['size_name']) ? 'Size: ' . $rItem['size_name'] : '',
+                        !empty($rItem['color_name']) ? 'Color: ' . $rItem['color_name'] : '',
+                    ]);
+                ?>
+                <tr>
+                    <td class="ps-0 py-1">
+                        <div class="fw-semibold text-dark"><?= htmlspecialchars($rItem['product_name'] ?? 'Returned Product') ?></div>
+                        <?php if (!empty($rMeta)): ?>
+                            <div class="text-muted" style="font-size: 10.5px;"><?= htmlspecialchars(implode(' · ', $rMeta)) ?></div>
+                        <?php endif; ?>
+                        <?php if (!empty($rItem['tag_code'])): ?>
+                            <div class="text-muted" style="font-size: 10.5px;">Tag: <?= htmlspecialchars($rItem['tag_code']) ?></div>
+                        <?php elseif (!empty($rItem['variant_code'])): ?>
+                            <div class="text-muted" style="font-size: 10.5px;">Variant ID: <?= htmlspecialchars($rItem['variant_code']) ?></div>
+                        <?php endif; ?>
+                        <?php if (!empty($rItem['hsn_code'])): ?>
+                            <div class="text-muted" style="font-size: 10.5px;">HSN: <?= htmlspecialchars($rItem['hsn_code']) ?></div>
+                        <?php endif; ?>
+                    </td>
+                    <td class="text-center py-1 align-middle"><?= (int)($rItem['quantity'] ?? 1) ?></td>
+                    <td class="pe-0 text-end py-1 align-middle text-danger fw-semibold">-<?= formatCurrency((float)($rItem['total_amount'] ?? 0)) ?></td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <?php endif; ?>
+
     <div class="py-1" style="border-bottom: 1px dashed #cbd5e1;">
         <div class="d-flex justify-content-between py-1">
             <span>Taxable Subtotal:</span>
@@ -134,6 +181,5 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
 
     <div class="text-center text-muted small pt-2 pb-1">
         <div>Thank you for shopping with us!</div>
-        <div>Goods once sold are exchangeable within 7 days.</div>
     </div>
 </div>

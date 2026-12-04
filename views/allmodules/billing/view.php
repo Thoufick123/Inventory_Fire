@@ -106,6 +106,60 @@ $isCompletedMode = !empty($showCompletedModal);
     </div>
 </div>
 
+<?php if (!empty($bill['returned_items'])): ?>
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="fw-bold text-danger">
+            <i class="bi bi-arrow-return-left me-1"></i>Returned Product(s) Against Exchange
+            <?php if (!empty($bill['source_return_number'])): ?>
+                <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1 font-monospace"><?= htmlspecialchars($bill['source_return_number']) ?></span>
+            <?php endif; ?>
+        </div>
+        <?php if (!empty($bill['exchange_return']['original_bill_number'])): ?>
+            <span class="small text-muted">Original Bill: <strong class="font-monospace text-dark"><?= htmlspecialchars($bill['exchange_return']['original_bill_number']) ?></strong></span>
+        <?php endif; ?>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Returned Item / Tag</th>
+                    <th>HSN</th>
+                    <th class="text-center">Qty</th>
+                    <th class="text-end">Unit Price (Incl.)</th>
+                    <th class="text-end">Taxable</th>
+                    <th class="text-end">Tax</th>
+                    <th class="text-end">Return Value</th>
+                    <th>Reason</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($bill['returned_items'] as $rItem): ?>
+                    <tr>
+                        <td>
+                            <div class="fw-semibold text-dark"><?= htmlspecialchars($rItem['product_name'] ?? 'Returned Product') ?></div>
+                            <div class="small text-muted"><?= htmlspecialchars(trim(($rItem['size_name'] ?? '') . ' ' . ($rItem['color_name'] ?? ''))) ?></div>
+                            <?php if (!empty($rItem['tag_code'])): ?>
+                                <div class="small font-monospace text-muted">Tag: <?= htmlspecialchars($rItem['tag_code']) ?></div>
+                            <?php elseif (!empty($rItem['variant_code'])): ?>
+                                <div class="small font-monospace text-muted">Variant ID: <?= htmlspecialchars($rItem['variant_code']) ?></div>
+                            <?php endif; ?>
+                        </td>
+                        <td><span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars(!empty($rItem['hsn_code']) ? (string)$rItem['hsn_code'] : '—') ?></span></td>
+                        <td class="text-center"><?= (int)($rItem['quantity'] ?? 1) ?></td>
+                        <td class="text-end"><?= formatCurrency((float)($rItem['unit_price'] ?? 0)) ?></td>
+                        <td class="text-end"><?= formatCurrency((float)($rItem['taxable_amount'] ?? 0)) ?></td>
+                        <td class="text-end"><?= formatCurrency((float)($rItem['tax_amount'] ?? 0)) ?></td>
+                        <td class="text-end fw-semibold text-danger">-<?= formatCurrency((float)($rItem['total_amount'] ?? 0)) ?></td>
+                        <td class="small text-muted"><?= htmlspecialchars(!empty($rItem['reason']) ? (string)$rItem['reason'] : '—') ?></td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+<?php endif; ?>
+
 <div class="row justify-content-end">
     <div class="col-md-5 col-lg-4">
         <div class="card border-0 shadow-sm"><div class="card-body">
