@@ -345,6 +345,9 @@ document.addEventListener('DOMContentLoaded', function () {
             activeReceiptBillNo = data.bill_number || ('BILL-' + billId);
             if (a4LinkEl && data.print_url) a4LinkEl.href = data.print_url;
             bodyEl.innerHTML = data.html;
+            if (typeof window.applyPosPopupConfig === 'function') {
+                window.applyPosPopupConfig(modalEl);
+            }
         })
         .catch(() => {
             bodyEl.innerHTML = '<div class="alert alert-danger mb-0">Network error while loading POS receipt.</div>';
@@ -363,7 +366,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
 <!-- Customer POS Receipt Modal (Billing List) -->
 <div class="modal fade" id="posReceiptListModal" tabindex="-1" aria-labelledby="posReceiptListModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" style="max-width: 490px;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: <?= (int)(class_exists('SettingsService') ? (SettingsService::getPosReceiptConfig()['popup_max_px'] ?? 520) : 520) ?>px;">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-header border-0 pb-0 pt-3 px-4 d-flex align-items-center justify-content-between">
                 <span class="badge bg-success px-3 py-2 rounded-pill fw-semibold" id="posReceiptListModalLabel">
@@ -371,7 +374,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 </span>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body px-4 pt-3 pb-2" id="posReceiptListModalBody"></div>
+            <div class="modal-body px-3 px-sm-4 pt-3 pb-2" id="posReceiptListModalBody"></div>
             <div class="modal-footer border-0 pt-2 pb-3 px-4 d-flex justify-content-center align-items-center gap-2 flex-nowrap">
                 <button type="button" class="btn btn-outline-secondary rounded-pill px-3 text-nowrap" data-bs-dismiss="modal">Close</button>
                 <a href="#" target="_blank" class="btn btn-outline-primary rounded-pill px-3 text-nowrap" id="posReceiptListA4Link">

@@ -167,11 +167,13 @@ class SettingsService {
                 'pos_margin_left'     => '2',
                 'pos_margin_right'    => '2',
                 'pos_force_bold'      => 'false',
-                'pos_show_logo'       => 'true',
-                'pos_show_gstin'      => 'true',
-                'pos_show_hsn'        => 'true',
-                'pos_show_variant_id' => 'true',
-                'pos_receipt_header'  => 'TAX INVOICE / RETAIL RECEIPT',
+                'pos_show_logo'          => 'true',
+                'pos_show_gstin'         => 'true',
+                'pos_show_hsn'           => 'true',
+                'pos_show_variant_id'    => 'true',
+                'pos_show_total_qty'     => 'true',
+                'pos_total_qty_position' => 'above_subtotal',
+                'pos_receipt_header'     => 'TAX INVOICE / RETAIL RECEIPT',
                 'pos_receipt_footer'  => 'Thank you for shopping with us!',
             ],
             'coupons' => [
@@ -490,6 +492,11 @@ class SettingsService {
             return $fallback;
         };
 
+        $qtyPosition = strtolower(trim((string)($input['pos_total_qty_position'] ?? $defaults['pos_total_qty_position'])));
+        if (!in_array($qtyPosition, ['above_subtotal', 'below_net', 'table_footer', 'customer_row'], true)) {
+            $qtyPosition = 'above_subtotal';
+        }
+
         $headerText = trim((string)($input['pos_receipt_header'] ?? $defaults['pos_receipt_header']));
         if ($headerText === '') {
             $headerText = $defaults['pos_receipt_header'];
@@ -509,11 +516,13 @@ class SettingsService {
             'pos_margin_left'     => (string)$marginLeft,
             'pos_margin_right'    => (string)$marginRight,
             'pos_force_bold'      => $toBoolStr($input['pos_force_bold'] ?? 'false', 'false'),
-            'pos_show_logo'       => $toBoolStr($input['pos_show_logo'] ?? 'true', 'true'),
-            'pos_show_gstin'      => $toBoolStr($input['pos_show_gstin'] ?? 'true', 'true'),
-            'pos_show_hsn'        => $toBoolStr($input['pos_show_hsn'] ?? 'true', 'true'),
-            'pos_show_variant_id' => $toBoolStr($input['pos_show_variant_id'] ?? 'true', 'true'),
-            'pos_receipt_header'  => $headerText,
+            'pos_show_logo'          => $toBoolStr($input['pos_show_logo'] ?? 'true', 'true'),
+            'pos_show_gstin'         => $toBoolStr($input['pos_show_gstin'] ?? 'true', 'true'),
+            'pos_show_hsn'           => $toBoolStr($input['pos_show_hsn'] ?? 'true', 'true'),
+            'pos_show_variant_id'    => $toBoolStr($input['pos_show_variant_id'] ?? 'true', 'true'),
+            'pos_show_total_qty'     => $toBoolStr($input['pos_show_total_qty'] ?? 'true', 'true'),
+            'pos_total_qty_position' => $qtyPosition,
+            'pos_receipt_header'     => $headerText,
             'pos_receipt_footer'  => $footerText,
         ];
     }
@@ -551,31 +560,42 @@ class SettingsService {
         $darkSpec = $darknessMap[$darknessKey] ?? $darknessMap['dark'];
         $baseWeight = (int)$clean['pos_font_weight'];
         $effectiveWeight = $forceBold ? max(700, $baseWeight) : $baseWeight;
+        $fontSizeVal = (float)$clean['pos_font_size'];
+        $marginLeftVal = (float)$clean['pos_margin_left'];
+        $marginRightVal = (float)$clean['pos_margin_right'];
+        $basePaperPx = $clean['pos_paper_width'] === '58mm' ? 300 : 390;
+        $extraSizePx = max(0.0, $fontSizeVal - 12.5) * 14.0;
+        $extraPadPx = max(0.0, ($marginLeftVal + $marginRightVal) - 4.0) * 3.78;
+        $previewMaxPx = (int)min(560, max($basePaperPx, round($basePaperPx + $extraSizePx + $extraPadPx)));
+        $popupMaxPx = (int)min(640, max(440, $previewMaxPx + 90));
 
         return [
-            'paper_width'     => $clean['pos_paper_width'],
-            'content_width'   => $clean['pos_paper_width'] === '58mm' ? '54mm' : '76mm',
-            'preview_max_px'  => $clean['pos_paper_width'] === '58mm' ? 270 : 340,
-            'font_family'     => $clean['pos_font_family'],
-            'font_family_css' => $familyCssMap[$clean['pos_font_family']] ?? $familyCssMap['monospace'],
-            'font_size'       => (float)$clean['pos_font_size'],
-            'font_weight'     => $baseWeight,
-            'effective_weight'=> $effectiveWeight,
-            'font_darkness'   => $clean['pos_font_darkness'],
-            'ink_color'       => $darkSpec['ink'],
-            'muted_color'     => $darkSpec['muted'],
-            'border_color'    => $darkSpec['border'],
-            'text_stroke'     => $darkSpec['stroke'],
-            'line_height'     => (float)$clean['pos_line_height'],
-            'margin_left'     => (float)$clean['pos_margin_left'],
-            'margin_right'    => (float)$clean['pos_margin_right'],
-            'force_bold'      => $forceBold,
-            'show_logo'       => $clean['pos_show_logo'] === 'true',
-            'show_gstin'      => $clean['pos_show_gstin'] === 'true',
-            'show_hsn'        => $clean['pos_show_hsn'] === 'true',
-            'show_variant_id' => $clean['pos_show_variant_id'] === 'true',
-            'header_text'     => $clean['pos_receipt_header'],
-            'footer_text'     => $clean['pos_receipt_footer'],
+            'paper_width'        => $clean['pos_paper_width'],
+            'content_width'      => $clean['pos_paper_width'] === '58mm' ? '54mm' : '76mm',
+            'preview_max_px'     => $previewMaxPx,
+            'popup_max_px'       => $popupMaxPx,
+            'font_family'        => $clean['pos_font_family'],
+            'font_family_css'    => $familyCssMap[$clean['pos_font_family']] ?? $familyCssMap['monospace'],
+            'font_size'          => $fontSizeVal,
+            'font_weight'        => $baseWeight,
+            'effective_weight'   => $effectiveWeight,
+            'font_darkness'      => $clean['pos_font_darkness'],
+            'ink_color'          => $darkSpec['ink'],
+            'muted_color'        => $darkSpec['muted'],
+            'border_color'       => $darkSpec['border'],
+            'text_stroke'        => $darkSpec['stroke'],
+            'line_height'        => (float)$clean['pos_line_height'],
+            'margin_left'        => $marginLeftVal,
+            'margin_right'       => $marginRightVal,
+            'force_bold'         => $forceBold,
+            'show_logo'          => $clean['pos_show_logo'] === 'true',
+            'show_gstin'         => $clean['pos_show_gstin'] === 'true',
+            'show_hsn'           => $clean['pos_show_hsn'] === 'true',
+            'show_variant_id'    => $clean['pos_show_variant_id'] === 'true',
+            'show_total_qty'     => $clean['pos_show_total_qty'] === 'true',
+            'total_qty_position' => $clean['pos_total_qty_position'],
+            'header_text'        => $clean['pos_receipt_header'],
+            'footer_text'        => $clean['pos_receipt_footer'],
         ];
     }
 }

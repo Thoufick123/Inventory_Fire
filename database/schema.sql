@@ -3549,6 +3549,8 @@ INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`, `setting_group`, 
   ('pos_show_gstin',       'true',                         'pos_terminal', 0, NOW()),
   ('pos_show_hsn',         'true',                         'pos_terminal', 0, NOW()),
   ('pos_show_variant_id',  'true',                         'pos_terminal', 0, NOW()),
+  ('pos_show_total_qty',   'true',                         'pos_terminal', 0, NOW()),
+  ('pos_total_qty_position','above_subtotal',              'pos_terminal', 0, NOW()),
   ('pos_receipt_header',   'TAX INVOICE / RETAIL RECEIPT', 'pos_terminal', 0, NOW()),
   ('pos_receipt_footer',   'Thank you for shopping with us!', 'pos_terminal', 0, NOW());
 

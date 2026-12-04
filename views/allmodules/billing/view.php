@@ -253,16 +253,20 @@ $isCompletedMode = !empty($showCompletedModal);
 </div>
 </div>
 
+<?php
+$posViewCfg = class_exists('SettingsService') ? SettingsService::getPosReceiptConfig() : ['popup_max_px' => 520];
+$posViewPopupMax = (int)($posViewCfg['popup_max_px'] ?? 520);
+?>
 <?php if ($isCompletedMode): ?>
 <div class="py-3 d-flex justify-content-center">
-    <div class="card border-0 shadow-lg rounded-4 overflow-hidden w-100" style="max-width: 490px;">
+    <div class="card border-0 shadow-lg rounded-4 overflow-hidden w-100" style="max-width: <?= $posViewPopupMax ?>px;">
         <div class="card-header bg-white border-0 pb-0 pt-3 px-4 d-flex align-items-center justify-content-between">
             <span class="badge bg-success px-3 py-2 rounded-pill fw-semibold">
                 <i class="bi bi-check-circle me-1"></i>SALE COMPLETED
             </span>
             <a href="<?= url('production/billing') ?>" class="btn-close" aria-label="Close"></a>
         </div>
-        <div class="card-body px-4 pt-3 pb-2">
+        <div class="card-body px-3 px-sm-4 pt-3 pb-2">
             <?php include __DIR__ . '/_pos_receipt_body.php'; ?>
         </div>
         <div class="card-footer bg-white border-0 pt-2 pb-3 px-4 d-flex justify-content-center align-items-center gap-2 flex-nowrap">
@@ -279,7 +283,7 @@ $isCompletedMode = !empty($showCompletedModal);
 <?php else: ?>
 <!-- POS Receipt / Sale Completed Modal -->
 <div class="modal fade" id="posReceiptModal" tabindex="-1" aria-labelledby="posReceiptModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" style="max-width: 490px;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: <?= $posViewPopupMax ?>px;">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-header border-0 pb-0 pt-3 px-4 d-flex align-items-center justify-content-between">
                 <span class="badge bg-success px-3 py-2 rounded-pill fw-semibold" id="posReceiptModalLabel">
@@ -287,7 +291,7 @@ $isCompletedMode = !empty($showCompletedModal);
                 </span>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body px-4 pt-3 pb-2">
+            <div class="modal-body px-3 px-sm-4 pt-3 pb-2">
                 <?php include __DIR__ . '/_pos_receipt_body.php'; ?>
             </div>
             <div class="modal-footer border-0 pt-2 pb-3 px-4 d-flex justify-content-center align-items-center gap-2 flex-nowrap">

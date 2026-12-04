@@ -14,29 +14,39 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
 $posCfg = class_exists('SettingsService')
     ? SettingsService::getPosReceiptConfig()
     : [
-        'paper_width'     => '80mm',
-        'content_width'   => '76mm',
-        'preview_max_px'  => 340,
-        'font_family_css' => 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        'font_size'       => 12.5,
-        'font_weight'     => 500,
-        'effective_weight'=> 500,
-        'font_darkness'   => 'dark',
-        'ink_color'       => '#111827',
-        'muted_color'     => '#374151',
-        'border_color'    => '#94a3b8',
-        'text_stroke'     => '0px',
-        'line_height'     => 1.35,
-        'margin_left'     => 2.0,
-        'margin_right'    => 2.0,
-        'force_bold'      => false,
-        'show_logo'       => true,
-        'show_gstin'      => true,
-        'show_hsn'        => true,
-        'show_variant_id' => true,
-        'header_text'     => 'TAX INVOICE / RETAIL RECEIPT',
-        'footer_text'     => 'Thank you for shopping with us!',
+        'paper_width'        => '80mm',
+        'content_width'      => '76mm',
+        'preview_max_px'     => 390,
+        'popup_max_px'       => 490,
+        'font_family_css'    => 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+        'font_size'          => 12.5,
+        'font_weight'        => 500,
+        'effective_weight'   => 500,
+        'font_darkness'      => 'dark',
+        'ink_color'          => '#111827',
+        'muted_color'        => '#374151',
+        'border_color'       => '#94a3b8',
+        'text_stroke'        => '0px',
+        'line_height'        => 1.35,
+        'margin_left'        => 2.0,
+        'margin_right'       => 2.0,
+        'force_bold'         => false,
+        'show_logo'          => true,
+        'show_gstin'         => true,
+        'show_hsn'           => true,
+        'show_variant_id'    => true,
+        'show_total_qty'     => true,
+        'total_qty_position' => 'above_subtotal',
+        'header_text'        => 'TAX INVOICE / RETAIL RECEIPT',
+        'footer_text'        => 'Thank you for shopping with us!',
     ];
+$totalReceiptQty = 0;
+foreach ($billItems as $qItem) {
+    $totalReceiptQty += (int)($qItem['quantity'] ?? 0);
+}
+$totalQtyLabel = $totalReceiptQty . ' ' . ($totalReceiptQty === 1 ? 'pc' : 'pcs');
+$showTotalQty = !empty($posCfg['show_total_qty']);
+$qtyPosition = (string)($posCfg['total_qty_position'] ?? 'above_subtotal');
 $posInkColor = (string)($posCfg['ink_color'] ?? '#111827');
 $posMutedColor = (string)($posCfg['muted_color'] ?? '#374151');
 $posBorderColor = (string)($posCfg['border_color'] ?? '#94a3b8');
@@ -45,23 +55,32 @@ $posPadLeft = max(0.0, (float)($posCfg['margin_left'] ?? 2.0));
 $posPadRight = max(0.0, (float)($posCfg['margin_right'] ?? 2.0));
 $posNegLeft = (float)($posCfg['margin_left'] ?? 2.0) < 0 ? (float)$posCfg['margin_left'] : 0.0;
 $posNegRight = (float)($posCfg['margin_right'] ?? 2.0) < 0 ? (float)$posCfg['margin_right'] : 0.0;
+$posPaperMaxPx = (int)($posCfg['preview_max_px'] ?? 390);
+$posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
 ?>
 <style>
 #posThermalReceiptContent {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: <?= $posPaperMaxPx ?>px;
+    margin: 0 auto;
     font-family: <?= $posCfg['font_family_css'] ?>;
     font-size: <?= (float)$posCfg['font_size'] ?>px;
     font-weight: <?= (int)$posCfg['effective_weight'] ?>;
     line-height: <?= (float)$posCfg['line_height'] ?>;
     color: <?= $posInkColor ?>;
-    max-width: <?= (int)$posCfg['preview_max_px'] ?>px;
-    margin: 0 auto;
+    overflow-x: hidden;
+    <?php if ($posTextStroke !== '0px'): ?>
+    -webkit-text-stroke: <?= $posTextStroke ?> <?= $posInkColor ?>;
+    <?php endif; ?>
+}
+#posThermalReceiptContent .pos-receipt-inner {
+    box-sizing: border-box;
+    width: 100%;
     padding-left: <?= $posPadLeft ?>mm;
     padding-right: <?= $posPadRight ?>mm;
     margin-left: <?= $posNegLeft ?>mm;
     margin-right: <?= $posNegRight ?>mm;
-    <?php if ($posTextStroke !== '0px'): ?>
-    -webkit-text-stroke: <?= $posTextStroke ?> <?= $posInkColor ?>;
-    <?php endif; ?>
 }
 #posThermalReceiptContent .text-muted {
     color: <?= $posMutedColor ?> !important;
@@ -71,9 +90,17 @@ $posNegRight = (float)($posCfg['margin_right'] ?? 2.0) < 0 ? (float)$posCfg['mar
 #posThermalReceiptContent [style*="dashed"] {
     border-color: <?= $posBorderColor ?> !important;
 }
-#posThermalReceiptContent table {
+#posThermalReceiptContent table.pos-items-table {
     font-size: 0.94em;
     color: inherit;
+    width: 100%;
+    table-layout: fixed;
+    margin-bottom: 0.25rem;
+}
+#posThermalReceiptContent table.pos-items-table th,
+#posThermalReceiptContent table.pos-items-table td {
+    word-break: break-word;
+    overflow-wrap: anywhere;
 }
 #posThermalReceiptContent .pos-sub-meta {
     font-size: 0.86em;
@@ -82,6 +109,7 @@ $posNegRight = (float)($posCfg['margin_right'] ?? 2.0) < 0 ? (float)$posCfg['mar
 <div id="posThermalReceiptContent"
      data-pos-paper-width="<?= htmlspecialchars((string)$posCfg['paper_width'], ENT_QUOTES, 'UTF-8') ?>"
      data-pos-content-width="<?= htmlspecialchars((string)$posCfg['content_width'], ENT_QUOTES, 'UTF-8') ?>"
+     data-pos-modal-width="<?= $posPopupMaxPx ?>"
      data-pos-font-family="<?= htmlspecialchars((string)$posCfg['font_family_css'], ENT_QUOTES, 'UTF-8') ?>"
      data-pos-font-size="<?= htmlspecialchars((string)$posCfg['font_size'], ENT_QUOTES, 'UTF-8') ?>"
      data-pos-font-weight="<?= (int)$posCfg['effective_weight'] ?>"
@@ -93,6 +121,7 @@ $posNegRight = (float)($posCfg['margin_right'] ?? 2.0) < 0 ? (float)$posCfg['mar
      data-pos-border-color="<?= htmlspecialchars($posBorderColor, ENT_QUOTES, 'UTF-8') ?>"
      data-pos-text-stroke="<?= htmlspecialchars($posTextStroke, ENT_QUOTES, 'UTF-8') ?>"
      data-pos-force-bold="<?= !empty($posCfg['force_bold']) ? '1' : '0' ?>">
+    <div class="pos-receipt-inner">
     <div class="text-center mb-3">
         <?php if (!empty($posCfg['show_logo']) && !empty($displayLogo)): ?>
             <img src="<?= htmlspecialchars($displayLogo, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($storeName, ENT_QUOTES, 'UTF-8') ?>" class="mb-2" style="max-height: 52px; max-width: 140px; object-fit: contain; border-radius: 6px;">
@@ -126,6 +155,9 @@ $posNegRight = (float)($posCfg['margin_right'] ?? 2.0) < 0 ? (float)$posCfg['mar
                 <div class="fw-semibold">Inv No:</div>
                 <div><?= htmlspecialchars($bill['bill_number']) ?></div>
                 <div class="mt-1">Date: <?= htmlspecialchars(date('d M Y', strtotime($bill['bill_date']))) ?></div>
+                <?php if ($showTotalQty && $qtyPosition === 'customer_row'): ?>
+                <div class="mt-1 fw-semibold">Total Qty: <?= htmlspecialchars($totalQtyLabel) ?></div>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -138,12 +170,12 @@ $posNegRight = (float)($posCfg['margin_right'] ?? 2.0) < 0 ? (float)$posCfg['mar
         <?php if (!empty($bill['exchange_return']['original_bill_number'])): ?>
             <div class="text-muted mb-1" style="font-size: 11px;">Orig Bill: <?= htmlspecialchars($bill['exchange_return']['original_bill_number']) ?></div>
         <?php endif; ?>
-        <table class="table table-sm table-borderless mb-0" style="font-size: 11.5px;">
-            <thead style="border-bottom: 1px dashed #cbd5e1;">
+        <table class="table table-sm table-borderless pos-items-table mb-0">
+            <thead class="pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
                 <tr class="text-muted">
-                    <th class="ps-0 fw-semibold">Returned Item</th>
-                    <th class="text-center fw-semibold">Qty</th>
-                    <th class="pe-0 text-end fw-semibold">Paid Value</th>
+                    <th class="ps-0 fw-semibold" style="width: 48%;">Returned Item</th>
+                    <th class="text-center fw-semibold" style="width: 14%;">Qty</th>
+                    <th class="pe-0 text-end fw-semibold" style="width: 38%;">Paid Value</th>
                 </tr>
             </thead>
             <tbody>
@@ -182,16 +214,16 @@ $posNegRight = (float)($posCfg['margin_right'] ?? 2.0) < 0 ? (float)$posCfg['mar
     <?php if (!empty($bill['returned_items'])): ?>
         <div class="fw-bold text-primary small mb-1">REPLACED ITEM(S)</div>
     <?php endif; ?>
-    <table class="table table-sm table-borderless mb-2" style="font-size: 12px;">
-        <thead style="border-bottom: 1px dashed #cbd5e1;">
+    <table class="table table-sm table-borderless pos-items-table mb-2">
+        <thead class="pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
             <tr class="text-muted">
-                <th class="ps-0 fw-semibold">Item</th>
-                <th class="text-center fw-semibold">Qty</th>
-                <th class="text-end fw-semibold">MRP Price</th>
-                <th class="pe-0 text-end fw-semibold">Bill Amount</th>
+                <th class="ps-0 fw-semibold" style="width: 42%;">Item</th>
+                <th class="text-center fw-semibold" style="width: 13%;">Qty</th>
+                <th class="text-end fw-semibold" style="width: 22%;">MRP Price</th>
+                <th class="pe-0 text-end fw-semibold" style="width: 23%;">Bill Amt</th>
             </tr>
         </thead>
-        <tbody style="border-bottom: 1px dashed #cbd5e1;">
+        <tbody class="pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
             <?php foreach ($billItems as $item):
                 $rowMrp = (float)$item['mrp'] * (int)$item['quantity'];
                 $rowAmt = (float)$item['taxable_amount'];
@@ -220,9 +252,24 @@ $posNegRight = (float)($posCfg['margin_right'] ?? 2.0) < 0 ? (float)$posCfg['mar
             </tr>
             <?php endforeach; ?>
         </tbody>
+        <?php if ($showTotalQty && $qtyPosition === 'table_footer'): ?>
+        <tfoot class="pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
+            <tr class="fw-bold">
+                <td class="ps-0 py-1">Total Qty</td>
+                <td class="text-center py-1"><?= (int)$totalReceiptQty ?></td>
+                <td colspan="2" class="pe-0 text-end py-1 text-muted pos-sub-meta"><?= htmlspecialchars($totalQtyLabel) ?></td>
+            </tr>
+        </tfoot>
+        <?php endif; ?>
     </table>
 
-    <div class="py-1" style="border-bottom: 1px dashed #cbd5e1;">
+    <div class="py-1 pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
+        <?php if ($showTotalQty && $qtyPosition === 'above_subtotal'): ?>
+        <div class="d-flex justify-content-between py-1 fw-semibold">
+            <span>Total Qty:</span>
+            <span><?= htmlspecialchars($totalQtyLabel) ?></span>
+        </div>
+        <?php endif; ?>
         <div class="d-flex justify-content-between py-1">
             <span>Taxable Subtotal:</span>
             <span><?= formatCurrency((float)$bill['subtotal']) ?></span>
@@ -270,14 +317,22 @@ $posNegRight = (float)($posCfg['margin_right'] ?? 2.0) < 0 ? (float)$posCfg['mar
         <?php endif; ?>
     </div>
 
-    <div class="d-flex justify-content-between py-2 fw-bold text-dark" style="font-size: 1.08em; border-bottom: 1px dashed #cbd5e1;">
+    <div class="d-flex justify-content-between py-2 fw-bold text-dark pos-divider" style="font-size: 1.08em; border-bottom: 1px dashed #cbd5e1;">
         <span>NET AMOUNT:</span>
         <span><?= formatCurrency((float)$bill['total_amount']) ?></span>
     </div>
+
+    <?php if ($showTotalQty && $qtyPosition === 'below_net'): ?>
+    <div class="d-flex justify-content-between py-1 fw-semibold pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
+        <span>Total Qty:</span>
+        <span><?= htmlspecialchars($totalQtyLabel) ?></span>
+    </div>
+    <?php endif; ?>
 
     <?php if (trim((string)($posCfg['footer_text'] ?? '')) !== ''): ?>
     <div class="text-center text-muted pos-sub-meta pt-2 pb-1">
         <div><?= htmlspecialchars((string)$posCfg['footer_text']) ?></div>
     </div>
     <?php endif; ?>
+    </div>
 </div>

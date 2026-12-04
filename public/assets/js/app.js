@@ -722,6 +722,20 @@ window.initClientPagination = function(options) {
 })();
 
 /**
+ * Auto-adjust POS thermal popup modal width to match configured paper width & typography.
+ */
+window.applyPosPopupConfig = function(modalEl) {
+    if (!modalEl) return;
+    const contentEl = modalEl.querySelector('#posThermalReceiptContent');
+    const dialogEl = modalEl.querySelector('.modal-dialog');
+    if (!contentEl || !dialogEl) return;
+    const modalW = parseInt(contentEl.dataset.posModalWidth || '0', 10);
+    if (modalW > 0) {
+        dialogEl.style.maxWidth = modalW + 'px';
+    }
+};
+
+/**
  * Shared POS Thermal Receipt Print Helper
  * Reads dynamic thermal print configuration saved in System Settings.
  */
@@ -746,7 +760,7 @@ window.printPosThermalReceipt = function(contentEl, billNo) {
     const borderColor = ds.posBorderColor || '#94a3b8';
     const textStroke = ds.posTextStroke && ds.posTextStroke !== '0px' ? ('-webkit-text-stroke: ' + ds.posTextStroke + ' ' + inkColor + ';') : '';
 
-    const win = window.open('', '_blank', 'width=420,height=680');
+    const win = window.open('', '_blank', 'width=440,height=700');
     if (!win) return;
 
     const boldCss = forceBold
@@ -760,9 +774,10 @@ window.printPosThermalReceipt = function(contentEl, billNo) {
         '<style>' +
             '@page { size: ' + paperWidth + ' auto; margin: 2mm 0mm; }' +
             'html, body { margin: 0; padding: 0; background: #fff; }' +
-            'body { width: ' + contentWidth + '; margin: 0 auto; padding-top: 4px; padding-bottom: 6px; padding-left: ' + padLeft + 'mm; padding-right: ' + padRight + 'mm; margin-left: ' + negLeft + 'mm; margin-right: ' + negRight + 'mm; font-family: ' + fontFamily + '; font-size: ' + fontSize + 'px; line-height: ' + lineHeight + '; color: ' + inkColor + '; }' +
-            '#posThermalReceiptContent { font-family: ' + fontFamily + ' !important; font-size: ' + fontSize + 'px !important; font-weight: ' + fontWeight + ' !important; line-height: ' + lineHeight + ' !important; max-width: 100% !important; color: ' + inkColor + ' !important; padding: 0 !important; margin: 0 !important; }' +
-            'table, td, th { color: inherit !important; font-size: 0.94em; }' +
+            'body { width: ' + contentWidth + '; margin: 0 auto; padding-top: 4px; padding-bottom: 6px; padding-left: ' + padLeft + 'mm; padding-right: ' + padRight + 'mm; margin-left: ' + negLeft + 'mm; margin-right: ' + negRight + 'mm; font-family: ' + fontFamily + '; font-size: ' + fontSize + 'px; line-height: ' + lineHeight + '; color: ' + inkColor + '; box-sizing: border-box; }' +
+            '#posThermalReceiptContent, .pos-receipt-inner { font-family: ' + fontFamily + ' !important; font-size: ' + fontSize + 'px !important; font-weight: ' + fontWeight + ' !important; line-height: ' + lineHeight + ' !important; max-width: 100% !important; color: ' + inkColor + ' !important; padding: 0 !important; margin: 0 !important; }' +
+            'table, table.pos-items-table { width: 100%; table-layout: fixed; font-size: 0.94em; color: inherit !important; }' +
+            'td, th { color: inherit !important; word-break: break-word; overflow-wrap: anywhere; }' +
             '[style*="dashed"] { border-color: ' + borderColor + ' !important; }' +
             boldCss +
         '</style>' +
