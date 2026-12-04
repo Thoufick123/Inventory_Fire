@@ -1795,15 +1795,28 @@ class AllmodulesBillingController
                     AllmodulesReturnController::ensureSchema();
                 }
                 $bill['exchange_return'] = Database::fetchOne(
-                    "SELECT id, return_number, net_amount AS returned_paid_amount,
+                    "SELECT id, return_number, bill_number AS original_bill_number, net_amount AS returned_paid_amount,
                             replacement_total, exchange_credit_applied, exchange_net_payable,
                             store_credit_generated, store_credit_code
                      FROM production_returns
                      WHERE id = ?",
                     [(int)$bill['source_return_id']]
                 ) ?: null;
+                $bill['returned_items'] = Database::fetchAll(
+                    "SELECT pri.*,
+                            COALESCE(pbi.size_name, '') AS size_name,
+                            COALESCE(pbi.color_name, '') AS color_name,
+                            COALESCE(NULLIF(pv.variant_code, ''), IF(pri.variant_id > 0, CONCAT('V', LPAD(pri.variant_id, 4, '0')), '')) AS variant_code
+                     FROM production_return_items pri
+                     LEFT JOIN production_bill_items pbi ON pbi.id = pri.bill_item_id
+                     LEFT JOIN product_variants pv ON pv.id = pri.variant_id
+                     WHERE pri.return_id = ?
+                     ORDER BY pri.id",
+                    [(int)$bill['source_return_id']]
+                ) ?: [];
             } catch (\Throwable $e) {
                 $bill['exchange_return'] = null;
+                $bill['returned_items'] = [];
             }
         }
         return $bill;

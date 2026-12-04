@@ -295,10 +295,13 @@ $totalAmount = (float)($bill['total_amount'] ?? 0);
                 </div>
             </div>
             <div class="inv-badge-box">
-                <div class="inv-title">TAX INVOICE</div>
+                <div class="inv-title"><?= !empty($bill['is_exchange_bill']) ? 'EXCHANGE TAX INVOICE' : 'TAX INVOICE' ?></div>
                 <div class="inv-copy-tag">A4 Software Copy</div>
                 <div class="small muted" style="margin-top:8px;">Invoice #: <strong style="color:#0f172a;"><?= htmlspecialchars($bill['bill_number']) ?></strong></div>
                 <div class="small muted">Date: <strong style="color:#0f172a;"><?= htmlspecialchars($billDateFormatted) ?></strong></div>
+                <?php if (!empty($bill['source_return_number'])): ?>
+                    <div class="small muted">Ref Return: <strong style="color:#9f1239;"><?= htmlspecialchars($bill['source_return_number']) ?></strong></div>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -382,11 +385,64 @@ $totalAmount = (float)($bill['total_amount'] ?? 0);
             </tbody>
         </table>
 
+        <?php if (!empty($bill['returned_items'])): ?>
+        <div style="margin-bottom: 16px;">
+            <div style="font-weight:700; font-size:12px; color:#9f1239; margin-bottom:6px;">
+                Returned Item(s) Against Exchange<?= !empty($bill['source_return_number']) ? ' (' . htmlspecialchars($bill['source_return_number']) . ')' : '' ?>
+                <?php if (!empty($bill['exchange_return']['original_bill_number'])): ?>
+                    <span class="muted" style="font-weight:400;"> &bull; Orig Bill: <?= htmlspecialchars($bill['exchange_return']['original_bill_number']) ?></span>
+                <?php endif; ?>
+            </div>
+            <table class="items-table" style="margin-bottom:8px;">
+                <thead>
+                    <tr>
+                        <th style="width:32px;">#</th>
+                        <th>Returned Product &amp; Tag / Variant</th>
+                        <th style="width:72px;">HSN</th>
+                        <th class="ctr" style="width:48px;">Qty</th>
+                        <th class="num" style="width:86px;">Unit Price</th>
+                        <th class="num" style="width:86px;">Taxable</th>
+                        <th class="num" style="width:76px;">Tax</th>
+                        <th class="num" style="width:92px;">Paid Value</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($bill['returned_items'] as $rIdx => $rItem):
+                        $rMeta = array_filter([
+                            !empty($rItem['size_name']) ? 'Size: ' . $rItem['size_name'] : '',
+                            !empty($rItem['color_name']) ? 'Color: ' . $rItem['color_name'] : '',
+                        ]);
+                    ?>
+                    <tr>
+                        <td><?= $rIdx + 1 ?></td>
+                        <td>
+                            <div style="font-weight:700;"><?= htmlspecialchars($rItem['product_name'] ?? 'Returned Product') ?></div>
+                            <?php if (!empty($rMeta)): ?>
+                                <div class="small muted"><?= htmlspecialchars(implode(' · ', $rMeta)) ?></div>
+                            <?php endif; ?>
+                            <?php if (!empty($rItem['tag_code'])): ?>
+                                <div class="small muted" style="font-family: ui-monospace, monospace;">Tag: <?= htmlspecialchars($rItem['tag_code']) ?></div>
+                            <?php elseif (!empty($rItem['variant_code'])): ?>
+                                <div class="small muted" style="font-family: ui-monospace, monospace;">Variant ID: <?= htmlspecialchars($rItem['variant_code']) ?></div>
+                            <?php endif; ?>
+                        </td>
+                        <td><?= htmlspecialchars(!empty($rItem['hsn_code']) ? (string)$rItem['hsn_code'] : '—') ?></td>
+                        <td class="ctr"><?= (int)($rItem['quantity'] ?? 1) ?></td>
+                        <td class="num"><?= formatCurrency((float)($rItem['unit_price'] ?? 0)) ?></td>
+                        <td class="num"><?= formatCurrency((float)($rItem['taxable_amount'] ?? 0)) ?></td>
+                        <td class="num"><?= formatCurrency((float)($rItem['tax_amount'] ?? 0)) ?></td>
+                        <td class="num" style="font-weight:700; color:#be123c;">-<?= formatCurrency((float)($rItem['total_amount'] ?? 0)) ?></td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php endif; ?>
+
         <div class="bottom-grid">
             <div class="terms-box">
                 <div style="font-weight:700; font-size:12px; margin-bottom:6px;">Terms &amp; Conditions</div>
                 <ol class="small muted" style="margin:0; padding-left:16px;">
-                    <li>Goods once sold are exchangeable within 7 days with original tag &amp; invoice.</li>
                     <li>All disputes are subject to local jurisdiction only.</li>
                     <?php if (!empty($bill['notes'])): ?>
                         <li>Note: <?= htmlspecialchars($bill['notes']) ?></li>
