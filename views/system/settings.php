@@ -1,6 +1,6 @@
 <?php
 // views/system/settings.php
-$allowedTabs = ['inventory', 'security', 'theme', 'backup'];
+$allowedTabs = ['inventory', 'security', 'theme', 'backup', 'pos_terminal'];
 $requestedTab = $_GET['tab'] ?? 'inventory';
 $activeTab = in_array($requestedTab, $allowedTabs, true) ? $requestedTab : 'inventory';
 $canEditSettings = hasPermission('settings', 'edit') || hasPermission('settings', 'create');
@@ -52,6 +52,11 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                     </button>
                 </li>
                 <?php endif; ?>
+                <li class="nav-item">
+                    <button class="nav-link fw-semibold py-3 border-0 <?= $activeTab === 'pos_terminal' ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="pos-terminal-tab" data-bs-toggle="tab" data-bs-target="#pos-terminal-pane">
+                        <i class="bi bi-printer me-2"></i>POS Terminal Config
+                    </button>
+                </li>
             </ul>
         </div>
         <div class="card-body p-4">
@@ -110,271 +115,6 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                     <input class="form-check-input" type="checkbox" name="settings[audit_stock_movement]" value="true" id="auditStockCheck" <?= ($settings['inventory']['audit_stock_movement'] ?? 'true') === 'true' ? 'checked' : '' ?>>
                                     <label class="form-check-label fw-semibold" for="auditStockCheck">Strict Stock Movement Audit Logging</label>
                                     <div class="form-text">Logs every individual stock increase, decrease, reserve, and transfer in `stock_transactions`.</div>
-                                </div>
-                            </div>
-                            <div class="col-12 mt-3 pt-3 border-top">
-                                <h6 class="fw-bold text-dark mb-2"><i class="bi bi-printer me-1 text-primary"></i>POS Thermal Receipt Print Settings</h6>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label fw-semibold">POS Font Size (px)</label>
-                                <input type="text" inputmode="decimal" name="settings[pos_font_size]" class="form-control" value="<?= e($settings['inventory']['pos_font_size'] ?? '12.5') ?>" placeholder="12.5">
-                                <div class="form-text">Default: 12.5px (e.g. 11, 12.5, 14).</div>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label fw-semibold">POS Font Weight</label>
-                                <?php $curPosWeight = (string)($settings['inventory']['pos_font_weight'] ?? '500'); ?>
-                                <select name="settings[pos_font_weight]" class="form-select">
-                                    <option value="400" <?= $curPosWeight === '400' ? 'selected' : '' ?>>400 (Normal)</option>
-                                    <option value="500" <?= $curPosWeight === '500' ? 'selected' : '' ?>>500 (Medium)</option>
-                                    <option value="600" <?= $curPosWeight === '600' ? 'selected' : '' ?>>600 (Semi-Bold)</option>
-                                    <option value="700" <?= $curPosWeight === '700' ? 'selected' : '' ?>>700 (Bold)</option>
-                                    <option value="800" <?= $curPosWeight === '800' ? 'selected' : '' ?>>800 (Extra Bold)</option>
-                                </select>
-                            </div>
-                            <div class="col-md-4 d-flex align-items-center">
-                                <div class="form-check form-switch mt-3">
-                                    <input type="hidden" name="settings[pos_bolder]" value="0">
-                                    <input class="form-check-input" type="checkbox" name="settings[pos_bolder]" value="1" id="posBolderCheck" <?= in_array((string)($settings['inventory']['pos_bolder'] ?? '0'), ['1', 'true'], true) ? 'checked' : '' ?>>
-                                    <label class="form-check-label fw-semibold" for="posBolderCheck">Force Bolder Thermal Print</label>
-                                    <div class="form-text">Prints darker/bolder text on thermal paper.</div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <?php
-                        $posCfg = SettingsService::getPosReceiptConfig();
-                        ?>
-                        <div class="mt-4 pt-4 border-top">
-                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                                <div>
-                                    <h5 class="fw-bold text-dark mb-1">
-                                        <i class="bi bi-printer me-2 text-primary"></i>POS Thermal Receipt Print Settings &amp; Live Preview
-                                    </h5>
-                                    <div class="text-muted small">
-                                        Customize thermal roll size, typography, visibility toggles, and header/footer text. Changes update the live receipt preview immediately and apply across all POS bills once saved.
-                                    </div>
-                                </div>
-                                <div class="d-flex align-items-center gap-2">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="posReceiptResetDefaultBtn">
-                                        <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Default
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" id="posReceiptTestPrintBtn">
-                                        <i class="bi bi-printer me-1"></i>Test Print Preview
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div class="row g-4 align-items-start">
-                                <!-- Left Column: Format & Typography Controls -->
-                                <div class="col-lg-7">
-                                    <div class="card border bg-light bg-opacity-50 rounded-3">
-                                        <div class="card-body p-3">
-                                            <div class="row g-3">
-                                                <div class="col-sm-6">
-                                                    <label class="form-label fw-semibold small text-uppercase text-muted mb-1">Thermal Paper Width</label>
-                                                    <select name="settings[pos_paper_width]" id="posPaperWidthInput" class="form-select form-select-sm js-pos-live-input">
-                                                        <option value="80mm" <?= $posCfg['paper_width'] === '80mm' ? 'selected' : '' ?>>80mm Standard Roll (76mm print)</option>
-                                                        <option value="58mm" <?= $posCfg['paper_width'] === '58mm' ? 'selected' : '' ?>>58mm Compact Roll (54mm print)</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-sm-6">
-                                                    <label class="form-label fw-semibold small text-uppercase text-muted mb-1">Receipt Font Family</label>
-                                                    <select name="settings[pos_font_family]" id="posFontFamilyInput" class="form-select form-select-sm js-pos-live-input">
-                                                        <option value="monospace" <?= $posCfg['font_family'] === 'monospace' ? 'selected' : '' ?>>Thermal Monospace (Default)</option>
-                                                        <option value="sans" <?= $posCfg['font_family'] === 'sans' ? 'selected' : '' ?>>Modern Sans-Serif</option>
-                                                        <option value="serif" <?= $posCfg['font_family'] === 'serif' ? 'selected' : '' ?>>Classic Serif</option>
-                                                    </select>
-                                                </div>
-
-                                                <div class="col-sm-4">
-                                                    <label class="form-label fw-semibold">POS Font Size (px)</label>
-                                                    <input type="number"
-                                                           name="settings[pos_font_size]"
-                                                           id="posFontSizeInput"
-                                                           class="form-control js-pos-live-input"
-                                                           value="<?= e((string)$posCfg['font_size']) ?>"
-                                                           min="8"
-                                                           max="24"
-                                                           step="0.5">
-                                                    <div class="form-text">Default: 12.5px (e.g. 11, 12.5, 14).</div>
-                                                </div>
-
-                                                <div class="col-sm-4">
-                                                    <label class="form-label fw-semibold">POS Font Weight</label>
-                                                    <select name="settings[pos_font_weight]" id="posFontWeightInput" class="form-select js-pos-live-input">
-                                                        <option value="400" <?= (int)$posCfg['font_weight'] === 400 ? 'selected' : '' ?>>400 (Normal)</option>
-                                                        <option value="500" <?= (int)$posCfg['font_weight'] === 500 ? 'selected' : '' ?>>500 (Medium)</option>
-                                                        <option value="600" <?= (int)$posCfg['font_weight'] === 600 ? 'selected' : '' ?>>600 (Semi-Bold)</option>
-                                                        <option value="700" <?= (int)$posCfg['font_weight'] === 700 ? 'selected' : '' ?>>700 (Bold)</option>
-                                                        <option value="800" <?= (int)$posCfg['font_weight'] === 800 ? 'selected' : '' ?>>800 (Extra Bold)</option>
-                                                    </select>
-                                                </div>
-
-                                                <div class="col-sm-4">
-                                                    <label class="form-label fw-semibold">Line Spacing</label>
-                                                    <select name="settings[pos_line_height]" id="posLineHeightInput" class="form-select js-pos-live-input">
-                                                        <option value="1.15" <?= abs($posCfg['line_height'] - 1.15) < 0.05 ? 'selected' : '' ?>>1.15 (Compact)</option>
-                                                        <option value="1.25" <?= abs($posCfg['line_height'] - 1.25) < 0.05 ? 'selected' : '' ?>>1.25 (Tight)</option>
-                                                        <option value="1.35" <?= abs($posCfg['line_height'] - 1.35) < 0.05 ? 'selected' : '' ?>>1.35 (Balanced)</option>
-                                                        <option value="1.5" <?= abs($posCfg['line_height'] - 1.50) < 0.05 ? 'selected' : '' ?>>1.50 (Relaxed)</option>
-                                                    </select>
-                                                </div>
-
-                                                <div class="col-12">
-                                                    <div class="form-check form-switch py-1">
-                                                        <input type="hidden" name="settings[pos_force_bold]" value="false">
-                                                        <input class="form-check-input js-pos-live-input"
-                                                               type="checkbox"
-                                                               name="settings[pos_force_bold]"
-                                                               value="true"
-                                                               id="posForceBoldInput"
-                                                               <?= $posCfg['force_bold'] ? 'checked' : '' ?>>
-                                                        <label class="form-check-label fw-semibold" for="posForceBoldInput">Force Bolder Thermal Print</label>
-                                                        <div class="form-text">Prints darker/bolder ink contrast on thermal paper.</div>
-                                                    </div>
-                                                </div>
-
-                                                <div class="col-12">
-                                                    <label class="form-label fw-semibold small text-uppercase text-muted mb-2">Receipt Fields &amp; Format Toggles</label>
-                                                    <div class="row g-2">
-                                                        <div class="col-6 col-sm-3">
-                                                            <div class="form-check form-switch">
-                                                                <input type="hidden" name="settings[pos_show_logo]" value="false">
-                                                                <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_logo]" value="true" id="posShowLogoInput" <?= $posCfg['show_logo'] ? 'checked' : '' ?>>
-                                                                <label class="form-check-label small fw-medium" for="posShowLogoInput">Store Logo</label>
-                                                            </div>
-                                                        </div>
-                                                        <div class="col-6 col-sm-3">
-                                                            <div class="form-check form-switch">
-                                                                <input type="hidden" name="settings[pos_show_gstin]" value="false">
-                                                                <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_gstin]" value="true" id="posShowGstinInput" <?= $posCfg['show_gstin'] ? 'checked' : '' ?>>
-                                                                <label class="form-check-label small fw-medium" for="posShowGstinInput">GSTIN</label>
-                                                            </div>
-                                                        </div>
-                                                        <div class="col-6 col-sm-3">
-                                                            <div class="form-check form-switch">
-                                                                <input type="hidden" name="settings[pos_show_hsn]" value="false">
-                                                                <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_hsn]" value="true" id="posShowHsnInput" <?= $posCfg['show_hsn'] ? 'checked' : '' ?>>
-                                                                <label class="form-check-label small fw-medium" for="posShowHsnInput">HSN Code</label>
-                                                            </div>
-                                                        </div>
-                                                        <div class="col-6 col-sm-3">
-                                                            <div class="form-check form-switch">
-                                                                <input type="hidden" name="settings[pos_show_variant_id]" value="false">
-                                                                <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_variant_id]" value="true" id="posShowVariantInput" <?= $posCfg['show_variant_id'] ? 'checked' : '' ?>>
-                                                                <label class="form-check-label small fw-medium" for="posShowVariantInput">Variant ID</label>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <div class="col-sm-6">
-                                                    <label class="form-label fw-semibold small">Receipt Title / Header Label</label>
-                                                    <input type="text"
-                                                           name="settings[pos_receipt_header]"
-                                                           id="posReceiptHeaderInput"
-                                                           class="form-control form-control-sm js-pos-live-input"
-                                                           maxlength="120"
-                                                           value="<?= e($posCfg['header_text']) ?>">
-                                                </div>
-                                                <div class="col-sm-6">
-                                                    <label class="form-label fw-semibold small">Receipt Footer Message</label>
-                                                    <input type="text"
-                                                           name="settings[pos_receipt_footer]"
-                                                           id="posReceiptFooterInput"
-                                                           class="form-control form-control-sm js-pos-live-input"
-                                                           maxlength="180"
-                                                           value="<?= e($posCfg['footer_text']) ?>">
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Right Column: Live Thermal Receipt Preview -->
-                                <div class="col-lg-5">
-                                    <div class="border rounded-3 bg-light p-3">
-                                        <div class="d-flex align-items-center justify-content-between mb-2">
-                                            <span class="small fw-bold text-uppercase text-muted">
-                                                <i class="bi bi-eye-fill text-primary me-1"></i>Live Thermal Bill Preview
-                                            </span>
-                                            <span class="badge bg-white text-dark border font-monospace" id="posPreviewMetaBadge">
-                                                <?= e($posCfg['paper_width']) ?> &middot; <?= e((string)$posCfg['font_size']) ?>px &middot; w<?= (int)$posCfg['effective_weight'] ?>
-                                            </span>
-                                        </div>
-
-                                        <div class="d-flex justify-content-center py-2 overflow-auto">
-                                            <div id="posSettingsLivePaper"
-                                                 class="bg-white border shadow-sm rounded-2 p-3"
-                                                 style="width: 100%; max-width: <?= (int)$posCfg['preview_max_px'] ?>px; font-family: <?= $posCfg['font_family_css'] ?>; font-size: <?= (float)$posCfg['font_size'] ?>px; font-weight: <?= (int)$posCfg['effective_weight'] ?>; line-height: <?= (float)$posCfg['line_height'] ?>; color: <?= $posCfg['force_bold'] ? '#000000' : '#1e293b' ?>;">
-                                                <div class="text-center mb-2">
-                                                    <div id="posPreviewLogoWrap" class="<?= $posCfg['show_logo'] ? '' : 'd-none' ?> mb-1">
-                                                        <span class="d-inline-flex align-items-center justify-content-center border rounded-2 px-2 py-1 bg-light text-primary fw-bold" style="font-size: 0.85em;">
-                                                            <i class="bi bi-shop me-1"></i>STORE LOGO
-                                                        </span>
-                                                    </div>
-                                                    <div class="fw-bold" style="font-size: 1.12em;">GRM APPARELS</div>
-                                                    <div class="text-muted" style="font-size: 0.85em;">123 Market Road, Tirupur</div>
-                                                    <div id="posPreviewGstinRow" class="<?= $posCfg['show_gstin'] ? '' : 'd-none' ?> text-muted" style="font-size: 0.85em;">GSTIN: 33AABCU9603R1ZU</div>
-                                                    <div id="posPreviewHeaderLabel" class="fw-semibold mt-1" style="font-size: 0.9em;"><?= e($posCfg['header_text']) ?></div>
-                                                </div>
-
-                                                <div class="py-1 my-1" style="border-top: 1px dashed #94a3b8; border-bottom: 1px dashed #94a3b8; font-size: 0.9em;">
-                                                    <div class="d-flex justify-content-between gap-2">
-                                                        <div>
-                                                            <div><strong>Customer:</strong> Walk-in</div>
-                                                            <div>Payment: CASH (PAID)</div>
-                                                        </div>
-                                                        <div class="text-end">
-                                                            <div><strong>Inv:</strong> #PB-2026-0142</div>
-                                                            <div>Date: <?= date('d M Y') ?></div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <table class="table table-sm table-borderless mb-1" style="font-size: 0.92em; color: inherit;">
-                                                    <thead style="border-bottom: 1px dashed #94a3b8;">
-                                                        <tr>
-                                                            <th class="ps-0 py-1">Item</th>
-                                                            <th class="text-center py-1">Qty</th>
-                                                            <th class="text-end py-1">MRP</th>
-                                                            <th class="pe-0 text-end py-1">Amt</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody style="border-bottom: 1px dashed #94a3b8;">
-                                                        <tr>
-                                                            <td class="ps-0 py-1">
-                                                                <div class="fw-semibold">Cotton Polo T-Shirt</div>
-                                                                <div class="text-muted" style="font-size: 0.85em;">Size: L</div>
-                                                                <div class="text-muted pos-preview-hsn <?= $posCfg['show_hsn'] ? '' : 'd-none' ?>" style="font-size: 0.85em;">HSN Code: 6105</div>
-                                                                <div class="text-muted pos-preview-variant <?= $posCfg['show_variant_id'] ? '' : 'd-none' ?>" style="font-size: 0.85em;">Variant ID: V0012</div>
-                                                            </td>
-                                                            <td class="text-center py-1 align-middle">2</td>
-                                                            <td class="text-end py-1 align-middle">1,200.00</td>
-                                                            <td class="pe-0 text-end py-1 align-middle">1,140.00</td>
-                                                        </tr>
-                                                    </tbody>
-                                                </table>
-
-                                                <div class="py-1" style="border-bottom: 1px dashed #94a3b8; font-size: 0.92em;">
-                                                    <div class="d-flex justify-content-between">
-                                                        <span>Taxable Subtotal:</span><span>1,085.71</span>
-                                                    </div>
-                                                    <div class="d-flex justify-content-between">
-                                                        <span>GST (5%):</span><span>54.29</span>
-                                                    </div>
-                                                </div>
-
-                                                <div class="d-flex justify-content-between py-2 fw-bold" style="font-size: 1.08em; border-bottom: 1px dashed #94a3b8;">
-                                                    <span>NET AMOUNT:</span><span>₹1,140.00</span>
-                                                </div>
-
-                                                <div id="posPreviewFooterLabel" class="text-center pt-2" style="font-size: 0.85em;">
-                                                    <?= e($posCfg['footer_text']) ?>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -1143,6 +883,319 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                 </script>
                 <?php endif; ?>
 
+                <!-- TAB 6: POS TERMINAL CONFIG -->
+                <?php $posCfg = SettingsService::getPosReceiptConfig(); ?>
+                <div class="tab-pane fade <?= $activeTab === 'pos_terminal' ? 'show active' : '' ?>" id="pos-terminal-pane">
+                    <form method="POST" action="<?= url('system/settings/update') ?>" id="posTerminalConfigForm">
+                        <?= CSRF::field() ?>
+                        <input type="hidden" name="group" value="pos_terminal">
+                        <fieldset <?= !$canEditSettings ? 'disabled' : '' ?>>
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                <div>
+                                    <h5 class="fw-bold text-dark mb-1">
+                                        <i class="bi bi-printer me-2 text-primary"></i>POS Terminal Receipt Print Config &amp; Live Preview
+                                    </h5>
+                                    <p class="text-muted small mb-0">
+                                        Adjust left/right thermal margins, font darkness, roll width, typography, and bill fields. Changes preview live and dynamically apply to all POS bills once saved.
+                                    </p>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="posReceiptResetDefaultBtn">
+                                        <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Default
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" id="posReceiptTestPrintBtn">
+                                        <i class="bi bi-printer me-1"></i>Test Print Preview
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="row g-4 align-items-start">
+                                <!-- Left Column: Terminal Layout, Alignment, Darkness & Typography -->
+                                <div class="col-lg-7">
+                                    <div class="card border bg-light bg-opacity-50 rounded-3">
+                                        <div class="card-body p-3">
+                                            <div class="row g-3">
+                                                <div class="col-sm-6">
+                                                    <label class="form-label fw-semibold small text-uppercase text-muted mb-1">Thermal Paper Width</label>
+                                                    <select name="settings[pos_paper_width]" id="posPaperWidthInput" class="form-select form-select-sm js-pos-live-input">
+                                                        <option value="80mm" <?= $posCfg['paper_width'] === '80mm' ? 'selected' : '' ?>>80mm Standard Roll (76mm print)</option>
+                                                        <option value="58mm" <?= $posCfg['paper_width'] === '58mm' ? 'selected' : '' ?>>58mm Compact Roll (54mm print)</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-sm-6">
+                                                    <label class="form-label fw-semibold small text-uppercase text-muted mb-1">Receipt Font Family</label>
+                                                    <select name="settings[pos_font_family]" id="posFontFamilyInput" class="form-select form-select-sm js-pos-live-input">
+                                                        <option value="monospace" <?= $posCfg['font_family'] === 'monospace' ? 'selected' : '' ?>>Thermal Monospace (Default)</option>
+                                                        <option value="sans" <?= $posCfg['font_family'] === 'sans' ? 'selected' : '' ?>>Modern Sans-Serif</option>
+                                                        <option value="serif" <?= $posCfg['font_family'] === 'serif' ? 'selected' : '' ?>>Classic Serif</option>
+                                                    </select>
+                                                </div>
+
+                                                <!-- Left & Right Adjustment -->
+                                                <div class="col-sm-6">
+                                                    <label class="form-label fw-semibold small mb-1">
+                                                        <i class="bi bi-align-start text-primary me-1"></i>Left Adjustment / Margin (mm)
+                                                    </label>
+                                                    <div class="input-group input-group-sm">
+                                                        <button type="button" class="btn btn-outline-secondary js-pos-step" data-target="posMarginLeftInput" data-step="-0.5" title="Shift further left">
+                                                            <i class="bi bi-dash"></i>
+                                                        </button>
+                                                        <input type="number"
+                                                               name="settings[pos_margin_left]"
+                                                               id="posMarginLeftInput"
+                                                               class="form-control text-center fw-semibold js-pos-live-input"
+                                                               value="<?= e((string)$posCfg['margin_left']) ?>"
+                                                               min="-8"
+                                                               max="20"
+                                                               step="0.5">
+                                                        <span class="input-group-text bg-white text-muted">mm</span>
+                                                        <button type="button" class="btn btn-outline-secondary js-pos-step" data-target="posMarginLeftInput" data-step="0.5" title="Shift right (add left margin)">
+                                                            <i class="bi bi-plus"></i>
+                                                        </button>
+                                                    </div>
+                                                    <div class="form-text">Negative pulls content left; positive adds left padding (-8 to 20mm).</div>
+                                                </div>
+
+                                                <div class="col-sm-6">
+                                                    <label class="form-label fw-semibold small mb-1">
+                                                        <i class="bi bi-align-end text-primary me-1"></i>Right Adjustment / Margin (mm)
+                                                    </label>
+                                                    <div class="input-group input-group-sm">
+                                                        <button type="button" class="btn btn-outline-secondary js-pos-step" data-target="posMarginRightInput" data-step="-0.5" title="Reduce right margin">
+                                                            <i class="bi bi-dash"></i>
+                                                        </button>
+                                                        <input type="number"
+                                                               name="settings[pos_margin_right]"
+                                                               id="posMarginRightInput"
+                                                               class="form-control text-center fw-semibold js-pos-live-input"
+                                                               value="<?= e((string)$posCfg['margin_right']) ?>"
+                                                               min="-8"
+                                                               max="20"
+                                                               step="0.5">
+                                                        <span class="input-group-text bg-white text-muted">mm</span>
+                                                        <button type="button" class="btn btn-outline-secondary js-pos-step" data-target="posMarginRightInput" data-step="0.5" title="Increase right margin">
+                                                            <i class="bi bi-plus"></i>
+                                                        </button>
+                                                    </div>
+                                                    <div class="form-text">Controls right edge clearance to prevent cutoff (-8 to 20mm).</div>
+                                                </div>
+
+                                                <!-- Font Size, Weight & Darkness -->
+                                                <div class="col-sm-4">
+                                                    <label class="form-label fw-semibold small">POS Font Size (px)</label>
+                                                    <input type="number"
+                                                           name="settings[pos_font_size]"
+                                                           id="posFontSizeInput"
+                                                           class="form-control form-control-sm js-pos-live-input"
+                                                           value="<?= e((string)$posCfg['font_size']) ?>"
+                                                           min="8"
+                                                           max="24"
+                                                           step="0.5">
+                                                    <div class="form-text">Default: 12.5px</div>
+                                                </div>
+
+                                                <div class="col-sm-4">
+                                                    <label class="form-label fw-semibold small">POS Font Weight</label>
+                                                    <select name="settings[pos_font_weight]" id="posFontWeightInput" class="form-select form-select-sm js-pos-live-input">
+                                                        <option value="400" <?= (int)$posCfg['font_weight'] === 400 ? 'selected' : '' ?>>400 (Normal)</option>
+                                                        <option value="500" <?= (int)$posCfg['font_weight'] === 500 ? 'selected' : '' ?>>500 (Medium)</option>
+                                                        <option value="600" <?= (int)$posCfg['font_weight'] === 600 ? 'selected' : '' ?>>600 (Semi-Bold)</option>
+                                                        <option value="700" <?= (int)$posCfg['font_weight'] === 700 ? 'selected' : '' ?>>700 (Bold)</option>
+                                                        <option value="800" <?= (int)$posCfg['font_weight'] === 800 ? 'selected' : '' ?>>800 (Extra Bold)</option>
+                                                    </select>
+                                                </div>
+
+                                                <div class="col-sm-4">
+                                                    <label class="form-label fw-semibold small">Font Darkness (Ink)</label>
+                                                    <select name="settings[pos_font_darkness]" id="posFontDarknessInput" class="form-select form-select-sm js-pos-live-input">
+                                                        <option value="standard" <?= $posCfg['font_darkness'] === 'standard' ? 'selected' : '' ?>>Standard (75%)</option>
+                                                        <option value="dark" <?= $posCfg['font_darkness'] === 'dark' ? 'selected' : '' ?>>Dark Ink (90%)</option>
+                                                        <option value="extra_dark" <?= $posCfg['font_darkness'] === 'extra_dark' ? 'selected' : '' ?>>Extra Dark / Jet Black (100%)</option>
+                                                        <option value="ultra_black" <?= $posCfg['font_darkness'] === 'ultra_black' ? 'selected' : '' ?>>Ultra Heavy Thermal Black (120%)</option>
+                                                    </select>
+                                                </div>
+
+                                                <div class="col-sm-6">
+                                                    <label class="form-label fw-semibold small">Line Spacing</label>
+                                                    <select name="settings[pos_line_height]" id="posLineHeightInput" class="form-select form-select-sm js-pos-live-input">
+                                                        <option value="1.15" <?= abs($posCfg['line_height'] - 1.15) < 0.05 ? 'selected' : '' ?>>1.15 (Compact)</option>
+                                                        <option value="1.25" <?= abs($posCfg['line_height'] - 1.25) < 0.05 ? 'selected' : '' ?>>1.25 (Tight)</option>
+                                                        <option value="1.35" <?= abs($posCfg['line_height'] - 1.35) < 0.05 ? 'selected' : '' ?>>1.35 (Balanced)</option>
+                                                        <option value="1.5" <?= abs($posCfg['line_height'] - 1.50) < 0.05 ? 'selected' : '' ?>>1.50 (Relaxed)</option>
+                                                    </select>
+                                                </div>
+
+                                                <div class="col-sm-6 d-flex align-items-center">
+                                                    <div class="form-check form-switch mt-3">
+                                                        <input type="hidden" name="settings[pos_force_bold]" value="false">
+                                                        <input class="form-check-input js-pos-live-input"
+                                                               type="checkbox"
+                                                               name="settings[pos_force_bold]"
+                                                               value="true"
+                                                               id="posForceBoldInput"
+                                                               <?= $posCfg['force_bold'] ? 'checked' : '' ?>>
+                                                        <label class="form-check-label fw-semibold" for="posForceBoldInput">Force Bolder Thermal Print</label>
+                                                        <div class="form-text">Locks minimum 700 bold + Jet Black ink.</div>
+                                                    </div>
+                                                </div>
+
+                                                <div class="col-12">
+                                                    <label class="form-label fw-semibold small text-uppercase text-muted mb-2">Receipt Fields &amp; Format Toggles</label>
+                                                    <div class="row g-2">
+                                                        <div class="col-6 col-sm-3">
+                                                            <div class="form-check form-switch">
+                                                                <input type="hidden" name="settings[pos_show_logo]" value="false">
+                                                                <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_logo]" value="true" id="posShowLogoInput" <?= $posCfg['show_logo'] ? 'checked' : '' ?>>
+                                                                <label class="form-check-label small fw-medium" for="posShowLogoInput">Store Logo</label>
+                                                            </div>
+                                                        </div>
+                                                        <div class="col-6 col-sm-3">
+                                                            <div class="form-check form-switch">
+                                                                <input type="hidden" name="settings[pos_show_gstin]" value="false">
+                                                                <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_gstin]" value="true" id="posShowGstinInput" <?= $posCfg['show_gstin'] ? 'checked' : '' ?>>
+                                                                <label class="form-check-label small fw-medium" for="posShowGstinInput">GSTIN</label>
+                                                            </div>
+                                                        </div>
+                                                        <div class="col-6 col-sm-3">
+                                                            <div class="form-check form-switch">
+                                                                <input type="hidden" name="settings[pos_show_hsn]" value="false">
+                                                                <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_hsn]" value="true" id="posShowHsnInput" <?= $posCfg['show_hsn'] ? 'checked' : '' ?>>
+                                                                <label class="form-check-label small fw-medium" for="posShowHsnInput">HSN Code</label>
+                                                            </div>
+                                                        </div>
+                                                        <div class="col-6 col-sm-3">
+                                                            <div class="form-check form-switch">
+                                                                <input type="hidden" name="settings[pos_show_variant_id]" value="false">
+                                                                <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_variant_id]" value="true" id="posShowVariantInput" <?= $posCfg['show_variant_id'] ? 'checked' : '' ?>>
+                                                                <label class="form-check-label small fw-medium" for="posShowVariantInput">Variant ID</label>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div class="col-sm-6">
+                                                    <label class="form-label fw-semibold small">Receipt Title / Header Label</label>
+                                                    <input type="text"
+                                                           name="settings[pos_receipt_header]"
+                                                           id="posReceiptHeaderInput"
+                                                           class="form-control form-control-sm js-pos-live-input"
+                                                           maxlength="120"
+                                                           value="<?= e($posCfg['header_text']) ?>">
+                                                </div>
+                                                <div class="col-sm-6">
+                                                    <label class="form-label fw-semibold small">Receipt Footer Message</label>
+                                                    <input type="text"
+                                                           name="settings[pos_receipt_footer]"
+                                                           id="posReceiptFooterInput"
+                                                           class="form-control form-control-sm js-pos-live-input"
+                                                           maxlength="180"
+                                                           value="<?= e($posCfg['footer_text']) ?>">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Right Column: Live Thermal Receipt Preview -->
+                                <div class="col-lg-5">
+                                    <div class="border rounded-3 bg-light p-3">
+                                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-1 mb-2">
+                                            <span class="small fw-bold text-uppercase text-muted">
+                                                <i class="bi bi-eye-fill text-primary me-1"></i>Live Thermal Bill Preview
+                                            </span>
+                                            <span class="badge bg-white text-dark border font-monospace" id="posPreviewMetaBadge">
+                                                <?= e($posCfg['paper_width']) ?> &middot; <?= e((string)$posCfg['font_size']) ?>px &middot; L<?= e((string)$posCfg['margin_left']) ?>/R<?= e((string)$posCfg['margin_right']) ?>mm
+                                            </span>
+                                        </div>
+
+                                        <div class="d-flex justify-content-center py-2 overflow-auto">
+                                            <div id="posSettingsLivePaper"
+                                                 class="bg-white border shadow-sm rounded-2 py-3 overflow-hidden"
+                                                 style="width: 100%; max-width: <?= (int)$posCfg['preview_max_px'] ?>px; font-family: <?= $posCfg['font_family_css'] ?>; font-size: <?= (float)$posCfg['font_size'] ?>px; font-weight: <?= (int)$posCfg['effective_weight'] ?>; line-height: <?= (float)$posCfg['line_height'] ?>; color: <?= $posCfg['ink_color'] ?>;">
+                                                <div id="posSettingsLiveInner" style="padding-left: <?= max(0, (float)$posCfg['margin_left']) ?>mm; padding-right: <?= max(0, (float)$posCfg['margin_right']) ?>mm; margin-left: <?= (float)$posCfg['margin_left'] < 0 ? (float)$posCfg['margin_left'] : 0 ?>mm; margin-right: <?= (float)$posCfg['margin_right'] < 0 ? (float)$posCfg['margin_right'] : 0 ?>mm;">
+                                                    <div class="text-center mb-2">
+                                                        <div id="posPreviewLogoWrap" class="<?= $posCfg['show_logo'] ? '' : 'd-none' ?> mb-1">
+                                                            <span class="d-inline-flex align-items-center justify-content-center border rounded-2 px-2 py-1 bg-light text-primary fw-bold" style="font-size: 0.85em;">
+                                                                <i class="bi bi-shop me-1"></i>STORE LOGO
+                                                            </span>
+                                                        </div>
+                                                        <div class="fw-bold" style="font-size: 1.12em;">GRM APPARELS</div>
+                                                        <div class="text-muted" style="font-size: 0.85em;">123 Market Road, Tirupur</div>
+                                                        <div id="posPreviewGstinRow" class="<?= $posCfg['show_gstin'] ? '' : 'd-none' ?> text-muted" style="font-size: 0.85em;">GSTIN: 33AABCU9603R1ZU</div>
+                                                        <div id="posPreviewHeaderLabel" class="fw-semibold mt-1" style="font-size: 0.9em;"><?= e($posCfg['header_text']) ?></div>
+                                                    </div>
+
+                                                    <div class="py-1 my-1 pos-preview-divider" style="border-top: 1px dashed <?= $posCfg['border_color'] ?>; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>; font-size: 0.9em;">
+                                                        <div class="d-flex justify-content-between gap-2">
+                                                            <div>
+                                                                <div><strong>Customer:</strong> Walk-in</div>
+                                                                <div>Payment: CASH (PAID)</div>
+                                                            </div>
+                                                            <div class="text-end">
+                                                                <div><strong>Inv:</strong> #PB-2026-0142</div>
+                                                                <div>Date: <?= date('d M Y') ?></div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <table class="table table-sm table-borderless mb-1" style="font-size: 0.92em; color: inherit;">
+                                                        <thead class="pos-preview-divider" style="border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
+                                                            <tr>
+                                                                <th class="ps-0 py-1">Item</th>
+                                                                <th class="text-center py-1">Qty</th>
+                                                                <th class="text-end py-1">MRP</th>
+                                                                <th class="pe-0 text-end py-1">Amt</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody class="pos-preview-divider" style="border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
+                                                            <tr>
+                                                                <td class="ps-0 py-1">
+                                                                    <div class="fw-semibold">Cotton Polo T-Shirt</div>
+                                                                    <div class="text-muted" style="font-size: 0.85em;">Size: L</div>
+                                                                    <div class="text-muted pos-preview-hsn <?= $posCfg['show_hsn'] ? '' : 'd-none' ?>" style="font-size: 0.85em;">HSN Code: 6105</div>
+                                                                    <div class="text-muted pos-preview-variant <?= $posCfg['show_variant_id'] ? '' : 'd-none' ?>" style="font-size: 0.85em;">Variant ID: V0012</div>
+                                                                </td>
+                                                                <td class="text-center py-1 align-middle">2</td>
+                                                                <td class="text-end py-1 align-middle">1,200.00</td>
+                                                                <td class="pe-0 text-end py-1 align-middle">1,140.00</td>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
+
+                                                    <div class="py-1 pos-preview-divider" style="border-bottom: 1px dashed <?= $posCfg['border_color'] ?>; font-size: 0.92em;">
+                                                        <div class="d-flex justify-content-between">
+                                                            <span>Taxable Subtotal:</span><span>1,085.71</span>
+                                                        </div>
+                                                        <div class="d-flex justify-content-between">
+                                                            <span>GST (5%):</span><span>54.29</span>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="d-flex justify-content-between py-2 fw-bold pos-preview-divider" style="font-size: 1.08em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
+                                                        <span>NET AMOUNT:</span><span>₹1,140.00</span>
+                                                    </div>
+
+                                                    <div id="posPreviewFooterLabel" class="text-center pt-2" style="font-size: 0.85em;">
+                                                        <?= e($posCfg['footer_text']) ?>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mt-4 pt-3 border-top text-end">
+                                <?php if ($canEditSettings): ?>
+                                    <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check-circle me-1"></i> Save POS Terminal Config</button>
+                                <?php else: ?>
+                                    <button type="button" class="btn btn-outline-secondary px-4" disabled><i class="bi bi-lock me-1"></i> Edit Restricted (View Only)</button>
+                                <?php endif; ?>
+                            </div>
+                        </fieldset>
+                    </form>
+                </div>
+
             </div>
         </div>
     </div>
@@ -1380,11 +1433,18 @@ document.addEventListener('DOMContentLoaded', () => {
     // LIVE POS THERMAL RECEIPT PREVIEW & TEST PRINT
     // =========================================================================
     const posPaperEl = document.getElementById('posSettingsLivePaper');
+    const posInnerEl = document.getElementById('posSettingsLiveInner');
     const posMetaBadgeEl = document.getElementById('posPreviewMetaBadge');
     const posFontFamilyMap = {
         monospace: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
         sans: 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif',
         serif: 'Georgia, Cambria, "Times New Roman", Times, serif'
+    };
+    const posDarknessMap = {
+        standard:    { ink: '#334155', muted: '#64748b', border: '#cbd5e1', stroke: '0px',    label: 'Standard' },
+        dark:        { ink: '#111827', muted: '#374151', border: '#94a3b8', stroke: '0px',    label: 'Dark' },
+        extra_dark:  { ink: '#000000', muted: '#000000', border: '#475569', stroke: '0.2px',  label: 'Jet Black' },
+        ultra_black: { ink: '#000000', muted: '#000000', border: '#000000', stroke: '0.4px',  label: 'Ultra Black' }
     };
 
     function syncPosReceiptPreview() {
@@ -1395,7 +1455,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const fontSize = Math.max(8, Math.min(24, isNaN(rawSize) ? 12.5 : rawSize));
         const baseWeight = parseInt(document.getElementById('posFontWeightInput')?.value || '500', 10) || 500;
         const lineHeight = parseFloat(document.getElementById('posLineHeightInput')?.value || '1.35') || 1.35;
+        const rawLeft = parseFloat(document.getElementById('posMarginLeftInput')?.value || '2');
+        const marginLeft = Math.max(-8, Math.min(20, isNaN(rawLeft) ? 2 : rawLeft));
+        const rawRight = parseFloat(document.getElementById('posMarginRightInput')?.value || '2');
+        const marginRight = Math.max(-8, Math.min(20, isNaN(rawRight) ? 2 : rawRight));
         const forceBold = !!document.getElementById('posForceBoldInput')?.checked;
+        let darknessKey = document.getElementById('posFontDarknessInput')?.value || 'dark';
+        if (forceBold && (darknessKey === 'standard' || darknessKey === 'dark')) {
+            darknessKey = 'extra_dark';
+        }
+        const darkSpec = posDarknessMap[darknessKey] || posDarknessMap.dark;
         const showLogo = !!document.getElementById('posShowLogoInput')?.checked;
         const showGstin = !!document.getElementById('posShowGstinInput')?.checked;
         const showHsn = !!document.getElementById('posShowHsnInput')?.checked;
@@ -1412,7 +1481,15 @@ document.addEventListener('DOMContentLoaded', () => {
         posPaperEl.style.fontSize = fontSize + 'px';
         posPaperEl.style.fontWeight = String(effectiveWeight);
         posPaperEl.style.lineHeight = String(lineHeight);
-        posPaperEl.style.color = forceBold ? '#000000' : '#1e293b';
+        posPaperEl.style.color = darkSpec.ink;
+        posPaperEl.style.webkitTextStroke = darkSpec.stroke === '0px' ? '' : (darkSpec.stroke + ' ' + darkSpec.ink);
+
+        if (posInnerEl) {
+            posInnerEl.style.paddingLeft = Math.max(0, marginLeft) + 'mm';
+            posInnerEl.style.paddingRight = Math.max(0, marginRight) + 'mm';
+            posInnerEl.style.marginLeft = (marginLeft < 0 ? marginLeft : 0) + 'mm';
+            posInnerEl.style.marginRight = (marginRight < 0 ? marginRight : 0) + 'mm';
+        }
 
         posPaperEl.dataset.posPaperWidth = paperWidth;
         posPaperEl.dataset.posContentWidth = contentWidth;
@@ -1420,11 +1497,21 @@ document.addEventListener('DOMContentLoaded', () => {
         posPaperEl.dataset.posFontSize = String(fontSize);
         posPaperEl.dataset.posFontWeight = String(effectiveWeight);
         posPaperEl.dataset.posLineHeight = String(lineHeight);
+        posPaperEl.dataset.posMarginLeft = String(marginLeft);
+        posPaperEl.dataset.posMarginRight = String(marginRight);
+        posPaperEl.dataset.posInkColor = darkSpec.ink;
+        posPaperEl.dataset.posMutedColor = darkSpec.muted;
+        posPaperEl.dataset.posBorderColor = darkSpec.border;
+        posPaperEl.dataset.posTextStroke = darkSpec.stroke;
         posPaperEl.dataset.posForceBold = forceBold ? '1' : '0';
 
         posPaperEl.querySelectorAll('.text-muted').forEach(el => {
-            el.style.color = forceBold ? '#111827' : '';
-            el.style.fontWeight = forceBold ? String(effectiveWeight) : '';
+            el.style.setProperty('color', darkSpec.muted, 'important');
+            el.style.fontWeight = String(effectiveWeight);
+        });
+        posPaperEl.querySelectorAll('.pos-preview-divider').forEach(el => {
+            if (el.style.borderTopWidth) el.style.borderTopColor = darkSpec.border;
+            if (el.style.borderBottomWidth) el.style.borderBottomColor = darkSpec.border;
         });
 
         document.getElementById('posPreviewLogoWrap')?.classList.toggle('d-none', !showLogo);
@@ -1442,7 +1529,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (posMetaBadgeEl) {
-            posMetaBadgeEl.textContent = `${paperWidth} · ${fontSize}px · w${effectiveWeight}${forceBold ? ' · Bold Ink' : ''}`;
+            posMetaBadgeEl.textContent = `${paperWidth} · ${fontSize}px · ${darkSpec.label} · L${marginLeft}/R${marginRight}mm`;
         }
     }
 
@@ -1451,13 +1538,29 @@ document.addEventListener('DOMContentLoaded', () => {
         el.addEventListener('change', syncPosReceiptPreview);
     });
 
+    document.querySelectorAll('.js-pos-step').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const targetId = btn.dataset.target;
+            const step = parseFloat(btn.dataset.step || '0');
+            const input = targetId ? document.getElementById(targetId) : null;
+            if (!input || isNaN(step)) return;
+            const cur = parseFloat(input.value || '0') || 0;
+            const next = Math.max(-8, Math.min(20, Math.round((cur + step) * 2) / 2));
+            input.value = String(next);
+            syncPosReceiptPreview();
+        });
+    });
+
     document.getElementById('posReceiptResetDefaultBtn')?.addEventListener('click', () => {
         const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
         const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v; };
         setVal('posPaperWidthInput', '80mm');
         setVal('posFontFamilyInput', 'monospace');
+        setVal('posMarginLeftInput', '2');
+        setVal('posMarginRightInput', '2');
         setVal('posFontSizeInput', '12.5');
         setVal('posFontWeightInput', '500');
+        setVal('posFontDarknessInput', 'dark');
         setVal('posLineHeightInput', '1.35');
         setChk('posForceBoldInput', false);
         setChk('posShowLogoInput', true);
@@ -1471,8 +1574,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('posReceiptTestPrintBtn')?.addEventListener('click', () => {
         syncPosReceiptPreview();
-        if (posPaperEl && typeof window.printPosThermalReceipt === 'function') {
-            window.printPosThermalReceipt(posPaperEl, 'SAMPLE-PREVIEW');
+        if (posInnerEl && typeof window.printPosThermalReceipt === 'function') {
+            posInnerEl.dataset.posPaperWidth = posPaperEl.dataset.posPaperWidth;
+            posInnerEl.dataset.posContentWidth = posPaperEl.dataset.posContentWidth;
+            posInnerEl.dataset.posFontFamily = posPaperEl.dataset.posFontFamily;
+            posInnerEl.dataset.posFontSize = posPaperEl.dataset.posFontSize;
+            posInnerEl.dataset.posFontWeight = posPaperEl.dataset.posFontWeight;
+            posInnerEl.dataset.posLineHeight = posPaperEl.dataset.posLineHeight;
+            posInnerEl.dataset.posMarginLeft = posPaperEl.dataset.posMarginLeft;
+            posInnerEl.dataset.posMarginRight = posPaperEl.dataset.posMarginRight;
+            posInnerEl.dataset.posInkColor = posPaperEl.dataset.posInkColor;
+            posInnerEl.dataset.posMutedColor = posPaperEl.dataset.posMutedColor;
+            posInnerEl.dataset.posBorderColor = posPaperEl.dataset.posBorderColor;
+            posInnerEl.dataset.posTextStroke = posPaperEl.dataset.posTextStroke;
+            posInnerEl.dataset.posForceBold = posPaperEl.dataset.posForceBold;
+            window.printPosThermalReceipt(posInnerEl, 'SAMPLE-PREVIEW');
         }
     });
 

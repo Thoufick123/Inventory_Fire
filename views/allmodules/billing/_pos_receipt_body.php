@@ -21,7 +21,14 @@ $posCfg = class_exists('SettingsService')
         'font_size'       => 12.5,
         'font_weight'     => 500,
         'effective_weight'=> 500,
+        'font_darkness'   => 'dark',
+        'ink_color'       => '#111827',
+        'muted_color'     => '#374151',
+        'border_color'    => '#94a3b8',
+        'text_stroke'     => '0px',
         'line_height'     => 1.35,
+        'margin_left'     => 2.0,
+        'margin_right'    => 2.0,
         'force_bold'      => false,
         'show_logo'       => true,
         'show_gstin'      => true,
@@ -30,8 +37,14 @@ $posCfg = class_exists('SettingsService')
         'header_text'     => 'TAX INVOICE / RETAIL RECEIPT',
         'footer_text'     => 'Thank you for shopping with us!',
     ];
-$posInkColor = !empty($posCfg['force_bold']) ? '#000000' : '#1e293b';
-$posMutedColor = !empty($posCfg['force_bold']) ? '#111827' : '#64748b';
+$posInkColor = (string)($posCfg['ink_color'] ?? '#111827');
+$posMutedColor = (string)($posCfg['muted_color'] ?? '#374151');
+$posBorderColor = (string)($posCfg['border_color'] ?? '#94a3b8');
+$posTextStroke = (string)($posCfg['text_stroke'] ?? '0px');
+$posPadLeft = max(0.0, (float)($posCfg['margin_left'] ?? 2.0));
+$posPadRight = max(0.0, (float)($posCfg['margin_right'] ?? 2.0));
+$posNegLeft = (float)($posCfg['margin_left'] ?? 2.0) < 0 ? (float)$posCfg['margin_left'] : 0.0;
+$posNegRight = (float)($posCfg['margin_right'] ?? 2.0) < 0 ? (float)$posCfg['margin_right'] : 0.0;
 ?>
 <style>
 #posThermalReceiptContent {
@@ -42,12 +55,21 @@ $posMutedColor = !empty($posCfg['force_bold']) ? '#111827' : '#64748b';
     color: <?= $posInkColor ?>;
     max-width: <?= (int)$posCfg['preview_max_px'] ?>px;
     margin: 0 auto;
+    padding-left: <?= $posPadLeft ?>mm;
+    padding-right: <?= $posPadRight ?>mm;
+    margin-left: <?= $posNegLeft ?>mm;
+    margin-right: <?= $posNegRight ?>mm;
+    <?php if ($posTextStroke !== '0px'): ?>
+    -webkit-text-stroke: <?= $posTextStroke ?> <?= $posInkColor ?>;
+    <?php endif; ?>
 }
 #posThermalReceiptContent .text-muted {
     color: <?= $posMutedColor ?> !important;
-    <?php if (!empty($posCfg['force_bold'])): ?>
     font-weight: <?= (int)$posCfg['effective_weight'] ?> !important;
-    <?php endif; ?>
+}
+#posThermalReceiptContent .pos-divider,
+#posThermalReceiptContent [style*="dashed"] {
+    border-color: <?= $posBorderColor ?> !important;
 }
 #posThermalReceiptContent table {
     font-size: 0.94em;
@@ -64,6 +86,12 @@ $posMutedColor = !empty($posCfg['force_bold']) ? '#111827' : '#64748b';
      data-pos-font-size="<?= htmlspecialchars((string)$posCfg['font_size'], ENT_QUOTES, 'UTF-8') ?>"
      data-pos-font-weight="<?= (int)$posCfg['effective_weight'] ?>"
      data-pos-line-height="<?= htmlspecialchars((string)$posCfg['line_height'], ENT_QUOTES, 'UTF-8') ?>"
+     data-pos-margin-left="<?= htmlspecialchars((string)($posCfg['margin_left'] ?? 2), ENT_QUOTES, 'UTF-8') ?>"
+     data-pos-margin-right="<?= htmlspecialchars((string)($posCfg['margin_right'] ?? 2), ENT_QUOTES, 'UTF-8') ?>"
+     data-pos-ink-color="<?= htmlspecialchars($posInkColor, ENT_QUOTES, 'UTF-8') ?>"
+     data-pos-muted-color="<?= htmlspecialchars($posMutedColor, ENT_QUOTES, 'UTF-8') ?>"
+     data-pos-border-color="<?= htmlspecialchars($posBorderColor, ENT_QUOTES, 'UTF-8') ?>"
+     data-pos-text-stroke="<?= htmlspecialchars($posTextStroke, ENT_QUOTES, 'UTF-8') ?>"
      data-pos-force-bold="<?= !empty($posCfg['force_bold']) ? '1' : '0' ?>">
     <div class="text-center mb-3">
         <?php if (!empty($posCfg['show_logo']) && !empty($displayLogo)): ?>

@@ -734,25 +734,36 @@ window.printPosThermalReceipt = function(contentEl, billNo) {
     const fontSize = ds.posFontSize || '12.5';
     const fontWeight = ds.posFontWeight || '500';
     const lineHeight = ds.posLineHeight || '1.35';
+    const marginLeft = parseFloat(ds.posMarginLeft || '2') || 0;
+    const marginRight = parseFloat(ds.posMarginRight || '2') || 0;
+    const padLeft = Math.max(0, marginLeft);
+    const padRight = Math.max(0, marginRight);
+    const negLeft = marginLeft < 0 ? marginLeft : 0;
+    const negRight = marginRight < 0 ? marginRight : 0;
     const forceBold = ds.posForceBold === '1' || ds.posForceBold === 'true';
-    const inkColor = forceBold ? '#000000' : '#1e293b';
+    const inkColor = ds.posInkColor || (forceBold ? '#000000' : '#111827');
+    const mutedColor = ds.posMutedColor || (forceBold ? '#000000' : '#374151');
+    const borderColor = ds.posBorderColor || '#94a3b8';
+    const textStroke = ds.posTextStroke && ds.posTextStroke !== '0px' ? ('-webkit-text-stroke: ' + ds.posTextStroke + ' ' + inkColor + ';') : '';
 
     const win = window.open('', '_blank', 'width=420,height=680');
     if (!win) return;
 
     const boldCss = forceBold
-        ? 'body, body * { color: #000000 !important; font-weight: ' + fontWeight + ' !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .fw-bold, strong, th { font-weight: 800 !important; }'
-        : 'body { font-weight: ' + fontWeight + '; color: ' + inkColor + '; } .text-muted { color: #475569 !important; }';
+        ? 'body, body * { color: ' + inkColor + ' !important; font-weight: ' + fontWeight + ' !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; ' + textStroke + ' } .fw-bold, strong, th { font-weight: 800 !important; }'
+        : 'body, body * { color: ' + inkColor + '; font-weight: ' + fontWeight + '; -webkit-print-color-adjust: exact; print-color-adjust: exact; ' + textStroke + ' } .text-muted { color: ' + mutedColor + ' !important; } .fw-bold, strong, th { font-weight: ' + Math.max(700, parseInt(fontWeight, 10) || 500) + ' !important; }';
 
     const safeTitle = String(billNo || 'Receipt').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     win.document.write(
         '<!DOCTYPE html><html><head><meta charset="utf-8"><title>POS Receipt - ' + safeTitle + '</title>' +
         '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">' +
         '<style>' +
-            '@page { size: ' + paperWidth + ' auto; margin: 3mm; }' +
-            'body { width: ' + contentWidth + '; margin: 0 auto; padding: 6px; font-family: ' + fontFamily + '; font-size: ' + fontSize + 'px; line-height: ' + lineHeight + '; color: ' + inkColor + '; }' +
-            '#posThermalReceiptContent { font-family: ' + fontFamily + ' !important; font-size: ' + fontSize + 'px !important; font-weight: ' + fontWeight + ' !important; line-height: ' + lineHeight + ' !important; max-width: 100% !important; color: ' + inkColor + ' !important; }' +
-            'table, td, th { color: inherit !important; font-size: 0.95em; }' +
+            '@page { size: ' + paperWidth + ' auto; margin: 2mm 0mm; }' +
+            'html, body { margin: 0; padding: 0; background: #fff; }' +
+            'body { width: ' + contentWidth + '; margin: 0 auto; padding-top: 4px; padding-bottom: 6px; padding-left: ' + padLeft + 'mm; padding-right: ' + padRight + 'mm; margin-left: ' + negLeft + 'mm; margin-right: ' + negRight + 'mm; font-family: ' + fontFamily + '; font-size: ' + fontSize + 'px; line-height: ' + lineHeight + '; color: ' + inkColor + '; }' +
+            '#posThermalReceiptContent { font-family: ' + fontFamily + ' !important; font-size: ' + fontSize + 'px !important; font-weight: ' + fontWeight + ' !important; line-height: ' + lineHeight + ' !important; max-width: 100% !important; color: ' + inkColor + ' !important; padding: 0 !important; margin: 0 !important; }' +
+            'table, td, th { color: inherit !important; font-size: 0.94em; }' +
+            '[style*="dashed"] { border-color: ' + borderColor + ' !important; }' +
             boldCss +
         '</style>' +
         '</head><body>' + contentEl.innerHTML +

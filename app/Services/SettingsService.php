@@ -108,13 +108,14 @@ class SettingsService {
     public static function getAllGrouped(): array {
         self::loadCache();
         $grouped = [
-            'company'    => [],
-            'switches'   => [],
-            'inventory'  => [],
-            'security'   => [],
-            'backup'     => [],
-            'theme'      => [],
-            'general'    => [],
+            'company'      => [],
+            'switches'     => [],
+            'inventory'    => [],
+            'security'     => [],
+            'backup'       => [],
+            'pos_terminal' => [],
+            'theme'        => [],
+            'general'      => [],
         ];
 
         foreach (self::$cache as $key => $data) {
@@ -155,18 +156,23 @@ class SettingsService {
                 'default_warehouse_id'  => '1',
                 'expiry_reminder_days'  => '30',
                 'audit_stock_movement' => 'true',
-                'pos_paper_width'       => '80mm',
-                'pos_font_family'       => 'monospace',
-                'pos_font_size'         => '12.5',
-                'pos_font_weight'       => '500',
-                'pos_line_height'       => '1.35',
-                'pos_force_bold'        => 'false',
-                'pos_show_logo'         => 'true',
-                'pos_show_gstin'        => 'true',
-                'pos_show_hsn'          => 'true',
-                'pos_show_variant_id'   => 'true',
-                'pos_receipt_header'    => 'TAX INVOICE / RETAIL RECEIPT',
-                'pos_receipt_footer'    => 'Thank you for shopping with us!',
+            ],
+            'pos_terminal' => [
+                'pos_paper_width'     => '80mm',
+                'pos_font_family'     => 'monospace',
+                'pos_font_size'       => '12.5',
+                'pos_font_weight'     => '500',
+                'pos_font_darkness'   => 'dark',
+                'pos_line_height'     => '1.35',
+                'pos_margin_left'     => '2',
+                'pos_margin_right'    => '2',
+                'pos_force_bold'      => 'false',
+                'pos_show_logo'       => 'true',
+                'pos_show_gstin'      => 'true',
+                'pos_show_hsn'        => 'true',
+                'pos_show_variant_id' => 'true',
+                'pos_receipt_header'  => 'TAX INVOICE / RETAIL RECEIPT',
+                'pos_receipt_footer'  => 'Thank you for shopping with us!',
             ],
             'coupons' => [
                 'pos_coupon_enabled'                => 'true',
@@ -442,7 +448,7 @@ class SettingsService {
      * Normalize POS thermal receipt settings for storage and rendering.
      */
     public static function sanitizePosReceiptInput(array $input): array {
-        $defaults = self::getDefaults()['inventory'];
+        $defaults = self::getDefaults()['pos_terminal'];
 
         $paperWidth = trim((string)($input['pos_paper_width'] ?? $defaults['pos_paper_width']));
         if (!in_array($paperWidth, ['58mm', '80mm'], true)) {
@@ -462,8 +468,19 @@ class SettingsService {
             $fontWeight = '500';
         }
 
+        $fontDarkness = strtolower(trim((string)($input['pos_font_darkness'] ?? $defaults['pos_font_darkness'])));
+        if (!in_array($fontDarkness, ['standard', 'dark', 'extra_dark', 'ultra_black'], true)) {
+            $fontDarkness = 'dark';
+        }
+
         $rawLineHeight = is_numeric($input['pos_line_height'] ?? null) ? (float)$input['pos_line_height'] : 1.35;
         $lineHeight = round(max(1.0, min(2.2, $rawLineHeight)), 2);
+
+        $rawLeft = is_numeric($input['pos_margin_left'] ?? null) ? (float)$input['pos_margin_left'] : 2.0;
+        $marginLeft = round(max(-8.0, min(20.0, $rawLeft)), 1);
+
+        $rawRight = is_numeric($input['pos_margin_right'] ?? null) ? (float)$input['pos_margin_right'] : 2.0;
+        $marginRight = round(max(-8.0, min(20.0, $rawRight)), 1);
 
         $toBoolStr = static function ($val, string $fallback = 'false'): string {
             if (is_bool($val)) return $val ? 'true' : 'false';
@@ -487,7 +504,10 @@ class SettingsService {
             'pos_font_family'     => $fontFamily,
             'pos_font_size'       => (string)$fontSize,
             'pos_font_weight'     => $fontWeight,
+            'pos_font_darkness'   => $fontDarkness,
             'pos_line_height'     => (string)$lineHeight,
+            'pos_margin_left'     => (string)$marginLeft,
+            'pos_margin_right'    => (string)$marginRight,
             'pos_force_bold'      => $toBoolStr($input['pos_force_bold'] ?? 'false', 'false'),
             'pos_show_logo'       => $toBoolStr($input['pos_show_logo'] ?? 'true', 'true'),
             'pos_show_gstin'      => $toBoolStr($input['pos_show_gstin'] ?? 'true', 'true'),
@@ -502,14 +522,13 @@ class SettingsService {
      * Get resolved POS thermal receipt configuration for templates & print scripts.
      */
     public static function getPosReceiptConfig(): array {
-        $defaults = self::getDefaults()['inventory'];
+        $defaults = self::getDefaults()['pos_terminal'];
         $raw = [];
-        foreach ([
-            'pos_paper_width', 'pos_font_family', 'pos_font_size', 'pos_font_weight',
-            'pos_line_height', 'pos_force_bold', 'pos_show_logo', 'pos_show_gstin',
-            'pos_show_hsn', 'pos_show_variant_id', 'pos_receipt_header', 'pos_receipt_footer'
-        ] as $key) {
+        foreach (array_keys($defaults) as $key) {
             $raw[$key] = self::get($key, $defaults[$key]);
+        }
+        if (self::get('pos_force_bold', null) === null && self::get('pos_bolder', null) !== null) {
+            $raw['pos_force_bold'] = self::get('pos_bolder');
         }
         $clean = self::sanitizePosReceiptInput($raw);
 
@@ -518,7 +537,18 @@ class SettingsService {
             'sans'      => 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif',
             'serif'     => 'Georgia, Cambria, "Times New Roman", Times, serif',
         ];
+        $darknessMap = [
+            'standard'    => ['ink' => '#334155', 'muted' => '#64748b', 'border' => '#cbd5e1', 'stroke' => '0px'],
+            'dark'        => ['ink' => '#111827', 'muted' => '#374151', 'border' => '#94a3b8', 'stroke' => '0px'],
+            'extra_dark'  => ['ink' => '#000000', 'muted' => '#000000', 'border' => '#475569', 'stroke' => '0.2px'],
+            'ultra_black' => ['ink' => '#000000', 'muted' => '#000000', 'border' => '#000000', 'stroke' => '0.4px'],
+        ];
         $forceBold = ($clean['pos_force_bold'] === 'true');
+        $darknessKey = $clean['pos_font_darkness'];
+        if ($forceBold && ($darknessKey === 'standard' || $darknessKey === 'dark')) {
+            $darknessKey = 'extra_dark';
+        }
+        $darkSpec = $darknessMap[$darknessKey] ?? $darknessMap['dark'];
         $baseWeight = (int)$clean['pos_font_weight'];
         $effectiveWeight = $forceBold ? max(700, $baseWeight) : $baseWeight;
 
@@ -531,7 +561,14 @@ class SettingsService {
             'font_size'       => (float)$clean['pos_font_size'],
             'font_weight'     => $baseWeight,
             'effective_weight'=> $effectiveWeight,
+            'font_darkness'   => $clean['pos_font_darkness'],
+            'ink_color'       => $darkSpec['ink'],
+            'muted_color'     => $darkSpec['muted'],
+            'border_color'    => $darkSpec['border'],
+            'text_stroke'     => $darkSpec['stroke'],
             'line_height'     => (float)$clean['pos_line_height'],
+            'margin_left'     => (float)$clean['pos_margin_left'],
+            'margin_right'    => (float)$clean['pos_margin_right'],
             'force_bold'      => $forceBold,
             'show_logo'       => $clean['pos_show_logo'] === 'true',
             'show_gstin'      => $clean['pos_show_gstin'] === 'true',
