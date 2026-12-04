@@ -316,7 +316,7 @@ document.addEventListener('DOMContentLoaded', function () {
             win.document.write(
                 '<!DOCTYPE html><html><head><meta charset="utf-8"><title>POS Receipt - <?= htmlspecialchars($bill['bill_number'], ENT_QUOTES, 'UTF-8') ?></title>' +
                 '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">' +
-                '<style>@page { size: 80mm auto; margin: 4mm; } body { width: 76mm; margin: 0 auto; padding: 6px; font-family: ui-monospace, monospace; }</style>' +
+                '<style>@page { size: 80mm auto; margin: 1.5mm 2mm; } body { width: 100%; margin: 0; padding: 2px 4px; font-family: ui-monospace, monospace; font-size: ' + (contentEl.style.fontSize || '12.5px') + '; font-weight: ' + (contentEl.style.fontWeight || '500') + '; color: #000; }</style>' +
                 '</head><body>' + contentEl.innerHTML +
                 '<script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };<\/script></body></html>'
             );

@@ -31,9 +31,6 @@ $isGlobalAdmin = function_exists('currentConcernId') && currentConcernId() === n
         <a href="<?= url('allmodules/purchases/mapping') ?>" class="btn btn-outline-primary btn-sm fw-semibold">
             <i class="bi bi-qr-code-scan me-1"></i>QR Generations
         </a>
-        <a href="<?= url('allmodules/purchased-stock') ?>" class="btn btn-outline-secondary btn-sm fw-semibold">
-            <i class="bi bi-boxes me-1"></i>Purchased Stock
-        </a>
     </div>
 </div>
 

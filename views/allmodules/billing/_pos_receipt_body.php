@@ -11,7 +11,14 @@ $receiptPartyName = $isCust ? ($bill['customer_name'] ?? 'Walk-in Customer') : (
 $receiptPartyPhone = $isCust ? ($bill['customer_phone'] ?? '') : ($bill['company_phone'] ?? '');
 $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (' . strtoupper((string)($bill['payment_status'] ?? 'PAID')) . ')';
 ?>
-<div id="posThermalReceiptContent" style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12.5px; color: #1e293b;">
+<?php
+$posFontSize = class_exists('SettingsService') ? (float)SettingsService::get('pos_font_size', 12.5) : 12.5;
+if ($posFontSize <= 0) $posFontSize = 12.5;
+$posFontWeight = class_exists('SettingsService') ? trim((string)SettingsService::get('pos_font_weight', '500')) : '500';
+$posBolder = class_exists('SettingsService') ? (string)SettingsService::get('pos_bolder', '0') : '0';
+$effectivePosWeight = ($posBolder === '1' || $posBolder === 'true') ? '700' : ($posFontWeight !== '' ? $posFontWeight : '500');
+?>
+<div id="posThermalReceiptContent" style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: <?= $posFontSize ?>px; font-weight: <?= e($effectivePosWeight) ?>; color: #0f172a;">
     <div class="text-center mb-3">
         <?php if (!empty($displayLogo)): ?>
             <img src="<?= htmlspecialchars($displayLogo, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($storeName, ENT_QUOTES, 'UTF-8') ?>" class="mb-2" style="max-height: 52px; max-width: 140px; object-fit: contain; border-radius: 6px;">

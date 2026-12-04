@@ -2380,6 +2380,20 @@ function initQuickAddHsnModalHandler() {
 // Client-side form submit validation
 document.addEventListener('DOMContentLoaded', () => {
     const replBox = document.getElementById('fieldReplacementBox');
+    document.querySelectorAll('#reportDamageModal form, #editDamageModal form').forEach(f => {
+        f.addEventListener('submit', function(e) {
+            if (f.dataset.submitting === '1') {
+                e.preventDefault();
+                return;
+            }
+            f.dataset.submitting = '1';
+            const btn = f.querySelector('button[type="submit"]');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
+            }
+        });
+    });
     if (replBox) {
         initHsnDropdown(replBox, '#inputReplacementHsn');
     }

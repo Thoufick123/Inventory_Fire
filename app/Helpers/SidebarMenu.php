@@ -93,15 +93,6 @@ class SidebarMenu {
                 'icon'         => '',
             ],
             [
-                'key'          => 'purchased_stock',
-                'label'        => 'Purchased Stock',
-                'url'          => 'allmodules/purchased-stock',
-                'active_menus' => ['prod-purchased-stock'],
-                'module'       => 'production',
-                'permissions'  => ['purchased_stock'],
-                'icon'         => '',
-            ],
-            [
                 'key'          => 'programs',
                 'label'        => 'Programs',
                 'url'          => 'allmodules/programs',

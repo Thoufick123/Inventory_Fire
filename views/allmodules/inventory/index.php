@@ -120,6 +120,11 @@ $inventoryVariantCount = array_sum(array_map(
         </a>
     </li>
     <li class="nav-item">
+        <a class="nav-link <?= ($activeTab === 'fabric_rolls') ? 'active bg-primary text-white shadow-sm' : 'bg-white text-dark border' ?> fw-semibold px-4 py-2 rounded-pill" href="<?= url('production/inventory?tab=fabric_rolls' . (!empty($search) ? '&search=' . urlencode($search) : '')) ?>">
+            <i class="bi bi-disc me-1"></i> Fabric Rolls (<?= (int)($fabricRollCount ?? 0) ?>)
+        </a>
+    </li>
+    <li class="nav-item">
         <a class="nav-link <?= ($activeTab === 'ledger') ? 'active bg-secondary text-white shadow-sm' : 'bg-white text-dark border' ?> fw-semibold px-4 py-2 rounded-pill"
            href="<?= url('production/inventory?tab=ledger' . (!empty($categoryFilter) ? '&category_id=' . $categoryFilter : '') . (!empty($search) ? '&search=' . urlencode($search) : '')) ?>"
            onclick="event.preventDefault(); openFloatingStockLedger(0);">
@@ -377,68 +382,356 @@ $inventoryVariantCount = array_sum(array_map(
 <?php else: ?>
 
 <!-- Filters & Search Bar (Image 2 style) -->
-<div class="card mb-4 shadow-sm border">
-    <div class="card-body p-3">
-        <form method="GET" action="<?= url('production/inventory') ?>" class="row g-3 align-items-end" id="inventoryFilterForm">
-            <input type="hidden" name="tab" id="filterInvTypeInput" value="<?= e($activeTab ?? 'all') ?>">
-            <div class="col-lg-3 col-md-6">
-                <label for="inventoryStockStateSelect" class="form-label small text-muted fw-semibold mb-1">Stock State</label>
-                <select name="stock_state" id="inventoryStockStateSelect" class="form-select" style="height: 38px; border-color: #cbd5e1; border-radius: 8px; font-size: 0.875rem; padding-right: 2.25rem;" onchange="document.getElementById('inventoryFilterForm').submit()">
-                    <option value="">All Stock States</option>
-                    <option value="AVAILABLE" <?= ($stockState === 'AVAILABLE') ? 'selected' : '' ?>>AVAILABLE (In-Stock)</option>
-                    <option value="PARTIALLY_OUTWARDED" <?= ($stockState === 'PARTIALLY_OUTWARDED') ? 'selected' : '' ?>>Partially Outwarded</option>
-                    <option value="FULLY_OUTWARDED" <?= ($stockState === 'FULLY_OUTWARDED') ? 'selected' : '' ?>>Fully Outwarded</option>
-                </select>
+<?php if ($activeTab === 'fabric_rolls'): ?>
+<?php
+    $frStats = $fabricRollStats ?? [];
+    $frRows  = $fabricRolls ?? [];
+?>
+<!-- Fabric Roll KPIs (Isolated from Finished Goods) -->
+<div class="row g-3 mb-4">
+    <div class="col-xl-2 col-md-4 col-6">
+        <div class="card border-0 shadow-sm h-100 border-start border-warning border-4">
+            <div class="card-body py-3 px-3">
+                <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Roll Batches</div>
+                <div class="fs-4 fw-bold text-dark font-monospace"><?= number_format((int)($frStats['total_batches'] ?? count($frRows))) ?></div>
             </div>
-            <div class="col-lg-3 col-md-6">
-                <label for="inventoryCategorySelect" class="form-label small text-muted fw-semibold mb-1">Product Category</label>
-                <select name="category_id" id="inventoryCategorySelect" class="form-select" style="height: 38px; border-color: #cbd5e1; border-radius: 8px; font-size: 0.875rem; padding-right: 2.25rem;" onchange="document.getElementById('inventoryFilterForm').submit()">
-                    <option value="">All Categories</option>
-                    <?php foreach ($categories as $cat): ?>
-                        <option value="<?= $cat['id'] ?>" <?= ($categoryFilter == $cat['id']) ? 'selected' : '' ?>>
-                            <?= e($cat['name']) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 col-6">
+        <div class="card border-0 shadow-sm h-100 border-start border-primary border-4">
+            <div class="card-body py-3 px-3">
+                <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Purchased Qty</div>
+                <div class="fs-4 fw-bold text-primary font-monospace"><?= number_format((float)($frStats['total_purchase_qty'] ?? 0), 2) ?></div>
             </div>
-            <div class="col-lg-4 col-md-8">
-                <label for="inventorySearchInput" class="form-label small text-muted fw-semibold mb-1">Search Inventory</label>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 col-6">
+        <div class="card border-0 shadow-sm h-100 border-start border-info border-4">
+            <div class="card-body py-3 px-3">
+                <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Used Qty</div>
+                <div class="fs-4 fw-bold text-info font-monospace"><?= number_format((float)($frStats['total_used_qty'] ?? 0), 2) ?></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 col-6">
+        <div class="card border-0 shadow-sm h-100 border-start border-danger border-4">
+            <div class="card-body py-3 px-3">
+                <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Damaged Qty</div>
+                <div class="fs-4 fw-bold text-danger font-monospace"><?= number_format((float)($frStats['total_damaged_qty'] ?? 0), 2) ?></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 col-6">
+        <div class="card border-0 shadow-sm h-100 border-start border-success border-4">
+            <div class="card-body py-3 px-3">
+                <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Remaining Qty</div>
+                <div class="fs-4 fw-bold text-success font-monospace"><?= number_format((float)($frStats['total_remaining_qty'] ?? 0), 2) ?></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-2 col-md-4 col-6">
+        <div class="card border-0 shadow-sm h-100 border-start border-secondary border-4">
+            <div class="card-body py-3 px-3">
+                <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Remaining Weight</div>
+                <div class="fs-4 fw-bold text-dark font-monospace"><?= number_format((float)($frStats['total_remaining_weight'] ?? 0), 2) ?> kg</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Fabric Rolls Header Bar -->
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+    <div class="d-flex align-items-center gap-2">
+        <h5 class="mb-0 fw-semibold text-dark">
+            <i class="bi bi-disc me-2 text-primary"></i>
+            <span>Fabric Rolls</span>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill ms-2" id="fabricRollHeaderBadgeCount"><?= count($frRows) ?> Roll Batches</span>
+        </h5>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fs-6">
+            <i class="bi bi-boxes me-1"></i> <?= number_format((float)($frStats['total_remaining_qty'] ?? 0), 2) ?> Remaining Qty
+        </span>
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fs-6">
+            <?= formatCurrency((float)($frStats['total_remaining_value'] ?? 0)) ?> Est. Valuation
+        </span>
+    </div>
+</div>
+
+<!-- Fabric Rolls Header & Search -->
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-3">
+        <form method="GET" action="<?= url('production/inventory') ?>" class="row g-2 align-items-center">
+            <input type="hidden" name="tab" value="fabric_rolls">
+            <div class="col-md-6">
                 <div class="input-group">
-                    <span class="input-group-text bg-white border-end-0" style="border-color: #cbd5e1; border-radius: 8px 0 0 8px; height: 38px;"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" 
-                           name="search" 
-                           id="inventorySearchInput" 
-                           class="form-control border-start-0" 
-                           style="height: 38px; border-color: #cbd5e1; border-radius: <?= !empty($search) ? '0' : '0 8px 8px 0' ?>; font-size: 0.875rem;"
-                           placeholder="Search QR code tag, Variant ID, product name, program #, batch #, color..." 
+                    <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                    <input type="text" name="search" id="fabricRollSearchInput" class="form-control border-start-0"
                            value="<?= e($search ?? '') ?>"
-                           autocomplete="off">
-                    <?php if (!empty($search)): ?>
-                        <button type="button" class="btn btn-outline-secondary border-start-0" style="height: 38px; border-color: #cbd5e1; border-radius: 0 8px 8px 0;" onclick="clearSearchInput()" title="Clear search">
-                            <i class="bi bi-x-circle"></i>
-                        </button>
-                    <?php endif; ?>
+                           placeholder="Search batch code, roll #, PO #, seller, fabric name..."
+                           oninput="filterFabricRollsLive(this.value)">
                 </div>
             </div>
-            <div class="col-lg-2 col-md-4 d-flex gap-2">
-                <button type="submit" class="btn btn-primary flex-grow-1 d-inline-flex align-items-center justify-content-center fw-semibold shadow-sm px-3" style="height: 38px; border-radius: 8px; font-size: 0.875rem; gap: 6px;" title="Filter Inventory">
-                    <i class="bi bi-filter"></i> <span>Filter</span>
-                </button>
-                <a href="<?= url('production/inventory') ?>" class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center" style="height: 38px; width: 38px; min-width: 38px; padding: 0; border-radius: 8px; border-color: #cbd5e1;" title="Reset All Filters">
-                    <i class="bi bi-arrow-counterclockwise"></i>
-                </a>
+            <div class="col-md-auto d-flex gap-2">
+                <button type="submit" class="btn btn-primary fw-semibold px-3"><i class="bi bi-filter me-1"></i> Search</button>
+                <?php if (!empty($search)): ?>
+                    <a href="<?= url('production/inventory?tab=fabric_rolls') ?>" class="btn btn-outline-secondary"><i class="bi bi-arrow-counterclockwise"></i></a>
+                <?php endif; ?>
+            </div>
+            <div class="col-md text-md-end">
+                <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-3 py-2 fs-6" id="fabricRollBadgeCount">
+                    <?= count($frRows) ?> Fabric Roll Batches
+                </span>
             </div>
         </form>
     </div>
 </div>
 
+<?php if (empty($frRows)): ?>
+<div class="card border-0 shadow-sm">
+    <div class="card-body text-center py-5">
+        <i class="bi bi-disc fs-1 d-block mb-3 text-secondary"></i>
+        <h6 class="fw-semibold mb-1"><?= !empty($search) ? 'No Matching Fabric Rolls Found' : 'No Fabric Rolls in Stock' ?></h6>
+        <p class="small text-muted mb-3">
+            <?= !empty($search) ? 'Try adjusting your search terms.' : 'Purchased fabric rolls added to stock via QR generation will appear here.' ?>
+        </p>
+        <?php if (!empty($search)): ?>
+            <a href="<?= url('production/inventory?tab=fabric_rolls') ?>" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-arrow-counterclockwise me-1"></i> Clear Search
+            </a>
+        <?php endif; ?>
+    </div>
+</div>
+<?php else: ?>
+<div class="table-responsive card border-0 shadow-sm mb-3" id="fabricRollsTableWrap">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+            <tr>
+                <th>Batch / Roll #</th>
+                <th>PO / Seller</th>
+                <th>Fabric &amp; Category</th>
+                <th class="text-center">Purchase Qty / Weight</th>
+                <th class="text-center">Used / Damaged</th>
+                <th class="text-center">Remaining</th>
+                <th>Concern</th>
+                <th class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($frRows as $fr): ?>
+                <?php
+                    $frGenId   = (int)($fr['qr_generation_id'] ?? 0);
+                    $frPurQty  = (float)($fr['purchase_qty'] ?? $fr['qr_quantity'] ?? 0);
+                    $frWeight  = (float)($fr['weight_kg'] ?? 0);
+                    $frUsed    = (float)($fr['used_qty'] ?? 0);
+                    $frDmg     = (float)($fr['damaged_qty'] ?? 0);
+                    $frRem     = (float)($fr['remaining_qty'] ?? 0);
+                    $frRemWt   = (float)($fr['remaining_weight'] ?? 0);
+                    $frUnit    = (string)($fr['unit'] ?? 'ROLL');
+                    $frSearch  = strtolower(
+                        ($fr['batch_code'] ?? '') . ' ' .
+                        ($fr['roll_number'] ?? '') . ' ' .
+                        ($fr['purchase_number'] ?? '') . ' ' .
+                        ($fr['seller_name'] ?? '') . ' ' .
+                        ($fr['seller_company'] ?? '') . ' ' .
+                        ($fr['item_name'] ?? '') . ' ' .
+                        ($fr['color_name'] ?? '') . ' ' .
+                        ($fr['design_name'] ?? '') . ' ' .
+                        ($fr['category_name'] ?? '') . ' ' .
+                        ($fr['used_program_number'] ?? '')
+                    );
+                ?>
+                <tr class="fabric-roll-row" data-search-text="<?= e($frSearch) ?>" data-filter-match="true">
+                    <td class="text-nowrap">
+                        <div class="fw-bold text-dark font-monospace"><?= e($fr['batch_code'] ?? ('#' . $frGenId)) ?></div>
+                        <?php if (!empty($fr['roll_number'])): ?>
+                            <span class="badge bg-light text-dark border font-monospace mt-1">Roll: <?= e($fr['roll_number']) ?></span>
+                        <?php endif; ?>
+                        <small class="text-muted d-block mt-1">
+                            <?= !empty($fr['stock_added_at']) ? (new DateTime($fr['stock_added_at']))->format('d M Y, g:i A') : '—' ?>
+                        </small>
+                    </td>
+                    <td>
+                        <div class="fw-semibold text-primary"><?= e($fr['purchase_number'] ?? '—') ?></div>
+                        <?php if (!empty($fr['seller_company']) || !empty($fr['seller_name'])): ?>
+                            <small class="text-muted d-block"><?= e($fr['seller_company'] ?: $fr['seller_name']) ?></small>
+                        <?php endif; ?>
+                    </td>
+                    <td>
+                        <div class="fw-semibold text-dark"><?= e($fr['item_name'] ?? 'Fabric Roll') ?></div>
+                        <div class="d-flex flex-wrap gap-1 mt-1">
+                            <?php if (!empty($fr['color_name'])): ?>
+                                <span class="badge bg-info-subtle text-info border">Color: <?= e($fr['color_name']) ?></span>
+                            <?php endif; ?>
+                            <?php if (!empty($fr['design_name'])): ?>
+                                <span class="badge bg-secondary-subtle text-secondary border">Design: <?= e($fr['design_name']) ?></span>
+                            <?php endif; ?>
+                            <?php if (!empty($fr['category_name'])): ?>
+                                <span class="badge bg-light text-secondary border"><?= e($fr['category_name']) ?></span>
+                            <?php endif; ?>
+                        </div>
+                    </td>
+                    <td class="text-center text-nowrap">
+                        <div class="fw-semibold text-dark"><?= number_format($frPurQty, 2) ?> <?= e($frUnit) ?></div>
+                        <?php if ($frWeight > 0): ?>
+                            <small class="text-muted"><?= number_format($frWeight, 2) ?> kg</small>
+                        <?php endif; ?>
+                    </td>
+                    <td class="text-center text-nowrap">
+                        <div>
+                            <span class="badge bg-info-subtle text-info border">Used: <?= number_format($frUsed, 2) ?></span>
+                            <?php if ($frDmg > 0): ?>
+                                <span class="badge bg-danger-subtle text-danger border">Dmg: <?= number_format($frDmg, 2) ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <?php if (!empty($fr['used_program_number'])): ?>
+                            <small class="text-muted d-block mt-1 font-monospace"><?= e($fr['used_program_number']) ?></small>
+                        <?php endif; ?>
+                    </td>
+                    <td class="text-center text-nowrap">
+                        <?php if ($frRem <= 0): ?>
+                            <span class="badge bg-secondary-subtle text-secondary border px-2 py-1">0.00 <?= e($frUnit) ?> (Used)</span>
+                        <?php else: ?>
+                            <span class="badge bg-success-subtle text-success border px-2 py-1 fw-bold"><?= number_format($frRem, 2) ?> <?= e($frUnit) ?></span>
+                        <?php endif; ?>
+                        <?php if ($frRemWt > 0): ?>
+                            <small class="text-muted d-block mt-1"><?= number_format($frRemWt, 2) ?> kg</small>
+                        <?php endif; ?>
+                    </td>
+                    <td><?= renderConcernBadge($fr) ?></td>
+                    <td class="text-end text-nowrap">
+                        <div class="action-btns-group justify-content-end">
+                            <?php if (hasPermission('purchased_stock', 'view')): ?>
+                                <a href="<?= url('allmodules/purchased-stock/view/' . $frGenId) ?>"
+                                   class="btn btn-outline-secondary btn-action-icon" title="View QR Batch">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            <?php endif; ?>
+                            <?php if (hasPermission('purchased_stock', 'delete')): ?>
+                                <button type="button"
+                                        class="btn btn-outline-danger btn-action-icon"
+                                        title="Delete Fabric Roll Stock"
+                                        onclick='deleteFabricRollFromInventory(<?= $frGenId ?>, <?= json_encode((string)($fr["batch_code"] ?? ("#" . $frGenId)), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            <?php endif; ?>
+                        </div>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+</div>
+<div class="card border-0 shadow-sm mt-3" id="fabricRollPaginationContainer">
+    <div class="card-body py-3 d-flex align-items-center justify-content-between flex-wrap gap-3">
+        <span class="small text-muted fw-medium" id="fabricRollPageInfo">
+            Showing 1 to <?= min(25, count($frRows)) ?> of <?= count($frRows) ?> fabric roll batches
+        </span>
+        <ul class="pagination pagination-modern mb-0" id="fabricRollPaginationList"></ul>
+    </div>
+</div>
+<script>
+const FABRIC_ROLL_CSRF = <?= json_encode(CSRF::token()) ?>;
+let fabricRollPage = 1;
+const fabricRollPageSize = 25;
+
+function filterFabricRollsLive(query) {
+    const term = (query || '').trim().toLowerCase();
+    const rows = Array.from(document.querySelectorAll('.fabric-roll-row'));
+    let matchCount = 0;
+    rows.forEach(r => {
+        const text = (r.getAttribute('data-search-text') || '').toLowerCase();
+        const match = !term || text.includes(term);
+        r.dataset.filterMatch = String(match);
+        if (match) matchCount++;
+    });
+    const badge = document.getElementById('fabricRollBadgeCount');
+    if (badge) badge.textContent = matchCount + ' Fabric Roll Batches';
+    fabricRollPage = 1;
+    renderFabricRollPagination();
+}
+
+function renderFabricRollPagination() {
+    const rows = Array.from(document.querySelectorAll('.fabric-roll-row'));
+    if (!rows.length) return;
+    const matched = rows.filter(r => r.dataset.filterMatch !== 'false');
+    const total = matched.length;
+    const totalPages = Math.max(1, Math.ceil(total / fabricRollPageSize));
+    if (fabricRollPage > totalPages) fabricRollPage = totalPages;
+    const start = (fabricRollPage - 1) * fabricRollPageSize;
+    const end = Math.min(start + fabricRollPageSize, total);
+
+    rows.forEach(r => r.style.display = 'none');
+    matched.forEach((r, idx) => {
+        if (idx >= start && idx < end) r.style.display = '';
+    });
+
+    const info = document.getElementById('fabricRollPageInfo');
+    if (info) {
+        info.innerHTML = total === 0
+            ? 'Showing <strong>0</strong> fabric roll batches'
+            : `Showing <strong>${start + 1}</strong> to <strong>${end}</strong> of <strong>${total}</strong> fabric roll batches`;
+    }
+    const list = document.getElementById('fabricRollPaginationList');
+    if (!list) return;
+    if (totalPages <= 1) {
+        list.innerHTML = '<li class="page-item active"><span class="page-link">1</span></li>';
+        return;
+    }
+    let html = '';
+    for (let p = 1; p <= totalPages; p++) {
+        html += `<li class="page-item ${p === fabricRollPage ? 'active' : ''}">
+            <a class="page-link" href="javascript:void(0)" onclick="fabricRollPage=${p}; renderFabricRollPagination();">${p}</a>
+        </li>`;
+    }
+    list.innerHTML = html;
+}
+
+function deleteFabricRollFromInventory(genId, batchCode) {
+    const doDelete = function() {
+        const fd = new FormData();
+        fd.append('_csrf_token', FABRIC_ROLL_CSRF);
+        fetch('<?= url('allmodules/purchased-stock/delete/') ?>' + genId, {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: fd
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.success) {
+                window.location.reload();
+            } else {
+                alert((data && data.message) || 'Failed to delete fabric roll.');
+            }
+        })
+        .catch(err => alert('Error deleting fabric roll: ' + err.message));
+    };
+
+    if (typeof window.showModernConfirm === 'function') {
+        window.showModernConfirm({
+            title: 'Delete Fabric Roll Stock',
+            message: 'Delete fabric roll batch <strong>' + batchCode + '</strong>? This will reverse its inwarded stock and remove its QR batch.',
+            confirmText: 'Delete',
+            btnClass: 'btn-danger',
+            iconClass: 'bi bi-trash3-fill text-danger',
+            onConfirm: doDelete
+        });
+    } else if (confirm('Delete fabric roll batch "' + batchCode + '"?')) {
+        doDelete();
+    }
+}
+
+document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
+</script>
+<?php endif; ?>
+<?php else: ?>
 <!-- Inventory Products Header & Price Edit Action Bar (Image 2 style) -->
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
         <h5 class="mb-0 fw-semibold text-dark">
             <i class="bi bi-boxes me-2 text-primary"></i>
             <span id="inventoryItemsTitle"><?= $activeTab === 'stitching' ? 'Production Stitching Stock' : ($activeTab === 'third_party' ? 'Third-Party Products' : ($activeTab === 'inward' ? 'Inwarded Finished Goods' : 'Finished Goods Products')) ?></span>
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill ms-2" id="totalBatchBadgeCount"><?= count($batches) ?> Batches (<?= $inventoryVariantCount ?> Sizes)</span>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill ms-2" id="totalBatchBadgeCount"><?= count($batches) ?> Variants (<?= (int)($stats['total_lots_count'] ?? count($batches)) ?> Lots)</span>
         </h5>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -463,11 +756,11 @@ $inventoryVariantCount = array_sum(array_map(
 <div class="card border-0 shadow-sm">
     <div class="card-body text-center py-5">
         <i class="bi bi-box-seam fs-1 d-block mb-3 text-secondary"></i>
-        <h6 class="fw-semibold mb-1"><?= (!empty($search) || !empty($categoryFilter) || !empty($stockState)) ? 'No Matching Products Found' : 'No Finished Inventory Products' ?></h6>
+        <h6 class="fw-semibold mb-1"><?= (!empty($search) || !empty($categoryFilter) || !empty($stockState)) ? 'No Matching Variants Found' : 'No Finished Inventory Variants' ?></h6>
         <p class="small text-muted mb-3">
             <?= (!empty($search) || !empty($categoryFilter) || !empty($stockState)) 
                 ? 'Try adjusting your search terms or clearing filters.' 
-                : 'Finished goods from stitching QC or third-party purchases will appear here.' ?>
+                : 'Finished product variants from stitching QC or third-party purchases will appear here.' ?>
         </p>
         <?php if (!empty($search) || !empty($categoryFilter) || !empty($stockState)): ?>
             <a href="<?= url('production/inventory') ?>" class="btn btn-sm btn-outline-primary">
@@ -481,8 +774,8 @@ $inventoryVariantCount = array_sum(array_map(
 <div id="noMatchingBatchesAlert" class="card border-0 shadow-sm mb-3" style="display: none;">
     <div class="card-body text-center py-5">
         <i class="bi bi-search fs-1 d-block mb-3 text-muted"></i>
-        <h6 class="fw-semibold mb-1">No Products Match Your Search</h6>
-        <p class="small text-muted mb-3">No inventory items matched the current filter keyword.</p>
+        <h6 class="fw-semibold mb-1">No Variants Match Your Search</h6>
+        <p class="small text-muted mb-3">No inventory variants matched the current filter keyword.</p>
         <button type="button" class="btn btn-sm btn-outline-primary" onclick="clearLiveFilter()">
             <i class="bi bi-x-circle me-1"></i> Clear Search
         </button>
@@ -496,11 +789,11 @@ $inventoryVariantCount = array_sum(array_map(
                 <th class="price-checkbox-col" style="display: none; width: 40px;">
                     <input type="checkbox" class="form-check-input" id="thSelectAllPrice" onchange="toggleSelectAllPrice(this)">
                 </th>
-                <th>Batch / Source</th>
+                <th>Variant / Source</th>
                 <th>Program / PO #</th>
                 <th>Product &amp; Category</th>
                 <th>Variant (Size / Color)</th>
-                <th class="text-center">QC / Inward</th>
+                <th class="text-center">Inward / QC</th>
                 <th class="text-center">In Stock</th>
                 <th class="text-center">Outward</th>
                 <th>Stock State</th>
@@ -518,7 +811,12 @@ $inventoryVariantCount = array_sum(array_map(
                     $batchVariants = $batch['variants'] ?? [];
                     $allVariantIds = array_filter(array_map('intval', array_column($batchVariants, 'variant_id')));
                     $allVariantIdsStr = implode(',', $allVariantIds);
-                    $primaryVariantId = !empty($allVariantIds) ? $allVariantIds[0] : 0;
+                    $primaryVariantId = !empty($allVariantIds) ? $allVariantIds[0] : (int)($batch['variant_id'] ?? 0);
+                    $rowGroupKey = (string)($batch['group_key'] ?? ('row_' . $batch['qc_batch_id']));
+                    $sources = is_array($batch['sources'] ?? null) ? $batch['sources'] : [];
+                    $lotCount = (int)($batch['lot_count'] ?? max(1, count($sources)));
+                    $packableQcSources = array_values(array_filter($sources, static fn($s) => !empty($s['pack_url'])));
+                    $viewableSources = array_values(array_filter($sources, static fn($s) => !empty($s['view_url'])));
 
                     $batchOutwardSearchText = '';
                     foreach ($batch['outward_history'] ?? [] as $outward) {
@@ -527,7 +825,29 @@ $inventoryVariantCount = array_sum(array_map(
 
                     $allVariantSearchText = '';
                     foreach ($batchVariants as $bv) {
-                        $allVariantSearchText .= ' ' . ($bv['variant_code'] ?? '') . ' ' . ($bv['size_name'] ?? '') . ' ' . ($bv['color_name'] ?? '');
+                        $allVariantSearchText .= ' ' . ($bv['variant_code'] ?? '') . ' ' . ($bv['sku'] ?? '') . ' ' . ($bv['size_name'] ?? '') . ' ' . ($bv['color_name'] ?? '');
+                    }
+
+                    $sourcesSearchText = '';
+                    $distinctPos = [];
+                    foreach ($sources as $srcItem) {
+                        $sourcesSearchText .= ' ' . ($srcItem['source_label'] ?? '') . ' ' . ($srcItem['purchase_number'] ?? '') . ' ' . ($srcItem['program_number'] ?? '');
+                        $poKey = trim((string)($srcItem['purchase_number'] ?: ($srcItem['program_number'] ?? '')));
+                        if ($poKey !== '' && !isset($distinctPos[$poKey])) {
+                            $distinctPos[$poKey] = [
+                                'label'       => $poKey,
+                                'purchase_id' => (int)($srcItem['purchase_id'] ?? 0),
+                                'program_id'  => (int)($srcItem['program_id'] ?? 0),
+                            ];
+                        }
+                    }
+                    if (empty($distinctPos) && !empty($batch['program_number'])) {
+                        $poFallback = trim((string)$batch['program_number']);
+                        $distinctPos[$poFallback] = [
+                            'label'       => $poFallback,
+                            'purchase_id' => (int)($batch['purchase_id'] ?? 0),
+                            'program_id'  => (int)($batch['program_id'] ?? 0),
+                        ];
                     }
 
                     $batchSearchText = strtolower(
@@ -535,30 +855,55 @@ $inventoryVariantCount = array_sum(array_map(
                         ($batch['category_name'] ?? '') . ' ' .
                         ($batch['program_number'] ?? '') . ' ' .
                         ($batch['inspector_name'] ?? '') . ' ' .
+                        ($batch['variant_code'] ?? '') . ' ' .
+                        ($batch['variant_sku'] ?? '') . ' ' .
                         $batch['qc_batch_id'] . ' ' .
                         $allVariantSearchText . ' ' .
+                        $sourcesSearchText . ' ' .
                         $batchOutwardSearchText
                     );
 
                     $mrps = array_unique(array_filter(array_column($batchVariants, 'mrp'), fn($val) => $val > 0));
                     $prices = array_unique(array_filter(array_column($batchVariants, 'selling_price'), fn($val) => $val > 0));
-                    $minMrp = !empty($mrps) ? (float)min($mrps) : 0.0;
-                    $maxMrp = !empty($mrps) ? (float)max($mrps) : 0.0;
-                    $minPrice = !empty($prices) ? (float)min($prices) : 0.0;
-                    $maxPrice = !empty($prices) ? (float)max($prices) : 0.0;
-                    $firstCost = !empty($batchVariants[0]['cost_price']) ? (float)$batchVariants[0]['cost_price'] : 0.0;
-                    $firstVariantCode = (string)($batchVariants[0]['variant_code'] ?? '');
+                    $minMrp = !empty($mrps) ? (float)min($mrps) : (float)($batch['mrp'] ?? 0);
+                    $maxMrp = !empty($mrps) ? (float)max($mrps) : $minMrp;
+                    $minPrice = !empty($prices) ? (float)min($prices) : (float)($batch['selling_price'] ?? 0);
+                    $maxPrice = !empty($prices) ? (float)max($prices) : $minPrice;
+                    $firstCost = (float)($batch['weighted_cost_price'] ?? ($batchVariants[0]['cost_price'] ?? ($batch['cost_price'] ?? 0)));
+                    $latestCost = (float)($batch['latest_cost_price'] ?? $firstCost);
+                    $firstVariantCode = (string)($batch['variant_code'] ?: ($batchVariants[0]['variant_code'] ?? ''));
+                    $firstVariantSku = (string)($batch['variant_sku'] ?: ($batchVariants[0]['sku'] ?? ''));
 
                     $totalPassed = (int)($batch['total_pieces'] ?? 0);
                     $totalInStock = (int)($batch['remaining_pieces'] ?? 0);
                     $totalOutward = (int)($batch['total_outward_pieces'] ?? 0);
                     $batchVal = (float)($batch['remaining_value'] ?? 0);
+
+                    $breakdownPayload = [
+                        'variant_id'       => $primaryVariantId,
+                        'variant_code'     => $firstVariantCode ?: ('#' . $batch['qc_batch_id']),
+                        'sku'              => $firstVariantSku,
+                        'product_name'     => (string)($batch['product_name'] ?? 'Product'),
+                        'size_name'        => (string)($batch['size_name'] ?? ($batchVariants[0]['size_name'] ?? 'STD')),
+                        'color_name'       => (string)($batch['color_name'] ?? ($batchVariants[0]['color_name'] ?? '')),
+                        'tab_type'         => (string)($batch['tab_type'] ?? 'third_party'),
+                        'mrp'              => $minMrp,
+                        'selling_price'    => $minPrice,
+                        'weighted_cost'    => $firstCost,
+                        'latest_cost'      => $latestCost,
+                        'total_inward'     => $totalPassed,
+                        'remaining_pieces' => $totalInStock,
+                        'total_outward'    => $totalOutward,
+                        'remaining_value'  => $batchVal,
+                        'sources'          => $sources,
+                    ];
                 ?>
                 <tr class="batch-list-row"
-                    id="batch-row-<?= e($batch['qc_batch_id']) ?>"
+                    id="variant-row-<?= e(preg_replace('/[^a-zA-Z0-9_-]/', '_', $rowGroupKey)) ?>"
                     data-batch-id="<?= e($batch['qc_batch_id']) ?>"
                     data-variant-id="<?= $primaryVariantId ?>"
-                    data-variant-ids="<?= e($allVariantIdsStr) ?>"
+                    data-variant-ids="<?= e($allVariantIdsStr ?: $primaryVariantId) ?>"
+                    data-stock="<?= $totalInStock ?>"
                     data-category-id="<?= (int)($batch['category_id'] ?? 0) ?>"
                     data-inv-type="<?= e($batch['tab_type'] ?? 'stitching') ?>"
                     data-search-text="<?= e($batchSearchText) ?>"
@@ -572,6 +917,7 @@ $inventoryVariantCount = array_sum(array_map(
                                data-variant-id="<?= $primaryVariantId ?>" 
                                data-variant-ids="<?= e($allVariantIdsStr) ?>"
                                data-variant-code="<?= e($firstVariantCode) ?>" 
+                               data-sku="<?= e($firstVariantSku ?: $firstVariantCode) ?>"
                                data-product-name="<?= e($batch['product_name']) ?>" 
                                data-mrp="<?= $minMrp ?>" 
                                data-selling-price="<?= $minPrice ?>" 
@@ -580,59 +926,24 @@ $inventoryVariantCount = array_sum(array_map(
                                onchange="updateSelectedPriceCount()">
                     </td>
 
-                    <!-- Batch / Source Column -->
+                    <!-- Variant / Source Column -->
                     <td class="text-nowrap">
-                        <?php if (!empty($batch['is_inward']) || ($batch['tab_type'] ?? '') === 'inward'): ?>
-                            <div class="fw-semibold text-dark">
-                                <a href="<?= url('production/inwards/view/' . ($batch['production_batch_id'] ?? $batch['qc_batch_id'])) ?>" class="text-decoration-none text-dark">
-                                    <i class="bi bi-box-arrow-in-down me-1 text-info"></i><?= e($batch['batch_number'] ?? ('Batch #' . $batch['qc_batch_id'])) ?>
-                                </a>
-                            </div>
-                            <span class="badge bg-info-subtle text-info border border-info-subtle" style="font-size: 10px;">Inwarded Stock</span>
-                        <?php elseif (($batch['tab_type'] ?? '') === 'third_party'): ?>
-                            <div class="fw-semibold text-primary">
-                                <?php if (!empty($batch['supply_item_id'])): ?>
-                                    <a href="<?= url('production/inventory/supply/' . $batch['supply_item_id']) ?>" class="text-decoration-none text-primary">
-                                        <i class="bi bi-box-seam me-1"></i>Purchase #<?= e($batch['qc_batch_id']) ?>
-                                    </a>
-                                <?php else: ?>
-                                    <i class="bi bi-box-seam me-1"></i>Stock #<?= e($batch['qc_batch_id']) ?>
-                                <?php endif; ?>
-                            </div>
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 10px;">Third-Party Product</span>
-                        <?php else: ?>
-                            <div class="fw-semibold text-dark">
-                                <a href="<?= url('production/inventory/batch/' . $batch['qc_batch_id']) ?>" class="text-decoration-none text-dark">
-                                    <i class="bi bi-patch-check-fill me-1 text-success"></i>QC Batch #<?= (int)$batch['qc_batch_id'] ?>
-                                </a>
-                            </div>
-                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 10px;">Stitching QC</span>
-                        <?php endif; ?>
-                        <small class="text-muted d-block"><?= (new DateTime($batch['batch_created_at'] ?? 'now'))->format('d M Y, g:i A') ?></small>
+                        <div class="d-flex align-items-center gap-1.5 flex-wrap mb-1">
+                            <?php if (!empty($firstVariantCode)): ?>
+                                <span class="badge bg-dark text-white font-monospace"><?= e($firstVariantCode) ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <small class="text-muted d-block mt-1"><?= (new DateTime($batch['batch_created_at'] ?? 'now'))->format('d M Y, g:i A') ?></small>
                     </td>
 
                     <!-- Program / PO # -->
                     <td>
-                        <?php if (!empty($batch['is_inward'])): ?>
-                            <span class="fw-semibold text-dark">
-                                <?= e($batch['program_number'] ?: ($batch['batch_number'] ?? '')) ?>
-                            </span>
-                            <?php if (!empty($batch['origin_facility'])): ?>
-                                <small class="text-muted d-block"><i class="bi bi-geo-alt me-1"></i>From: <?= e($batch['origin_facility']) ?></small>
-                            <?php endif; ?>
-                        <?php elseif (!empty($batch['purchase_id'])): ?>
-                            <a href="<?= url('production/purchases/supply-qr/' . $batch['purchase_id']) ?>" class="text-decoration-none fw-semibold text-primary">
-                                <?= e($batch['program_number']) ?>
-                            </a>
-                        <?php elseif (!empty($batch['program_id'])): ?>
-                            <a href="<?= url('production/programs/view/' . $batch['program_id']) ?>" class="text-decoration-none fw-semibold">
-                                <?= e($batch['program_number']) ?>
-                            </a>
-                        <?php else: ?>
-                            <span class="fw-semibold text-secondary"><?= e($batch['program_number']) ?></span>
-                        <?php endif; ?>
-                        <?php if (!empty($firstVariantCode)): ?>
+                        <?php if (!empty($firstVariantSku)): ?>
+                            <small class="text-muted d-block font-monospace"><?= e($firstVariantSku) ?></small>
+                        <?php elseif (!empty($firstVariantCode)): ?>
                             <small class="text-muted d-block font-monospace"><?= e($firstVariantCode) ?></small>
+                        <?php else: ?>
+                            <span class="text-muted">—</span>
                         <?php endif; ?>
                     </td>
 
@@ -644,42 +955,35 @@ $inventoryVariantCount = array_sum(array_map(
                         <?php endif; ?>
                     </td>
 
-                    <!-- Variant (Size / Color) - Inside single profile to show size-wise breakdown -->
+                    <!-- Variant (Size / Color) -->
                     <td>
-                        <div class="d-flex flex-column gap-1 py-1">
+                        <div class="d-flex flex-column gap-2 py-1">
                             <?php foreach ($batchVariants as $bv): ?>
-                                <div class="d-inline-flex align-items-center gap-1.5 flex-wrap">
-                                    <span class="badge bg-secondary-subtle text-secondary border fw-bold px-2 py-0.5">Size: <?= e($bv['size_name'] ?: 'STD') ?></span>
+                                <div class="d-inline-flex align-items-center gap-2 flex-wrap">
+                                    <span class="badge bg-secondary-subtle text-secondary border fw-bold px-2 py-1">Size: <?= e($bv['size_name'] ?: 'STD') ?></span>
                                     <?php if (!empty($bv['color_name'])): ?>
-                                        <span class="badge bg-info-subtle text-info border px-2 py-0.5">Color: <?= e($bv['color_name']) ?></span>
+                                        <span class="badge bg-info-subtle text-info border px-2 py-1">Color: <?= e($bv['color_name']) ?></span>
                                     <?php endif; ?>
-                                    <span class="badge bg-success-subtle text-success border font-monospace fw-bold px-2 py-0.5"><?= number_format($bv['remaining_qty']) ?> pcs</span>
+                                    <span class="badge bg-success-subtle text-success border font-monospace fw-bold px-2 py-1"><?= number_format($bv['remaining_qty']) ?> pcs</span>
                                     <?php if (!empty($bv['sku'])): ?>
-                                        <small class="text-muted font-monospace d-none d-xl-inline"><?= e($bv['sku']) ?></small>
+                                        <small class="text-muted font-monospace d-none d-xl-inline ms-1"><?= e($bv['sku']) ?></small>
                                     <?php endif; ?>
                                 </div>
                             <?php endforeach; ?>
                         </div>
                     </td>
 
-                    <!-- QC / Inward Qty -->
+                    <!-- Inward / QC Qty -->
                     <td class="text-center">
                         <div class="fw-semibold text-dark"><?= number_format($totalPassed) ?> pcs</div>
-                        <?php if (count($batchVariants) > 1): ?>
-                            <small class="text-muted d-block" style="font-size: 11px;">
-                                <?= implode(' · ', array_map(fn($v) => e($v['size_name'] ?: 'STD') . ': ' . number_format($v['passed_qty']), $batchVariants)) ?>
-                            </small>
+                        <?php if ($lotCount > 1): ?>
+                            <small class="text-muted d-block" style="font-size: 11px;">Across <?= $lotCount ?> lots</small>
                         <?php endif; ?>
                     </td>
 
                     <!-- In Stock Qty -->
                     <td class="text-center">
                         <div class="fw-bold text-success row-stock-val"><?= number_format($totalInStock) ?> pcs</div>
-                        <?php if (count($batchVariants) > 1): ?>
-                            <small class="text-success d-block fw-semibold" style="font-size: 11px;">
-                                <?= implode(' · ', array_map(fn($v) => e($v['size_name'] ?: 'STD') . ': ' . number_format($v['remaining_qty']), $batchVariants)) ?>
-                            </small>
-                        <?php endif; ?>
                     </td>
 
                     <!-- Outward Qty -->
@@ -728,27 +1032,35 @@ $inventoryVariantCount = array_sum(array_map(
                         <div class="action-btns-group justify-content-end">
                             <?php if (hasPermission('inventory', 'edit') || (function_exists('isAdmin') && isAdmin())): ?>
                                 <?php
-                                    $rowSourceType = !empty($batch['is_inward']) ? 'inward' : (!empty($batch['is_supply']) ? 'supply' : 'qc');
-                                    $rowSourceId = !empty($batch['is_inward'])
-                                        ? (int)($batch['production_batch_id'] ?? $batch['qc_batch_id'])
-                                        : (!empty($batch['is_supply']) ? (int)$batch['supply_item_id'] : (int)$batch['qc_batch_id']);
+                                    $rowSourceType = $primaryVariantId > 0
+                                        ? 'variant'
+                                        : (!empty($batch['is_inward']) ? 'inward' : (!empty($batch['is_supply']) ? 'supply' : 'qc'));
+                                    $rowSourceId = $primaryVariantId > 0
+                                        ? $primaryVariantId
+                                        : (!empty($batch['is_inward'])
+                                            ? (int)($batch['production_batch_id'] ?? $batch['qc_batch_id'])
+                                            : (!empty($batch['is_supply']) ? (int)$batch['supply_item_id'] : (int)$batch['qc_batch_id']));
                                 ?>
                                 <button type="button" 
                                         class="btn btn-outline-success btn-action-icon" 
                                         title="Edit Product Name, Stock Qty (+/-) &amp; Prices"
                                         onclick='openEditPriceModal(<?= json_encode([
-                                            'variant_id'       => $allVariantIdsStr ?: $primaryVariantId,
-                                            'sku'              => $firstVariantCode,
-                                            'product_name'     => (string)$batch['product_name'] . " (Batch #" . $batch['qc_batch_id'] . ")",
-                                            'raw_product_name' => (string)$batch['product_name'],
-                                            'category_name'    => (string)($batch['category_name'] ?? 'General'),
-                                            'source_type'      => $rowSourceType,
-                                            'source_id'        => $rowSourceId,
-                                            'cost_price'       => $firstCost,
-                                            'selling_price'    => $minPrice,
-                                            'mrp'              => $minMrp,
-                                            'remaining_qty'    => $totalInStock,
-                                            'variants'         => array_values(array_map(static fn($bv) => [
+                                            'variant_id'          => $allVariantIdsStr ?: $primaryVariantId,
+                                            'sku'                 => $firstVariantSku ?: $firstVariantCode,
+                                            'variant_code'        => $firstVariantCode,
+                                            'product_name'        => (string)$batch['product_name'] . ($firstVariantCode ? " ($firstVariantCode)" : ''),
+                                            'raw_product_name'    => (string)$batch['product_name'],
+                                            'category_name'       => (string)($batch['category_name'] ?? 'General'),
+                                            'source_type'         => $rowSourceType,
+                                            'source_id'           => $rowSourceId,
+                                            'cost_price'          => $firstCost,
+                                            'weighted_cost_price' => $firstCost,
+                                            'latest_cost_price'   => $latestCost,
+                                            'lot_count'           => $lotCount,
+                                            'selling_price'       => $minPrice,
+                                            'mrp'                 => $minMrp,
+                                            'remaining_qty'       => $totalInStock,
+                                            'variants'            => array_values(array_map(static fn($bv) => [
                                                 'variant_id'    => (int)($bv['variant_id'] ?? 0),
                                                 'sku'           => (string)($bv['sku'] ?? ($bv['variant_code'] ?? '')),
                                                 'size_name'     => (string)($bv['size_name'] ?? 'STD'),
@@ -783,42 +1095,86 @@ $inventoryVariantCount = array_sum(array_map(
                                     <i class="bi bi-journal-text"></i>
                                 </button>
                             <?php endif; ?>
-                            <?php if (!empty($batch['is_inward'])): ?>
+
+                            <?php if ($lotCount > 1 || count($viewableSources) > 1): ?>
+                                <button type="button"
+                                        class="btn btn-outline-secondary btn-action-icon"
+                                        title="View All Lots Breakdown (<?= $lotCount ?> Lots)"
+                                        onclick='openVariantLotsModal(<?= json_encode($breakdownPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            <?php elseif (count($viewableSources) === 1): ?>
+                                <a href="<?= e($viewableSources[0]['view_url']) ?>"
+                                   class="btn btn-outline-secondary btn-action-icon" title="View Source Details">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            <?php elseif (!empty($batch['is_inward'])): ?>
                                 <a href="<?= url('production/inventory/batch/INW-' . ($batch['production_batch_id'] ?? $batch['qc_batch_id'])) ?>"
                                    class="btn btn-outline-secondary btn-action-icon" title="View Inwarded Batch Stock Ledger & Pieces">
                                     <i class="bi bi-eye"></i>
                                 </a>
-                            <?php elseif (!empty($batch['is_supply'])): ?>
+                            <?php elseif (!empty($batch['is_supply']) && !empty($batch['supply_item_id'])): ?>
                                 <a href="<?= url('production/inventory/supply/' . $batch['supply_item_id']) ?>"
                                    class="btn btn-outline-secondary btn-action-icon" title="View Supply Batch & Inventory">
                                     <i class="bi bi-eye"></i>
                                 </a>
-                                <?php if (hasPermission('inventory', 'delete')): ?>
-                                    <form method="POST" action="<?= url('allmodules/inventory/supply/delete') ?>" class="d-inline">
-                                        <?= CSRF::field() ?>
-                                        <input type="hidden" name="supply_item_id" value="<?= (int)$batch['supply_item_id'] ?>">
-                                        <button type="button" class="btn btn-outline-danger btn-action-icon" title="Delete Inventory Stock" onclick="confirmDeleteInventoryRow(this, '<?= e(addslashes($batch['product_name'] ?? 'this item')) ?>')">
-                                            <i class="bi bi-trash"></i>
-                                        </button>
-                                    </form>
-                                <?php endif; ?>
-                            <?php else: ?>
+                            <?php elseif (!empty($batch['is_qc']) && !empty($batch['qc_batch_id'])): ?>
                                 <a href="<?= url('production/inventory/batch/' . $batch['qc_batch_id']) ?>"
                                    class="btn btn-outline-secondary btn-action-icon" title="View Batch Items (Size-wise & Piece-wise)">
                                     <i class="bi bi-eye"></i>
                                 </a>
-                                <?php if (hasPermission('batches', 'create') && $totalInStock > 0): ?>
-                                    <a href="<?= url('production/batches/create?qc_batch_id=' . $batch['qc_batch_id']) ?>"
+                            <?php endif; ?>
+
+                            <?php if (hasPermission('batches', 'create') && $totalInStock > 0 && count($packableQcSources) > 0): ?>
+                                <?php if (count($packableQcSources) === 1): ?>
+                                    <a href="<?= e($packableQcSources[0]['pack_url']) ?>"
                                        class="btn btn-outline-success btn-action-icon" title="Pack into Boxes for Central Warehouse">
-                                       <i class="bi bi-box-seam"></i>
+                                        <i class="bi bi-box-seam"></i>
                                     </a>
+                                <?php else: ?>
+                                    <button type="button"
+                                            class="btn btn-outline-success btn-action-icon"
+                                            title="Select QC Batch to Pack into Boxes"
+                                            onclick='openVariantLotsModal(<?= json_encode($breakdownPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                        <i class="bi bi-box-seam"></i>
+                                    </button>
                                 <?php endif; ?>
-                                <?php if (hasPermission('inventory', 'delete') && !empty($batch['qc_batch_id'])): ?>
+                            <?php endif; ?>
+
+                            <?php if (hasPermission('inventory', 'delete')): ?>
+                                <?php
+                                    $deleteLotsSummary = array_values(array_map(static function ($s) {
+                                        $lbl = (string)($s['source_label'] ?? '');
+                                        $po = (string)($s['program_number'] ?? '');
+                                        return $po !== '' ? ($lbl . ' (' . $po . ' — ' . (int)($s['inwarded_qty'] ?? 0) . ' pcs)') : $lbl;
+                                    }, $sources));
+                                ?>
+                                <?php if ($primaryVariantId > 0): ?>
+                                    <form method="POST" action="<?= url('allmodules/inventory/variant/delete') ?>" class="d-inline">
+                                        <?= CSRF::field() ?>
+                                        <input type="hidden" name="variant_id" value="<?= (int)$primaryVariantId ?>">
+                                        <button type="button" class="btn btn-outline-danger btn-action-icon"
+                                                title="Clear Variant Available Stock (Preserves History)"
+                                                onclick='confirmDeleteInventoryRow(this, <?= json_encode(($firstVariantCode ? $firstVariantCode . " - " : "") . ($batch["product_name"] ?? "this variant"), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>, <?= json_encode($deleteLotsSummary, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                <?php elseif (!empty($batch['is_supply']) && !empty($batch['supply_item_id'])): ?>
+                                    <form method="POST" action="<?= url('allmodules/inventory/supply/delete') ?>" class="d-inline">
+                                        <?= CSRF::field() ?>
+                                        <input type="hidden" name="supply_item_id" value="<?= (int)$batch['supply_item_id'] ?>">
+                                        <button type="button" class="btn btn-outline-danger btn-action-icon" title="Delete Inventory Stock"
+                                                onclick='confirmDeleteInventoryRow(this, <?= json_encode($batch["product_name"] ?? "this item", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>, <?= json_encode($deleteLotsSummary, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                <?php elseif (!empty($batch['qc_batch_id'])): ?>
                                     <form method="POST" action="<?= url('allmodules/inventory/qc/delete') ?>" class="d-inline">
                                         <?= CSRF::field() ?>
                                         <input type="hidden" name="qc_batch_id" value="<?= (int)$batch['qc_batch_id'] ?>">
                                         <input type="hidden" name="variant_id" value="<?= (int)($batch['variant_id'] ?? 0) ?>">
-                                        <button type="button" class="btn btn-outline-danger btn-action-icon" title="Delete Inventory Stock" onclick="confirmDeleteInventoryRow(this, '<?= e(addslashes($batch['product_name'] ?? 'this batch')) ?>')">
+                                        <button type="button" class="btn btn-outline-danger btn-action-icon" title="Delete Inventory Stock"
+                                                onclick='confirmDeleteInventoryRow(this, <?= json_encode($batch["product_name"] ?? "this batch", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>, <?= json_encode($deleteLotsSummary, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
@@ -854,38 +1210,62 @@ $inventoryVariantCount = array_sum(array_map(
     <?php
         $batchDate = new DateTime($batch['batch_created_at'] ?? 'now');
         $variantKeywords = implode(' ', array_map(function($v) {
-            return ($v['size_name'] ?? '') . ' ' . ($v['color_name'] ?? '');
+            return ($v['variant_code'] ?? '') . ' ' . ($v['sku'] ?? '') . ' ' . ($v['size_name'] ?? '') . ' ' . ($v['color_name'] ?? '');
         }, $batch['variants'] ?? []));
+        $cardSources = is_array($batch['sources'] ?? null) ? $batch['sources'] : [];
+        $cardLotCount = (int)($batch['lot_count'] ?? max(1, count($cardSources)));
+        $cardSourceKeywords = implode(' ', array_map(fn($s) => ($s['source_label'] ?? '') . ' ' . ($s['purchase_number'] ?? '') . ' ' . ($s['program_number'] ?? ''), $cardSources));
+        $cardPackableQc = array_values(array_filter($cardSources, static fn($s) => !empty($s['pack_url'])));
+        $cardViewable = array_values(array_filter($cardSources, static fn($s) => !empty($s['view_url'])));
+        $cardBreakdown = [
+            'variant_id'       => (int)($batch['variant_id'] ?? 0),
+            'variant_code'     => (string)($batch['variant_code'] ?? ('#' . $batch['qc_batch_id'])),
+            'sku'              => (string)($batch['variant_sku'] ?? ''),
+            'product_name'     => (string)($batch['product_name'] ?? 'Product'),
+            'size_name'        => (string)($batch['size_name'] ?? 'STD'),
+            'color_name'       => (string)($batch['color_name'] ?? ''),
+            'tab_type'         => (string)($batch['tab_type'] ?? 'third_party'),
+            'mrp'              => (float)($batch['mrp'] ?? 0),
+            'selling_price'    => (float)($batch['selling_price'] ?? 0),
+            'weighted_cost'    => (float)($batch['weighted_cost_price'] ?? ($batch['cost_price'] ?? 0)),
+            'latest_cost'      => (float)($batch['latest_cost_price'] ?? ($batch['cost_price'] ?? 0)),
+            'total_inward'     => (int)($batch['total_pieces'] ?? 0),
+            'remaining_pieces' => (int)($batch['remaining_pieces'] ?? 0),
+            'total_outward'    => (int)($batch['total_outward_pieces'] ?? 0),
+            'remaining_value'  => (float)($batch['remaining_value'] ?? 0),
+            'sources'          => $cardSources,
+        ];
 
         $searchDataText = strtolower(
             ($batch['product_name'] ?? '') . ' ' . 
             ($batch['category_name'] ?? '') . ' ' . 
             ($batch['program_number'] ?? '') . ' ' . 
             ($batch['inspector_name'] ?? '') . ' ' . 
+            ($batch['variant_code'] ?? '') . ' ' .
+            ($batch['variant_sku'] ?? '') . ' ' .
             $batch['qc_batch_id'] . ' ' . 
+            $cardSourceKeywords . ' ' .
             $variantKeywords
         );
         $stockStatus = $batch['stock_status'] ?? 'IN_STOCK';
     ?>
     <div class="col-xl-4 col-md-6 batch-card-col" 
-         data-batch-id="<?= $batch['qc_batch_id'] ?>"
-         data-category-id="<?= $batch['category_id'] ?? '' ?>"
+         data-batch-id="<?= e($batch['qc_batch_id']) ?>"
+         data-variant-id="<?= (int)($batch['variant_id'] ?? 0) ?>"
+         data-category-id="<?= e($batch['category_id'] ?? '') ?>"
          data-search-text="<?= e($searchDataText) ?>">
         <?php $statusColor = in_array($stockStatus, ['FULLY_OUTWARDED', 'NO_PASSED_STOCK'], true) ? 'secondary' : ($stockStatus === 'PARTIALLY_OUTWARDED' ? 'warning' : 'success'); ?>
         <div class="card border-0 shadow-sm h-100 inventory-batch-card" style="border-left: 4px solid var(--bs-<?= $statusColor ?>) !important; transition: transform 0.18s, box-shadow 0.18s;">
             <div class="card-body p-4">
                 <div class="d-flex align-items-start justify-content-between mb-3 batch-list-header">
                     <div>
-                        <div class="d-flex align-items-center gap-2 mb-1">
-                            <?php if (($batch['tab_type'] ?? '') === 'third_party'): ?>
-                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fs-6 fw-bold text-nowrap">
-                                    <i class="bi bi-box-seam me-1"></i>Third-Party #<?= e($batch['qc_batch_id']) ?>
-                                </span>
-                            <?php else: ?>
-                                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fs-6 fw-bold text-nowrap">
-                                    <i class="bi bi-patch-check-fill me-1"></i>QC Batch #<?= $batch['qc_batch_id'] ?>
-                                </span>
-                            <?php endif; ?>
+                        <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                            <span class="badge bg-dark text-white font-monospace px-3 py-2 fs-6 fw-bold text-nowrap">
+                                <?= e(($batch['variant_code'] ?? '') ?: ('#' . $batch['qc_batch_id'])) ?>
+                            </span>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle small">
+                                <?= $cardLotCount ?> <?= $cardLotCount === 1 ? 'Lot' : 'Lots' ?>
+                            </span>
                             <span class="badge bg-<?= $statusColor ?>-subtle text-<?= $statusColor ?> border small"><?= e(str_replace('_', ' ', $stockStatus)) ?></span>
                         </div>
                         <small class="text-muted"><?= $batchDate->format('d M Y, g:i A') ?></small>
@@ -895,13 +1275,24 @@ $inventoryVariantCount = array_sum(array_map(
                 <div class="mb-3 batch-list-product">
                     <h6 class="fw-bold text-dark mb-1"><?= e($batch['product_name']) ?></h6>
                     <div class="small text-muted"><?= e($batch['program_number']) ?> · <?= e($batch['category_name']) ?></div>
+                    <?php if (!empty($cardSources)): ?>
+                        <div class="d-flex flex-wrap gap-1 mt-1">
+                            <?php foreach (array_slice($cardSources, 0, 4) as $cs): ?>
+                                <?php if (!empty($cs['view_url'])): ?>
+                                    <a href="<?= e($cs['view_url']) ?>" class="badge bg-light text-primary border text-decoration-none"><?= e($cs['source_label']) ?></a>
+                                <?php else: ?>
+                                    <span class="badge bg-light text-secondary border"><?= e($cs['source_label']) ?></span>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
                     <div class="mt-1"><?= renderConcernBadge($batch) ?></div>
                 </div>
 
                 <div class="row g-2 mb-3 text-center batch-list-stats">
                     <div class="col-4">
                         <div class="p-2 bg-light rounded border">
-                            <span class="small text-muted d-block">QC Inward</span>
+                            <span class="small text-muted d-block">Inward / QC</span>
                             <span class="fw-bold text-dark"><?= number_format($batch['total_pieces']) ?></span>
                         </div>
                     </div>
@@ -925,22 +1316,26 @@ $inventoryVariantCount = array_sum(array_map(
                 </div>
 
                 <div class="d-flex gap-1.5 batch-list-actions flex-wrap">
-                    <?php if (!empty($batch['is_inward'])): ?>
-                        <a href="<?= url('production/inventory/batch/INW-' . ($batch['production_batch_id'] ?? $batch['qc_batch_id'])) ?>" class="btn btn-outline-secondary btn-sm fw-semibold">
+                    <?php if ($cardLotCount > 1 || count($cardViewable) > 1): ?>
+                        <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold"
+                                onclick='openVariantLotsModal(<?= json_encode($cardBreakdown, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                            <i class="bi bi-layers me-1"></i> Breakdown (<?= $cardLotCount ?>)
+                        </button>
+                    <?php elseif (count($cardViewable) === 1): ?>
+                        <a href="<?= e($cardViewable[0]['view_url']) ?>" class="btn btn-outline-secondary btn-sm fw-semibold">
                             <i class="bi bi-eye me-1"></i> View
                         </a>
-                    <?php elseif (!empty($batch['is_supply'])): ?>
-                        <a href="<?= url('production/inventory/supply/' . $batch['supply_item_id']) ?>" class="btn btn-outline-secondary btn-sm fw-semibold">
-                            <i class="bi bi-eye me-1"></i> View
-                        </a>
-                    <?php else: ?>
-                        <a href="<?= url('production/inventory/batch/' . $batch['qc_batch_id']) ?>" class="btn btn-outline-secondary btn-sm fw-semibold">
-                            <i class="bi bi-eye me-1"></i> View
-                        </a>
-                        <?php if (hasPermission('batches', 'create') && $batch['remaining_pieces'] > 0): ?>
-                        <a href="<?= url('production/batches/create?qc_batch_id=' . $batch['qc_batch_id']) ?>" class="btn btn-outline-success btn-sm fw-semibold">
-                            <i class="bi bi-box-seam me-1"></i> Pack
-                        </a>
+                    <?php endif; ?>
+                    <?php if (hasPermission('batches', 'create') && $batch['remaining_pieces'] > 0 && count($cardPackableQc) > 0): ?>
+                        <?php if (count($cardPackableQc) === 1): ?>
+                            <a href="<?= e($cardPackableQc[0]['pack_url']) ?>" class="btn btn-outline-success btn-sm fw-semibold">
+                                <i class="bi bi-box-seam me-1"></i> Pack
+                            </a>
+                        <?php else: ?>
+                            <button type="button" class="btn btn-outline-success btn-sm fw-semibold"
+                                    onclick='openVariantLotsModal(<?= json_encode($cardBreakdown, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                <i class="bi bi-box-seam me-1"></i> Pack (Choose QC)
+                            </button>
                         <?php endif; ?>
                     <?php endif; ?>
                 </div>
@@ -955,7 +1350,7 @@ $inventoryVariantCount = array_sum(array_map(
     <div class="card-body py-3 d-flex align-items-center justify-content-between flex-wrap gap-3">
         <div class="d-flex align-items-center gap-3 flex-wrap">
             <span class="small text-muted fw-medium" id="batchPageInfo">
-                Showing 1 to <?= min(25, count($batches)) ?> of <?= count($batches) ?> batches
+                Showing 1 to <?= min(25, count($batches)) ?> of <?= count($batches) ?> variants
             </span>
             <div class="d-flex align-items-center gap-2">
                 <label for="batchPageSizeSelect" class="small text-muted mb-0 fw-medium">Show:</label>
@@ -972,6 +1367,7 @@ $inventoryVariantCount = array_sum(array_map(
         </nav>
     </div>
 </div>
+<?php endif; ?>
 <?php endif; ?>
 <?php endif; ?>
 
@@ -996,7 +1392,8 @@ $inventoryVariantCount = array_sum(array_map(
                     <h6 class="fw-bold text-dark mb-1" id="modalPriceProductName">—</h6>
                     <div class="d-flex align-items-center gap-2 flex-wrap mt-2">
                         <span class="badge bg-dark font-monospace" id="modalPriceBadgeSku">—</span>
-                        <span class="badge bg-light text-dark border font-monospace" id="modalPriceBadgeCost">Cost: ₹0.00</span>
+                        <span class="badge bg-light text-dark border font-monospace" id="modalPriceBadgeCost">Weighted Cost: ₹0.00</span>
+                        <span class="badge bg-light text-primary border font-monospace d-none" id="modalPriceBadgeLatestCost">Latest Purchase: ₹0.00</span>
                         <span class="badge bg-secondary-subtle text-secondary border" id="modalCategoryReadOnlyBadge"><i class="bi bi-lock-fill me-1"></i>Category: —</span>
                     </div>
                 </div>
@@ -1034,7 +1431,7 @@ $inventoryVariantCount = array_sum(array_map(
                             </label>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text bg-white fw-bold">₹</span>
-                                <input type="number" step="0.01" min="0" class="form-control fw-bold" id="modalCostPriceInput" name="cost_price" oninput="calculatePriceMargins()">
+                                <input type="text" inputmode="decimal" pattern="^\d+(\.\d{1,2})?$" class="form-control fw-bold" id="modalCostPriceInput" name="cost_price" oninput="sanitizeDecimalPriceInput(this); calculatePriceMargins()">
                             </div>
                             <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">Cost per pc</small>
                         </div>
@@ -1044,7 +1441,7 @@ $inventoryVariantCount = array_sum(array_map(
                             </label>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text bg-white fw-bold">₹</span>
-                                <input type="number" step="0.01" min="0.01" class="form-control fw-bold" id="modalMrpInput" name="mrp" required oninput="calculatePriceMargins()">
+                                <input type="text" inputmode="decimal" pattern="^\d+(\.\d{1,2})?$" class="form-control fw-bold" id="modalMrpInput" name="mrp" required oninput="sanitizeDecimalPriceInput(this); calculatePriceMargins()">
                             </div>
                             <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">Catalog MRP</small>
                         </div>
@@ -1054,7 +1451,7 @@ $inventoryVariantCount = array_sum(array_map(
                             </label>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text bg-white fw-bold text-success">₹</span>
-                                <input type="number" step="0.01" min="0.01" class="form-control fw-bold text-success" id="modalSellingPriceInput" name="selling_price" required oninput="calculatePriceMargins()">
+                                <input type="text" inputmode="decimal" pattern="^\d+(\.\d{1,2})?$" class="form-control fw-bold text-success" id="modalSellingPriceInput" name="selling_price" required oninput="sanitizeDecimalPriceInput(this); calculatePriceMargins()">
                             </div>
                             <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">POS selling rate</small>
                         </div>
@@ -1147,6 +1544,88 @@ $inventoryVariantCount = array_sum(array_map(
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================== -->
+<!-- MODAL: Variant Lots Breakdown              -->
+<!-- ========================================== -->
+<div class="modal fade" id="variantLotsBreakdownModal" tabindex="-1" aria-labelledby="variantLotsBreakdownModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white py-3 px-4 border-0">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="variantLotsBreakdownModalLabel">
+                        <i class="bi bi-layers-fill me-2 text-primary"></i>Variant Lots Breakdown
+                    </h5>
+                    <small class="text-white-50 font-monospace" id="breakdownHeaderMeta">—</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4 bg-light">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-2 col-6">
+                        <div class="card border-0 border-start border-dark border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Total Inward</div>
+                            <div class="fs-5 fw-bold text-dark font-monospace" id="bkTotalInward">0 pcs</div>
+                        </div>
+                    </div>
+                    <div class="col-md-2 col-6">
+                        <div class="card border-0 border-start border-success border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Available Stock</div>
+                            <div class="fs-5 fw-bold text-success font-monospace" id="bkAvailableStock">0 pcs</div>
+                        </div>
+                    </div>
+                    <div class="col-md-2 col-6">
+                        <div class="card border-0 border-start border-danger border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Total Outward</div>
+                            <div class="fs-5 fw-bold text-danger font-monospace" id="bkTotalOutward">0 pcs</div>
+                        </div>
+                    </div>
+                    <div class="col-md-2 col-6">
+                        <div class="card border-0 border-start border-primary border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Est. Valuation</div>
+                            <div class="fs-5 fw-bold text-primary font-monospace" id="bkRemainingVal">₹0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-2 col-6">
+                        <div class="card border-0 border-start border-info border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Weighted Avg Cost</div>
+                            <div class="fs-5 fw-bold text-dark font-monospace" id="bkWeightedCost">₹0</div>
+                        </div>
+                    </div>
+                    <div class="col-md-2 col-6">
+                        <div class="card border-0 border-start border-warning border-4 shadow-xs p-2 px-3 h-100">
+                            <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Latest Cost</div>
+                            <div class="fs-5 fw-bold text-dark font-monospace" id="bkLatestCost">₹0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card border-0 shadow-sm">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Source #</th>
+                                    <th>Source Type</th>
+                                    <th>Program / PO #</th>
+                                    <th>Date</th>
+                                    <th class="text-center">Inward Qty</th>
+                                    <th class="text-center">Available Qty</th>
+                                    <th class="text-end">Unit Cost</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="breakdownSourcesTbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white border-top">
+                <button type="button" class="btn btn-light border px-4" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -1399,8 +1878,19 @@ function openEditPriceModal(data) {
     document.getElementById('modalPriceProductName').textContent = data.product_name || 'Product';
     document.getElementById('modalPriceBadgeSku').textContent = data.sku || 'SKU';
     
-    currentModalCostPrice = parseFloat(data.cost_price || 0);
-    document.getElementById('modalPriceBadgeCost').textContent = 'Cost: ₹' + currentModalCostPrice.toFixed(2);
+    currentModalCostPrice = parseFloat(data.weighted_cost_price || data.cost_price || 0);
+    const latestCostVal = parseFloat(data.latest_cost_price || currentModalCostPrice || 0);
+    const lotCountVal = parseInt(data.lot_count || 1, 10);
+    document.getElementById('modalPriceBadgeCost').textContent = (lotCountVal > 1 ? 'Weighted Cost: ₹' : 'Cost: ₹') + currentModalCostPrice.toFixed(2);
+    const latestCostBadge = document.getElementById('modalPriceBadgeLatestCost');
+    if (latestCostBadge) {
+        if (lotCountVal > 1 && latestCostVal > 0) {
+            latestCostBadge.textContent = 'Latest Purchase: ₹' + latestCostVal.toFixed(2);
+            latestCostBadge.classList.remove('d-none');
+        } else {
+            latestCostBadge.classList.add('d-none');
+        }
+    }
     const costInput = document.getElementById('modalCostPriceInput');
     if (costInput) costInput.value = currentModalCostPrice > 0 ? currentModalCostPrice.toFixed(2) : '0.00';
 
@@ -1522,6 +2012,19 @@ function toggleStockReductionFields(checked) {
     }
 }
 
+// Allow numbers and at most one decimal point (up to 2 decimal places)
+function sanitizeDecimalPriceInput(el) {
+    if (!el) return;
+    let val = String(el.value || '').replace(/[^0-9.]/g, '');
+    const dotIdx = val.indexOf('.');
+    if (dotIdx !== -1) {
+        val = val.slice(0, dotIdx + 1) + val.slice(dotIdx + 1).replace(/\./g, '').slice(0, 2);
+    }
+    if (el.value !== val) {
+        el.value = val;
+    }
+}
+
 // Live calculation of markup and discount percentage
 function calculatePriceMargins() {
     const costInput = document.getElementById('modalCostPriceInput');
@@ -1602,8 +2105,11 @@ function submitProductPriceEdit(e) {
             // Update table rows in place
             if (data.updated_variants && Array.isArray(data.updated_variants)) {
                 data.updated_variants.forEach(uv => {
-                    const row = document.getElementById('stock-row-' + uv.variant_id);
-                    if (row) {
+                    const matchedRows = Array.from(document.querySelectorAll('.batch-list-row[data-variant-id="' + uv.variant_id + '"]'));
+                    const legacyRow = document.getElementById('stock-row-' + uv.variant_id);
+                    if (legacyRow && !matchedRows.includes(legacyRow)) matchedRows.push(legacyRow);
+
+                    matchedRows.forEach(row => {
                         const mrpEl = row.querySelector('.row-mrp-val');
                         if (mrpEl) mrpEl.textContent = uv.formatted_mrp || ('₹' + parseFloat(uv.new_mrp).toFixed(2));
 
@@ -1614,6 +2120,10 @@ function submitProductPriceEdit(e) {
                         let remQty = parseInt(row.getAttribute('data-stock') || 0, 10);
                         if (uv.stock_reduced > 0) {
                             remQty = Math.max(0, remQty - parseInt(uv.stock_reduced, 10));
+                            if (stockEl) stockEl.textContent = remQty + ' pcs';
+                            row.setAttribute('data-stock', remQty);
+                        } else if (uv.stock_added > 0) {
+                            remQty = remQty + parseInt(uv.stock_added, 10);
                             if (stockEl) stockEl.textContent = remQty + ' pcs';
                             row.setAttribute('data-stock', remQty);
                         }
@@ -1631,7 +2141,7 @@ function submitProductPriceEdit(e) {
                             chk.setAttribute('data-selling-price', uv.new_selling_price);
                             chk.setAttribute('data-stock', remQty);
                         }
-                    }
+                    });
                 });
             }
 
@@ -1675,7 +2185,7 @@ function submitProductPriceEdit(e) {
 // Row click to toggle checkbox in Price Edit mode
 document.addEventListener('click', function(e) {
     if (!isPriceEditMode) return;
-    const tr = e.target.closest('tr[id^="stock-row-"]');
+    const tr = e.target.closest('tr.batch-list-row');
     if (!tr) return;
     if (e.target.closest('a, button, input[type="checkbox"], label')) return;
     const chk = tr.querySelector('.price-item-checkbox');
@@ -1747,8 +2257,8 @@ function filterBatchesLive(query) {
     });
 
     if (badgeEl) {
-        const matchingProducts = batchRows.filter(row => row.dataset.filterMatch === 'true').length;
-        badgeEl.textContent = `${matchingProducts} Products`;
+        const matchingVariants = batchRows.filter(row => row.dataset.filterMatch === 'true').length;
+        badgeEl.textContent = `${matchingVariants} Variants`;
     }
 
     if (visibleBatchCards.length === 0 && allCards.length > 0) {
@@ -1787,6 +2297,7 @@ function renderBatchPagination() {
     if (allCards.length === 0 && batchRows.length === 0) return;
 
     const productsToPaginate = batchRows.filter(row => row.dataset.filterMatch !== 'false');
+    const cardsToPaginate = (visibleBatchCards && visibleBatchCards.length > 0) ? visibleBatchCards : allCards;
     const totalEntries = productsToPaginate.length;
     const isAll = (batchPageSize === 'all');
     const effectiveSize = isAll ? totalEntries : parseInt(batchPageSize, 10);
@@ -1805,13 +2316,17 @@ function renderBatchPagination() {
         const isOnPage = idx >= startIdx && idx < endIdx;
         entry.style.display = isOnPage ? '' : 'none';
     });
+    cardsToPaginate.forEach((card, idx) => {
+        const isOnPage = idx >= startIdx && idx < endIdx;
+        card.style.display = isOnPage ? '' : 'none';
+    });
 
     const infoEl = document.getElementById('batchPageInfo');
     if (infoEl) {
         if (totalEntries === 0) {
-            infoEl.innerHTML = `Showing <strong>0</strong> products`;
+            infoEl.innerHTML = `Showing <strong>0</strong> variants`;
         } else {
-            infoEl.innerHTML = `Showing <strong>${startIdx + 1}</strong> to <strong>${endIdx}</strong> of <strong>${totalEntries}</strong> products`;
+            infoEl.innerHTML = `Showing <strong>${startIdx + 1}</strong> to <strong>${endIdx}</strong> of <strong>${totalEntries}</strong> variants`;
         }
     }
 
@@ -1868,15 +2383,97 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
-function confirmDeleteInventoryRow(btn, label) {
+function escHtmlInv(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+let currentVariantLotsModalInstance = null;
+function openVariantLotsModal(payload) {
+    if (!payload) return;
+    const modalEl = document.getElementById('variantLotsBreakdownModal');
+    if (!modalEl) return;
+
+    const headerTitle = document.getElementById('variantLotsBreakdownModalLabel');
+    if (headerTitle) {
+        headerTitle.innerHTML = `<i class="bi bi-layers-fill me-2 text-primary"></i>${escHtmlInv(payload.variant_code || '')} — ${escHtmlInv(payload.product_name || 'Variant Lots')}`;
+    }
+    const headerMeta = document.getElementById('breakdownHeaderMeta');
+    if (headerMeta) {
+        const parts = [
+            payload.size_name ? ('Size: ' + payload.size_name) : '',
+            payload.color_name ? ('Color: ' + payload.color_name) : '',
+            payload.sku ? ('SKU: ' + payload.sku) : ''
+        ].filter(Boolean);
+        headerMeta.textContent = parts.join(' | ') || 'Source Lots & Batches';
+    }
+
+    document.getElementById('bkTotalInward').textContent = Number(payload.total_inward || 0).toLocaleString() + ' pcs';
+    document.getElementById('bkAvailableStock').textContent = Number(payload.remaining_pieces || 0).toLocaleString() + ' pcs';
+    document.getElementById('bkTotalOutward').textContent = Number(payload.total_outward || 0).toLocaleString() + ' pcs';
+    document.getElementById('bkRemainingVal').textContent = '₹' + Number(payload.remaining_value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('bkWeightedCost').textContent = '₹' + Number(payload.weighted_cost || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('bkLatestCost').textContent = '₹' + Number(payload.latest_cost || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const tbody = document.getElementById('breakdownSourcesTbody');
+    const sources = Array.isArray(payload.sources) ? payload.sources : [];
+    const typeLabels = {
+        supply: '<span class="badge bg-primary-subtle text-primary border">Third-Party Purchase</span>',
+        qc: '<span class="badge bg-success-subtle text-success border">Stitching QC</span>',
+        inward: '<span class="badge bg-info-subtle text-info border">Inward Transfer</span>',
+        catalog: '<span class="badge bg-secondary-subtle text-secondary border">Catalog Stock</span>'
+    };
+
+    if (!sources.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">No source lots found.</td></tr>';
+    } else {
+        tbody.innerHTML = sources.map(src => {
+            const typeBadge = typeLabels[src.source_type] || `<span class="badge bg-light text-dark border">${escHtmlInv(src.source_type || 'Lot')}</span>`;
+            const poText = escHtmlInv(src.purchase_number || src.program_number || '—');
+            const dtText = escHtmlInv(src.date || '—');
+            const viewBtn = src.view_url
+                ? `<a href="${escHtmlInv(src.view_url)}" class="btn btn-sm btn-outline-secondary me-1" title="View Source"><i class="bi bi-eye me-1"></i>View</a>`
+                : '';
+            const packBtn = src.pack_url
+                ? `<a href="${escHtmlInv(src.pack_url)}" class="btn btn-sm btn-outline-success" title="Pack into Boxes"><i class="bi bi-box-seam me-1"></i>Pack</a>`
+                : '';
+            return `<tr>
+                <td class="fw-semibold font-monospace text-dark">${escHtmlInv(src.source_label || '—')}</td>
+                <td>${typeBadge}</td>
+                <td class="fw-medium">${poText}</td>
+                <td class="small text-muted">${dtText}</td>
+                <td class="text-center fw-semibold">${Number(src.inwarded_qty || 0).toLocaleString()} pcs</td>
+                <td class="text-center fw-bold text-success">${Number(src.available_qty || 0).toLocaleString()} pcs</td>
+                <td class="text-end font-monospace">₹${Number(src.unit_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td class="text-end text-nowrap">${viewBtn}${packBtn}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    if (!currentVariantLotsModalInstance) {
+        currentVariantLotsModalInstance = new bootstrap.Modal(modalEl);
+    }
+    currentVariantLotsModalInstance.show();
+}
+
+function confirmDeleteInventoryRow(btn, label, lotsList) {
     const form = btn?.closest('form');
     if (!form) return;
-    const msg = 'Delete "' + label + '" from Inventory? This will remove its stock balance from the database.';
+    const lotsArray = Array.isArray(lotsList) ? lotsList.filter(Boolean) : [];
+    const lotsText = lotsArray.length > 0 ? ('\n\nLinked source lots (preserved in history):\n• ' + lotsArray.join('\n• ')) : '';
+    const msg = 'Clear all available stock balances for "' + label + '" in this concern? Purchase bills, QR stickers, and QC history will be preserved.' + lotsText;
     if (typeof window.showModernConfirm === 'function') {
+        const lotsHtml = lotsArray.length > 0
+            ? '<div class="mt-2 p-2 bg-light rounded border small text-start"><strong>Linked Source Lots (Preserved):</strong><ul class="mb-0 ps-3 mt-1">' + lotsArray.map(l => '<li>' + escHtmlInv(l) + '</li>').join('') + '</ul></div>'
+            : '';
         window.showModernConfirm({
-            title: 'Delete Inventory Stock',
-            message: msg,
-            confirmText: 'Delete',
+            title: 'Clear Variant Available Stock',
+            message: 'Clear all available stock balances for <strong>' + escHtmlInv(label) + '</strong> in the active concern? Purchase invoices, QR tags, and QC records will not be deleted.' + lotsHtml,
+            confirmText: 'Clear Stock',
             btnClass: 'btn-danger',
             iconClass: 'bi bi-trash3-fill text-danger',
             onConfirm: function() { form.submit(); }
