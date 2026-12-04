@@ -116,13 +116,15 @@ class AllmodulesBillingController
             $whereConditions[] = ($cid === 1) ? "(pb.concern_id = 1 OR pb.concern_id IS NULL)" : "pb.concern_id = " . (int)$cid;
         }
 
-        $activeTab = trim((string)($_GET['tab'] ?? 'normal')); // 'normal', 'customer', 'company', 'direct', or 'all'
+        $activeTab = trim((string)($_GET['tab'] ?? 'normal')); // 'normal', 'customer', 'company', 'exchange', 'direct', or 'all'
         if ($activeTab === 'normal') {
-            $whereConditions[] = "COALESCE(pb.is_direct_bill, 0) = 0";
+            $whereConditions[] = "COALESCE(pb.is_direct_bill, 0) = 0 AND COALESCE(pb.is_exchange_bill, 0) = 0";
         } elseif ($activeTab === 'customer') {
             $whereConditions[] = "COALESCE(pb.is_direct_bill, 0) = 0 AND pb.buyer_type = 'CUSTOMER'";
         } elseif ($activeTab === 'company') {
             $whereConditions[] = "COALESCE(pb.is_direct_bill, 0) = 0 AND pb.buyer_type = 'COMPANY'";
+        } elseif ($activeTab === 'exchange') {
+            $whereConditions[] = "COALESCE(pb.is_exchange_bill, 0) = 1";
         } elseif ($activeTab === 'direct') {
             $whereConditions[] = "COALESCE(pb.is_direct_bill, 0) = 1";
         }
@@ -151,11 +153,13 @@ class AllmodulesBillingController
         $tabCounts = Database::fetchOne("
             SELECT 
                 COUNT(*) AS total_count,
-                SUM(CASE WHEN COALESCE(is_direct_bill, 0) = 0 THEN 1 ELSE 0 END) AS normal_count,
+                SUM(CASE WHEN COALESCE(is_direct_bill, 0) = 0 AND COALESCE(is_exchange_bill, 0) = 0 THEN 1 ELSE 0 END) AS normal_count,
                 SUM(CASE WHEN COALESCE(is_direct_bill, 0) = 0 AND buyer_type = 'CUSTOMER' THEN 1 ELSE 0 END) AS customer_count,
                 SUM(CASE WHEN COALESCE(is_direct_bill, 0) = 0 AND buyer_type = 'COMPANY' THEN 1 ELSE 0 END) AS company_count,
+                SUM(CASE WHEN COALESCE(is_exchange_bill, 0) = 1 THEN 1 ELSE 0 END) AS exchange_count,
                 SUM(CASE WHEN COALESCE(is_direct_bill, 0) = 1 THEN 1 ELSE 0 END) AS direct_count,
-                COALESCE(SUM(CASE WHEN COALESCE(is_direct_bill, 0) = 0 THEN total_amount ELSE 0 END), 0) AS normal_revenue,
+                COALESCE(SUM(CASE WHEN COALESCE(is_direct_bill, 0) = 0 AND COALESCE(is_exchange_bill, 0) = 0 THEN total_amount ELSE 0 END), 0) AS normal_revenue,
+                COALESCE(SUM(CASE WHEN COALESCE(is_exchange_bill, 0) = 1 THEN total_amount ELSE 0 END), 0) AS exchange_revenue,
                 COALESCE(SUM(CASE WHEN COALESCE(is_direct_bill, 0) = 1 THEN total_amount ELSE 0 END), 0) AS direct_revenue
             FROM production_bills
             {$baseWhere}

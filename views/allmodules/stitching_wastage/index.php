@@ -939,43 +939,72 @@
 <!-- 4. PRINTABLE STITCHING RECEIPT VOUCHER MODAL                              -->
 <!-- ========================================================================= -->
 <div class="modal fade" id="stitchingWastageReceiptModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <?php
+        $_vStwBrand = function_exists('getConcernBranding') ? getConcernBranding() : [];
+        $_vStwName = !empty($_vStwBrand['name']) ? $_vStwBrand['name'] : 'GRM APPARELS';
+        $_vStwLogo = $_vStwBrand['logo_url'] ?? '';
+        $_vStwAddr = $_vStwBrand['address'] ?? '';
+        $_vStwPhone = $_vStwBrand['phone'] ?? '';
+        $_vStwGst = $_vStwBrand['gst_number'] ?? '';
+    ?>
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content shadow-lg">
-            <div class="modal-header bg-dark text-white py-2">
+            <div class="modal-header text-white py-2" style="background: var(--primary, #0f172a);">
                 <h6 class="modal-title fw-bold">
                     <i class="bi bi-receipt me-1"></i>Stitching Wastage Sale Voucher
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4" id="printableStwReceiptArea">
-                <div class="text-center mb-3">
-                    <h5 class="fw-bold mb-0 text-dark">GRM APPARELS</h5>
-                    <small class="text-muted d-block">Stitching Scrap &amp; Waste Sales Voucher</small>
-                    <span class="badge bg-light text-dark border mt-1" id="recStwSaleNo">STW-2026-0001</span>
+                <div class="inv-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:12px;border-bottom:2px solid var(--sidebar-bg,#0f172a);margin-bottom:14px;">
+                    <div class="brand-block" style="display:flex;gap:12px;align-items:flex-start;">
+                        <?php if (!empty($_vStwLogo)): ?>
+                            <img src="<?= htmlspecialchars($_vStwLogo, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($_vStwName, ENT_QUOTES, 'UTF-8') ?>" class="brand-logo" style="max-width:72px;max-height:54px;object-fit:contain;border-radius:6px;">
+                        <?php endif; ?>
+                        <div>
+                            <div class="brand-name fw-bold fs-5 text-dark"><?= htmlspecialchars($_vStwName) ?></div>
+                            <?php if ($_vStwAddr !== ''): ?><div class="small text-muted"><?= nl2br(htmlspecialchars($_vStwAddr)) ?></div><?php endif; ?>
+                            <?php if ($_vStwPhone !== ''): ?><div class="small text-muted">Ph: <?= htmlspecialchars($_vStwPhone) ?></div><?php endif; ?>
+                            <?php if ($_vStwGst !== ''): ?><div class="small fw-semibold">GSTIN: <?= htmlspecialchars($_vStwGst) ?></div><?php endif; ?>
+                        </div>
+                    </div>
+                    <div class="inv-badge-box text-end">
+                        <div class="inv-title fw-bold" style="font-size:15px;color:var(--primary,#4f46e5);letter-spacing:0.04em;">STITCHING WASTAGE VOUCHER</div>
+                        <span class="badge inv-copy-tag mt-1" id="recStwSaleNo" style="background:var(--primary-light,#eef2ff);color:var(--primary,#4f46e5);border:1px solid var(--primary-tint,#c7d2fe);">STW-2026-0001</span>
+                        <div class="small text-muted mt-1">Date: <strong id="recStwDate" class="text-dark">-</strong></div>
+                        <div class="small text-muted">Status: <strong id="recStwStatus" class="text-dark">-</strong></div>
+                    </div>
                 </div>
-                <hr class="my-2">
-                <div class="row g-1 small mb-3">
-                    <div class="col-6"><strong>Date:</strong> <span id="recStwDate">-</span></div>
-                    <div class="col-6 text-end"><strong>Status:</strong> <span id="recStwStatus">-</span></div>
-                    <div class="col-12"><strong>Buyer:</strong> <span id="recStwBuyer">-</span></div>
-                    <div class="col-12" id="recStwCompanyRow"><strong>Company:</strong> <span id="recStwCompany">-</span></div>
-                    <div class="col-12" id="recStwPhoneRow"><strong>Phone:</strong> <span id="recStwPhone">-</span></div>
-                    <div class="col-12" id="recStwBatchRow"><strong>Stitching Batch:</strong> <span id="recStwBatch">-</span></div>
-                    <div class="col-12" id="recStwProgramRow"><strong>Production Program:</strong> <span id="recStwProgram">-</span></div>
+                <div class="row g-2 mb-3 small meta-grid">
+                    <div class="col-md-6">
+                        <div class="p-2 rounded border bg-light meta-card h-100">
+                            <div class="text-uppercase fw-bold text-muted" style="font-size:10.5px;">Buyer / Party</div>
+                            <div class="fw-bold text-dark mt-1" id="recStwBuyer">-</div>
+                            <div id="recStwCompanyRow"><strong>Company:</strong> <span id="recStwCompany">-</span></div>
+                            <div id="recStwPhoneRow"><strong>Phone:</strong> <span id="recStwPhone">-</span></div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="p-2 rounded border bg-light meta-card h-100">
+                            <div class="text-uppercase fw-bold text-muted" style="font-size:10.5px;">Production Reference</div>
+                            <div id="recStwBatchRow" class="mt-1"><strong>Stitching Batch:</strong> <span id="recStwBatch">-</span></div>
+                            <div id="recStwProgramRow"><strong>Production Program:</strong> <span id="recStwProgram">-</span></div>
+                        </div>
+                    </div>
                 </div>
                 <div class="table-responsive mb-3 voucher-table-wrap" style="overflow-x: visible;">
-                    <table class="table table-bordered table-sm small mb-0" style="width: 100%; table-layout: fixed;">
-                        <thead class="table-light">
-                            <tr>
-                                <th style="width: 38%;">Item / Type</th>
-                                <th class="text-end" style="width: 20%;">Quantity</th>
-                                <th class="text-end" style="width: 20%;">Rate</th>
-                                <th class="text-end" style="width: 22%;">Amount</th>
+                    <table class="table table-sm small mb-0 items-table" style="width: 100%; table-layout: fixed;">
+                        <thead>
+                            <tr style="background: var(--sidebar-bg, #0f172a); color: #fff;">
+                                <th style="width: 38%; background: var(--sidebar-bg, #0f172a); color: #fff;">Item / Type</th>
+                                <th class="text-end" style="width: 20%; background: var(--sidebar-bg, #0f172a); color: #fff;">Quantity</th>
+                                <th class="text-end" style="width: 20%; background: var(--sidebar-bg, #0f172a); color: #fff;">Rate</th>
+                                <th class="text-end" style="width: 22%; background: var(--sidebar-bg, #0f172a); color: #fff;">Amount</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr>
-                                <td id="recStwType" style="word-break: break-word;">Thread Waste</td>
+                                <td id="recStwType" style="word-break: break-word; font-weight:600;">Thread Waste</td>
                                 <td class="text-end" id="recStwQty">0.00 KG</td>
                                 <td class="text-end" id="recStwRate">₹0.00</td>
                                 <td class="text-end fw-bold" id="recStwTotal">₹0.00</td>
@@ -998,9 +1027,9 @@
                     </table>
                 </div>
                 <div class="small text-muted mb-3" id="recStwNotes"></div>
-                <div class="d-flex justify-content-between text-muted small pt-3 border-top">
+                <div class="d-flex justify-content-between text-muted small pt-3 border-top inv-footer">
                     <div>Receiver's Signature</div>
-                    <div>Authorized Signatory</div>
+                    <div>For <?= htmlspecialchars($_vStwName) ?> &middot; Authorized Signatory</div>
                 </div>
             </div>
             <div class="modal-footer bg-light py-2">
@@ -1546,12 +1575,21 @@ function printVoucherDocument(areaId, docTitle) {
             print-color-adjust: exact !important;
         }
         .voucher-sheet {
-            max-width: 650px;
+            max-width: 210mm;
             margin: 0 auto;
-            border: 1px solid #dee2e6;
+            border: 1px solid #cbd5e1;
             border-radius: 8px;
-            padding: 24px;
+            padding: 14mm;
             background: #fff;
+        }
+        <?php
+            $_stwTheme = class_exists('SettingsService') ? SettingsService::getThemeConfig() : ['primary' => '#4f46e5', 'primary_light' => '#eef2ff', 'primary_tint' => '#c7d2fe', 'sidebar_bg' => '#0f172a'];
+        ?>
+        :root {
+            --primary: <?= htmlspecialchars((string)$_stwTheme['primary'], ENT_QUOTES, 'UTF-8') ?>;
+            --primary-light: <?= htmlspecialchars((string)$_stwTheme['primary_light'], ENT_QUOTES, 'UTF-8') ?>;
+            --primary-tint: <?= htmlspecialchars((string)$_stwTheme['primary_tint'], ENT_QUOTES, 'UTF-8') ?>;
+            --sidebar-bg: <?= htmlspecialchars((string)$_stwTheme['sidebar_bg'], ENT_QUOTES, 'UTF-8') ?>;
         }
         .table-responsive {
             overflow: visible !important;
@@ -1570,20 +1608,29 @@ function printVoucherDocument(areaId, docTitle) {
             word-wrap: break-word !important;
             overflow-wrap: break-word !important;
             font-size: 13px !important;
-            padding: 6px 8px !important;
+            padding: 7px 8px !important;
+            border-bottom: 1px solid #e2e8f0 !important;
         }
-        th {
-            background-color: #f8f9fa !important;
-            color: #212529 !important;
-            font-weight: 600 !important;
+        thead th {
+            background-color: var(--sidebar-bg, #0f172a) !important;
+            color: #ffffff !important;
+            font-weight: 700 !important;
+            text-transform: uppercase;
+            font-size: 11px !important;
+        }
+        tfoot th {
+            background-color: #f8fafc !important;
+            color: #0f172a !important;
+            font-weight: 700 !important;
         }
         .badge {
             display: inline-block !important;
-            padding: 4px 8px !important;
+            padding: 3px 9px !important;
             font-size: 11px !important;
-            border: 1px solid #adb5bd !important;
-            background-color: #f8f9fa !important;
-            color: #212529 !important;
+            border: 1px solid var(--primary-tint, #c7d2fe) !important;
+            background-color: var(--primary-light, #eef2ff) !important;
+            color: var(--primary, #4f46e5) !important;
+            border-radius: 999px !important;
         }
         hr {
             margin: 12px 0 !important;
