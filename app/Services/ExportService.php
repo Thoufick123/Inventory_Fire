@@ -666,12 +666,14 @@ class ExportService
                         qg.color_name, qg.size_name, qg.design_name,
                         qg.quantity, qg.mrp,
                         COALESCE(NULLIF(qg.purchase_rate, 0), NULLIF(mi.unit_price, 0), NULLIF(ppi.unit_price, 0), NULLIF(pv.purchase_price, 0), 0) AS purchase_rate,
+                        COALESCE(NULLIF(NULLIF(UPPER(TRIM(pv.hsn_code)), ''), 'PENDING'), NULLIF(NULLIF(UPPER(TRIM(mi.hsn_code)), ''), 'PENDING'), NULLIF(NULLIF(UPPER(TRIM(p.hsn_code)), ''), 'PENDING'), '') AS hsn_code,
                         qg.selling_price, qg.qr_prefix, qg.stock_added,
                         qg.created_at, u.full_name AS created_by_name
                  FROM qr_generations qg
                  LEFT JOIN third_party_mapping_items mi ON mi.id = qg.source_mapping_item_id
                  LEFT JOIN production_purchase_items ppi ON ppi.id = qg.source_purchase_item_id
                  LEFT JOIN product_variants pv ON pv.id = qg.variant_id
+                 LEFT JOIN products p ON p.id = COALESCE(NULLIF(qg.product_id, 0), NULLIF(mi.product_id, 0), NULLIF(ppi.product_id, 0), pv.product_id)
                  LEFT JOIN production_purchases pp ON pp.id = qg.source_purchase_id
                  LEFT JOIN stitching_batches sb ON sb.id = qg.stitching_batch_id
                  LEFT JOIN qc_batches qb ON qb.id = qg.qc_batch_id
@@ -697,17 +699,25 @@ class ExportService
                     ? "LEFT JOIN (
                            SELECT pbil.qr_generation_id,
                                   COALESCE(SUM(pbil.quantity), 0) AS sold_qty,
-                                  COALESCE(SUM(CASE WHEN pbi.quantity > 0 THEN (pbi.total_amount / pbi.quantity) * pbil.quantity ELSE pbi.unit_price * pbil.quantity END), 0) AS actual_sold_revenue
+                                  COALESCE(SUM(CASE WHEN pbi.quantity > 0 THEN (pbi.total_amount / pbi.quantity) * pbil.quantity ELSE pbi.unit_price * pbil.quantity END), 0) AS actual_sold_revenue,
+                                  GROUP_CONCAT(DISTINCT CONCAT(COALESCE(NULLIF(pb.customer_name, ''), NULLIF(pb.company_name, ''), 'Walk-in'), ' (#', pb.bill_number, ')') ORDER BY pb.id DESC SEPARATOR ' | ') AS customer_buyers,
+                                  COUNT(DISTINCT pb.id) AS customer_count,
+                                  MAX(CASE WHEN UPPER(TRIM(COALESCE(pbi.hsn_code, ''))) NOT IN ('', 'PENDING', 'N/A', 'NA', 'NONE', '-', 'NULL') THEN UPPER(TRIM(pbi.hsn_code)) ELSE NULL END) AS bill_hsn_code
                            FROM production_bill_item_lots pbil
                            JOIN production_bill_items pbi ON pbi.id = pbil.bill_item_id
+                           JOIN production_bills pb ON pb.id = pbi.bill_id
                            WHERE pbil.qr_generation_id IS NOT NULL
                            GROUP BY pbil.qr_generation_id
                        ) lot_sales ON lot_sales.qr_generation_id = qg.id"
                     : "LEFT JOIN (
                            SELECT pbi.qr_generation_id,
                                   COALESCE(SUM(pbi.quantity), 0) AS sold_qty,
-                                  COALESCE(SUM(pbi.total_amount), 0) AS actual_sold_revenue
+                                  COALESCE(SUM(pbi.total_amount), 0) AS actual_sold_revenue,
+                                  GROUP_CONCAT(DISTINCT CONCAT(COALESCE(NULLIF(pb.customer_name, ''), NULLIF(pb.company_name, ''), 'Walk-in'), ' (#', pb.bill_number, ')') ORDER BY pb.id DESC SEPARATOR ' | ') AS customer_buyers,
+                                  COUNT(DISTINCT pb.id) AS customer_count,
+                                  MAX(CASE WHEN UPPER(TRIM(COALESCE(pbi.hsn_code, ''))) NOT IN ('', 'PENDING', 'N/A', 'NA', 'NONE', '-', 'NULL') THEN UPPER(TRIM(pbi.hsn_code)) ELSE NULL END) AS bill_hsn_code
                            FROM production_bill_items pbi
+                           JOIN production_bills pb ON pb.id = pbi.bill_id
                            WHERE pbi.qr_generation_id IS NOT NULL
                            GROUP BY pbi.qr_generation_id
                        ) lot_sales ON lot_sales.qr_generation_id = qg.id";
@@ -731,12 +741,15 @@ class ExportService
                             COALESCE(NULLIF(pv.variant_code, ''), CASE WHEN qg.variant_id > 0 THEN CONCAT('V', LPAD(qg.variant_id, 4, '0')) ELSE '' END) AS variant_code,
                             qg.category_name, qg.subcategory_name, qg.sub_subcategory_name,
                             qg.size_name, qg.color_name, qg.design_name,
+                            pv.hsn_code AS variant_hsn_code, mi.hsn_code AS mapping_hsn_code, p.hsn_code AS prod_hsn_code, lot_sales.bill_hsn_code,
                             COALESCE(mi.unit, ppi.unit, 'PCS') AS unit,
                             COALESCE(pp.purchase_number, '') AS purchase_number,
                             COALESCE(mb.invoice_number, pp.invoice_number, '') AS invoice_number,
                             COALESCE(s.company, s.name, mb_s.company, mb_s.name, '') AS supplier_name,
                             qg.quantity AS generated_qty,
                             COALESCE(lot_sales.sold_qty, 0) AS sold_qty,
+                            COALESCE(lot_sales.customer_buyers, '') AS customer_buyers,
+                            COALESCE(lot_sales.customer_count, 0) AS customer_count,
                             {$availExpr} AS available_qty,
                             COALESCE(NULLIF(qg.purchase_rate, 0), NULLIF(mi.unit_price, 0), NULLIF(ppi.unit_price, 0), NULLIF(pv.purchase_price, 0), NULLIF(pv.production_cost, 0), 0) AS purchase_rate,
                             COALESCE(NULLIF(qg.mrp, 0), NULLIF(mi.mrp, 0), NULLIF(ppi.mrp, 0), NULLIF(pv.mrp, 0), 0) AS mrp,
@@ -805,6 +818,9 @@ class ExportService
                     $pr['purchase_rate'] = $purRate;
                     $pr['selling_price'] = $sp;
                     $pr['mrp'] = $mrp;
+                    $pr['hsn_code'] = function_exists('cleanHsnCode')
+                        ? cleanHsnCode($pr['variant_hsn_code'] ?? '', $pr['mapping_hsn_code'] ?? '', $pr['prod_hsn_code'] ?? '', $pr['bill_hsn_code'] ?? '')
+                        : '';
                     $pr['unit_profit_loss'] = $unitPL;
                     $pr['margin_pct'] = $marginPct;
                     $pr['markup_pct'] = $markupPct;
@@ -1948,15 +1964,17 @@ class ExportService
         // 20. QR Code Generation Batches
         if (!empty($data['qr_generations'])) {
             fputcsv($out, ['=== 20. QR CODE GENERATION BATCHES ===']);
-            fputcsv($out, ['Batch Code', 'QR Source', 'Generation Type', 'Source PO / Batch', 'Brand', 'Category', 'Subcategory', 'Sub-Subcategory', 'Color', 'Size', 'Design', 'Generated Quantity', 'Purchase Rate (INR)', 'MRP (INR)', 'Selling Price (INR)', 'QR Prefix', 'Stock Added Status', 'Created By', 'Created Date', 'Concern']);
+            fputcsv($out, ['Batch Code', 'QR Source', 'Generation Type', 'Source PO / Batch', 'Brand', 'HSN Code', 'Category', 'Subcategory', 'Sub-Subcategory', 'Color', 'Size', 'Design', 'Generated Quantity', 'Purchase Rate (INR)', 'MRP (INR)', 'Selling Price (INR)', 'QR Prefix', 'Stock Added Status', 'Created By', 'Created Date', 'Concern']);
             foreach ($data['qr_generations'] as $qr) {
                 $srcRef = $qr['source_purchase_number'] ?: ($qr['stitching_batch_number'] ?: ($qr['qc_number'] ?: '-'));
+                $qrHsn = function_exists('cleanHsnCode') ? cleanHsnCode($qr['hsn_code'] ?? '') : trim((string)($qr['hsn_code'] ?? ''));
                 fputcsv($out, [
                     $qr['batch_code'],
                     $qr['qr_source'] ?? 'THIRD_PARTY',
                     $qr['generation_type'] ?? 'STANDARD',
                     $srcRef,
                     $qr['brand_name'] ?: '-',
+                    $qrHsn !== '' ? $qrHsn : '-',
                     $qr['category_name'] ?: '-',
                     $qr['subcategory_name'] ?: '-',
                     $qr['sub_subcategory_name'] ?: '-',
@@ -1997,13 +2015,13 @@ class ExportService
             }
             fputcsv($out, [
                 'Batch Code', 'Generated Date', 'Source', 'Supplier', 'Invoice / PO #',
-                'Product Name', 'Brand', 'Category', 'Variant Code', 'Size / Color',
+                'Product Name', 'Brand', 'Category', 'Variant Code', 'HSN Code', 'Size / Color',
                 'Generated Qty', 'Sold Qty', 'Available Qty',
                 'Purchase Rate (INR)', 'MRP (INR)', 'Selling Price (INR)',
                 'Unit Profit / Loss (INR)', 'Margin %', 'Markup %',
                 'Total Purchase Cost (INR)', 'Total Expected Selling (INR)', 'Expected Profit / Loss (INR)',
                 'Actual Sold Revenue (INR)', 'Realized Cost (INR)', 'Realized Profit / Loss (INR)',
-                'Status', 'Concern'
+                'Customer Buyers', 'Status', 'Concern'
             ]);
             foreach ($data['qr_profit_loss'] as $pl) {
                 $catTrail = implode(' / ', array_filter([$pl['category_name'] ?? '', $pl['subcategory_name'] ?? '', $pl['sub_subcategory_name'] ?? '']));
@@ -2018,6 +2036,7 @@ class ExportService
                     $pl['brand_name'] ?: '-',
                     $catTrail ?: '-',
                     $pl['variant_code'] ?: '-',
+                    !empty($pl['hsn_code']) ? $pl['hsn_code'] : '-',
                     $attrTxt ?: 'Standard',
                     number_format((float)($pl['generated_qty'] ?? 0), 0, '.', ''),
                     number_format((float)($pl['sold_qty'] ?? 0), 0, '.', ''),
@@ -2034,13 +2053,14 @@ class ExportService
                     number_format((float)($pl['actual_sold_revenue'] ?? 0), 2, '.', ''),
                     number_format((float)($pl['realized_cost'] ?? 0), 2, '.', ''),
                     number_format((float)($pl['realized_profit_loss'] ?? 0), 2, '.', ''),
+                    !empty($pl['customer_buyers']) ? $pl['customer_buyers'] : '-',
                     $pl['pl_status'] ?? 'BREAK-EVEN',
                     $pl['concern_code'] ?? '-',
                 ]);
             }
             if (!empty($plSum)) {
                 fputcsv($out, [
-                    'TOTAL', '', '', '', '', '', '', '', '', '',
+                    'TOTAL', '', '', '', '', '', '', '', '', '', '',
                     number_format((float)($plSum['total_generated_qty'] ?? 0), 0, '.', ''),
                     number_format((float)($plSum['total_sold_qty'] ?? 0), 0, '.', ''),
                     number_format((float)($plSum['total_available_qty'] ?? 0), 0, '.', ''),
@@ -2053,6 +2073,7 @@ class ExportService
                     number_format((float)($plSum['total_realized_revenue'] ?? 0), 2, '.', ''),
                     number_format((float)($plSum['total_realized_cost'] ?? 0), 2, '.', ''),
                     number_format((float)($plSum['total_realized_profit_loss'] ?? 0), 2, '.', ''),
+                    '',
                     ($plSum['total_expected_profit_loss'] ?? 0) >= 0 ? 'NET PROFIT' : 'NET LOSS',
                     ''
                 ]);

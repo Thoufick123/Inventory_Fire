@@ -414,12 +414,14 @@ class ExportController {
                 'color' => 'success',
                 'category' => 'Sales & Finance'
             ],
+
+            // SEPARATE PROFIT & LOSS MODULE
             'qr_profit_loss' => [
                 'name' => 'QR Profit & Loss Detailed Report',
-                'desc' => 'Detailed product-level P&L comparing QR purchase rate vs selling price, unit margin, total cost/sales value & realized profit/loss',
+                'desc' => 'Standalone P&L module: QR purchase rate vs selling price, HSN code, customer buyers, unit margin & realized profit/loss',
                 'icon' => 'bi bi-graph-up-arrow',
                 'color' => 'success',
-                'category' => 'Sales & Finance'
+                'category' => 'Profit & Loss Analysis'
             ],
 
             // ASSETS & INFRASTRUCTURE

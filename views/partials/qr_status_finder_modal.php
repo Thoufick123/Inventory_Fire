@@ -86,6 +86,7 @@
                                 <div>
                                     <span class="badge bg-light text-dark font-monospace px-2.5 py-1 mb-2" id="qrBadgeCode">CODE-12345</span>
                                     <span class="badge bg-primary bg-opacity-25 text-info border border-info border-opacity-25 ms-1" id="qrBadgeType">Item Type</span>
+                                    <span class="badge bg-info text-dark ms-1 d-none" id="qrBadgeHsn">HSN: —</span>
                                     <h4 class="fw-bold text-white mb-1" id="qrItemTitle">Item Title</h4>
                                 </div>
                                 <div class="text-end">
@@ -136,6 +137,21 @@
                         </div>
                     </div>
 
+                    <!-- 2B. Customer Purchase Log -->
+                    <div class="card border shadow-sm mb-4" id="qrCustomerSalesCard">
+                        <div class="card-header bg-white py-2.5 px-3 d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold small text-uppercase text-secondary">
+                                <i class="bi bi-people-fill me-1 text-primary"></i> Customer Purchase Log
+                            </h6>
+                            <span class="badge bg-dark" id="qrCustomerSalesCount">0 Invoices</span>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive" id="qrCustomerSalesBody">
+                                <!-- Populated dynamically by JS -->
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- 3. Lifecycle History Timeline -->
                     <div class="card border shadow-sm">
                         <div class="card-header bg-white py-2.5 px-3 d-flex justify-content-between align-items-center">
@@ -154,9 +170,19 @@
             </div>
 
             <!-- Modal Footer -->
-            <div class="modal-footer bg-light py-2 px-4 d-flex justify-content-between">
+            <div class="modal-footer bg-light py-2 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <small class="text-muted"><i class="bi bi-shield-check me-1 text-success"></i>Live database synchronization enabled</small>
-                <button type="button" class="btn btn-secondary px-4 fw-semibold" data-bs-dismiss="modal">Close</button>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <div id="qrFinderExportActions" class="d-none d-flex align-items-center gap-2">
+                        <a href="#" id="qrExportCsvBtn" class="btn btn-sm btn-success fw-semibold px-3">
+                            <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV
+                        </a>
+                        <a href="#" id="qrExportPdfBtn" target="_blank" class="btn btn-sm btn-primary fw-semibold px-3">
+                            <i class="bi bi-printer me-1"></i> Export / Print PDF
+                        </a>
+                    </div>
+                    <button type="button" class="btn btn-secondary px-4 fw-semibold" data-bs-dismiss="modal">Close</button>
+                </div>
             </div>
         </div>
     </div>
@@ -298,6 +324,8 @@ function runQrStatusFinder() {
     hideQrFeedback();
     document.getElementById('qrFinderEmpty').classList.add('d-none');
     document.getElementById('qrFinderResults').classList.add('d-none');
+    const expBox = document.getElementById('qrFinderExportActions');
+    if (expBox) expBox.classList.add('d-none');
     document.getElementById('qrFinderLoading').classList.remove('d-none');
 
     fetch('<?= url('api/qr/status-finder') ?>?code=' + encodeURIComponent(code))
@@ -367,6 +395,27 @@ function renderQrFinderResults(data) {
     document.getElementById('qrBadgeType').textContent = data.item_type || 'Inventory Item';
     document.getElementById('qrItemTitle').textContent = data.item_title;
     document.getElementById('qrCurrentLocation').textContent = data.current_location;
+
+    const hsnBadge = document.getElementById('qrBadgeHsn');
+    if (hsnBadge) {
+        const detHsn = (data.details && (data.details['HSN Code'] || data.details['HSN / GST'])) ? String(data.details['HSN Code'] || data.details['HSN / GST']) : '';
+        if (detHsn && detHsn.indexOf('Not Set') === -1 && detHsn.indexOf('PENDING') === -1) {
+            hsnBadge.textContent = 'HSN: ' + detHsn;
+            hsnBadge.classList.remove('d-none');
+        } else {
+            hsnBadge.classList.add('d-none');
+        }
+    }
+
+    const expActions = document.getElementById('qrFinderExportActions');
+    const csvBtn = document.getElementById('qrExportCsvBtn');
+    const pdfBtn = document.getElementById('qrExportPdfBtn');
+    if (expActions && csvBtn && pdfBtn && data.code) {
+        const exportBase = '<?= url('api/qr/status-finder/export') ?>?code=' + encodeURIComponent(data.code);
+        csvBtn.href = exportBase + '&format=CSV';
+        pdfBtn.href = exportBase + '&format=PRINT';
+        expActions.classList.remove('d-none');
+    }
 
     const statusBadge = document.getElementById('qrStatusBadge');
     statusBadge.textContent = (data.current_status || 'ACTIVE').replace(/_/g, ' ');
@@ -467,13 +516,78 @@ function renderQrFinderResults(data) {
         for (const [key, val] of Object.entries(data.details)) {
             const col = document.createElement('div');
             col.className = 'col-sm-6 col-md-4';
+            const isHsn = (key === 'HSN Code' || key === 'HSN / GST');
+            const boxCls = isHsn ? 'p-2 bg-primary-subtle bg-opacity-25 rounded border border-primary-subtle h-100' : 'p-2 bg-light rounded border h-100';
             col.innerHTML = `
-                <div class="p-2 bg-light rounded border h-100">
+                <div class="${boxCls}">
                     <span class="text-uppercase text-muted d-block" style="font-size: 11px;">${escQrHtml(key)}</span>
                     <strong class="text-dark small text-break">${escQrHtml(val || '—')}</strong>
                 </div>
             `;
             attrGrid.appendChild(col);
+        }
+    }
+
+    // 2B. Customer Purchase Log
+    const salesBody = document.getElementById('qrCustomerSalesBody');
+    const salesCount = document.getElementById('qrCustomerSalesCount');
+    if (salesBody && salesCount) {
+        const salesRows = Array.isArray(data.customer_sales) ? data.customer_sales : [];
+        const totalBuyerQty = salesRows.reduce((sum, r) => sum + Number(r.quantity || 0), 0);
+        salesCount.textContent = `${salesRows.length} ${salesRows.length === 1 ? 'Invoice' : 'Invoices'} · ${totalBuyerQty} pcs`;
+        if (salesRows.length === 0) {
+            salesBody.innerHTML = '<div class="p-3 text-muted small"><i class="bi bi-info-circle me-1"></i>No customer purchases recorded for this item yet.</div>';
+        } else {
+            const billViewBase = '<?= url('allmodules/billing/view') ?>';
+            const trs = salesRows.map(r => {
+                const payStatusCls = String(r.payment_status || '').toUpperCase() === 'PAID' ? 'success' : 'warning';
+                const contactParts = [];
+                if (r.customer_phone) contactParts.push('<i class="bi bi-telephone me-1"></i>' + escQrHtml(r.customer_phone));
+                if (r.customer_gstin) contactParts.push('GST: ' + escQrHtml(r.customer_gstin));
+                const metaParts = [];
+                if (r.concern_name) metaParts.push(escQrHtml(r.concern_name));
+                if (r.sold_by_name) metaParts.push('By ' + escQrHtml(r.sold_by_name));
+                if (r.tag_codes) metaParts.push('<span class="font-monospace">Tags: ' + escQrHtml(r.tag_codes) + '</span>');
+                return `
+                    <tr>
+                        <td class="ps-3 py-2 text-nowrap">
+                            <a href="${billViewBase}/${Number(r.bill_id || 0)}" target="_blank" class="fw-bold text-decoration-none">#${escQrHtml(r.bill_number)}</a>
+                            <div class="text-muted" style="font-size: 11px;">${escQrHtml(r.bill_date_display || r.bill_date || '—')}</div>
+                        </td>
+                        <td class="py-2">
+                            <div class="fw-semibold text-dark small">${escQrHtml(r.customer_name || 'Customer')}</div>
+                            ${r.company_name ? `<div class="text-muted" style="font-size: 11px;">${escQrHtml(r.company_name)}</div>` : ''}
+                            ${contactParts.length ? `<div class="text-muted" style="font-size: 10.5px;">${contactParts.join(' · ')}</div>` : ''}
+                        </td>
+                        <td class="py-2 text-nowrap small font-monospace">${escQrHtml(r.hsn_code || '—')}</td>
+                        <td class="py-2 text-end fw-semibold text-nowrap">${Number(r.quantity || 0)} pcs</td>
+                        <td class="py-2 text-end text-nowrap small">₹${Number(r.unit_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td class="py-2 text-end fw-bold text-nowrap">₹${Number(r.total_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td class="py-2 text-nowrap">
+                            <span class="badge bg-${payStatusCls}-subtle text-${payStatusCls} border border-${payStatusCls}-subtle">${escQrHtml(r.payment_status || 'PAID')}</span>
+                            <div class="text-muted" style="font-size: 10.5px;">${escQrHtml(r.payment_method || 'CASH')}</div>
+                        </td>
+                        <td class="pe-3 py-2 text-muted" style="font-size: 11px;">${metaParts.length ? metaParts.join(' · ') : '—'}</td>
+                    </tr>
+                `;
+            }).join('');
+            salesBody.innerHTML = `
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr class="small text-uppercase text-muted" style="font-size: 10.5px;">
+                            <th class="ps-3">Invoice</th>
+                            <th>Customer &amp; Contact</th>
+                            <th>HSN</th>
+                            <th class="text-end">Qty</th>
+                            <th class="text-end">Rate</th>
+                            <th class="text-end">Total</th>
+                            <th>Payment</th>
+                            <th class="pe-3">Location / Tags</th>
+                        </tr>
+                    </thead>
+                    <tbody>${trs}</tbody>
+                </table>
+            `;
         }
     }
 

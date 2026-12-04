@@ -6,6 +6,7 @@ $fin = $summary['financial'] ?? [];
 $stk = $summary['stock'] ?? [];
 
 $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
+$isStandaloneQrPL = (count($selectedModules ?? []) === 1 && ($selectedModules[0] ?? '') === 'qr_profit_loss');
 ?>
 <!doctype html>
 <html lang="en">
@@ -141,6 +142,7 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
         </div>
     </header>
 
+    <?php if (!$isStandaloneQrPL): ?>
     <!-- Executive KPI Cards -->
     <div class="kpi-grid">
         <div class="kpi-card revenue">
@@ -265,6 +267,7 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
             </div>
         </div>
     </div>
+    <?php endif; ?>
 
     <!-- ========================================================================= -->
     <!-- DETAILED MODULE DATA TABLES -->
@@ -1419,7 +1422,7 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                     <tr>
                         <th>Batch Code</th>
                         <th>Source</th>
-                        <th>Brand / Category</th>
+                        <th>Brand / HSN / Category</th>
                         <th>Size / Color / Design</th>
                         <th class="center">Qty</th>
                         <th class="right">Purchase Rate (₹)</th>
@@ -1431,11 +1434,12 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                 </thead>
                 <tbody>
                     <?php foreach ($data['qr_generations'] as $qg): ?>
+                        <?php $qgHsn = function_exists('cleanHsnCode') ? cleanHsnCode($qg['hsn_code'] ?? '') : trim((string)($qg['hsn_code'] ?? '')); ?>
                         <tr>
                             <td><strong><?= htmlspecialchars($qg['batch_code'] ?? '-') ?></strong></td>
                             <td><?= htmlspecialchars($qg['qr_source'] ?? ($qg['generation_type'] ?? '-')) ?></td>
                             <td>
-                                <?= htmlspecialchars($qg['brand_name'] ?: '-') ?>
+                                <?= htmlspecialchars($qg['brand_name'] ?: '-') ?><?= $qgHsn !== '' ? ' · <strong>HSN ' . htmlspecialchars($qgHsn) . '</strong>' : '' ?>
                                 <br><small><?= htmlspecialchars(trim(($qg['category_name'] ?? '') . ' / ' . ($qg['subcategory_name'] ?? ''), ' /')) ?: '-' ?></small>
                             </td>
                             <td><?= htmlspecialchars(trim(($qg['size_name'] ?? '') . ' · ' . ($qg['color_name'] ?? '') . ' · ' . ($qg['design_name'] ?? ''), ' ·')) ?: '-' ?></td>
@@ -1492,7 +1496,8 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                         <tr>
                             <th>Batch Code</th>
                             <th>Product / Brand / Variant</th>
-                            <th>Supplier / Ref</th>
+                            <th>HSN Code</th>
+                            <th>Supplier / Buyers</th>
                             <th class="center">Gen / Sold</th>
                             <th class="right">Purchase Rate</th>
                             <th class="right">Selling Price</th>
@@ -1524,10 +1529,14 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                                     <?php if (!empty($pl['brand_name'])): ?><br><small><?= htmlspecialchars($pl['brand_name']) ?></small><?php endif; ?>
                                     <br><small><?= htmlspecialchars(trim(($pl['variant_code'] ?? '') . ' ' . ($pl['size_name'] ?? '') . ' ' . ($pl['color_name'] ?? ''))) ?: '-' ?></small>
                                 </td>
+                                <td><strong><?= !empty($pl['hsn_code']) ? htmlspecialchars($pl['hsn_code']) : '-' ?></strong></td>
                                 <td>
                                     <?= htmlspecialchars($pl['supplier_name'] ?: '-') ?>
                                     <?php if (!empty($pl['invoice_number']) || !empty($pl['purchase_number'])): ?>
                                         <br><small><?= htmlspecialchars($pl['invoice_number'] ?: $pl['purchase_number']) ?></small>
+                                    <?php endif; ?>
+                                    <?php if (!empty($pl['customer_buyers'])): ?>
+                                        <br><small style="color:#0369a1;">Buyers: <?= htmlspecialchars($pl['customer_buyers']) ?></small>
                                     <?php endif; ?>
                                 </td>
                                 <td class="center"><?= number_format((float)($pl['generated_qty'] ?? 0), 0) ?> / <?= number_format((float)($pl['sold_qty'] ?? 0), 0) ?></td>
@@ -1544,7 +1553,7 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                         <?php endforeach; ?>
                         <?php if (!empty($plSum)): ?>
                             <tr style="background: #f1f5f9; font-weight: 800;">
-                                <td colspan="3">TOTAL (<?= (int)($plSum['total_batches'] ?? 0) ?> Batches)</td>
+                                <td colspan="4">TOTAL (<?= (int)($plSum['total_batches'] ?? 0) ?> Batches)</td>
                                 <td class="center"><?= number_format((float)($plSum['total_generated_qty'] ?? 0), 0) ?> / <?= number_format((float)($plSum['total_sold_qty'] ?? 0), 0) ?></td>
                                 <td class="right">-</td>
                                 <td class="right">-</td>

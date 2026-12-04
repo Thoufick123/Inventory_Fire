@@ -1,12 +1,26 @@
 -- -------------------------------------------------------------
--- Migration: Add QR Purchase Rate & Expiry Reminders Permission/Indexes
+-- Migration: Add QR Purchase Rate & Expiry Reminders Setting/Indexes
 -- -------------------------------------------------------------
 
--- 1. qr_generations: purchase_rate for QR Profit & Loss reporting
+-- 1. qr_generations: purchase_rate, purchased_date, expiry_date
 SET @schema_sql = IF(
   EXISTS(SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generations' AND COLUMN_NAME = 'purchase_rate'),
   'SELECT 1',
   'ALTER TABLE `qr_generations` ADD COLUMN `purchase_rate` decimal(12,2) DEFAULT NULL AFTER `mrp`'
+);
+PREPARE schema_stmt FROM @schema_sql; EXECUTE schema_stmt; DEALLOCATE PREPARE schema_stmt;
+
+SET @schema_sql = IF(
+  EXISTS(SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generations' AND COLUMN_NAME = 'purchased_date'),
+  'SELECT 1',
+  'ALTER TABLE `qr_generations` ADD COLUMN `purchased_date` date DEFAULT NULL AFTER `selling_price`'
+);
+PREPARE schema_stmt FROM @schema_sql; EXECUTE schema_stmt; DEALLOCATE PREPARE schema_stmt;
+
+SET @schema_sql = IF(
+  EXISTS(SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generations' AND COLUMN_NAME = 'expiry_date'),
+  'SELECT 1',
+  'ALTER TABLE `qr_generations` ADD COLUMN `expiry_date` date DEFAULT NULL AFTER `purchased_date`'
 );
 PREPARE schema_stmt FROM @schema_sql; EXECUTE schema_stmt; DEALLOCATE PREPARE schema_stmt;
 
@@ -33,5 +47,5 @@ SET @idx_sql = IF(
 PREPARE idx_stmt FROM @idx_sql; EXECUTE idx_stmt; DEALLOCATE PREPARE idx_stmt;
 
 -- 4. Default dynamic expiry reminder window setting (30 days)
-INSERT IGNORE INTO `settings` (`setting_group`, `setting_key`, `setting_value`, `setting_type`)
-VALUES ('reminders', 'expiry_reminder_days', '30', 'number');
+INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`, `setting_group`, `is_public`, `created_at`)
+VALUES ('expiry_reminder_days', '30', 'reminders', 0, NOW());

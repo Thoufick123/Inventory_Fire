@@ -396,6 +396,7 @@ INSERT INTO `settings` (`setting_key`, `setting_value`, `setting_group`, `is_pub
 ('currency_code', 'INR', 'general', 1, NOW()),
 ('timezone', 'Asia/Kolkata', 'general', 1, NOW()),
 ('default_warehouse_id', '1', 'inventory', 0, NOW()),
-('default_production_unit_id', '1', 'production', 0, NOW());
+('default_production_unit_id', '1', 'production', 0, NOW()),
+('expiry_reminder_days', '30', 'reminders', 0, NOW());
 
 SET FOREIGN_KEY_CHECKS = 1;
