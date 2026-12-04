@@ -11,12 +11,30 @@
         </div>
         <div class="d-flex gap-2">
             <?php if (hasPermission('production_expenses', 'create')): ?>
-            <button type="button" class="btn btn-primary btn-sm fw-semibold shadow-sm px-3" data-bs-toggle="modal" data-bs-target="#recordExpenseModal">
-                <i class="bi bi-plus-circle me-1"></i> Record Production Expense
-            </button>
+                <?php if (!empty($activeCashShift)): ?>
+                <button type="button" class="btn btn-primary btn-sm fw-semibold shadow-sm px-3" data-bs-toggle="modal" data-bs-target="#recordExpenseModal">
+                    <i class="bi bi-plus-circle me-1"></i> Record Production Expense
+                </button>
+                <?php else: ?>
+                <a href="<?= url('allmodules/cash-flow') ?>" class="btn btn-warning btn-sm fw-semibold shadow-sm px-3">
+                    <i class="bi bi-lock-fill me-1"></i> Open Cash Shift to Record Expense
+                </a>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
     </div>
+
+    <?php if (empty($activeCashShift)): ?>
+    <div class="alert alert-warning border-warning d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4 shadow-sm">
+        <div>
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+            <strong>Cash Management Shift Closed:</strong> You must open Cash Management &amp; record the opening count before recording any expense.
+        </div>
+        <a href="<?= url('allmodules/cash-flow') ?>" class="btn btn-sm btn-dark fw-semibold text-nowrap">
+            <i class="bi bi-door-open me-1"></i>Open Cash Shift Now
+        </a>
+    </div>
+    <?php endif; ?>
 
     <!-- KPI Summary Analytics Cards -->
     <div class="row g-3 mb-4">

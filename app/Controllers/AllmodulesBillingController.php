@@ -3,6 +3,7 @@
 require_once BASE_PATH . '/app/Services/StockService.php';
 require_once BASE_PATH . '/app/Services/VariantService.php';
 require_once BASE_PATH . '/app/Services/CloudinaryService.php';
+require_once BASE_PATH . '/app/Services/CashFlowService.php';
 
 class AllmodulesBillingController
 {
@@ -208,12 +209,16 @@ class AllmodulesBillingController
             'stats' => $stats,
             'activeTab' => $activeTab,
             'tabCounts' => $tabCounts,
+            'activeCashShift' => CashFlowService::getActiveShift(function_exists('currentConcernId') ? currentConcernId() : null),
         ]);
     }
 
     public function createBill(): void
     {
         self::ensureSchema();
+        if (!CashFlowService::ensureOpenShiftOrBlock('creating a POS bill')) {
+            return;
+        }
         $qcBatchId = !empty($_REQUEST['qc_batch_id']) ? (int)$_REQUEST['qc_batch_id'] : 0;
         $batchId = !empty($_REQUEST['batch_id']) ? (int)$_REQUEST['batch_id'] : 0;
         $selectedTags = !empty($_POST['selected_tags']) && is_array($_POST['selected_tags']) ? $_POST['selected_tags'] : [];
@@ -1411,6 +1416,11 @@ class AllmodulesBillingController
 
     public function storeBill(): void
     {
+        $cid = function_exists('resolveSubmittedConcernId') ? resolveSubmittedConcernId() : (function_exists('currentConcernId') ? currentConcernId() : null);
+        $isAjax = class_exists('Request') && Request::isAjax();
+        if (!CashFlowService::ensureOpenShiftOrBlock('saving a POS bill', $cid, $isAjax)) {
+            return;
+        }
         $this->persistBill(null);
     }
 

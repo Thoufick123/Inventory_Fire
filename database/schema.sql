@@ -802,6 +802,8 @@ CREATE TABLE IF NOT EXISTS `production_bill_items` (
 CREATE TABLE IF NOT EXISTS `production_bills` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `bill_number` varchar(50) NOT NULL,
+  `source_return_id` int(10) unsigned DEFAULT NULL,
+  `source_return_number` varchar(50) DEFAULT NULL,
   `production_unit_id` int(10) unsigned DEFAULT NULL,
   `buyer_type` enum('COMPANY','CUSTOMER') NOT NULL DEFAULT 'COMPANY',
   `company_name` varchar(200) DEFAULT NULL,
@@ -818,12 +820,14 @@ CREATE TABLE IF NOT EXISTS `production_bills` (
   `bill_date` date NOT NULL,
   `payment_method` varchar(30) NOT NULL DEFAULT 'CASH',
   `is_direct_bill` tinyint(1) NOT NULL DEFAULT 0,
+  `is_exchange_bill` tinyint(1) NOT NULL DEFAULT 0,
   `payment_status` enum('PENDING','PAID','COD') NOT NULL DEFAULT 'PAID',
   `paid_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `remaining_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `applied_coupon_id` int(10) unsigned DEFAULT NULL,
   `applied_coupon_code` varchar(40) DEFAULT NULL,
   `coupon_discount_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `exchange_credit_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `tax_type` enum('CGST_SGST','IGST') NOT NULL DEFAULT 'CGST_SGST',
   `cash_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `upi_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
@@ -855,8 +859,10 @@ CREATE TABLE IF NOT EXISTS `production_bills` (
   KEY `idx_production_bills_unit` (`production_unit_id`),
   KEY `idx_production_bills_concern_id` (`concern_id`),
   KEY `idx_production_bills_direct` (`is_direct_bill`),
+  KEY `idx_prod_bills_source_return` (`source_return_id`),
   KEY `idx_production_bills_concern` (`concern_id`),
-  CONSTRAINT `production_bills_ibfk_1` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+  CONSTRAINT `production_bills_ibfk_1` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_prod_bills_source_return` FOREIGN KEY (`source_return_id`) REFERENCES `production_returns` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1357,6 +1363,8 @@ CREATE TABLE IF NOT EXISTS `production_returns` (
   `return_number` varchar(50) NOT NULL,
   `bill_id` int(10) unsigned DEFAULT NULL,
   `bill_number` varchar(50) DEFAULT NULL,
+  `exchange_bill_id` int(10) unsigned DEFAULT NULL,
+  `exchange_bill_number` varchar(50) DEFAULT NULL,
   `production_unit_id` int(10) unsigned DEFAULT NULL,
   `customer_name` varchar(255) NOT NULL,
   `customer_phone` varchar(30) DEFAULT NULL,
@@ -1366,6 +1374,11 @@ CREATE TABLE IF NOT EXISTS `production_returns` (
   `subtotal` decimal(12,2) NOT NULL DEFAULT 0.00,
   `gst_reversal_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `net_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `replacement_total` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `exchange_credit_applied` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `exchange_net_payable` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `store_credit_generated` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `store_credit_code` varchar(40) DEFAULT NULL,
   `status` varchar(50) NOT NULL DEFAULT 'PENDING_INSPECTION',
   `refund_mode` enum('CASH','UPI','CARD','ONLINE','BANK_TRANSFER','SPLIT','CREDIT_NOTE','STORE_CREDIT','NONE') DEFAULT NULL,
   `notes` text DEFAULT NULL,
@@ -1375,8 +1388,10 @@ CREATE TABLE IF NOT EXISTS `production_returns` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_prod_return_number` (`return_number`),
   KEY `idx_prod_returns_bill` (`bill_id`),
+  KEY `idx_prod_returns_exchange_bill` (`exchange_bill_id`),
   KEY `idx_prod_returns_date` (`created_at`),
-  KEY `idx_production_returns_concern` (`concern_id`)
+  KEY `idx_production_returns_concern` (`concern_id`),
+  CONSTRAINT `fk_prod_returns_exchange_bill` FOREIGN KEY (`exchange_bill_id`) REFERENCES `production_bills` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -3192,6 +3207,7 @@ CREATE TABLE IF NOT EXISTS `shop_shifts` (
     `shift_code` VARCHAR(50) NOT NULL UNIQUE,
     `cashier_id` INT UNSIGNED NOT NULL,
     `opening_float` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `opening_denominations` JSON DEFAULT NULL,
     `opened_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `closed_at` DATETIME DEFAULT NULL,
     `closed_by` INT UNSIGNED DEFAULT NULL,
@@ -3354,6 +3370,7 @@ CREATE TABLE IF NOT EXISTS `pos_coupons` (
   `coupon_code` varchar(40) NOT NULL,
   `title` varchar(150) DEFAULT NULL,
   `issued_bill_id` int(10) unsigned DEFAULT NULL,
+  `source_return_id` int(10) unsigned DEFAULT NULL,
   `customer_phone` varchar(20) DEFAULT NULL,
   `customer_name` varchar(150) DEFAULT NULL,
   `discount_type` enum('FIXED','PERCENT') NOT NULL DEFAULT 'FIXED',
@@ -3370,6 +3387,7 @@ CREATE TABLE IF NOT EXISTS `pos_coupons` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_pos_coupons_code` (`coupon_code`),
   KEY `idx_pos_coupons_issued_bill` (`issued_bill_id`),
+  KEY `idx_pos_coupons_source_return` (`source_return_id`),
   KEY `idx_pos_coupons_redeemed_bill` (`redeemed_bill_id`),
   KEY `idx_pos_coupons_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

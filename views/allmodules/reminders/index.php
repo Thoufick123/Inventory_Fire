@@ -272,9 +272,7 @@ $isGlobalAdmin = function_exists('currentConcernId') && currentConcernId() === n
                             'EXPIRING_SOON'  => 'Expiring Soon',
                             default          => 'Safe / Active',
                         };
-                        $viewHref = !empty($it['mapping_bill_id'])
-                            ? url('purchases/mapping/draft/' . (int)$it['mapping_bill_id'])
-                            : url('allmodules/purchased-stock/view/' . (int)$it['generation_id']);
+                        $viewHref = url('allmodules/purchased-stock/view/' . (int)$it['generation_id']);
                         $editHref = url('allmodules/purchased-stock/edit/' . (int)$it['generation_id']);
                     ?>
                     <tr class="reminder-row <?= e($it['row_class']) ?>" data-search="<?= e($searchStr) ?>">

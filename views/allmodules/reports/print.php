@@ -1575,7 +1575,7 @@ $isStandaloneQrPL = (count($selectedModules ?? []) === 1 && ($selectedModules[0]
                                 <td colspan="11" style="color:#9a3412;">
                                     LESS: OPERATING EXPENSES (<?= $plExpCount ?> entries · Paid: <?= formatCurrency($plExpPaid) ?> | Pending: <?= formatCurrency($plExpPending) ?>)
                                 </td>
-                                <td class="right text-danger">-<?= formatCurrency($plExpTotal) ?></td>
+                                <td class="right text-muted">-</td>
                                 <td class="right text-danger">-<?= formatCurrency($plExpTotal) ?></td>
                                 <td><span class="badge badge-danger">EXPENSES</span></td>
                             </tr>
@@ -1583,8 +1583,8 @@ $isStandaloneQrPL = (count($selectedModules ?? []) === 1 && ($selectedModules[0]
                                 <td colspan="11" style="color: <?= $netRealPL >= 0 ? '#15803d' : '#b91c1c' ?>; font-size: 11px;">
                                     FINAL NET PROFIT / LOSS (AFTER REDUCING EXPENSES)
                                 </td>
-                                <td class="right <?= $netExpPL >= 0 ? 'text-success' : 'text-danger' ?>" style="font-size: 11px;">
-                                    <?= ($netExpPL < 0 ? '-' : '') . formatCurrency(abs($netExpPL)) ?>
+                                <td class="right <?= $grossExpPL >= 0 ? 'text-success' : 'text-danger' ?>" style="font-size: 11px;">
+                                    <?= ($grossExpPL < 0 ? '-' : '') . formatCurrency(abs($grossExpPL)) ?>
                                 </td>
                                 <td class="right <?= $netRealPL >= 0 ? 'text-success' : 'text-danger' ?>" style="font-size: 11px;">
                                     <?= ($netRealPL < 0 ? '-' : '') . formatCurrency(abs($netRealPL)) ?>
@@ -1602,11 +1602,11 @@ $isStandaloneQrPL = (count($selectedModules ?? []) === 1 && ($selectedModules[0]
             <?php if (!empty($plSum)): ?>
                 <div style="margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #2563eb; border-radius: 6px; padding: 10px 14px;">
-                        <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px;">Final Net Expected Profit / Loss (Projected All Stock)</div>
+                        <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px;">Expected Profit / Loss (Projected All Stock · Before Expenses)</div>
                         <div style="font-size: 11.5px; color: #334155;">
-                            Gross Expected Profit: <strong><?= ($grossExpPL < 0 ? '-' : '') . formatCurrency(abs($grossExpPL)) ?></strong>
-                            &minus; Expenses: <strong class="text-danger"><?= formatCurrency($plExpTotal) ?></strong>
-                            = <strong class="<?= $netExpPL >= 0 ? 'text-success' : 'text-danger' ?>" style="font-size: 14px;"><?= ($netExpPL < 0 ? '-' : '') . formatCurrency(abs($netExpPL)) ?></strong>
+                            Expected Selling: <strong><?= formatCurrency((float)($plSum['total_expected_selling_value'] ?? 0)) ?></strong>
+                            &minus; Purchase Cost: <strong><?= formatCurrency((float)($plSum['total_purchase_cost'] ?? 0)) ?></strong>
+                            = <strong class="<?= $grossExpPL >= 0 ? 'text-success' : 'text-danger' ?>" style="font-size: 14px;"><?= ($grossExpPL < 0 ? '-' : '') . formatCurrency(abs($grossExpPL)) ?></strong>
                         </div>
                     </div>
                     <div style="background: <?= $netRealPL >= 0 ? '#ecfdf5' : '#fef2f2' ?>; border: 1px solid <?= $netRealPL >= 0 ? '#86efac' : '#fecaca' ?>; border-left: 4px solid <?= $netRealPL >= 0 ? '#16a34a' : '#dc2626' ?>; border-radius: 6px; padding: 10px 14px;">
