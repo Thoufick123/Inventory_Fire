@@ -146,6 +146,14 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
             <span>GST Tax Amount:</span>
             <span><?= formatCurrency((float)$bill['tax_amount']) ?></span>
         </div>
+        <?php if (!empty($bill['is_exchange_bill']) || (float)($bill['exchange_credit_amount'] ?? 0) > 0):
+            $replacedGrossTotal = round((float)$bill['subtotal'] + (float)$bill['tax_amount'], 2);
+        ?>
+        <div class="d-flex justify-content-between py-1 fw-semibold text-dark">
+            <span>Total Replaced Product Amount:</span>
+            <span><?= formatCurrency($replacedGrossTotal) ?></span>
+        </div>
+        <?php endif; ?>
         <?php if ((float)($bill['coupon_discount_amount'] ?? 0) > 0): ?>
         <div class="d-flex justify-content-between py-1 text-primary">
             <span>Coupon (<?= htmlspecialchars($bill['applied_coupon_code'] ?? '') ?>):</span>
