@@ -454,8 +454,18 @@ function formatMonthYear(?string $date): string {
  * Shows Purchased Month/Year only (expiry date is intentionally excluded from printed QR stickers).
  */
 function formatQrStickerDateLine(?string $purchasedDate, ?string $expiryDate = null, string $purLabel = 'Pur', string $expLabel = 'Exp'): string {
-    $p = formatMonthYear($purchasedDate);
-    return $p !== '' ? ($purLabel . ': ' . $p) : '';
+    $raw = trim((string)$purchasedDate);
+    if ($raw === '' || $raw === '0000-00-00' || $raw === '0000-00-00 00:00:00') {
+        return '';
+    }
+    $ts = strtotime($raw);
+    if ($ts === false) {
+        return '';
+    }
+    $monthIndex = (int)date('n', $ts) - 1;
+    $monthLetters = 'ABCDEFGHIJKL';
+    $letter = $monthLetters[$monthIndex] ?? '';
+    return $letter !== '' ? ($letter . date('y', $ts)) : '';
 }
 
 /**

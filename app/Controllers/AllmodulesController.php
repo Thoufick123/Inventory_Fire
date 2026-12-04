@@ -18292,6 +18292,7 @@ class AllmodulesController {
         $workerId = !empty($_POST['worker_id']) ? (int)$_POST['worker_id'] : null;
         $startDate = !empty($_POST['start_date']) ? $_POST['start_date'] : null;
         $endDate = !empty($_POST['end_date']) ? $_POST['end_date'] : null;
+        $stitchingDate = !empty($_POST['stitching_date']) ? trim((string)$_POST['stitching_date']) : date('Y-m-d');
         $status = $_POST['status'] ?? 'IN_PROGRESS';
         $notes = trim($_POST['notes'] ?? '');
 
@@ -18598,6 +18599,7 @@ class AllmodulesController {
         $workerId = !empty($_POST['worker_id']) ? (int)$_POST['worker_id'] : null;
         $startDate = !empty($_POST['start_date']) ? $_POST['start_date'] : null;
         $endDate = !empty($_POST['end_date']) ? $_POST['end_date'] : null;
+        $stitchingDate = !empty($_POST['stitching_date']) ? trim((string)$_POST['stitching_date']) : date('Y-m-d');
         $status = $_POST['status'] ?? 'IN_PROGRESS';
         $notes = trim($_POST['notes'] ?? '');
 
@@ -18699,6 +18701,7 @@ class AllmodulesController {
                 'worker_id'          => $workerId,
                 'start_date'         => $startDate,
                 'end_date'           => $endDate,
+                'stitching_date'     => $stitchingDate,
                 'status'             => $status,
                 'notes'              => $notes,
                 'received_qty'       => $totalStitched,
@@ -32071,7 +32074,7 @@ class AllmodulesController {
     /**
      * Helper to detect if a roll or its QR codes are taken/used in any active production program.
      */
-    private function resolveProgramUsage(int $sellerRollId, array &$items): array {
+    private function resolveProgramUsage(int $sellerRollId, array &$items, int $variantId = 0): array {
         $progInfo = [
             'is_used'         => false,
             'label'           => '',
@@ -32182,7 +32185,27 @@ class AllmodulesController {
             }
         }
 
+        if ($variantId > 0) {
+            $varDamages = Database::fetchAll("
+                SELECT damage_number, damaged_quantity, damaged_weight
+                FROM roll_damages
+                WHERE variant_id = ? AND status NOT IN ('CLOSED', 'CANCELLED')
+            ", [$variantId]);
+            $varDmgQty = 0;
+            $varDmgLabel = 'DAMAGED';
+            foreach ($varDamages as $vd) {
+                $varDmgQty += (int)round((float)($vd['damaged_quantity'] ?? 0));
+                if (!empty($vd['damage_number'])) {
+                    $varDmgLabel = $vd['damage_number'];
+                }
+            }
+            if ($varDmgQty > $progInfo['damaged_qty']) {
+                $progInfo['damaged_qty'] = (float)$varDmgQty;
+            }
+        }
+
         $legacyRemaining = $legacyUsedQty;
+        $varDmgRemaining = isset($varDmgQty) ? max(0, $varDmgQty - $progInfo['damaged_count']) : 0;
         foreach ($items as &$it) {
             $codeUpper = strtoupper(trim((string)($it['qr_code'] ?? '')));
             $itemStatus = strtoupper((string)($it['status'] ?? ''));
@@ -32208,6 +32231,11 @@ class AllmodulesController {
                 $it['used_program_label'] = $mainLabel ?: 'Used in Program';
                 $legacyRemaining--;
                 $progInfo['used_count']++;
+            } elseif ($varDmgRemaining > 0) {
+                $it['is_damaged'] = true;
+                $it['damage_label'] = $varDmgLabel;
+                $varDmgRemaining--;
+                $progInfo['damaged_count']++;
             } else {
                 $progInfo['remaining_count']++;
             }
@@ -32347,7 +32375,7 @@ class AllmodulesController {
             $genId,
         ]);
 
-        $progInfo = $this->resolveProgramUsage((int)($stock['seller_roll_id'] ?? 0), $items);
+        $progInfo = $this->resolveProgramUsage((int)($stock['seller_roll_id'] ?? 0), $items, (int)($stock['variant_id'] ?? 0));
 
         $purchaseUrl = !empty($stock['mapping_bill_id'])
             ? url('purchases/mapping/draft/' . $stock['mapping_bill_id'])
@@ -32502,7 +32530,7 @@ class AllmodulesController {
             $genId,
         ]);
 
-        $progInfo = $this->resolveProgramUsage((int)($stock['seller_roll_id'] ?? 0), $items);
+        $progInfo = $this->resolveProgramUsage((int)($stock['seller_roll_id'] ?? 0), $items, (int)($stock['variant_id'] ?? 0));
 
         $purchaseUrl = !empty($stock['mapping_bill_id'])
             ? url('purchases/mapping/draft/' . $stock['mapping_bill_id'])

@@ -195,16 +195,16 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
         <div class="d-flex align-items-center justify-content-between mb-3">
             <div class="d-flex align-items-center gap-2">
                 <i class="bi bi-graph-up-arrow text-primary fs-5"></i>
-                <h5 class="fw-bold mb-0 text-dark">Stock by Warehouse Location</h5>
+                <h5 class="fw-bold mb-0 text-dark">Stock by Inventory Stock Location</h5>
             </div>
             <div class="d-flex align-items-center gap-2">
-                <a href="<?= url('production/inventory') ?>" class="btn btn-sm btn-outline-secondary px-3 rounded-pill fw-semibold">
-                    <i class="bi bi-arrow-left me-1"></i>Back
+                <a href="<?= url('production/inventory') ?>" class="btn btn-outline-primary px-3 fw-semibold">
+                    <i class="bi bi-arrow-left me-1"></i>Back to Inventory
                 </a>
-                <button type="button" class="btn btn-sm btn-outline-primary px-3 rounded-pill fw-semibold" data-bs-toggle="modal" data-bs-target="#priceChangeLogsModal">
+                <button type="button" class="btn btn-primary px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#priceChangeLogsModal">
                     <i class="bi bi-clock-history me-1"></i>Price Change Log
                     <?php if (!empty($priceChangeLogs)): ?>
-                        <span class="badge bg-primary text-white rounded-pill ms-1"><?= count($priceChangeLogs) ?></span>
+                        <span class="badge bg-white text-primary rounded-pill ms-1"><?= count($priceChangeLogs) ?></span>
                     <?php endif; ?>
                 </button>
             </div>
@@ -229,7 +229,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
         </div>
         <div class="mt-3 pt-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2">
             <a href="<?= url('production/inventory') ?>" class="text-primary text-decoration-none small fw-semibold d-inline-flex align-items-center gap-2">
-                <i class="bi bi-globe"></i> View All Warehouses Combined (<?= number_format($combinedTotalPieces ?? $inStockPcs) ?> pcs)
+                <i class="bi bi-globe"></i> View All Inventory Stock Combined (<?= number_format($combinedTotalPieces ?? $inStockPcs) ?> pcs)
             </a>
             <span class="text-muted small">
                 Program / Batch: <strong class="text-dark font-monospace"><?= e($batchInfo['program_number'] ?? $batchInfo['batch_number'] ?? 'Batch') ?></strong> &nbsp;·&nbsp;
@@ -247,7 +247,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
             <div>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <i class="bi bi-check-circle-fill text-success fs-5"></i>
-                    <h5 class="fw-bold mb-0 text-dark">Warehouse Pieces (Available &amp; Reserved)</h5>
+                    <h5 class="fw-bold mb-0 text-dark">Inventory Stock Pieces (Available &amp; Reserved)</h5>
                 </div>
                 <small class="text-muted d-block mt-1">Reserved allocation pieces remain visible until dispatch; dispatched pieces are removed from warehouse stock.</small>
             </div>
@@ -646,9 +646,11 @@ function buildInventoryPieceCards() {
         const attrText = formatLabelAttributes(vData.sizeName, vData.colorName);
         const qrDisplayCode = vData.variantCode;
 
-        const mrpHtml = (vData.basePrice > vData.discountPrice && vData.basePrice > 0)
+        <?php $batchDateCaption = function_exists('formatQrStickerDateLine') ? formatQrStickerDateLine($batch['batch_created_at'] ?? date('Y-m-d'), null) : ''; ?>
+        const dateHtml = <?= json_encode($batchDateCaption !== '' ? '<div class="fw-semibold text-secondary mb-0.5" style="font-size: 10.5px;">' . e($batchDateCaption) . '</div>' : '') ?>;
+        const mrpHtml = dateHtml + ((vData.basePrice > vData.discountPrice && vData.basePrice > 0)
             ? `<div class="text-muted text-decoration-line-through mb-0.5" style="font-size: 12px;">MRP: ${formatCurrency(vData.basePrice)}</div>`
-            : '';
+            : '');
         const priceHtml = vData.discountPrice > 0
             ? `<div class="fw-bold" style="font-size: 13.5px; color: #15803d;">Disc: ${formatCurrency(vData.discountPrice)}</div>`
             : '';
@@ -740,9 +742,11 @@ function buildPieceLabelCards() {
         const discPrice = parseFloat(p.discount_price || p.base_price || 0);
         const attrText = formatLabelAttributes(p.size_name, p.color_name);
 
-        const mrpHtml = (basePrice > discPrice && basePrice > 0)
+        <?php $batchDateCaption2 = function_exists('formatQrStickerDateLine') ? formatQrStickerDateLine($batch['batch_created_at'] ?? date('Y-m-d'), null) : ''; ?>
+        const dateHtml = <?= json_encode($batchDateCaption2 !== '' ? '<div class="fw-semibold text-secondary mb-0.5" style="font-size: 10.5px;">' . e($batchDateCaption2) . '</div>' : '') ?>;
+        const mrpHtml = dateHtml + ((basePrice > discPrice && basePrice > 0)
             ? `<div class="text-muted text-decoration-line-through mb-0.5" style="font-size: 12px;">MRP: ${formatCurrency(basePrice)}</div>`
-            : '';
+            : '');
         const priceHtml = discPrice > 0
             ? `<div class="fw-bold" style="font-size: 13.5px; color: #15803d;">Disc: ${formatCurrency(discPrice)}</div>`
             : '';
@@ -1021,9 +1025,11 @@ function renderStickersToModal(pieces) {
         const basePrice = parseFloat(p.base_price || 0);
         const discPrice = parseFloat(p.discount_price || p.base_price || 0);
         const attrText = formatLabelAttributes(p.size_name, p.color_name);
-        const mrpHtml = (basePrice > discPrice && basePrice > 0)
+        <?php $batchDateCaption3 = function_exists('formatQrStickerDateLine') ? formatQrStickerDateLine($batch['batch_created_at'] ?? date('Y-m-d'), null) : ''; ?>
+        const dateHtml = <?= json_encode($batchDateCaption3 !== '' ? '<div class="fw-semibold text-secondary mb-0.5" style="font-size: 10.5px;">' . e($batchDateCaption3) . '</div>' : '') ?>;
+        const mrpHtml = dateHtml + ((basePrice > discPrice && basePrice > 0)
             ? `<div class="text-muted text-decoration-line-through mb-0.5" style="font-size: 11.5px;">MRP: ${formatCurrency(basePrice)}</div>`
-            : '';
+            : '');
         const discHtml = discPrice > 0
             ? `<div class="fw-bold" style="font-size: 13px; color: #15803d;">Disc: ${formatCurrency(discPrice)}</div>`
             : '';
