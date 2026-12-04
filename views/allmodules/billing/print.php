@@ -454,6 +454,11 @@ $totalAmount = (float)($bill['total_amount'] ?? 0);
                     <div class="sum-line"><span class="muted">IGST</span><span><?= formatCurrency($igst) ?></span></div>
                 <?php endif; ?>
                 <div class="sum-line"><span class="muted">Total GST (Incl.)</span><span><?= formatCurrency($taxAmount) ?></span></div>
+                <?php if (!empty($bill['is_exchange_bill']) || (float)($bill['exchange_credit_amount'] ?? 0) > 0):
+                    $replacedGrossTotal = round((float)$subtotal + (float)$taxAmount, 2);
+                ?>
+                    <div class="sum-line" style="font-weight:700;"><span>Total Replaced Product Amount</span><span><?= formatCurrency($replacedGrossTotal) ?></span></div>
+                <?php endif; ?>
                 <?php if ($couponDiscount > 0): ?>
                     <div class="sum-line" style="color:#2563eb;">
                         <span>Coupon (<?= htmlspecialchars($bill['applied_coupon_code'] ?? '') ?>)</span>
