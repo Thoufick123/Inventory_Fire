@@ -19159,6 +19159,316 @@ class AllmodulesController {
     }
 
     /**
+     * Build concern-isolation SQL clause for stock_balances joined to warehouses / production_units / shops.
+     */
+    private function buildStockBalanceConcernFilter(?int $concernId): array {
+        if ($concernId === null || $concernId <= 0) {
+            return ['1=1', []];
+        }
+        $cidInt = (int)$concernId;
+        if ($cidInt === 1) {
+            $sql = "(
+                (sb.location_type = 'WAREHOUSE' AND (w_sb.concern_id = 1 OR w_sb.concern_id IS NULL))
+                OR (sb.location_type = 'PRODUCTION_UNIT' AND (pu_sb.concern_id = 1 OR pu_sb.concern_id IS NULL))
+                OR (sb.location_type = 'SHOP' AND (sh_sb.concern_id = 1 OR sh_sb.concern_id IS NULL))
+            )";
+            return [$sql, []];
+        }
+        $sql = "(
+            (sb.location_type = 'WAREHOUSE' AND w_sb.concern_id = ?)
+            OR (sb.location_type = 'PRODUCTION_UNIT' AND pu_sb.concern_id = ?)
+            OR (sb.location_type = 'SHOP' AND sh_sb.concern_id = ?)
+        )";
+        return [$sql, [$cidInt, $cidInt, $cidInt]];
+    }
+
+    /**
+     * Fetch all positive AVAILABLE stock_balances rows for a variant scoped to active concern.
+     */
+    private function getConcernPositiveBalancesForVariant(int $variantId, ?int $concernId): array {
+        if ($variantId <= 0) return [];
+        [$concernSql, $concernParams] = $this->buildStockBalanceConcernFilter($concernId);
+        return Database::fetchAll(
+            "SELECT sb.id, sb.location_type, sb.location_id, sb.quantity
+             FROM stock_balances sb
+             LEFT JOIN warehouses w_sb ON sb.location_type = 'WAREHOUSE' AND sb.location_id = w_sb.id
+             LEFT JOIN production_units pu_sb ON sb.location_type = 'PRODUCTION_UNIT' AND sb.location_id = pu_sb.id
+             LEFT JOIN shops sh_sb ON sb.location_type = 'SHOP' AND sb.location_id = sh_sb.id
+             WHERE sb.variant_id = ?
+               AND sb.stock_state = 'AVAILABLE'
+               AND sb.quantity > 0
+               AND {$concernSql}
+             ORDER BY sb.quantity DESC, sb.id ASC",
+            array_merge([$variantId], $concernParams)
+        ) ?: [];
+    }
+
+    /**
+     * Batched concern-scoped live stock lookup for a list of variant IDs (executed once per unique variant).
+     * Returns [variant_id => ['available' => float, 'has_rows' => bool]].
+     */
+    private function getVariantConcernAvailableMap(array $variantIds, ?int $concernId): array {
+        $variantIds = array_values(array_unique(array_filter(array_map('intval', $variantIds), static fn($v) => $v > 0)));
+        if (empty($variantIds)) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($variantIds), '?'));
+        [$concernSql, $concernParams] = $this->buildStockBalanceConcernFilter($concernId);
+
+        $rows = Database::fetchAll(
+            "SELECT sb.variant_id,
+                    COALESCE(SUM(sb.quantity), 0) AS total_qty,
+                    COUNT(*) AS row_cnt
+             FROM stock_balances sb
+             LEFT JOIN warehouses w_sb ON sb.location_type = 'WAREHOUSE' AND sb.location_id = w_sb.id
+             LEFT JOIN production_units pu_sb ON sb.location_type = 'PRODUCTION_UNIT' AND sb.location_id = pu_sb.id
+             LEFT JOIN shops sh_sb ON sb.location_type = 'SHOP' AND sb.location_id = sh_sb.id
+             WHERE sb.variant_id IN ({$ph})
+               AND sb.stock_state = 'AVAILABLE'
+               AND {$concernSql}
+             GROUP BY sb.variant_id",
+            array_merge($variantIds, $concernParams)
+        ) ?: [];
+
+        // Deduct legacy un-transacted bills once per variant inside the active concern
+        $billConcernSql = '';
+        $billParams = $variantIds;
+        if ($concernId !== null && $concernId > 0) {
+            if ((int)$concernId === 1) {
+                $billConcernSql = " AND (pb.concern_id = 1 OR pb.concern_id IS NULL)";
+            } else {
+                $billConcernSql = " AND pb.concern_id = ?";
+                $billParams[] = (int)$concernId;
+            }
+        }
+        $untrackedRows = Database::fetchAll(
+            "SELECT pbi.variant_id, COALESCE(SUM(pbi.quantity), 0) AS qty
+             FROM production_bill_items pbi
+             JOIN production_bills pb ON pb.id = pbi.bill_id
+             WHERE pbi.variant_id IN ({$ph}){$billConcernSql}
+               AND NOT EXISTS (
+                   SELECT 1 FROM stock_transactions st
+                   WHERE st.reference_type = 'production_bills'
+                     AND st.reference_id = pbi.bill_id
+                     AND st.variant_id = pbi.variant_id
+               )
+             GROUP BY pbi.variant_id",
+            $billParams
+        ) ?: [];
+        $untrackedMap = [];
+        foreach ($untrackedRows as $ur) {
+            $untrackedMap[(int)$ur['variant_id']] = (float)($ur['qty'] ?? 0);
+        }
+
+        $result = [];
+        foreach ($rows as $r) {
+            $vId = (int)$r['variant_id'];
+            $hasRows = ((int)($r['row_cnt'] ?? 0)) > 0;
+            $rawQty = (float)($r['total_qty'] ?? 0);
+            $adjQty = max(0.0, $rawQty - ($untrackedMap[$vId] ?? 0.0));
+            $result[$vId] = [
+                'available' => $adjQty,
+                'has_rows'  => $hasRows,
+            ];
+        }
+        return $result;
+    }
+
+    /**
+     * Clear all AVAILABLE stock_balances for a variant inside the active concern via StockService::decrease().
+     */
+    private function clearVariantStockBalancesInConcern(
+        int $variantId,
+        ?int $concernId,
+        string $referenceType,
+        ?int $referenceId,
+        int $userId,
+        string $notes
+    ): float {
+        if ($variantId <= 0) return 0.0;
+        require_once BASE_PATH . '/app/Services/StockService.php';
+        $rows = $this->getConcernPositiveBalancesForVariant($variantId, $concernId);
+        $totalCleared = 0.0;
+        foreach ($rows as $row) {
+            $qty = (float)($row['quantity'] ?? 0);
+            if ($qty <= 0) continue;
+            StockService::decrease(
+                variantId: $variantId,
+                locationType: (string)$row['location_type'],
+                locationId: (int)$row['location_id'],
+                stockState: 'AVAILABLE',
+                quantity: $qty,
+                transactionType: 'INVENTORY_ADJUSTMENT',
+                referenceType: $referenceType,
+                referenceId: $referenceId,
+                userId: $userId,
+                notes: $notes
+            );
+            $totalCleared += $qty;
+        }
+        return $totalCleared;
+    }
+
+    /**
+     * Resolve and validate the best concern-scoped target warehouse or production unit for stock additions.
+     */
+    private function resolveVariantAdjustLocation(int $variantId, ?int $concernId, string $sourceType, int $sourceId): array {
+        $targetLocType = '';
+        $targetLocId = 0;
+        $refType = 'inventory_adjustment';
+        $refId = $sourceId > 0 ? $sourceId : null;
+
+        // 1. Prefer existing stock locations for this variant within the active concern
+        $existingConcernRows = $this->getConcernPositiveBalancesForVariant($variantId, $concernId);
+        if (!empty($existingConcernRows)) {
+            $targetLocType = (string)$existingConcernRows[0]['location_type'];
+            $targetLocId = (int)$existingConcernRows[0]['location_id'];
+        } else {
+            // Check zero-balance existing concern rows for this variant
+            [$concernSql, $concernParams] = $this->buildStockBalanceConcernFilter($concernId);
+            $anyRow = Database::fetchOne(
+                "SELECT sb.location_type, sb.location_id
+                 FROM stock_balances sb
+                 LEFT JOIN warehouses w_sb ON sb.location_type = 'WAREHOUSE' AND sb.location_id = w_sb.id
+                 LEFT JOIN production_units pu_sb ON sb.location_type = 'PRODUCTION_UNIT' AND sb.location_id = pu_sb.id
+                 LEFT JOIN shops sh_sb ON sb.location_type = 'SHOP' AND sb.location_id = sh_sb.id
+                 WHERE sb.variant_id = ? AND sb.stock_state = 'AVAILABLE' AND {$concernSql}
+                 ORDER BY sb.id DESC LIMIT 1",
+                array_merge([$variantId], $concernParams)
+            );
+            if ($anyRow && !empty($anyRow['location_id'])) {
+                $targetLocType = (string)$anyRow['location_type'];
+                $targetLocId = (int)$anyRow['location_id'];
+            }
+        }
+
+        // 2. Source metadata reference & fallback warehouse/unit validation
+        if ($sourceType === 'inward' && $sourceId > 0) {
+            $inwBatch = Database::fetchOne("SELECT destination_warehouse_id FROM production_batches WHERE id = ?", [$sourceId]);
+            if ($inwBatch && !empty($inwBatch['destination_warehouse_id'])) {
+                if ($targetLocId <= 0) {
+                    $targetLocType = 'WAREHOUSE';
+                    $targetLocId = (int)$inwBatch['destination_warehouse_id'];
+                }
+                $refType = 'production_batches';
+            }
+        } elseif ($sourceType === 'supply' && $sourceId > 0) {
+            $refType = 'production_purchases';
+            $supRow = Database::fetchOne("SELECT purchase_id FROM production_purchase_items WHERE id = ?", [$sourceId]);
+            if ($supRow && !empty($supRow['purchase_id'])) {
+                $refId = (int)$supRow['purchase_id'];
+            }
+        } elseif ($sourceType === 'qc' && $sourceId > 0) {
+            $refType = 'qc_batches';
+        } elseif ($sourceType === 'variant') {
+            $refType = 'product_variants';
+            $refId = $variantId;
+        }
+
+        $cidCond = '';
+        if ($concernId !== null && $concernId > 0) {
+            $cidCond = ((int)$concernId === 1) ? " AND (concern_id = 1 OR concern_id IS NULL)" : " AND concern_id = " . (int)$concernId;
+        }
+
+        if ($targetLocId <= 0 && $sourceType === 'qc') {
+            $puRow = Database::fetchOne("SELECT id FROM production_units WHERE is_active = 1{$cidCond} ORDER BY id ASC LIMIT 1");
+            if ($puRow) {
+                $targetLocType = 'PRODUCTION_UNIT';
+                $targetLocId = (int)$puRow['id'];
+            }
+        }
+
+        if ($targetLocId <= 0) {
+            $whRow = Database::fetchOne("SELECT id FROM warehouses WHERE is_active = 1{$cidCond} ORDER BY id ASC LIMIT 1");
+            if ($whRow) {
+                $targetLocType = 'WAREHOUSE';
+                $targetLocId = (int)$whRow['id'];
+            } elseif ($concernId !== null && $concernId > 0) {
+                $puRow = Database::fetchOne("SELECT id FROM production_units WHERE is_active = 1{$cidCond} ORDER BY id ASC LIMIT 1");
+                if ($puRow) {
+                    $targetLocType = 'PRODUCTION_UNIT';
+                    $targetLocId = (int)$puRow['id'];
+                }
+            }
+        }
+
+        return [
+            'location_type'  => $targetLocType ?: 'WAREHOUSE',
+            'location_id'    => $targetLocId,
+            'reference_type' => $refType,
+            'reference_id'   => $refId,
+        ];
+    }
+
+    /**
+     * Clear available stock balances for a variant in the active concern without deleting purchase/QR/QC history.
+     */
+    public function deleteProductionInventoryVariantStock(): void {
+        if (!hasPermission('inventory', 'delete')) {
+            Session::flash('error', 'You do not have permission to delete Production inventory stock.');
+            Response::redirect(url('production/inventory'));
+            return;
+        }
+
+        if (!CSRF::validateRequest()) {
+            Session::flash('error', 'Invalid security token. Please try again.');
+            Response::redirect(url('production/inventory'));
+            return;
+        }
+
+        $variantId = (int)($_POST['variant_id'] ?? 0);
+        if ($variantId <= 0) {
+            Session::flash('error', 'Invalid product variant selected for stock removal.');
+            Response::redirect(url('production/inventory'));
+            return;
+        }
+
+        $variant = Database::fetchOne(
+            "SELECT pv.id, COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                    p.name AS product_name
+             FROM product_variants pv
+             JOIN products p ON pv.product_id = p.id
+             WHERE pv.id = ?",
+            [$variantId]
+        );
+        if (!$variant) {
+            Session::flash('error', 'Product variant not found.');
+            Response::redirect(url('production/inventory'));
+            return;
+        }
+
+        $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $userId = (int)(Session::userId() ?? (Auth::id() ?? 1));
+
+        try {
+            Database::beginTransaction();
+
+            $clearedQty = $this->clearVariantStockBalancesInConcern(
+                $variantId,
+                $cid ? (int)$cid : null,
+                'product_variants',
+                $variantId,
+                $userId,
+                "Cleared available inventory stock for variant {$variant['variant_code']} ({$variant['product_name']})"
+            );
+
+            AuditService::log('production', 'DELETE_VARIANT_STOCK', 'product_variants', $variantId, $variant, [
+                'cleared_qty' => $clearedQty,
+                'concern_id'  => $cid,
+                'message'     => "Cleared {$clearedQty} pcs available stock for variant {$variant['variant_code']} (historical purchase/QR/QC records retained)",
+            ]);
+
+            Database::commit();
+            Session::flash('success', "Cleared available stock (" . number_format($clearedQty) . " pcs) for {$variant['product_name']} ({$variant['variant_code']}). Purchase, QR & QC history preserved.");
+        } catch (\Throwable $e) {
+            Database::rollback();
+            Session::flash('error', 'Error clearing variant stock: ' . $e->getMessage());
+        }
+
+        Response::redirect(url('production/inventory'));
+    }
+
+    /**
      * Delete supply stock from Production Inventory and reset it to uninwarded status (Pending Inward) in Purchase module.
      */
     public function deleteProductionInventorySupplyStock(): void {
@@ -19197,30 +19507,16 @@ class AllmodulesController {
         try {
             Database::beginTransaction();
 
-            // 1. Remove/reverse stock balance from stock_balances
+            // 1. Remove/reverse concern-scoped stock balance across all positive locations
             if ($variantId > 0) {
-                $curBal = (float)(Database::fetchOne(
-                    "SELECT COALESCE(SUM(quantity), 0) AS cnt FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE'",
-                    [$variantId]
-                )['cnt'] ?? 0);
-
-                if ($curBal > 0) {
-                    StockService::decrease(
-                        variantId: $variantId,
-                        locationType: 'WAREHOUSE',
-                        locationId: 1,
-                        stockState: 'AVAILABLE',
-                        quantity: $curBal,
-                        transactionType: 'PURCHASE_RETURN',
-                        referenceType: 'production_purchases',
-                        referenceId: $purchaseId,
-                        userId: $userId,
-                        notes: "Stock deleted from Production Inventory (returned to uninwarded)"
-                    );
-                }
-                Database::execute(
-                    "UPDATE stock_balances SET quantity = 0 WHERE variant_id = ? AND stock_state = 'AVAILABLE'",
-                    [$variantId]
+                $delCid = function_exists('currentConcernId') ? currentConcernId() : null;
+                $this->clearVariantStockBalancesInConcern(
+                    $variantId,
+                    $delCid ? (int)$delCid : null,
+                    'production_purchases',
+                    $purchaseId,
+                    (int)$userId,
+                    "Stock deleted from Production Inventory (returned to uninwarded)"
                 );
             }
 
@@ -19412,6 +19708,9 @@ class AllmodulesController {
             $markupPercentage = $costPrice > 0 ? (($newSellingPrice - $costPrice) / $costPrice) * 100 : null;
             $discountPercentage = $newMrp > 0 ? (($newMrp - $newSellingPrice) / $newMrp) * 100 : 0.0;
 
+        try {
+            Database::beginTransaction();
+
             // 1. Update product_variants prices (and cost price when submitted)
             if ($newCostPrice !== null) {
                 Database::execute(
@@ -19435,13 +19734,7 @@ class AllmodulesController {
                 }
             } catch (\Throwable $e) {}
 
-            // 3. Update production_purchase_items & third_party_product_variants if mapped
-            try {
-                Database::execute(
-                    "UPDATE production_purchase_items SET unit_price = ? WHERE variant_id = ?",
-                    [$newSellingPrice, $vId]
-                );
-            } catch (\Throwable $e) {}
+            // 3. Preserve historical production_purchase_items.unit_price (cost); only update third_party selling catalog pricing
             try {
                 Database::execute(
                     "UPDATE third_party_product_variants SET mrp = ?, selling_price = ? WHERE product_variant_id = ?",
@@ -19470,164 +19763,130 @@ class AllmodulesController {
             if ($stockAdjustQty > 0 && in_array($stockAction, ['add', 'reduce'], true)) {
                 require_once BASE_PATH . '/app/Services/StockService.php';
                 $adjCid = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+                $adjCidFilter = $adjCid > 0 ? $adjCid : null;
 
                 if ($stockAction === 'add') {
-                    $targetLocType = 'WAREHOUSE';
-                    $targetLocId = 0;
-                    $refType = 'inventory_adjustment';
-                    $refId = $sourceId > 0 ? $sourceId : null;
-
-                    if ($sourceType === 'inward' && $sourceId > 0) {
-                        $inwBatch = Database::fetchOne("SELECT destination_warehouse_id FROM production_batches WHERE id = ?", [$sourceId]);
-                        if ($inwBatch && !empty($inwBatch['destination_warehouse_id'])) {
-                            $targetLocType = 'WAREHOUSE';
-                            $targetLocId = (int)$inwBatch['destination_warehouse_id'];
-                            $refType = 'production_batches';
-                        }
-                    } elseif ($sourceType === 'supply' && $sourceId > 0) {
-                        $refType = 'production_purchases';
-                        $supRow = Database::fetchOne("SELECT purchase_id FROM production_purchase_items WHERE id = ?", [$sourceId]);
-                        if ($supRow && !empty($supRow['purchase_id'])) {
-                            $refId = (int)$supRow['purchase_id'];
-                        }
-                    } elseif ($sourceType === 'qc' && $sourceId > 0) {
-                        $refType = 'qc_batches';
-                    }
+                    $resolvedTarget = $this->resolveVariantAdjustLocation($vId, $adjCidFilter, $sourceType, $sourceId);
+                    $targetLocType = $resolvedTarget['location_type'];
+                    $targetLocId = (int)$resolvedTarget['location_id'];
+                    $refType = $resolvedTarget['reference_type'];
+                    $refId = $resolvedTarget['reference_id'];
 
                     if ($targetLocId <= 0) {
-                        $existingSb = Database::fetchOne(
-                            "SELECT sb.location_type, sb.location_id
-                             FROM stock_balances sb
-                             WHERE sb.variant_id = ? AND sb.stock_state = 'AVAILABLE'
-                             ORDER BY sb.quantity DESC, sb.id ASC LIMIT 1",
-                            [$vId]
-                        );
-                        if ($existingSb && !empty($existingSb['location_id'])) {
-                            $targetLocType = (string)$existingSb['location_type'];
-                            $targetLocId = (int)$existingSb['location_id'];
-                        } elseif ($sourceType === 'qc') {
-                            $puRow = Database::fetchOne(
-                                "SELECT id FROM production_units WHERE is_active = 1" . ($adjCid > 0 ? " AND COALESCE(concern_id, 1) = " . $adjCid : "") . " ORDER BY id ASC LIMIT 1"
-                            );
-                            if ($puRow) {
-                                $targetLocType = 'PRODUCTION_UNIT';
-                                $targetLocId = (int)$puRow['id'];
-                            }
-                        }
-                        if ($targetLocId <= 0) {
-                            $whRow = Database::fetchOne(
-                                "SELECT id FROM warehouses WHERE is_active = 1" . ($adjCid > 0 ? " AND COALESCE(concern_id, 1) = " . $adjCid : "") . " ORDER BY id ASC LIMIT 1"
-                            );
-                            if (!$whRow) {
-                                $whRow = Database::fetchOne("SELECT id FROM warehouses WHERE is_active = 1 ORDER BY id ASC LIMIT 1");
-                            }
-                            $targetLocType = 'WAREHOUSE';
-                            $targetLocId = (int)($whRow['id'] ?? 1);
-                        }
+                        throw new \RuntimeException('No active warehouse or production unit found for this concern.');
                     }
 
-                    try {
-                        StockService::increase(
-                            $vId,
-                            $targetLocType,
-                            $targetLocId,
-                            'AVAILABLE',
-                            $stockAdjustQty,
-                            'STOCK_ADJUSTMENT',
-                            $refType,
-                            $refId,
-                            $userId,
-                            "Inventory Add Stock (+{$stockAdjustQty} pcs): {$stockAdjustReason}"
-                        );
-                        $activeAdjustDelta = $stockAdjustQty;
+                    StockService::increase(
+                        $vId,
+                        $targetLocType,
+                        $targetLocId,
+                        'AVAILABLE',
+                        $stockAdjustQty,
+                        'STOCK_ADJUSTMENT',
+                        $refType,
+                        $refId,
+                        $userId,
+                        "Inventory Add Stock (+{$stockAdjustQty} pcs): {$stockAdjustReason}"
+                    );
+                    $activeAdjustDelta = $stockAdjustQty;
 
-                        // Keep source batch/QC/supply counts in sync with Inventory display
-                        if ($sourceType === 'inward' && $sourceId > 0) {
-                            Database::execute(
-                                "UPDATE production_batch_items SET received_qty = received_qty + ? WHERE production_batch_id = ? AND variant_id = ?",
-                                [(int)round($stockAdjustQty), $sourceId, $vId]
-                            );
-                            Database::execute(
-                                "UPDATE production_batches SET total_qty = total_qty + ?, updated_at = NOW() WHERE id = ?",
-                                [(int)round($stockAdjustQty), $sourceId]
-                            );
-                        } elseif ($sourceType === 'supply' && $sourceId > 0) {
+                    // Keep ONLY the matching source lot/QC count in sync so Inward - Outward = Available Stock
+                    if ($sourceType === 'inward' && $sourceId > 0) {
+                        Database::execute(
+                            "UPDATE production_batch_items SET received_qty = received_qty + ? WHERE production_batch_id = ? AND variant_id = ?",
+                            [(int)round($stockAdjustQty), $sourceId, $vId]
+                        );
+                        Database::execute(
+                            "UPDATE production_batches SET total_qty = total_qty + ?, updated_at = NOW() WHERE id = ?",
+                            [(int)round($stockAdjustQty), $sourceId]
+                        );
+                    } elseif ($sourceType === 'supply' && $sourceId > 0) {
+                        Database::execute(
+                            "UPDATE production_purchase_items SET inwarded_qty = inwarded_qty + ?, is_inwarded = 1 WHERE id = ?",
+                            [$stockAdjustQty, $sourceId]
+                        );
+                    } elseif ($sourceType === 'variant') {
+                        // Prefer updating latest inwarded purchase lot in concern, else latest QC item in concern
+                        $supCond = $adjCidFilter ? ($adjCidFilter === 1 ? " AND (pp.concern_id = 1 OR pp.concern_id IS NULL)" : " AND pp.concern_id = " . (int)$adjCidFilter) : "";
+                        $latestSup = Database::fetchOne(
+                            "SELECT ppi.id FROM production_purchase_items ppi
+                             JOIN production_purchases pp ON ppi.purchase_id = pp.id
+                             WHERE ppi.variant_id = ? AND (COALESCE(ppi.is_inwarded, 0) = 1 OR COALESCE(ppi.inwarded_qty, 0) > 0){$supCond}
+                             ORDER BY COALESCE(ppi.inwarded_at, pp.purchase_date, pp.created_at) DESC, ppi.id DESC LIMIT 1",
+                            [$vId]
+                        );
+                        if ($latestSup && !empty($latestSup['id'])) {
                             Database::execute(
                                 "UPDATE production_purchase_items SET inwarded_qty = inwarded_qty + ?, is_inwarded = 1 WHERE id = ?",
-                                [$stockAdjustQty, $sourceId]
+                                [$stockAdjustQty, (int)$latestSup['id']]
                             );
                         } else {
-                            $qcCond = ($sourceType === 'qc' && $sourceId > 0) ? " AND qc_batch_id = ?" : "";
-                            $qcRow = Database::fetchOne(
-                                "SELECT id FROM qc_items WHERE variant_id = ?{$qcCond} ORDER BY id DESC LIMIT 1",
-                                ($sourceType === 'qc' && $sourceId > 0) ? [$vId, $sourceId] : [$vId]
+                            $qcCond = $adjCidFilter ? ($adjCidFilter === 1 ? " AND (qb.concern_id = 1 OR qb.concern_id IS NULL)" : " AND qb.concern_id = " . (int)$adjCidFilter) : "";
+                            $latestQc = Database::fetchOne(
+                                "SELECT qi.id FROM qc_items qi
+                                 JOIN qc_batches qb ON qi.qc_batch_id = qb.id
+                                 WHERE qi.variant_id = ?{$qcCond}
+                                 ORDER BY qi.id DESC LIMIT 1",
+                                [$vId]
                             );
-                            if ($qcRow) {
+                            if ($latestQc && !empty($latestQc['id'])) {
                                 Database::execute(
                                     "UPDATE qc_items SET passed_qty = passed_qty + ? WHERE id = ?",
-                                    [(int)round($stockAdjustQty), (int)$qcRow['id']]
+                                    [(int)round($stockAdjustQty), (int)$latestQc['id']]
                                 );
                             }
                         }
-                    } catch (\Throwable $e) {
-                        error_log("Error increasing stock for variant {$vId}: " . $e->getMessage());
+                    } else {
+                        $qcCond = ($sourceType === 'qc' && $sourceId > 0) ? " AND qc_batch_id = ?" : "";
+                        $qcRow = Database::fetchOne(
+                            "SELECT id FROM qc_items WHERE variant_id = ?{$qcCond} ORDER BY id DESC LIMIT 1",
+                            ($sourceType === 'qc' && $sourceId > 0) ? [$vId, $sourceId] : [$vId]
+                        );
+                        if ($qcRow) {
+                            Database::execute(
+                                "UPDATE qc_items SET passed_qty = passed_qty + ? WHERE id = ?",
+                                [(int)round($stockAdjustQty), (int)$qcRow['id']]
+                            );
+                        }
                     }
                 } else {
-                    try {
-                        $sbRows = Database::fetchAll(
-                            "SELECT id, location_type, location_id, quantity FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE' AND quantity > 0 ORDER BY quantity DESC",
-                            [$vId]
+                    $sbRows = $this->getConcernPositiveBalancesForVariant($vId, $adjCidFilter);
+                    $totalAvailInConcern = 0.0;
+                    foreach ($sbRows as $sb) {
+                        $totalAvailInConcern += (float)($sb['quantity'] ?? 0);
+                    }
+                    if ($stockAdjustQty > $totalAvailInConcern + 0.0001) {
+                        throw new \RuntimeException(
+                            "Cannot reduce " . rtrim(rtrim(number_format($stockAdjustQty, 2), '0'), '.')
+                            . " pcs: only " . rtrim(rtrim(number_format($totalAvailInConcern, 2), '0'), '.')
+                            . " pcs available in this concern."
                         );
-                        $remReduce = $stockAdjustQty;
-                        foreach ($sbRows as $sb) {
-                            if ($remReduce <= 0) break;
-                            $deduct = min((float)$sb['quantity'], $remReduce);
-                            StockService::decrease(
-                                $vId,
-                                $sb['location_type'],
-                                (int)$sb['location_id'],
-                                'AVAILABLE',
-                                $deduct,
-                                'STOCK_ADJUSTMENT',
-                                ($sourceType === 'inward' && $sourceId > 0) ? 'production_batches' : (($sourceType === 'qc' && $sourceId > 0) ? 'qc_batches' : 'PRICE_EDIT_REDUCTION'),
-                                $sourceId > 0 ? $sourceId : null,
-                                $userId,
-                                "Inventory Reduce Stock (-{$deduct} pcs): {$stockAdjustReason}"
-                            );
-                            $remReduce -= $deduct;
-                        }
-                        $activeAdjustDelta = -$stockAdjustQty;
-                    } catch (\Throwable $e) {
-                        error_log("Error reducing stock balance for variant {$vId}: " . $e->getMessage());
                     }
 
-                    if ($sourceType === 'inward' && $sourceId > 0) {
-                        Database::execute(
-                            "UPDATE production_batch_items SET received_qty = GREATEST(0, received_qty - ?) WHERE production_batch_id = ? AND variant_id = ?",
-                            [(int)round($stockAdjustQty), $sourceId, $vId]
+                    $remReduce = $stockAdjustQty;
+                    $reduceRefType = ($sourceType === 'inward' && $sourceId > 0)
+                        ? 'production_batches'
+                        : (($sourceType === 'qc' && $sourceId > 0) ? 'qc_batches' : 'PRICE_EDIT_REDUCTION');
+                    $reduceRefId = $sourceId > 0 ? $sourceId : null;
+
+                    foreach ($sbRows as $sb) {
+                        if ($remReduce <= 0.0001) break;
+                        $deduct = min((float)$sb['quantity'], $remReduce);
+                        StockService::decrease(
+                            $vId,
+                            (string)$sb['location_type'],
+                            (int)$sb['location_id'],
+                            'AVAILABLE',
+                            $deduct,
+                            'STOCK_ADJUSTMENT',
+                            $reduceRefType,
+                            $reduceRefId,
+                            $userId,
+                            "Inventory Reduce Stock (-{$deduct} pcs): {$stockAdjustReason}"
                         );
-                    } elseif ($sourceType === 'supply' && $sourceId > 0) {
-                        Database::execute(
-                            "UPDATE production_purchase_items SET inwarded_qty = GREATEST(0, inwarded_qty - ?) WHERE id = ?",
-                            [$stockAdjustQty, $sourceId]
-                        );
-                    } else {
-                        try {
-                            $qcItem = Database::fetchOne(
-                                "SELECT id, passed_qty FROM qc_items WHERE variant_id = ? AND passed_qty > 0"
-                                . (($sourceType === 'qc' && $sourceId > 0) ? " AND qc_batch_id = " . (int)$sourceId : "")
-                                . " ORDER BY id DESC LIMIT 1",
-                                [$vId]
-                            );
-                            if ($qcItem) {
-                                $deductQc = min((int)$qcItem['passed_qty'], (int)round($stockAdjustQty));
-                                $newPassed = max(0, (int)$qcItem['passed_qty'] - $deductQc);
-                                Database::execute("UPDATE qc_items SET passed_qty = ? WHERE id = ?", [$newPassed, (int)$qcItem['id']]);
-                            }
-                        } catch (\Throwable $e) {
-                            error_log("Error adjusting qc_items for variant {$vId}: " . $e->getMessage());
-                        }
+                        $remReduce -= $deduct;
                     }
+                    $activeAdjustDelta = -$stockAdjustQty;
                 }
             }
 
@@ -19654,7 +19913,7 @@ class AllmodulesController {
                     [
                         $vId,
                         (int)$variant['product_id'],
-                        '',
+                        (string)($variant['sku'] ?: ($variant['variant_code'] ?? '')),
                         $oldSellingPrice,
                         $newSellingPrice,
                         $oldMrp,
@@ -19673,6 +19932,13 @@ class AllmodulesController {
             } catch (\Throwable $e) {
                 error_log("Error inserting into product_price_logs: " . $e->getMessage());
             }
+
+            Database::commit();
+        } catch (\Throwable $e) {
+            Database::rollback();
+            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            exit;
+        }
 
             $affectedProductIds[(int)$variant['product_id']] = true;
             $updatedVariants[] = [
@@ -19875,29 +20141,14 @@ class AllmodulesController {
             Database::beginTransaction();
 
             if ($variantId > 0) {
-                $curBal = (float)(Database::fetchOne(
-                    "SELECT COALESCE(SUM(quantity), 0) AS cnt FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE'",
-                    [$variantId]
-                )['cnt'] ?? 0);
-
-                if ($curBal > 0) {
-                    StockService::decrease(
-                        variantId: $variantId,
-                        locationType: 'WAREHOUSE',
-                        locationId: 1,
-                        stockState: 'AVAILABLE',
-                        quantity: $curBal,
-                        transactionType: 'INVENTORY_ADJUSTMENT',
-                        referenceType: 'qc_batches',
-                        referenceId: $qcBatchId,
-                        userId: $userId,
-                        notes: "Stock deleted/removed from Production Inventory for QC Batch #{$qcBatchId}"
-                    );
-                }
-
-                Database::execute(
-                    "UPDATE stock_balances SET quantity = 0 WHERE variant_id = ? AND stock_state = 'AVAILABLE'",
-                    [$variantId]
+                $delCid = function_exists('currentConcernId') ? currentConcernId() : null;
+                $this->clearVariantStockBalancesInConcern(
+                    $variantId,
+                    $delCid ? (int)$delCid : null,
+                    'qc_batches',
+                    $qcBatchId,
+                    (int)$userId,
+                    "Stock deleted/removed from Production Inventory for QC Batch #{$qcBatchId}"
                 );
             }
 
@@ -22847,6 +23098,548 @@ class AllmodulesController {
      * Production Inventory — Dynamically lists all finished products passed through QC inspection.
      */
     /**
+     * Group QC batches, third-party supply items, catalog fallback stock, and inward batches
+     * by variant_id + tab_type, deduplicate across sources, and allocate live concern-scoped stock
+     * from a shared per-variant remaining pool without double-counting.
+     */
+    private function aggregateAndAllocateVariantInventory(
+        array $qcBatches,
+        array $supplyItemsPrepared,
+        array $catalogStock,
+        array $inwardBatches,
+        array $billedByVariant,
+        ?int $concernId,
+        ?array $preloadedAvailMap = null
+    ): array {
+        $grouped = [];
+        $seenVariantIds = [];
+
+        $initGroup = static function (string $key, array $seed) use (&$grouped): void {
+            if (!isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'group_key'             => $key,
+                    'inventory_type'        => $seed['inventory_type'] ?? 'THIRD_PARTY',
+                    'tab_type'              => $seed['tab_type'] ?? 'third_party',
+                    'concern_id'            => (int)($seed['concern_id'] ?? 1),
+                    'is_fabric'             => false,
+                    'is_product'            => true,
+                    'is_qc'                 => !empty($seed['is_qc']),
+                    'is_supply'             => !empty($seed['is_supply']),
+                    'is_inward'             => !empty($seed['is_inward']),
+                    'is_catalog'            => !empty($seed['is_catalog']),
+                    'supply_item_id'        => (int)($seed['supply_item_id'] ?? 0),
+                    'purchase_id'           => (int)($seed['purchase_id'] ?? 0),
+                    'production_batch_id'   => (int)($seed['production_batch_id'] ?? 0),
+                    'batch_number'          => (string)($seed['batch_number'] ?? ''),
+                    'qc_batch_id'           => $seed['qc_batch_id'] ?? '',
+                    'program_id'            => (int)($seed['program_id'] ?? 0),
+                    'program_number'        => (string)($seed['program_number'] ?? ''),
+                    'program_numbers'       => [],
+                    'product_id'            => (int)($seed['product_id'] ?? 0),
+                    'product_name'          => (string)($seed['product_name'] ?? 'Finished Product'),
+                    'category_name'         => (string)($seed['category_name'] ?? 'General'),
+                    'category_id'           => $seed['category_id'] ?? null,
+                    'inspector_name'        => (string)($seed['inspector_name'] ?? ''),
+                    'origin_facility'       => (string)($seed['origin_facility'] ?? ''),
+                    'warehouse_name'        => (string)($seed['warehouse_name'] ?? ''),
+                    'batch_created_at'      => (string)($seed['batch_created_at'] ?? 'now'),
+                    'unit'                  => (string)($seed['unit'] ?? 'Pcs'),
+                    'roll_number'           => '',
+                    'material_type'         => '',
+                    'weight_kg'             => 0,
+                    'variant_id'            => (int)($seed['variant_id'] ?? 0),
+                    'variant_code'          => (string)($seed['variant_code'] ?? ''),
+                    'variant_sku'           => (string)($seed['variant_sku'] ?? ''),
+                    'size_name'             => (string)($seed['size_name'] ?? 'Std'),
+                    'color_name'            => (string)($seed['color_name'] ?? 'Std'),
+                    'mrp'                   => (float)($seed['mrp'] ?? 0),
+                    'selling_price'         => (float)($seed['selling_price'] ?? 0),
+                    'cost_price'            => (float)($seed['cost_price'] ?? 0),
+                    'latest_cost_price'     => (float)($seed['cost_price'] ?? 0),
+                    'weighted_cost_price'   => (float)($seed['cost_price'] ?? 0),
+                    '_cost_sum'             => 0.0,
+                    '_cost_qty'             => 0.0,
+                    '_latest_ts'            => '',
+                    'total_passed_pieces'   => 0,
+                    'total_rework_pieces'   => 0,
+                    'total_rejected_pieces' => 0,
+                    'total_pieces'          => 0,
+                    'total_value'           => 0.0,
+                    'total_outward_pieces'  => 0,
+                    'total_billed_pieces'   => 0,
+                    'remaining_pieces'      => 0,
+                    'remaining_value'       => 0.0,
+                    'total_passed_value'    => 0.0,
+                    'stock_status'          => 'IN_STOCK',
+                    'outward_history'       => [],
+                    'outward_count'         => 0,
+                    'sources'               => [],
+                    'variants'              => [],
+                ];
+            }
+        };
+
+        $appendSource = static function (string $key, array $src, int $inwQty, float $costPrice, string $createdAt) use (&$grouped): void {
+            $grouped[$key]['sources'][] = $src;
+            if ($inwQty > 0 && $costPrice >= 0) {
+                $grouped[$key]['_cost_sum'] += ($inwQty * $costPrice);
+                $grouped[$key]['_cost_qty'] += $inwQty;
+            }
+            if ($createdAt !== '' && ($grouped[$key]['_latest_ts'] === '' || strcmp($createdAt, $grouped[$key]['_latest_ts']) >= 0)) {
+                $grouped[$key]['_latest_ts'] = $createdAt;
+                if ($costPrice > 0) {
+                    $grouped[$key]['latest_cost_price'] = $costPrice;
+                }
+                if ($createdAt !== 'now') {
+                    $grouped[$key]['batch_created_at'] = $createdAt;
+                }
+            }
+            if (!empty($src['program_number']) && !in_array($src['program_number'], $grouped[$key]['program_numbers'], true)) {
+                $grouped[$key]['program_numbers'][] = (string)$src['program_number'];
+            }
+        };
+
+        // 1. Group Stitching QC Batches by variant_id (or raw_stitching_{qcBatchId} when unmapped)
+        foreach ($qcBatches as $qcId => $batch) {
+            $qcIdInt = (int)$qcId;
+            $batchVars = $batch['variants'] ?? [];
+            $batchDate = (string)($batch['batch_created_at'] ?? 'now');
+            $progNo = (string)($batch['program_number'] ?? '');
+
+            if (empty($batchVars)) {
+                $gKey = 'raw_stitching_' . $qcIdInt;
+                $initGroup($gKey, [
+                    'inventory_type' => 'STITCHING',
+                    'tab_type'       => 'stitching',
+                    'concern_id'     => $batch['concern_id'] ?? 1,
+                    'is_qc'          => true,
+                    'qc_batch_id'    => $qcIdInt,
+                    'program_id'     => $batch['program_id'] ?? 0,
+                    'program_number' => $progNo,
+                    'product_id'     => $batch['product_id'] ?? 0,
+                    'product_name'   => $batch['product_name'] ?? 'Finished Product',
+                    'category_name'  => $batch['category_name'] ?? '',
+                    'category_id'    => $batch['category_id'] ?? null,
+                    'inspector_name' => $batch['inspector_name'] ?? '',
+                    'batch_created_at' => $batchDate,
+                ]);
+                $grouped[$gKey]['total_rework_pieces'] += (int)($batch['total_rework_pieces'] ?? 0);
+                $grouped[$gKey]['total_rejected_pieces'] += (int)($batch['total_rejected_pieces'] ?? 0);
+                $appendSource($gKey, [
+                    'source_type'     => 'qc',
+                    'source_label'    => 'QC Batch #' . $qcIdInt,
+                    'supply_item_id'  => 0,
+                    'purchase_id'     => 0,
+                    'purchase_number' => '',
+                    'qc_batch_id'     => $qcIdInt,
+                    'program_id'      => (int)($batch['program_id'] ?? 0),
+                    'program_number'  => $progNo,
+                    'inwarded_qty'    => 0,
+                    'available_qty'   => 0,
+                    'outward_qty'     => 0,
+                    'unit_price'      => 0.0,
+                    'date'            => $batchDate,
+                    'view_url'        => url('production/inventory/batch/' . $qcIdInt),
+                    'pack_url'        => '',
+                ], 0, 0.0, $batchDate);
+                continue;
+            }
+
+            foreach ($batchVars as $var) {
+                $vId = (int)($var['variant_id'] ?? 0);
+                $vCode = !empty($var['variant_code'])
+                    ? (string)$var['variant_code']
+                    : ($vId > 0 ? ('V' . str_pad((string)$vId, 4, '0', STR_PAD_LEFT)) : '');
+                $gKey = $vId > 0
+                    ? ('var_stitching_' . $vId)
+                    : ('raw_stitching_' . $qcIdInt . '_' . md5(strtolower(trim((string)($var['size_name'] ?? '')) . '|' . trim((string)($var['color_name'] ?? '')))));
+                if ($vId > 0) {
+                    $seenVariantIds[$vId] = true;
+                }
+                $passed = (int)($var['passed_qty'] ?? 0);
+                $rem = (int)($var['remaining_qty'] ?? 0);
+                $outw = max(0, $passed - $rem);
+                $vPrice = (float)($var['selling_price'] ?? 0);
+                $vMrp = (float)($var['mrp'] ?? $vPrice);
+                $vCost = (float)($var['cost_price'] ?? 0);
+
+                $initGroup($gKey, [
+                    'inventory_type' => 'STITCHING',
+                    'tab_type'       => 'stitching',
+                    'concern_id'     => $batch['concern_id'] ?? 1,
+                    'is_qc'          => true,
+                    'qc_batch_id'    => $qcIdInt,
+                    'program_id'     => $batch['program_id'] ?? 0,
+                    'program_number' => $progNo,
+                    'product_id'     => (int)($var['product_id'] ?? ($batch['product_id'] ?? 0)),
+                    'product_name'   => $batch['product_name'] ?? 'Finished Product',
+                    'category_name'  => $batch['category_name'] ?? '',
+                    'category_id'    => $batch['category_id'] ?? null,
+                    'inspector_name' => $batch['inspector_name'] ?? '',
+                    'batch_created_at' => $batchDate,
+                    'variant_id'     => $vId,
+                    'variant_code'   => $vCode,
+                    'variant_sku'    => (string)($var['sku'] ?? ''),
+                    'size_name'      => (string)($var['size_name'] ?? 'STD'),
+                    'color_name'     => (string)($var['color_name'] ?? ''),
+                    'mrp'            => $vMrp,
+                    'selling_price'  => $vPrice,
+                    'cost_price'     => $vCost,
+                ]);
+                if ($vMrp > 0 && $grouped[$gKey]['mrp'] <= 0) $grouped[$gKey]['mrp'] = $vMrp;
+                if ($vPrice > 0 && $grouped[$gKey]['selling_price'] <= 0) $grouped[$gKey]['selling_price'] = $vPrice;
+                $grouped[$gKey]['total_passed_pieces'] += $passed;
+                $grouped[$gKey]['total_pieces'] += $passed;
+                $grouped[$gKey]['total_outward_pieces'] += $outw;
+                $grouped[$gKey]['remaining_pieces'] += $rem;
+                $grouped[$gKey]['total_value'] += ($passed * $vPrice);
+                $grouped[$gKey]['total_passed_value'] += ($passed * $vPrice);
+                foreach (($batch['outward_history'] ?? []) as $owRow) {
+                    $grouped[$gKey]['outward_history'][] = $owRow;
+                }
+                $grouped[$gKey]['outward_count'] = count($grouped[$gKey]['outward_history']);
+
+                $appendSource($gKey, [
+                    'source_type'     => 'qc',
+                    'source_label'    => 'QC Batch #' . $qcIdInt,
+                    'supply_item_id'  => 0,
+                    'purchase_id'     => 0,
+                    'purchase_number' => '',
+                    'qc_batch_id'     => $qcIdInt,
+                    'program_id'      => (int)($batch['program_id'] ?? 0),
+                    'program_number'  => $progNo,
+                    'inwarded_qty'    => $passed,
+                    'available_qty'   => $rem,
+                    'outward_qty'     => $outw,
+                    'unit_price'      => $vCost,
+                    'date'            => $batchDate,
+                    'view_url'        => url('production/inventory/batch/' . $qcIdInt),
+                    'pack_url'        => ($rem > 0 ? url('production/batches/create?qc_batch_id=' . $qcIdInt) : ''),
+                ], $passed, $vCost, $batchDate);
+            }
+        }
+
+        // 2. Group Third-Party Purchase Supply Items by variant_id (or raw_third_party_{supplyItemId} when unmapped)
+        foreach ($supplyItemsPrepared as $sup) {
+            $vId = (int)($sup['variant_id'] ?? 0);
+            $supItemId = (int)($sup['supply_item_id'] ?? 0);
+            $gKey = $vId > 0 ? ('var_third_party_' . $vId) : ('raw_third_party_' . $supItemId);
+            if ($vId > 0) {
+                $seenVariantIds[$vId] = true;
+            }
+            $inwQty = (int)round((float)($sup['inwarded_qty'] ?? 0));
+            $tpPrice = (float)($sup['selling_price'] ?? 0);
+            $tpMrp = (float)($sup['mrp'] ?? $tpPrice);
+            $tpCost = (float)($sup['unit_price'] ?? 0);
+            $supDate = (string)($sup['date'] ?? 'now');
+            $poNumber = (string)($sup['purchase_number'] ?? ('PO-' . (int)($sup['purchase_id'] ?? 0)));
+
+            $initGroup($gKey, [
+                'inventory_type'   => 'THIRD_PARTY',
+                'tab_type'         => 'third_party',
+                'concern_id'       => (int)($sup['concern_id'] ?? 1),
+                'is_supply'        => true,
+                'supply_item_id'   => $supItemId,
+                'purchase_id'      => (int)($sup['purchase_id'] ?? 0),
+                'qc_batch_id'      => 'TP-' . $supItemId,
+                'program_number'   => $poNumber,
+                'product_id'       => (int)($sup['product_id'] ?? 0),
+                'product_name'     => (string)($sup['product_name'] ?? 'Third-Party Product'),
+                'category_name'    => (string)($sup['category_name'] ?? 'Third-Party Products'),
+                'category_id'      => $sup['category_id'] ?? null,
+                'inspector_name'   => (string)($sup['inspector_name'] ?? 'Vendor Goods'),
+                'batch_created_at' => $supDate,
+                'unit'             => (string)($sup['unit'] ?? 'Pcs'),
+                'variant_id'       => $vId,
+                'variant_code'     => (string)($sup['variant_code'] ?? ''),
+                'variant_sku'      => (string)($sup['sku'] ?? ''),
+                'size_name'        => (string)($sup['size_name'] ?? 'Standard'),
+                'color_name'       => (string)($sup['color_name'] ?? 'Standard'),
+                'mrp'              => $tpMrp,
+                'selling_price'    => $tpPrice,
+                'cost_price'       => $tpCost,
+            ]);
+            if ($tpMrp > 0 && $grouped[$gKey]['mrp'] <= 0) $grouped[$gKey]['mrp'] = $tpMrp;
+            if ($tpPrice > 0 && $grouped[$gKey]['selling_price'] <= 0) $grouped[$gKey]['selling_price'] = $tpPrice;
+            $grouped[$gKey]['total_passed_pieces'] += $inwQty;
+            $grouped[$gKey]['total_pieces'] += $inwQty;
+            $grouped[$gKey]['total_value'] += ($inwQty * $tpPrice);
+            $grouped[$gKey]['total_passed_value'] += ($inwQty * $tpPrice);
+
+            $appendSource($gKey, [
+                'source_type'     => 'supply',
+                'source_label'    => 'TP-' . $supItemId,
+                'supply_item_id'  => $supItemId,
+                'purchase_id'     => (int)($sup['purchase_id'] ?? 0),
+                'purchase_number' => $poNumber,
+                'qc_batch_id'     => 0,
+                'program_id'      => 0,
+                'program_number'  => $poNumber,
+                'inwarded_qty'    => $inwQty,
+                'available_qty'   => 0,
+                'outward_qty'     => 0,
+                'unit_price'      => $tpCost,
+                'date'            => $supDate,
+                'view_url'        => url('production/inventory/supply/' . $supItemId),
+                'pack_url'        => '',
+            ], $inwQty, $tpCost, $supDate);
+        }
+
+        // 3. Catalog Fallback Deduplication — skip any variant already seen in Purchases or QC
+        foreach ($catalogStock as $cProd) {
+            $vId = (int)($cProd['variant_id'] ?? 0);
+            if ($vId <= 0 || isset($seenVariantIds[$vId])) {
+                continue;
+            }
+            $seenVariantIds[$vId] = true;
+            $pId = (int)($cProd['product_id'] ?? 0);
+            $pStock = (int)round((float)($cProd['available_stock'] ?? 0));
+            $pPrice = (float)($cProd['variant_price'] ?? 0);
+            $pMrp = (float)(($cProd['variant_mrp'] ?? 0) ?: (($cProd['base_price'] ?? 0) ?: $pPrice));
+            $pCost = (float)(($cProd['production_cost'] ?? 0) ?: ($cProd['purchase_price'] ?? 0));
+            $vCode = !empty($cProd['variant_code']) ? (string)$cProd['variant_code'] : ('V' . str_pad((string)$vId, 4, '0', STR_PAD_LEFT));
+            $vSku = (string)($cProd['variant_sku'] ?? ($cProd['product_sku'] ?? ''));
+
+            $gKey = 'var_third_party_' . $vId;
+            $initGroup($gKey, [
+                'inventory_type'   => 'THIRD_PARTY',
+                'tab_type'         => 'third_party',
+                'concern_id'       => (int)($cProd['concern_id'] ?? 1),
+                'is_catalog'       => true,
+                'qc_batch_id'      => 'PRD-' . $vId,
+                'program_number'   => $vCode,
+                'product_id'       => $pId,
+                'product_name'     => (string)($cProd['product_name'] ?? 'Catalog Product'),
+                'category_name'    => (string)(($cProd['category_name'] ?? '') ?: 'Catalog Products'),
+                'category_id'      => $cProd['category_id'] ?? null,
+                'inspector_name'   => 'Catalog Stock',
+                'batch_created_at' => 'now',
+                'variant_id'       => $vId,
+                'variant_code'     => $vCode,
+                'variant_sku'      => $vSku,
+                'size_name'        => (string)(($cProd['size_name'] ?? '') ?: 'Standard'),
+                'color_name'       => (string)(($cProd['color_name'] ?? '') ?: 'Standard'),
+                'mrp'              => $pMrp,
+                'selling_price'    => $pPrice,
+                'cost_price'       => $pCost,
+            ]);
+            $grouped[$gKey]['total_passed_pieces'] += $pStock;
+            $grouped[$gKey]['total_pieces'] += $pStock;
+            $grouped[$gKey]['remaining_pieces'] += $pStock;
+            $grouped[$gKey]['total_value'] += ($pStock * $pPrice);
+            $grouped[$gKey]['total_passed_value'] += ($pStock * $pPrice);
+
+            $appendSource($gKey, [
+                'source_type'     => 'catalog',
+                'source_label'    => $vCode,
+                'supply_item_id'  => 0,
+                'purchase_id'     => 0,
+                'purchase_number' => '',
+                'qc_batch_id'     => 0,
+                'program_id'      => 0,
+                'program_number'  => $vCode,
+                'inwarded_qty'    => $pStock,
+                'available_qty'   => $pStock,
+                'outward_qty'     => 0,
+                'unit_price'      => $pCost,
+                'date'            => 'now',
+                'view_url'        => '',
+                'pack_url'        => '',
+            ], $pStock, $pCost, '');
+        }
+
+        // 4. Group Inwarded Batches by variant_id (or raw_inward_{productionBatchId} when unmapped)
+        foreach ($inwardBatches as $inwBatch) {
+            $pbId = (int)($inwBatch['production_batch_id'] ?? 0);
+            $inwVars = $inwBatch['variants'] ?? [];
+            $inwDate = (string)($inwBatch['batch_created_at'] ?? 'now');
+            $inwBatchNo = (string)($inwBatch['batch_number'] ?? ('INW-' . $pbId));
+            $progNo = (string)($inwBatch['program_number'] ?? $inwBatchNo);
+
+            foreach ($inwVars as $var) {
+                $vId = (int)($var['variant_id'] ?? 0);
+                $vCode = !empty($var['variant_code'])
+                    ? (string)$var['variant_code']
+                    : ($vId > 0 ? ('V' . str_pad((string)$vId, 4, '0', STR_PAD_LEFT)) : '');
+                $gKey = $vId > 0 ? ('var_inward_' . $vId) : ('raw_inward_' . $pbId);
+                if ($vId > 0) {
+                    $seenVariantIds[$vId] = true;
+                }
+                $rec = (int)($var['passed_qty'] ?? 0);
+                $rem = (int)($var['remaining_qty'] ?? 0);
+                $outw = max(0, $rec - $rem);
+                $vPrice = (float)($var['selling_price'] ?? 0);
+                $vMrp = (float)($var['mrp'] ?? $vPrice);
+                $vCost = (float)($var['cost_price'] ?? 0);
+
+                $initGroup($gKey, [
+                    'inventory_type'      => 'INWARD',
+                    'tab_type'            => 'inward',
+                    'concern_id'          => $inwBatch['concern_id'] ?? 1,
+                    'is_inward'           => true,
+                    'production_batch_id' => $pbId,
+                    'batch_number'        => $inwBatchNo,
+                    'qc_batch_id'         => $inwBatch['qc_batch_id'] ?? $pbId,
+                    'program_id'          => (int)($inwBatch['program_id'] ?? 0),
+                    'program_number'      => $progNo,
+                    'product_id'          => (int)($var['product_id'] ?? 0),
+                    'product_name'        => $inwBatch['product_name'] ?? 'Inwarded Finished Product',
+                    'category_name'       => $inwBatch['category_name'] ?? 'Apparel',
+                    'category_id'         => $inwBatch['category_id'] ?? null,
+                    'inspector_name'      => $inwBatch['inspector_name'] ?? 'Production Facility',
+                    'origin_facility'     => $inwBatch['origin_facility'] ?? 'Production Unit',
+                    'warehouse_name'      => $inwBatch['warehouse_name'] ?? '',
+                    'batch_created_at'    => $inwDate,
+                    'variant_id'          => $vId,
+                    'variant_code'        => $vCode,
+                    'variant_sku'         => (string)($var['sku'] ?? ''),
+                    'size_name'           => (string)($var['size_name'] ?? 'Std'),
+                    'color_name'          => (string)($var['color_name'] ?? 'Std'),
+                    'mrp'                 => $vMrp,
+                    'selling_price'       => $vPrice,
+                    'cost_price'          => $vCost,
+                ]);
+                $grouped[$gKey]['total_passed_pieces'] += $rec;
+                $grouped[$gKey]['total_pieces'] += $rec;
+                $grouped[$gKey]['total_outward_pieces'] += $outw;
+                $grouped[$gKey]['remaining_pieces'] += $rem;
+                $grouped[$gKey]['total_value'] += ($rec * $vPrice);
+                $grouped[$gKey]['total_passed_value'] += ($rec * $vPrice);
+
+                $appendSource($gKey, [
+                    'source_type'         => 'inward',
+                    'source_label'        => $inwBatchNo,
+                    'supply_item_id'      => 0,
+                    'purchase_id'         => 0,
+                    'purchase_number'     => '',
+                    'qc_batch_id'         => (int)($inwBatch['qc_batch_id'] ?? 0),
+                    'production_batch_id' => $pbId,
+                    'program_id'          => (int)($inwBatch['program_id'] ?? 0),
+                    'program_number'      => $progNo,
+                    'inwarded_qty'        => $rec,
+                    'available_qty'       => $rem,
+                    'outward_qty'         => $outw,
+                    'unit_price'          => $vCost,
+                    'date'                => $inwDate,
+                    'view_url'            => url('production/inventory/batch/INW-' . $pbId),
+                    'pack_url'            => '',
+                ], $rec, $vCost, $inwDate);
+            }
+        }
+
+        // 5. Batched Live Stock Lookup + Shared Remaining Pool Allocation (Phase 1.3 + Phase 5)
+        $allVariantIds = array_values(array_keys($seenVariantIds));
+        $availMap = $preloadedAvailMap !== null
+            ? $preloadedAvailMap
+            : $this->getVariantConcernAvailableMap($allVariantIds, $concernId);
+
+        $variantPool = [];
+        foreach ($availMap as $vIdKey => $info) {
+            if (!empty($info['has_rows'])) {
+                $variantPool[(int)$vIdKey] = max(0, (int)round((float)$info['available']));
+            }
+        }
+
+        $lastGroupKeyByVariant = [];
+        foreach ($grouped as $gKey => $gRow) {
+            $vId = (int)($gRow['variant_id'] ?? 0);
+            if ($vId > 0) {
+                $lastGroupKeyByVariant[$vId] = $gKey;
+            }
+        }
+
+        $legacyBilledPool = $billedByVariant;
+        foreach ($grouped as $gKey => &$row) {
+            $vId = (int)($row['variant_id'] ?? 0);
+            $row['weighted_cost_price'] = $row['_cost_qty'] > 0
+                ? round($row['_cost_sum'] / $row['_cost_qty'], 2)
+                : round((float)$row['latest_cost_price'], 2);
+            $row['latest_cost_price'] = round((float)$row['latest_cost_price'], 2);
+            $row['cost_price'] = $row['weighted_cost_price'] > 0 ? $row['weighted_cost_price'] : $row['latest_cost_price'];
+            unset($row['_cost_sum'], $row['_cost_qty'], $row['_latest_ts']);
+
+            if ($vId > 0 && array_key_exists($vId, $variantPool)) {
+                $poolLeft = (int)$variantPool[$vId];
+                if ($gKey === ($lastGroupKeyByVariant[$vId] ?? '')) {
+                    $alloc = $poolLeft;
+                    $variantPool[$vId] = 0;
+                } else {
+                    $alloc = min((int)$row['total_pieces'], $poolLeft);
+                    $variantPool[$vId] = max(0, $poolLeft - $alloc);
+                }
+                $row['remaining_pieces'] = $alloc;
+                $row['total_outward_pieces'] = max(0, (int)$row['total_pieces'] - $alloc);
+            } elseif ($vId > 0 && ($row['tab_type'] ?? '') === 'third_party' && empty($row['is_catalog'])) {
+                $legBilled = min((int)$row['total_pieces'], max(0, (int)($legacyBilledPool[$vId] ?? 0)));
+                $legacyBilledPool[$vId] = max(0, (int)($legacyBilledPool[$vId] ?? 0) - $legBilled);
+                $row['remaining_pieces'] = max(0, (int)$row['total_pieces'] - $legBilled);
+                $row['total_outward_pieces'] = $legBilled;
+            }
+
+            // Reconcile per-source available quantities cleanly against allocated row stock
+            $remToDistribute = (int)$row['remaining_pieces'];
+            if (!empty($row['sources'])) {
+                $srcCount = count($row['sources']);
+                foreach ($row['sources'] as $sIdx => &$src) {
+                    if ($sIdx === $srcCount - 1) {
+                        $srcAvail = $remToDistribute;
+                    } else {
+                        $srcCap = max(0, (int)($src['inwarded_qty'] ?? 0));
+                        $srcAvail = min($srcCap, $remToDistribute);
+                    }
+                    $src['available_qty'] = max(0, $srcAvail);
+                    $src['outward_qty'] = max(0, (int)($src['inwarded_qty'] ?? 0) - $src['available_qty']);
+                    if (($src['source_type'] ?? '') === 'qc') {
+                        $src['pack_url'] = $src['available_qty'] > 0
+                            ? url('production/batches/create?qc_batch_id=' . (int)$src['qc_batch_id'])
+                            : '';
+                    }
+                    $remToDistribute = max(0, $remToDistribute - $src['available_qty']);
+                }
+                unset($src);
+            }
+
+            $sellPrice = (float)($row['selling_price'] ?? 0);
+            $row['remaining_value'] = round((int)$row['remaining_pieces'] * $sellPrice, 2);
+            if ((int)$row['total_pieces'] === 0 && (int)$row['remaining_pieces'] === 0) {
+                $row['stock_status'] = 'NO_PASSED_STOCK';
+            } elseif ((int)$row['remaining_pieces'] === 0) {
+                $row['stock_status'] = 'FULLY_OUTWARDED';
+            } elseif ((int)$row['total_outward_pieces'] > 0) {
+                $row['stock_status'] = 'PARTIALLY_OUTWARDED';
+            } else {
+                $row['stock_status'] = 'IN_STOCK';
+            }
+
+            if (!empty($row['program_numbers'])) {
+                $row['program_number'] = implode(', ', $row['program_numbers']);
+            }
+            $row['lot_count'] = count($row['sources']);
+            $row['qc_batch_id'] = !empty($row['qc_batch_id']) ? $row['qc_batch_id'] : $gKey;
+            $row['variants'] = [[
+                'variant_id'          => $vId,
+                'product_id'          => (int)($row['product_id'] ?? 0),
+                'variant_code'        => (string)$row['variant_code'],
+                'sku'                 => (string)$row['variant_sku'],
+                'size_name'           => (string)$row['size_name'],
+                'color_name'          => (string)$row['color_name'],
+                'mrp'                 => (float)$row['mrp'],
+                'selling_price'       => $sellPrice,
+                'cost_price'          => (float)$row['cost_price'],
+                'latest_cost_price'   => (float)$row['latest_cost_price'],
+                'weighted_cost_price' => (float)$row['weighted_cost_price'],
+                'passed_qty'          => (int)$row['total_pieces'],
+                'outward_qty'         => (int)$row['total_outward_pieces'],
+                'remaining_qty'       => (int)$row['remaining_pieces'],
+                'valuation'           => (float)$row['remaining_value'],
+            ]];
+        }
+        unset($row);
+
+        return $grouped;
+    }
+
+    /**
      * Production Inventory — Dynamically lists all finished products passed through QC inspection,
      * deducting outward dispatches and showing real-time remaining stock & outward history.
      */
@@ -22869,6 +23662,7 @@ class AllmodulesController {
                        COALESCE(p.category_id, pp.category_id) as category_id,
                        u.full_name as inspector_name,
                        pv.id as pv_variant_id,
+                       COALESCE(NULLIF(pv.variant_code, ''), IF(pv.id > 0, CONCAT('V', LPAD(pv.id, 4, '0')), '')) as variant_code,
                        pv.sku as variant_sku,
                        pv.mrp as variant_mrp,
                        pv.selling_price as variant_selling_price,
@@ -22981,12 +23775,12 @@ class AllmodulesController {
         // Fetch all billed quantities from POS billing (concern-scoped) to deduct from in-stock inventory
         $billedParams = [];
         $billedConcernSql = '';
-        if (!empty($activeCid)) {
-            $billedConcernSql = ((int)$activeCid === 1)
+        if (!empty($cid)) {
+            $billedConcernSql = ((int)$cid === 1)
                 ? " AND (pb.concern_id = 1 OR pb.concern_id IS NULL)"
                 : " AND pb.concern_id = ?";
-            if ((int)$activeCid !== 1) {
-                $billedParams[] = (int)$activeCid;
+            if ((int)$cid !== 1) {
+                $billedParams[] = (int)$cid;
             }
         }
         $billedCountsSql = "
@@ -23107,6 +23901,7 @@ class AllmodulesController {
                     $batches[$batchId]['variants'][] = [
                         'variant_id'    => $vId,
                         'product_id'    => (int)($it['product_id'] ?? 0),
+                        'variant_code'  => (string)($it['variant_code'] ?? ($vId > 0 ? ('V' . str_pad((string)$vId, 4, '0', STR_PAD_LEFT)) : '')),
                         'sku'           => (string)($it['variant_sku'] ?? ($it['product_sku'] ?? '')),
                         'size_name'     => $it['size_name'],
                         'color_name'    => $it['color_name'],
@@ -23237,8 +24032,10 @@ class AllmodulesController {
         }
         unset($batch);
 
-        // Include All Inwarded Inventory from Purchases (Fabric Rolls, Raw Materials, Normal Garments/Products, Supplies)
-        $supplyProductIds = [];
+        // Prepare Third-Party Purchase Supply Items & Catalog Stock (without per-row stock_balances double-counting)
+        $supplyItemsPrepared = [];
+        $catalogStock = [];
+        $inwardBatchesList = [];
         try {
             $supplySql = "SELECT ppi.id AS supply_item_id, ppi.purchase_id, ppi.item_name, ppi.quantity, ppi.inwarded_qty,
                                  ppi.unit, ppi.unit_price, ppi.total_price, ppi.hsn_code, ppi.product_id, ppi.variant_id,
@@ -23305,24 +24102,68 @@ class AllmodulesController {
             }
 
             $supplySql .= " ORDER BY COALESCE(ppi.inwarded_at, pp.purchase_date, pp.created_at) DESC, ppi.id DESC";
-
             $supplyRows = Database::fetchAll($supplySql, $supplyParams);
+
+            $supVarIds = [];
+            $supProdIds = [];
+            foreach ($supplyRows as $srRow) {
+                if (!empty($srRow['variant_id'])) $supVarIds[(int)$srRow['variant_id']] = (int)$srRow['variant_id'];
+                elseif (!empty($srRow['product_id'])) $supProdIds[(int)$srRow['product_id']] = (int)$srRow['product_id'];
+            }
+            $supVarsById = [];
+            if (!empty($supVarIds)) {
+                $phV = implode(',', array_fill(0, count($supVarIds), '?'));
+                $vRows = Database::fetchAll(
+                    "SELECT pv.id, pv.product_id, pv.sku,
+                            COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                            pv.mrp, pv.selling_price, pv.production_cost, pv.purchase_price,
+                            sz.name AS size_name, col.name AS color_name
+                     FROM product_variants pv
+                     LEFT JOIN sizes sz ON pv.size_id = sz.id
+                     LEFT JOIN colors col ON pv.color_id = col.id
+                     WHERE pv.id IN ({$phV})",
+                    array_values($supVarIds)
+                ) ?: [];
+                foreach ($vRows as $vr) {
+                    $supVarsById[(int)$vr['id']] = $vr;
+                }
+            }
+            $supVarsByProd = [];
+            if (!empty($supProdIds)) {
+                $phP = implode(',', array_fill(0, count($supProdIds), '?'));
+                $vpRows = Database::fetchAll(
+                    "SELECT pv.id, pv.product_id, pv.sku,
+                            COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                            pv.mrp, pv.selling_price, pv.production_cost, pv.purchase_price,
+                            sz.name AS size_name, col.name AS color_name
+                     FROM product_variants pv
+                     LEFT JOIN sizes sz ON pv.size_id = sz.id
+                     LEFT JOIN colors col ON pv.color_id = col.id
+                     WHERE pv.product_id IN ({$phP})
+                     ORDER BY pv.id ASC",
+                    array_values($supProdIds)
+                ) ?: [];
+                foreach ($vpRows as $vpr) {
+                    $pidKey = (int)$vpr['product_id'];
+                    if (!isset($supVarsByProd[$pidKey])) {
+                        $supVarsByProd[$pidKey] = $vpr;
+                    }
+                }
+            }
 
             foreach ($supplyRows as $sup) {
                 $supplyItemId = (int)$sup['supply_item_id'];
                 $itemType = strtoupper(trim((string)($sup['item_type'] ?? '')));
                 $unit = trim((string)($sup['unit'] ?? ''));
                 $unitLower = strtolower($unit);
-                
-                // Classify: Fabric vs Finished Product. Exclude fabric rolls per user requirement.
+
                 $isFabric = in_array($itemType, ['FABRIC_ROLL', 'RAW_MATERIAL', 'FABRIC'], true)
                     || !empty($sup['seller_roll_id'])
                     || !empty($sup['sr_roll_number'])
                     || !empty($sup['roll_number'])
                     || in_array($unitLower, ['mtr', 'meter', 'meters', 'kg', 'roll', 'rolls'], true);
-
                 if ($isFabric) {
-                    continue; // No fabric rolls in this finished goods inventory view
+                    continue;
                 }
 
                 $rawInwardQty = (float)($sup['inwarded_qty'] > 0 ? $sup['inwarded_qty'] : ($sup['is_inwarded'] ? $sup['quantity'] : $sup['quantity']));
@@ -23337,119 +24178,57 @@ class AllmodulesController {
                     $rawInwardQty = max(1.0, (float)$sup['quantity']);
                 }
 
-                // Variant & Pricing resolution
                 $tpVar = null;
-                if (!empty($sup['variant_id'])) {
-                    $tpVar = Database::fetchOne("SELECT id, sku, mrp, selling_price, production_cost, purchase_price FROM product_variants WHERE id = ?", [(int)$sup['variant_id']]);
-                } elseif (!empty($sup['product_id'])) {
-                    $tpVar = Database::fetchOne("SELECT id, sku, mrp, selling_price, production_cost, purchase_price FROM product_variants WHERE product_id = ? ORDER BY id ASC LIMIT 1", [(int)$sup['product_id']]);
+                if (!empty($sup['variant_id']) && isset($supVarsById[(int)$sup['variant_id']])) {
+                    $tpVar = $supVarsById[(int)$sup['variant_id']];
+                } elseif (!empty($sup['product_id']) && isset($supVarsByProd[(int)$sup['product_id']])) {
+                    $tpVar = $supVarsByProd[(int)$sup['product_id']];
                 }
                 $tpVId = $tpVar ? (int)$tpVar['id'] : (int)($sup['variant_id'] ?? 0);
-
-                // Query current stock in stock_balances for this variant
-                $currentAvailable = null;
-                if ($tpVId > 0) {
-                    $sbRow = Database::fetchOne(
-                        "SELECT COALESCE(SUM(quantity), 0) AS cnt, COUNT(*) AS row_cnt FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE'",
-                        [$tpVId]
-                    );
-                    if ($sbRow !== null && (int)($sbRow['row_cnt'] ?? 0) > 0) {
-                        $untrackedBilledRow = Database::fetchOne(
-                            "SELECT COALESCE(SUM(pbi.quantity), 0) AS qty
-                             FROM production_bill_items pbi
-                             WHERE pbi.variant_id = ?
-                               AND NOT EXISTS (
-                                   SELECT 1 FROM stock_transactions st
-                                   WHERE st.reference_type = 'production_bills'
-                                     AND st.reference_id = pbi.bill_id
-                                     AND st.variant_id = pbi.variant_id
-                               )",
-                            [$tpVId]
-                        );
-                        $untrackedBilled = (float)($untrackedBilledRow['qty'] ?? 0);
-                        $currentAvailable = max(0.0, (float)$sbRow['cnt'] - $untrackedBilled);
-                    }
-                }
-                if ($currentAvailable === null) {
-                    $currentAvailable = max(0.0, $rawInwardQty - (float)($billedByVariant[$tpVId] ?? 0));
-                }
-
-                $remainingQty = max(0.0, $currentAvailable);
-                $outwardQty = max(0.0, $rawInwardQty - $remainingQty);
-                $tpSku = $tpVar['sku'] ?? ($sup['product_sku'] ?? ('TP-' . $supplyItemId));
+                $tpVarCode = $tpVar ? (string)$tpVar['variant_code'] : ($tpVId > 0 ? ('V' . str_pad((string)$tpVId, 4, '0', STR_PAD_LEFT)) : '');
+                $tpSku = ($tpVar['sku'] ?? '') ?: ($sup['product_sku'] ?? ($tpVarCode ?: ('TP-' . $supplyItemId)));
                 $tpCost = (float)($sup['unit_price'] ?: ($tpVar['purchase_price'] ?? 0));
                 $tpMrp = (float)(($tpVar['mrp'] ?? 0) > 0 ? $tpVar['mrp'] : ($tpCost > 0 ? $tpCost * 1.3 : 0));
                 $tpPrice = (float)(($tpVar['selling_price'] ?? 0) > 0 ? $tpVar['selling_price'] : ($tpCost > 0 ? $tpCost : $tpMrp));
 
                 $displayUnit = !empty($unit) ? $unit : 'Pcs';
-                $displayColor = $sup['color'] ?: ($sup['sr_color'] ?: 'Standard');
-
-                $productDisplayName = !empty($sup['catalog_product_name']) 
-                    ? $sup['catalog_product_name'] 
+                $displaySize = ($tpVar['size_name'] ?? '') ?: (!empty($sup['unit']) ? $sup['unit'] : 'Standard');
+                $displayColor = ($tpVar['color_name'] ?? '') ?: ($sup['color'] ?: ($sup['sr_color'] ?: 'Standard'));
+                $productDisplayName = !empty($sup['catalog_product_name'])
+                    ? $sup['catalog_product_name']
                     : (!empty($sup['item_name']) ? $sup['item_name'] : 'Third-Party Product');
 
-                $batchKey = 'sup_' . $supplyItemId;
-                $batches[$batchKey] = [
-                    'inventory_type'        => 'THIRD_PARTY',
-                    'tab_type'              => 'third_party',
-                    'concern_id'            => (int)($sup['concern_id'] ?? 1),
-                    'is_fabric'             => false,
-                    'is_product'            => true,
-                    'is_qc'                 => false,
-                    'is_supply'             => true,
-                    'supply_item_id'        => $supplyItemId,
-                    'purchase_id'           => (int)$sup['purchase_id'],
-                    'qc_batch_id'           => 'TP-' . $supplyItemId,
-                    'program_id'            => 0,
-                    'program_number'        => $sup['purchase_number'] ?: ('PO-' . $sup['purchase_id']),
-                    'product_id'            => $sup['product_id'] ?? ($tpVar['product_id'] ?? null),
-                    'product_name'          => $productDisplayName,
-                    'category_name'         => !empty($sup['category_name']) ? $sup['category_name'] : 'Third-Party Products',
-                    'category_id'           => $sup['category_id'] ?? null,
-                    'inspector_name'        => !empty($sup['supplier_name']) ? $sup['supplier_name'] : ($sup['supplier_company'] ?: 'Vendor Goods'),
-                    'batch_created_at'      => $sup['inwarded_at'] ?: $sup['purchase_date'],
-                    'total_passed_pieces'   => (int)round($rawInwardQty),
-                    'total_rework_pieces'   => 0,
-                    'total_rejected_pieces' => 0,
-                    'total_pieces'          => (int)round($rawInwardQty),
-                    'total_value'           => $rawInwardQty * $tpPrice,
-                    'total_outward_pieces'  => (int)round($outwardQty),
-                    'remaining_pieces'      => (int)round($remainingQty),
-                    'remaining_value'       => $remainingQty * $tpPrice,
-                    'total_passed_value'    => $rawInwardQty * $tpPrice,
-                    'outward_history'       => [],
-                    'outward_count'         => 0,
-                    'stock_status'          => ($remainingQty > 0 ? ($outwardQty > 0 ? 'PARTIALLY_OUTWARDED' : 'IN_STOCK') : 'FULLY_OUTWARDED'),
-                    'unit'                  => $displayUnit,
-                    'roll_number'           => '',
-                    'material_type'         => '',
-                    'weight_kg'             => 0,
-                    'variants'              => [
-                        [
-                            'variant_id'    => $tpVId,
-                            'product_id'    => (int)($sup['product_id'] ?? 0),
-                            'sku'           => $tpSku,
-                            'size_name'     => !empty($sup['unit']) ? $sup['unit'] : 'Standard',
-                            'color_name'    => $displayColor,
-                            'mrp'           => $tpMrp,
-                            'selling_price' => $tpPrice,
-                            'cost_price'    => $tpCost,
-                            'passed_qty'    => (int)round($rawInwardQty),
-                            'outward_qty'   => (int)round($outwardQty),
-                            'remaining_qty' => (int)round($remainingQty),
-                            'valuation'     => round($remainingQty * $tpPrice, 2),
-                        ]
-                    ],
+                $supplyItemsPrepared[] = [
+                    'supply_item_id'  => $supplyItemId,
+                    'purchase_id'     => (int)$sup['purchase_id'],
+                    'purchase_number' => $sup['purchase_number'] ?: ('PO-' . $sup['purchase_id']),
+                    'concern_id'      => (int)($sup['concern_id'] ?? 1),
+                    'product_id'      => (int)($sup['product_id'] ?? ($tpVar['product_id'] ?? 0)),
+                    'product_name'    => $productDisplayName,
+                    'category_name'   => !empty($sup['category_name']) ? $sup['category_name'] : 'Third-Party Products',
+                    'category_id'     => $sup['category_id'] ?? null,
+                    'inspector_name'  => !empty($sup['supplier_name']) ? $sup['supplier_name'] : ($sup['supplier_company'] ?: 'Vendor Goods'),
+                    'date'            => (string)($sup['inwarded_at'] ?: ($sup['purchase_date'] ?: 'now')),
+                    'unit'            => $displayUnit,
+                    'variant_id'      => $tpVId,
+                    'variant_code'    => $tpVarCode,
+                    'sku'             => $tpSku,
+                    'size_name'       => $displaySize,
+                    'color_name'      => $displayColor,
+                    'inwarded_qty'    => $rawInwardQty,
+                    'unit_price'      => $tpCost,
+                    'mrp'             => $tpMrp,
+                    'selling_price'   => $tpPrice,
                 ];
-                if (!empty($sup['product_id'])) {
-                    $supplyProductIds[] = (int)$sup['product_id'];
-                }
             }
 
-            // Also check active catalog products with available stock in stock_balances
+            // Concern-scoped catalog fallback for standalone products with available stock
+            [$sbConcernSql, $sbConcernParams] = $this->buildStockBalanceConcernFilter($cid ? (int)$cid : null);
             $prodStockSql = "SELECT p.id AS product_id, p.concern_id, p.name AS product_name, p.code AS product_sku,
                                     p.category_id, c.name AS category_name, pv.mrp AS base_price,
-                                    pv.id AS variant_id, pv.variant_code AS variant_sku,
+                                    pv.id AS variant_id,
+                                    COALESCE(NULLIF(pv.variant_code, ''), CONCAT('V', LPAD(pv.id, 4, '0'))) AS variant_code,
+                                    pv.sku AS variant_sku,
                                     COALESCE(NULLIF(pv.price, 0), pv.selling_price, pv.mrp, 0) AS variant_price,
                                     pv.mrp AS variant_mrp, pv.production_cost, pv.purchase_price,
                                     co.name AS color_name, sz.name AS size_name,
@@ -23459,17 +24238,12 @@ class AllmodulesController {
                              LEFT JOIN categories c ON p.category_id = c.id
                              LEFT JOIN colors co ON pv.color_id = co.id
                              LEFT JOIN sizes sz ON pv.size_id = sz.id
-                             LEFT JOIN stock_balances sb ON sb.variant_id = pv.id AND sb.stock_state = 'AVAILABLE'
-                             WHERE p.is_active = 1";
-            $prodStockParams = [];
-            if ($cid) {
-                if ($cid === 1) {
-                    $prodStockSql .= " AND (p.concern_id = ? OR p.concern_id IS NULL)";
-                } else {
-                    $prodStockSql .= " AND p.concern_id = ?";
-                }
-                $prodStockParams[] = $cid;
-            }
+                             JOIN stock_balances sb ON sb.variant_id = pv.id AND sb.stock_state = 'AVAILABLE'
+                             LEFT JOIN warehouses w_sb ON sb.location_type = 'WAREHOUSE' AND sb.location_id = w_sb.id
+                             LEFT JOIN production_units pu_sb ON sb.location_type = 'PRODUCTION_UNIT' AND sb.location_id = pu_sb.id
+                             LEFT JOIN shops sh_sb ON sb.location_type = 'SHOP' AND sb.location_id = sh_sb.id
+                             WHERE p.is_active = 1 AND {$sbConcernSql}";
+            $prodStockParams = $sbConcernParams;
             if (!empty($search)) {
                 $prodStockSql .= " AND (p.name LIKE ? OR pv.variant_code LIKE ? OR pv.qr_code LIKE ? OR co.name LIKE ? OR sz.name LIKE ?)";
                 $psp = '%' . $search . '%';
@@ -23479,74 +24253,8 @@ class AllmodulesController {
                 $prodStockSql .= " AND p.category_id = ?";
                 $prodStockParams[] = $categoryFilter;
             }
-            $prodStockSql .= " GROUP BY pv.id HAVING available_stock > 0 ORDER BY p.name ASC LIMIT 100";
+            $prodStockSql .= " GROUP BY pv.id HAVING available_stock > 0 ORDER BY p.name ASC LIMIT 200";
             $catalogStock = Database::fetchAll($prodStockSql, $prodStockParams);
-            foreach ($catalogStock as $cProd) {
-                $pId = (int)$cProd['product_id'];
-                $vId = (int)$cProd['variant_id'];
-                $pStock = (float)$cProd['available_stock'];
-                $pPrice = (float)$cProd['variant_price'];
-                $pMrp = (float)($cProd['variant_mrp'] ?: ($cProd['base_price'] ?: $pPrice));
-                $pCost = (float)($cProd['production_cost'] ?: ($cProd['purchase_price'] ?: 0));
-                $pVal = $pStock * $pPrice;
-
-                $prodKey = 'cat_prod_' . $vId;
-                if (!isset($batches[$prodKey])) {
-                    $batches[$prodKey] = [
-                        'inventory_type'        => 'THIRD_PARTY',
-                        'tab_type'              => 'third_party',
-                        'concern_id'            => (int)($cProd['concern_id'] ?? 1),
-                        'is_fabric'             => false,
-                        'is_product'            => true,
-                        'is_qc'                 => false,
-                        'is_supply'             => false,
-                        'supply_item_id'        => 0,
-                        'purchase_id'           => 0,
-                        'qc_batch_id'           => 'PRD-' . $vId,
-                        'program_id'            => 0,
-                        'program_number'        => $cProd['variant_code'] ?? ('V' . str_pad((string)$vId, 4, '0', STR_PAD_LEFT)),
-                        'product_name'          => $cProd['product_name'],
-                        'category_name'         => $cProd['category_name'] ?: 'Catalog Products',
-                        'category_id'           => $cProd['category_id'] ?? null,
-                        'inspector_name'        => 'Catalog Stock',
-                        'batch_created_at'      => 'now',
-                        'total_passed_pieces'   => (int)round($pStock),
-                        'total_rework_pieces'   => 0,
-                        'total_rejected_pieces' => 0,
-                        'total_pieces'          => (int)round($pStock),
-                        'total_value'           => $pVal,
-                        'total_outward_pieces'  => 0,
-                        'remaining_pieces'      => (int)round($pStock),
-                        'remaining_value'       => $pVal,
-                        'total_passed_value'    => $pVal,
-                        'outward_history'       => [],
-                        'outward_count'         => 0,
-                        'stock_status'          => 'IN_STOCK',
-                        'unit'                  => 'Pcs',
-                        'roll_number'           => '',
-                        'material_type'         => '',
-                        'weight_kg'             => 0,
-                        'variants'              => [
-                            [
-                                'variant_id'    => $vId,
-                                'product_id'    => $pId,
-                                'sku'           => '',
-                                'variant_code'  => $cProd['variant_code'] ?? ('V' . str_pad((string)$vId, 4, '0', STR_PAD_LEFT)),
-                                'size_name'     => $cProd['size_name'] ?: 'Standard',
-                                'color_name'    => $cProd['color_name'] ?: 'Standard',
-                                'mrp'           => $pMrp,
-                                'selling_price' => $pPrice,
-                                'cost_price'    => $pCost,
-                                'passed_qty'    => (int)round($pStock),
-                                'outward_qty'   => 0,
-                                'remaining_qty' => (int)round($pStock),
-                                'valuation'     => round($pVal, 2),
-                            ]
-                        ],
-                    ];
-                    $supplyProductIds[] = $pId;
-                }
-            }
         } catch (\Throwable $e) {
             error_log('Error loading third-party product inventory: ' . $e->getMessage());
         }
@@ -23666,8 +24374,8 @@ class AllmodulesController {
             foreach ($inwardRows as $row) {
                 $pbId = (int)$row['production_batch_id'];
                 $bKey = 'inward_' . $pbId;
-                if (!isset($batches[$bKey])) {
-                    $batches[$bKey] = [
+                if (!isset($inwardBatchesList[$bKey])) {
+                    $inwardBatchesList[$bKey] = [
                         'inventory_type'        => 'INWARD',
                         'tab_type'              => 'inward',
                         'concern_id'            => (int)($row['warehouse_concern_id'] ?: ($row['origin_concern_id'] ?: 1)),
@@ -23718,7 +24426,6 @@ class AllmodulesController {
                 $price = (float)(($row['variant_selling_price'] ?? 0) > 0 ? $row['variant_selling_price'] : $mrp);
                 $costPrice = (float)(($row['production_cost'] ?? 0) > 0 ? $row['production_cost'] : ($row['purchase_price'] ?? 0));
 
-                // Check billed piece count for this item if any tags were billed in THIS concern
                 $itemTags = [];
                 if (!empty($row['received_qr_codes'])) {
                     $itemTags = array_filter(array_map('trim', explode(',', $row['received_qr_codes'])));
@@ -23757,20 +24464,21 @@ class AllmodulesController {
                     $whStockMap[$whVarKey] = max(0, $whCap - $itemRemainingQty);
                 }
 
-                $batches[$bKey]['total_passed_pieces'] += $recQty;
-                $batches[$bKey]['total_pieces']        += $recQty;
-                $batches[$bKey]['total_value']         += ($recQty * $price);
-                $batches[$bKey]['total_billed_pieces']  += $itemBilledQty;
-                $batches[$bKey]['remaining_pieces']       += $itemRemainingQty;
-                $batches[$bKey]['remaining_value']        += ($itemRemainingQty * $price);
-                $batches[$bKey]['total_passed_value']     += ($recQty * $price);
+                $inwardBatchesList[$bKey]['total_passed_pieces'] += $recQty;
+                $inwardBatchesList[$bKey]['total_pieces']        += $recQty;
+                $inwardBatchesList[$bKey]['total_value']         += ($recQty * $price);
+                $inwardBatchesList[$bKey]['total_billed_pieces']  += $itemBilledQty;
+                $inwardBatchesList[$bKey]['remaining_pieces']       += $itemRemainingQty;
+                $inwardBatchesList[$bKey]['remaining_value']        += ($itemRemainingQty * $price);
+                $inwardBatchesList[$bKey]['total_passed_value']     += ($recQty * $price);
 
                 $variantKey = strtolower(trim((string)$row['size_name'])) . '|' . strtolower(trim((string)$row['color_name']));
-                if (!isset($batches[$bKey]['variant_indexes'][$variantKey])) {
-                    $batches[$bKey]['variant_indexes'][$variantKey] = count($batches[$bKey]['variants']);
-                    $batches[$bKey]['variants'][] = [
+                if (!isset($inwardBatchesList[$bKey]['variant_indexes'][$variantKey])) {
+                    $inwardBatchesList[$bKey]['variant_indexes'][$variantKey] = count($inwardBatchesList[$bKey]['variants']);
+                    $inwardBatchesList[$bKey]['variants'][] = [
                         'variant_id'    => $vId,
                         'product_id'    => (int)($row['product_id'] ?? 0),
+                        'variant_code'  => (string)($row['variant_code'] ?? ''),
                         'sku'           => (string)($row['variant_sku'] ?? ($row['product_code'] ?? '')),
                         'size_name'     => $row['size_name'] ?: 'Std',
                         'color_name'    => $row['color_name'] ?: 'Std',
@@ -23784,29 +24492,48 @@ class AllmodulesController {
                         'valuation'     => 0.0,
                     ];
                 }
-                $vIdx = $batches[$bKey]['variant_indexes'][$variantKey];
-                $batches[$bKey]['variants'][$vIdx]['passed_qty'] += $recQty;
-                $batches[$bKey]['variants'][$vIdx]['billed_qty'] += $itemBilledQty;
-                $batches[$bKey]['variants'][$vIdx]['remaining_qty'] += $itemRemainingQty;
-                $batches[$bKey]['variants'][$vIdx]['valuation'] += ($itemRemainingQty * $price);
+                $vIdx = $inwardBatchesList[$bKey]['variant_indexes'][$variantKey];
+                $inwardBatchesList[$bKey]['variants'][$vIdx]['passed_qty'] += $recQty;
+                $inwardBatchesList[$bKey]['variants'][$vIdx]['billed_qty'] += $itemBilledQty;
+                $inwardBatchesList[$bKey]['variants'][$vIdx]['remaining_qty'] += $itemRemainingQty;
+                $inwardBatchesList[$bKey]['variants'][$vIdx]['valuation'] += ($itemRemainingQty * $price);
 
-                if ($batches[$bKey]['remaining_pieces'] === 0) {
-                    $batches[$bKey]['stock_status'] = ($batches[$bKey]['total_billed_pieces'] > 0) ? 'FULLY_BILLED' : 'FULLY_OUTWARDED';
-                } elseif ($batches[$bKey]['remaining_pieces'] < $batches[$bKey]['total_pieces']) {
-                    $batches[$bKey]['stock_status'] = 'PARTIALLY_OUTWARDED';
+                if ($inwardBatchesList[$bKey]['remaining_pieces'] === 0) {
+                    $inwardBatchesList[$bKey]['stock_status'] = ($inwardBatchesList[$bKey]['total_billed_pieces'] > 0) ? 'FULLY_BILLED' : 'FULLY_OUTWARDED';
+                } elseif ($inwardBatchesList[$bKey]['remaining_pieces'] < $inwardBatchesList[$bKey]['total_pieces']) {
+                    $inwardBatchesList[$bKey]['stock_status'] = 'PARTIALLY_OUTWARDED';
                 } else {
-                    $batches[$bKey]['stock_status'] = 'IN_STOCK';
+                    $inwardBatchesList[$bKey]['stock_status'] = 'IN_STOCK';
                 }
             }
         } catch (\Throwable $e) {
             error_log('Error loading inwarded batch inventory: ' . $e->getMessage());
         }
 
-        // Tab Navigation: 'all', 'stitching', 'third_party', 'inward', 'ledger'
+        // Regroup all inventory into Variant-based rows with shared live-stock pool (prevents double-counting)
+        $batches = $this->aggregateAndAllocateVariantInventory(
+            $batches,
+            $supplyItemsPrepared,
+            $catalogStock,
+            $inwardBatchesList,
+            $billedByVariant,
+            $cid ? (int)$cid : null
+        );
+
+        // Tab Navigation: 'all', 'stitching', 'third_party', 'inward', 'fabric_rolls', 'ledger'
         $activeTab = strtolower(trim($_GET['tab'] ?? ($_GET['type'] ?? 'all')));
-        if (!in_array($activeTab, ['all', 'stitching', 'third_party', 'inward', 'ledger'], true)) {
+        if (!in_array($activeTab, ['all', 'stitching', 'third_party', 'inward', 'fabric_rolls', 'ledger'], true)) {
             $activeTab = 'all';
         }
+
+        $fabricRollData = $this->fetchFabricRollInventoryData(
+            $cid ? (int)$cid : null,
+            ($activeTab === 'fabric_rolls'),
+            $search
+        );
+        $fabricRollCount = $fabricRollData['count'];
+        $fabricRolls     = $fabricRollData['rows'];
+        $fabricRollStats = $fabricRollData['stats'];
 
         $stockState = strtoupper(trim($_GET['stock_state'] ?? ''));
         $ledgerFlow = strtoupper(trim($_GET['tx_flow'] ?? '')); // '', 'IN', 'OUT'
@@ -23852,6 +24579,7 @@ class AllmodulesController {
             'total_rejected_pieces'     => array_sum(array_column($allBatches, 'total_rejected_pieces')),
             'total_passed_valuation'    => array_sum(array_column($allBatches, 'total_passed_value')),
             'unique_batches_count'      => count($allBatches),
+            'total_lots_count'          => array_sum(array_map(static fn($b) => max(1, (int)($b['lot_count'] ?? count($b['sources'] ?? []))), $allBatches)),
             'in_stock_batches_count'    => count(array_filter($allBatches, fn($b) => ($b['remaining_pieces'] ?? 0) > 0)),
             'stitching_count'           => count($stitchingBatches),
             'stitching_pieces'          => array_sum(array_column($stitchingBatches, 'remaining_pieces')),
@@ -23994,6 +24722,9 @@ class AllmodulesController {
             'search'               => $search,
             'categoryFilter'       => $categoryFilter,
             'activeTab'            => $activeTab,
+            'fabricRollCount'      => $fabricRollCount,
+            'fabricRolls'          => $fabricRolls,
+            'fabricRollStats'      => $fabricRollStats,
             'stockState'           => $stockState,
             'ledgerTotalCount'     => $ledgerTotalCount,
             'ledgerEntries'        => $ledgerEntries,
@@ -24007,10 +24738,192 @@ class AllmodulesController {
             'ledgerToDate'         => $ledgerToDate,
             'breadcrumb'           => [
                 ['label' => 'All Modules', 'url' => url('purchases')],
-                ['label' => 'Quality Check', 'url' => url('production/qc')],
                 ['label' => 'Inventory'],
             ],
         ]);
+    }
+
+    /**
+     * Fetch lightweight FABRIC_ROLL count (always) and full rows (only when $loadRows is true),
+     * reusing the exact purchasedStockIndex() roll/program/damage calculations.
+     */
+    private function fetchFabricRollInventoryData(?int $concernId, bool $loadRows, string $search = ''): array {
+        if (class_exists('PurchaseMappingFulfillmentService')) {
+            PurchaseMappingFulfillmentService::ensureSchema();
+        }
+
+        $baseWhere = [
+            "qrg.stock_added = 1",
+            "COALESCE(ppi.item_type, mi.item_type, qrg.qr_source) = 'FABRIC_ROLL'",
+        ];
+        $baseParams = [];
+        if ($concernId) {
+            $baseWhere[] = ($concernId === 1) ? "(qrg.concern_id = ? OR qrg.concern_id IS NULL)" : "qrg.concern_id = ?";
+            $baseParams[] = $concernId;
+        }
+        $baseWhereSql = implode(' AND ', $baseWhere);
+
+        $count = (int)Database::fetchColumn("
+            SELECT COUNT(DISTINCT qrg.id)
+            FROM qr_generations qrg
+            LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
+            LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
+            WHERE {$baseWhereSql}
+        ", $baseParams);
+
+        $stats = [
+            'total_batches'          => $count,
+            'total_purchase_qty'     => 0.0,
+            'total_used_qty'         => 0.0,
+            'total_damaged_qty'      => 0.0,
+            'total_remaining_qty'    => 0.0,
+            'total_remaining_weight' => 0.0,
+            'total_remaining_value'  => 0.0,
+        ];
+
+        if (!$loadRows) {
+            return ['count' => $count, 'rows' => [], 'stats' => $stats];
+        }
+
+        $where = $baseWhere;
+        $params = $baseParams;
+        if ($search !== '') {
+            $where[] = "(COALESCE(ppi.item_name, mi.item_name, qrg.design_name) LIKE ? OR qrg.batch_code LIKE ? OR COALESCE(pp.purchase_number, mb.invoice_number) LIKE ? OR COALESCE(s.name, mb_s.name) LIKE ? OR COALESCE(s.company, mb_s.company) LIKE ? OR COALESCE(ppi.roll_number, mi.roll_code, qrg.qr_prefix) LIKE ?)";
+            $term = '%' . $search . '%';
+            $params = array_merge($params, [$term, $term, $term, $term, $term, $term]);
+        }
+        $whereSql = implode(' AND ', $where);
+
+        $rows = Database::fetchAll("
+            SELECT qrg.id AS qr_generation_id,
+                   qrg.concern_id,
+                   c_con.name AS concern_name,
+                   c_con.code AS concern_code,
+                   qrg.batch_code,
+                   qrg.qr_source,
+                   qrg.quantity AS qr_quantity,
+                   qrg.stock_added_at,
+                   qrg.brand_name,
+                   COALESCE(NULLIF(qrg.color_name, ''), ppi.color, mi.color) AS color_name,
+                   COALESCE(NULLIF(qrg.design_name, ''), ppi.design_name, mi.item_name) AS design_name,
+                   COALESCE(ppi.id, mi.id) AS item_id,
+                   COALESCE(ppi.item_type, mi.item_type, qrg.qr_source) AS item_type,
+                   COALESCE(ppi.item_name, mi.item_name, qrg.design_name) AS item_name,
+                   COALESCE(ppi.unit, mi.unit, 'ROLL') AS unit,
+                   COALESCE(ppi.unit_price, mi.unit_price, 0) AS unit_price,
+                   COALESCE(ppi.weight_kg, mi.weight_kg, 0) AS weight_kg,
+                   COALESCE(ppi.roll_number, mi.roll_code, qrg.qr_prefix) AS roll_number,
+                   COALESCE(ppi.quantity, mi.quantity, qrg.quantity) AS purchase_qty,
+                   ppi.seller_roll_id,
+                   COALESCE(pp.id, mb.id) AS purchase_id,
+                   COALESCE(pp.purchase_number, CONCAT('[Mapping] ', mb.invoice_number)) AS purchase_number,
+                   COALESCE(s.name, mb_s.name) AS seller_name,
+                   COALESCE(s.company, mb_s.company, qrg.brand_name) AS seller_company,
+                   COALESCE(qrg.category_name, tpc.name, c.name, mi_c.name) AS category_name,
+                   used_prog.program_number AS used_program_number,
+                   used_prog.program_name AS used_program_name,
+                   COALESCE(used_prog.used_roll_qty, 0) AS used_roll_qty,
+                   COALESCE(used_prog.used_roll_weight, 0) AS used_roll_weight,
+                   COALESCE(dmg_roll.damaged_roll_qty, 0) AS damaged_roll_qty,
+                   COALESCE(dmg_roll.damaged_roll_weight, 0) AS damaged_roll_weight,
+                   COALESCE(dmg_qr.dmg_qr_qty, 0) AS dmg_qr_qty,
+                   COALESCE(dmg_qr.dmg_qr_weight, 0) AS dmg_qr_weight,
+                   COALESCE(dmg_var.dmg_var_qty, 0) AS dmg_var_qty,
+                   COALESCE(dmg_var.dmg_var_weight, 0) AS dmg_var_weight,
+                   COALESCE(qis.qr_used_items, 0) AS qr_used_items,
+                   COALESCE(qis.qr_damaged_items, 0) AS qr_damaged_items
+            FROM qr_generations qrg
+            LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)
+            LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
+            LEFT JOIN production_purchases pp ON pp.id = ppi.purchase_id
+            LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
+            LEFT JOIN third_party_mapping_bills mb ON mb.id = mi.mapping_bill_id
+            LEFT JOIN sellers s ON s.id = pp.seller_id
+            LEFT JOIN sellers mb_s ON mb_s.id = mb.seller_id
+            LEFT JOIN categories c ON c.id = COALESCE(qrg.category_id, ppi.mapped_category_id)
+            LEFT JOIN categories mi_c ON mi_c.id = mi.category_id
+            LEFT JOIN third_party_categories tpc ON tpc.id = ppi.mapped_third_party_category_id
+            LEFT JOIN (
+                SELECT ppr.seller_roll_id,
+                       MAX(pp.program_number) AS program_number,
+                       MAX(pp.name) AS program_name,
+                       COALESCE(SUM(ppr.roll_qty), 0) AS used_roll_qty,
+                       COALESCE(SUM(ppr.roll_weight), 0) AS used_roll_weight
+                FROM production_program_rolls ppr
+                JOIN production_programs pp ON (pp.id = ppr.production_program_id OR pp.id = ppr.program_id)
+                WHERE (pp.is_active = 1 OR pp.is_active IS NULL) AND pp.status != 'CANCELLED'
+                GROUP BY ppr.seller_roll_id
+            ) used_prog ON used_prog.seller_roll_id = ppi.seller_roll_id
+            LEFT JOIN (
+                SELECT rd.seller_roll_id,
+                       COALESCE(SUM(rd.damaged_quantity), 0) AS damaged_roll_qty,
+                       COALESCE(SUM(rd.damaged_weight), 0) AS damaged_roll_weight
+                FROM roll_damages rd
+                WHERE rd.status NOT IN ('CLOSED', 'CANCELLED')
+                GROUP BY rd.seller_roll_id
+            ) dmg_roll ON dmg_roll.seller_roll_id = ppi.seller_roll_id
+            LEFT JOIN (
+                SELECT qgi.generation_id,
+                       COALESCE(SUM(rd.damaged_quantity), 0) AS dmg_qr_qty,
+                       COALESCE(SUM(rd.damaged_weight), 0) AS dmg_qr_weight
+                FROM roll_damages rd
+                JOIN qr_generation_items qgi ON UPPER(TRIM(qgi.qr_code)) = UPPER(TRIM(rd.qr_code))
+                WHERE rd.status NOT IN ('CLOSED', 'CANCELLED')
+                  AND rd.qr_code IS NOT NULL AND rd.qr_code != ''
+                GROUP BY qgi.generation_id
+            ) dmg_qr ON dmg_qr.generation_id = qrg.id
+            LEFT JOIN (
+                SELECT rd.variant_id,
+                       COALESCE(SUM(rd.damaged_quantity), 0) AS dmg_var_qty,
+                       COALESCE(SUM(rd.damaged_weight), 0) AS dmg_var_weight
+                FROM roll_damages rd
+                WHERE rd.status NOT IN ('CLOSED', 'CANCELLED')
+                  AND rd.variant_id > 0
+                GROUP BY rd.variant_id
+            ) dmg_var ON dmg_var.variant_id = qrg.variant_id AND qrg.variant_id > 0
+            LEFT JOIN (
+                SELECT generation_id,
+                       SUM(CASE WHEN UPPER(COALESCE(status, '')) = 'USED' THEN 1 ELSE 0 END) AS qr_used_items,
+                       SUM(CASE WHEN UPPER(COALESCE(status, '')) = 'DAMAGED' THEN 1 ELSE 0 END) AS qr_damaged_items
+                FROM qr_generation_items
+                GROUP BY generation_id
+            ) qis ON qis.generation_id = qrg.id
+            WHERE {$whereSql}
+            ORDER BY qrg.stock_added_at DESC, qrg.id DESC
+        ", $params);
+
+        foreach ($rows as &$row) {
+            $totalQty    = (float)($row['purchase_qty'] ?? $row['qr_quantity'] ?? 0);
+            $progUsed    = (float)($row['used_roll_qty'] ?? 0);
+            $dmgUsed     = (float)($row['damaged_roll_qty'] ?? 0);
+            $qrUsed      = (float)($row['qr_used_items'] ?? 0);
+            $qrDmg       = (float)($row['qr_damaged_items'] ?? 0);
+
+            $effectiveUsed = max($progUsed, $qrUsed);
+            $effectiveDmg  = max($dmgUsed, $qrDmg, (float)($row['dmg_qr_qty'] ?? 0), (float)($row['dmg_var_qty'] ?? 0));
+            $totalTaken    = min($totalQty, $effectiveUsed + $effectiveDmg);
+            $remainingQty  = max(0.0, $totalQty - $totalTaken);
+
+            $totalWeight     = (float)($row['weight_kg'] ?? 0);
+            $dmgWeight       = max((float)($row['damaged_roll_weight'] ?? 0), (float)($row['dmg_qr_weight'] ?? 0), (float)($row['dmg_var_weight'] ?? 0));
+            $usedWeight      = (float)($row['used_roll_weight'] ?? 0) + $dmgWeight;
+            $remainingWeight = $totalWeight > 0 ? max(0.0, $totalWeight - $usedWeight) : 0.0;
+
+            $row['used_qty']         = $effectiveUsed;
+            $row['damaged_qty']      = $effectiveDmg;
+            $row['remaining_qty']    = $remainingQty;
+            $row['remaining_weight'] = $remainingWeight;
+
+            $stats['total_purchase_qty']     += $totalQty;
+            $stats['total_used_qty']         += $effectiveUsed;
+            $stats['total_damaged_qty']      += $effectiveDmg;
+            $stats['total_remaining_qty']    += $remainingQty;
+            $stats['total_remaining_weight'] += $remainingWeight;
+            $stats['total_remaining_value']  += ($remainingQty * (float)($row['unit_price'] ?? 0));
+        }
+        unset($row);
+
+        return ['count' => $count, 'rows' => $rows, 'stats' => $stats];
     }
 
     public function ajaxProductMonthlyExportData(): void {
@@ -25806,10 +26719,9 @@ class AllmodulesController {
             'remainingValue'      => $remainingValue,
             'outwards'            => $outwards,
             'breadcrumb'          => [
-                ['label' => 'Home', 'url' => url('/')],
-                ['label' => 'Warehouse', 'url' => url('production/inventory')],
-                ['label' => 'Stock Ledger', 'url' => url('production/inventory')],
-                ['label' => $firstItem['variant_code'] ?: ($firstItem['product_name'] ?? 'Batch')],
+                ['label' => 'All Modules', 'url' => url('purchases')],
+                ['label' => 'Inventory', 'url' => url('allmodules/inventory')],
+                ['label' => 'Stock Details'],
             ],
         ]);
     }
@@ -30925,6 +31837,7 @@ class AllmodulesController {
                    COALESCE(ppi.item_type, mi.item_type, qrg.qr_source) AS item_type,
                    COALESCE(ppi.item_name, mi.item_name, qrg.design_name) AS item_name,
                    COALESCE(ppi.unit, mi.unit, 'ROLL') AS unit,
+                   COALESCE(ppi.unit_price, mi.unit_price, 0) AS unit_price,
                    COALESCE(ppi.weight_kg, mi.weight_kg, 0) AS weight_kg,
                    COALESCE(ppi.unit_price, mi.unit_price, 0) AS unit_price,
                    COALESCE(ppi.total_price, mi.unit_price * qrg.quantity, 0) AS total_price,
@@ -30950,6 +31863,10 @@ class AllmodulesController {
                    COALESCE(used_prog.used_roll_weight, 0) AS used_roll_weight,
                    COALESCE(dmg_roll.damaged_roll_qty, 0) AS damaged_roll_qty,
                    COALESCE(dmg_roll.damaged_roll_weight, 0) AS damaged_roll_weight,
+                   COALESCE(dmg_qr.dmg_qr_qty, 0) AS dmg_qr_qty,
+                   COALESCE(dmg_qr.dmg_qr_weight, 0) AS dmg_qr_weight,
+                   COALESCE(dmg_var.dmg_var_qty, 0) AS dmg_var_qty,
+                   COALESCE(dmg_var.dmg_var_weight, 0) AS dmg_var_weight,
                    COALESCE(qis.qr_used_items, 0) AS qr_used_items,
                    COALESCE(qis.qr_damaged_items, 0) AS qr_damaged_items
             FROM qr_generations qrg
@@ -30989,6 +31906,25 @@ class AllmodulesController {
                 WHERE rd.status NOT IN ('CLOSED', 'CANCELLED')
                 GROUP BY rd.seller_roll_id
             ) dmg_roll ON dmg_roll.seller_roll_id = ppi.seller_roll_id
+            LEFT JOIN (
+                SELECT qgi.generation_id,
+                       COALESCE(SUM(rd.damaged_quantity), 0) AS dmg_qr_qty,
+                       COALESCE(SUM(rd.damaged_weight), 0) AS dmg_qr_weight
+                FROM roll_damages rd
+                JOIN qr_generation_items qgi ON UPPER(TRIM(qgi.qr_code)) = UPPER(TRIM(rd.qr_code))
+                WHERE rd.status NOT IN ('CLOSED', 'CANCELLED')
+                  AND rd.qr_code IS NOT NULL AND rd.qr_code != ''
+                GROUP BY qgi.generation_id
+            ) dmg_qr ON dmg_qr.generation_id = qrg.id
+            LEFT JOIN (
+                SELECT rd.variant_id,
+                       COALESCE(SUM(rd.damaged_quantity), 0) AS dmg_var_qty,
+                       COALESCE(SUM(rd.damaged_weight), 0) AS dmg_var_weight
+                FROM roll_damages rd
+                WHERE rd.status NOT IN ('CLOSED', 'CANCELLED')
+                  AND rd.variant_id > 0
+                GROUP BY rd.variant_id
+            ) dmg_var ON dmg_var.variant_id = qrg.variant_id AND qrg.variant_id > 0
             LEFT JOIN (
                 SELECT generation_id,
                        SUM(CASE WHEN UPPER(COALESCE(status, '')) = 'USED' THEN 1 ELSE 0 END) AS qr_used_items,
@@ -31072,6 +32008,25 @@ class AllmodulesController {
                 WHERE rd.status NOT IN ('CLOSED', 'CANCELLED')
                 GROUP BY rd.seller_roll_id
             ) dr ON dr.seller_roll_id = ppi.seller_roll_id
+            LEFT JOIN (
+                SELECT qgi.generation_id,
+                       COALESCE(SUM(rd.damaged_quantity), 0) AS dmg_qr_qty,
+                       COALESCE(SUM(rd.damaged_weight), 0) AS dmg_qr_weight
+                FROM roll_damages rd
+                JOIN qr_generation_items qgi ON UPPER(TRIM(qgi.qr_code)) = UPPER(TRIM(rd.qr_code))
+                WHERE rd.status NOT IN ('CLOSED', 'CANCELLED')
+                  AND rd.qr_code IS NOT NULL AND rd.qr_code != ''
+                GROUP BY qgi.generation_id
+            ) dmg_qr ON dmg_qr.generation_id = qrg.id
+            LEFT JOIN (
+                SELECT rd.variant_id,
+                       COALESCE(SUM(rd.damaged_quantity), 0) AS dmg_var_qty,
+                       COALESCE(SUM(rd.damaged_weight), 0) AS dmg_var_weight
+                FROM roll_damages rd
+                WHERE rd.status NOT IN ('CLOSED', 'CANCELLED')
+                  AND rd.variant_id > 0
+                GROUP BY rd.variant_id
+            ) dmg_var ON dmg_var.variant_id = qrg.variant_id AND qrg.variant_id > 0
             LEFT JOIN (
                 SELECT generation_id,
                        SUM(CASE WHEN UPPER(COALESCE(status, '')) = 'USED' THEN 1 ELSE 0 END) AS qr_used_items,
@@ -31178,6 +32133,29 @@ class AllmodulesController {
             }
         }
 
+        // Also match roll_damages logged directly by QR code (e.g. when seller_roll_id is null/0)
+        $itemQrCodes = array_values(array_unique(array_filter(array_map(
+            static fn($it) => strtoupper(trim((string)($it['qr_code'] ?? ''))),
+            $items
+        ))));
+        if (!empty($itemQrCodes)) {
+            $qrPlaceholders = implode(',', array_fill(0, count($itemQrCodes), '?'));
+            $qrDamages = Database::fetchAll("
+                SELECT qr_code, damage_number, damaged_quantity, damaged_weight
+                FROM roll_damages
+                WHERE UPPER(TRIM(qr_code)) IN ({$qrPlaceholders})
+                  AND status NOT IN ('CLOSED', 'CANCELLED')
+            ", $itemQrCodes);
+            foreach ($qrDamages as $qd) {
+                $qUpper = strtoupper(trim((string)($qd['qr_code'] ?? '')));
+                if ($qUpper !== '' && !isset($damageMap[$qUpper])) {
+                    $damageMap[$qUpper] = $qd['damage_number'] ?: 'DAMAGED';
+                    $progInfo['damaged_qty'] += (float)($qd['damaged_quantity'] ?? 0);
+                    $progInfo['damaged_weight'] += (float)($qd['damaged_weight'] ?? 0);
+                }
+            }
+        }
+
         $isRollUsed = !empty($progRolls);
         $allocatedQrMap = [];
         $legacyUsedQty = 0;
@@ -31266,6 +32244,7 @@ class AllmodulesController {
                    COALESCE(ppi.item_type, mi.item_type, qrg.qr_source) AS item_type,
                    COALESCE(ppi.item_name, mi.item_name, qrg.design_name) AS item_name,
                    COALESCE(ppi.unit, mi.unit, 'ROLL') AS unit,
+                   COALESCE(ppi.unit_price, mi.unit_price, 0) AS unit_price,
                    COALESCE(ppi.weight_kg, mi.weight_kg, 0) AS weight_kg,
                    COALESCE(ppi.unit_price, mi.unit_price, 0) AS unit_price,
                    COALESCE(ppi.total_price, mi.unit_price * qrg.quantity, 0) AS total_price,
@@ -31383,12 +32362,12 @@ class AllmodulesController {
             'progInfo'     => $progInfo,
             'printUrl'     => url('production/qr-generations/print/' . $genId),
             'editUrl'      => url('production/purchased-stock/edit/' . $genId),
-            'listUrl'      => url('production/purchased-stock'),
+            'listUrl'      => url('allmodules/inventory?tab=fabric_rolls'),
             'purchaseUrl'  => $purchaseUrl,
             'breadcrumb'   => [
                 ['label' => 'All Modules', 'url' => url('purchases')],
-                ['label' => 'Purchased Stock', 'url' => url('production/purchased-stock')],
-                ['label' => $stock['batch_code']],
+                ['label' => 'Inventory', 'url' => url('allmodules/inventory?tab=fabric_rolls')],
+                ['label' => 'Stock Details'],
             ],
         ]);
     }
@@ -31420,6 +32399,7 @@ class AllmodulesController {
                    COALESCE(ppi.item_type, mi.item_type, qrg.qr_source) AS item_type,
                    COALESCE(ppi.item_name, mi.item_name, qrg.design_name) AS item_name,
                    COALESCE(ppi.unit, mi.unit, 'ROLL') AS unit,
+                   COALESCE(ppi.unit_price, mi.unit_price, 0) AS unit_price,
                    COALESCE(ppi.weight_kg, mi.weight_kg, 0) AS weight_kg,
                    COALESCE(ppi.unit_price, mi.unit_price, 0) AS unit_price,
                    COALESCE(ppi.total_price, mi.unit_price * qrg.quantity, 0) AS total_price,
@@ -31697,6 +32677,7 @@ class AllmodulesController {
                    COALESCE(ppi.item_type, mi.item_type, qrg.qr_source) AS item_type,
                    COALESCE(ppi.item_name, mi.item_name, qrg.design_name) AS item_name,
                    COALESCE(ppi.unit, mi.unit, 'ROLL') AS unit,
+                   COALESCE(ppi.unit_price, mi.unit_price, 0) AS unit_price,
                    COALESCE(ppi.weight_kg, mi.weight_kg, 0) AS weight_kg,
                    COALESCE(ppi.unit_price, mi.unit_price, 0) AS unit_price,
                    COALESCE(ppi.total_price, mi.unit_price * qrg.quantity, 0) AS total_price,

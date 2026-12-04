@@ -112,6 +112,33 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                     <div class="form-text">Logs every individual stock increase, decrease, reserve, and transfer in `stock_transactions`.</div>
                                 </div>
                             </div>
+                            <div class="col-12 mt-3 pt-3 border-top">
+                                <h6 class="fw-bold text-dark mb-2"><i class="bi bi-printer me-1 text-primary"></i>POS Thermal Receipt Print Settings</h6>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">POS Font Size (px)</label>
+                                <input type="text" inputmode="decimal" name="settings[pos_font_size]" class="form-control" value="<?= e($settings['inventory']['pos_font_size'] ?? '12.5') ?>" placeholder="12.5">
+                                <div class="form-text">Default: 12.5px (e.g. 11, 12.5, 14).</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">POS Font Weight</label>
+                                <?php $curPosWeight = (string)($settings['inventory']['pos_font_weight'] ?? '500'); ?>
+                                <select name="settings[pos_font_weight]" class="form-select">
+                                    <option value="400" <?= $curPosWeight === '400' ? 'selected' : '' ?>>400 (Normal)</option>
+                                    <option value="500" <?= $curPosWeight === '500' ? 'selected' : '' ?>>500 (Medium)</option>
+                                    <option value="600" <?= $curPosWeight === '600' ? 'selected' : '' ?>>600 (Semi-Bold)</option>
+                                    <option value="700" <?= $curPosWeight === '700' ? 'selected' : '' ?>>700 (Bold)</option>
+                                    <option value="800" <?= $curPosWeight === '800' ? 'selected' : '' ?>>800 (Extra Bold)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 d-flex align-items-center">
+                                <div class="form-check form-switch mt-3">
+                                    <input type="hidden" name="settings[pos_bolder]" value="0">
+                                    <input class="form-check-input" type="checkbox" name="settings[pos_bolder]" value="1" id="posBolderCheck" <?= in_array((string)($settings['inventory']['pos_bolder'] ?? '0'), ['1', 'true'], true) ? 'checked' : '' ?>>
+                                    <label class="form-check-label fw-semibold" for="posBolderCheck">Force Bolder Thermal Print</label>
+                                    <div class="form-text">Prints darker/bolder text on thermal paper.</div>
+                                </div>
+                            </div>
                         </div>
 
                         <?php

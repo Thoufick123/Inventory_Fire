@@ -1,7 +1,6 @@
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>
         <h4 class="mb-1 fw-bold">Production Billing</h4>
-        <div class="text-muted small">Bills from QC-passed Production Inventory</div>
     </div>
     <?php if (hasPermission('production_billing', 'create')): ?>
         <?php if (!empty($activeCashShift)): ?>
@@ -105,15 +104,6 @@
 <!-- Tabs for Bills Filtering (All, Customer, B2B Company, Direct) -->
 <ul class="nav nav-pills mb-3 gap-2" id="billingTypeTabs">
     <li class="nav-item">
-        <a class="nav-link <?= ($activeTab ?? 'normal') === 'normal' ? 'active bg-primary' : 'bg-white border text-dark' ?> fw-semibold py-2 px-3 d-flex align-items-center gap-2" href="<?= url('production/billing?tab=normal') ?>">
-            <i class="bi bi-receipt"></i>
-            <span>Standard Bills</span>
-            <span class="badge <?= ($activeTab ?? 'normal') === 'normal' ? 'bg-white text-primary' : 'bg-primary-subtle text-primary' ?> rounded-pill">
-                <?= (int)($tabCounts['normal_count'] ?? 0) ?>
-            </span>
-        </a>
-    </li>
-    <li class="nav-item">
         <a class="nav-link <?= ($activeTab ?? '') === 'customer' ? 'active bg-info text-white' : 'bg-white border text-dark' ?> fw-semibold py-2 px-3 d-flex align-items-center gap-2" href="<?= url('production/billing?tab=customer') ?>">
             <i class="bi bi-person"></i>
             <span>Customer Bills</span>
@@ -141,20 +131,11 @@
         </a>
     </li>
     <li class="nav-item">
-        <a class="nav-link <?= ($activeTab ?? '') === 'direct' ? 'active bg-warning text-dark' : 'bg-white border text-dark' ?> fw-semibold py-2 px-3 d-flex align-items-center gap-2" href="<?= url('production/billing?tab=direct') ?>">
+        <a class="nav-link <?= ($activeTab ?? '') === 'direct' ? 'active bg-warning text-white' : 'bg-white border text-dark' ?> fw-semibold py-2 px-3 d-flex align-items-center gap-2" href="<?= url('production/billing?tab=direct') ?>">
             <i class="bi bi-box-arrow-up-right"></i>
             <span>Direct Bills (Separated)</span>
             <span class="badge <?= ($activeTab ?? '') === 'direct' ? 'bg-dark text-white' : 'bg-warning-subtle text-warning-emphasis' ?> rounded-pill">
                 <?= (int)($tabCounts['direct_count'] ?? 0) ?>
-            </span>
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link <?= ($activeTab ?? '') === 'all' ? 'active bg-secondary text-white' : 'bg-white border text-dark' ?> fw-semibold py-2 px-3 d-flex align-items-center gap-2" href="<?= url('production/billing?tab=all') ?>">
-            <i class="bi bi-layers-half"></i>
-            <span>All Bills</span>
-            <span class="badge <?= ($activeTab ?? '') === 'all' ? 'bg-white text-secondary' : 'bg-secondary-subtle text-secondary' ?> rounded-pill">
-                <?= (int)($tabCounts['total_count'] ?? 0) ?>
             </span>
         </a>
     </li>

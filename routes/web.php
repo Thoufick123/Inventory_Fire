@@ -320,8 +320,7 @@ class Router {
         $purchasedStockItemViewPerms = [['purchased_stock', 'view'], ['reminders', 'view']];
         $purchasedStockEditPerms   = [['purchased_stock', 'edit'], ['reminders', 'edit']];
         $purchasedStockDeletePerms = [['purchased_stock', 'delete']];
-        $this->get('allmodules/purchased-stock', 'AllmodulesController', 'purchasedStockIndex', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockViewPerms]]);
-        $this->get('allmodules/purchased-stock/view/{id}', 'AllmodulesController', 'purchasedStockView', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockItemViewPerms]]);
+        $this->get('allmodules/purchased-stock/view/{id}', 'AllmodulesController', 'purchasedStockView', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockViewPerms]]);
         $this->get('allmodules/purchased-stock/edit/{id}', 'AllmodulesController', 'purchasedStockEdit', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockEditPerms]]);
         $this->post('allmodules/purchased-stock/edit/{id}', 'AllmodulesController', 'purchasedStockUpdate', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockEditPerms]]);
         $this->get('allmodules/purchased-stock/details/{id}', 'AllmodulesController', 'ajaxPurchasedStockDetails', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockViewPerms]]);
@@ -604,6 +603,7 @@ class Router {
         $this->post('allmodules/inventory/supply/delete', 'AllmodulesController', 'deleteProductionInventorySupplyStock', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'delete']]);
         $this->post('allmodules/inventory/qc/update-stock', 'AllmodulesController', 'updateProductionInventoryQcStock', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'edit']]);
         $this->post('allmodules/inventory/qc/delete', 'AllmodulesController', 'deleteProductionInventoryQcStock', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'delete']]);
+        $this->post('allmodules/inventory/variant/delete', 'AllmodulesController', 'deleteProductionInventoryVariantStock', ['AuthMiddleware', ['PermissionMiddleware', 'inventory', 'delete']]);
 
         // Batch & Outward
         $this->get('allmodules/batches', 'AllmodulesController', 'batchList', ['AuthMiddleware', ['PermissionMiddleware', 'batches', 'view']]);
