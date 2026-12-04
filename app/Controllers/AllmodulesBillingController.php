@@ -1785,9 +1785,28 @@ class AllmodulesBillingController
 
     public function loadBill(int $id): ?array
     {
-        return $id > 0
-            ? Database::fetchOne("SELECT * FROM production_bills WHERE id = ?", [$id])
-            : null;
+        if ($id <= 0) {
+            return null;
+        }
+        $bill = Database::fetchOne("SELECT * FROM production_bills WHERE id = ?", [$id]);
+        if ($bill && !empty($bill['source_return_id'])) {
+            try {
+                if (class_exists('AllmodulesReturnController')) {
+                    AllmodulesReturnController::ensureSchema();
+                }
+                $bill['exchange_return'] = Database::fetchOne(
+                    "SELECT id, return_number, net_amount AS returned_paid_amount,
+                            replacement_total, exchange_credit_applied, exchange_net_payable,
+                            store_credit_generated, store_credit_code
+                     FROM production_returns
+                     WHERE id = ?",
+                    [(int)$bill['source_return_id']]
+                ) ?: null;
+            } catch (\Throwable $e) {
+                $bill['exchange_return'] = null;
+            }
+        }
+        return $bill;
     }
 
     public function loadBillItems(int $billId): array

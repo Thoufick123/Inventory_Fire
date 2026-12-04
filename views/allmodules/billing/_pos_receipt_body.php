@@ -102,11 +102,28 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
             <span>-<?= formatCurrency((float)$bill['coupon_discount_amount']) ?></span>
         </div>
         <?php endif; ?>
-        <?php if ((float)($bill['exchange_credit_amount'] ?? 0) > 0): ?>
+        <?php if ((float)($bill['exchange_credit_amount'] ?? 0) > 0):
+            $exRet = $bill['exchange_return'] ?? null;
+            $returnedPaidAmt = (float)($exRet['returned_paid_amount'] ?? $bill['exchange_credit_amount'] ?? 0);
+            $storeCreditAmt = (float)($exRet['store_credit_generated'] ?? 0);
+            $storeCreditCode = (string)($exRet['store_credit_code'] ?? '');
+        ?>
+        <?php if ($returnedPaidAmt > (float)$bill['exchange_credit_amount'] + 0.009): ?>
+        <div class="d-flex justify-content-between py-1 text-muted">
+            <span>Returned Paid (<?= htmlspecialchars($bill['source_return_number'] ?? 'Return') ?>):</span>
+            <span><?= formatCurrency($returnedPaidAmt) ?></span>
+        </div>
+        <?php endif; ?>
         <div class="d-flex justify-content-between py-1 text-success">
-            <span>Return Credit (<?= htmlspecialchars($bill['source_return_number'] ?? 'Exchange') ?>):</span>
+            <span>Return Credit Applied (<?= htmlspecialchars($bill['source_return_number'] ?? 'Exchange') ?>):</span>
             <span>-<?= formatCurrency((float)$bill['exchange_credit_amount']) ?></span>
         </div>
+        <?php if ($storeCreditAmt > 0): ?>
+        <div class="d-flex justify-content-between py-1 text-info-emphasis">
+            <span>Store Credit Issued<?= $storeCreditCode !== '' ? ' (' . htmlspecialchars($storeCreditCode) . ')' : '' ?>:</span>
+            <span><?= formatCurrency($storeCreditAmt) ?></span>
+        </div>
+        <?php endif; ?>
         <?php endif; ?>
     </div>
 

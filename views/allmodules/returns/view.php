@@ -130,15 +130,19 @@
                     </div>
                     <?php if (!empty($exchangeBill)): ?>
                         <div class="d-flex justify-content-between py-1 border-bottom">
-                            <span class="text-muted">Replacement Items Total:</span>
+                            <span class="text-muted">Current Buying Amount:</span>
                             <span class="fw-semibold"><?= formatCurrency((float)($return['replacement_total'] ?? 0)) ?></span>
                         </div>
                         <div class="d-flex justify-content-between py-1 border-bottom text-success">
-                            <span>Return Credit Applied:</span>
-                            <span class="fw-semibold">-<?= formatCurrency((float)($return['exchange_credit_applied'] ?? 0)) ?></span>
+                            <span>Returned Paid Amount:</span>
+                            <span class="fw-semibold">-<?= formatCurrency((float)($return['net_amount'] ?? 0)) ?></span>
+                        </div>
+                        <div class="d-flex justify-content-between py-1 border-bottom small text-muted">
+                            <span>Credit Applied to Bill (<?= e($return['exchange_bill_number']) ?>):</span>
+                            <span class="font-monospace"><?= formatCurrency((float)($return['exchange_credit_applied'] ?? 0)) ?></span>
                         </div>
                         <div class="d-flex justify-content-between py-2 border-bottom">
-                            <span class="fw-bold text-dark">Exchange Net Payable:</span>
+                            <span class="fw-bold text-dark">Exchange Customer Payment:</span>
                             <strong class="text-primary fs-6">
                                 <?= formatCurrency((float)($return['exchange_net_payable'] ?? 0)) ?>
                                 <span class="badge bg-light text-dark border ms-1"><?= e($exchangeBill['payment_method']) ?> · <?= e($exchangeBill['payment_status']) ?></span>
