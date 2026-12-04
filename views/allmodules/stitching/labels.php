@@ -8,7 +8,7 @@ $defaultSubSub = trim((string)($batch['sub_subcategory_name'] ?? ''));
 $isPrinted = !empty($gen['labels_printed_at']);
 $printCount = (int)($gen['labels_print_count'] ?? 0);
 $stitchDateCaption = function_exists('formatQrStickerDateLine')
-    ? formatQrStickerDateLine($gen['purchased_date'] ?? null, $gen['expiry_date'] ?? null)
+    ? formatQrStickerDateLine($gen['purchased_date'] ?? null, null)
     : '';
 
 // Map stitching batch item sub-subcategories per variant_id or Size|Color
@@ -535,8 +535,7 @@ function renderTscStickerHtml(cfg, data, labelBadge = '') {
     const attrs = esc((data.attributes || '').slice(0, 22));
     const dateRaw = String(data.dateCaption || '').trim();
     const purM = dateRaw.match(/Pur:\s*(\d{2})\/(\d{4})/i);
-    const expM = dateRaw.match(/Exp:\s*(\d{2})\/(\d{4})/i);
-    const dateCap = esc((purM && expM) ? `P:${purM[1]}/${purM[2].slice(2)} E:${expM[1]}/${expM[2].slice(2)}` : dateRaw.slice(0, 24));
+    const dateCap = esc(purM ? `Pur: ${purM[1]}/${purM[2]}` : dateRaw.replace(/\s*\|\s*Exp:\s*.*$/i, '').slice(0, 24));
     const mrp = esc(data.mrp || '');
     const sp = esc(data.sellingPrice || '');
     const code = esc(data.qrCode || '');

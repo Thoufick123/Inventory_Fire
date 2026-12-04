@@ -480,6 +480,30 @@ class AdminController {
                     'selling'   => $comparisonSelling,
                 ],
             ],
+            'expiryReminders' => (function () use ($selectedConcernId, $allowedConcernIds, $isGlobalAdmin): array {
+                try {
+                    if (!class_exists('ReminderService') && file_exists(BASE_PATH . '/app/Services/ReminderService.php')) {
+                        require_once BASE_PATH . '/app/Services/ReminderService.php';
+                    }
+                    if (!class_exists('ReminderService')) {
+                        return ['summary' => [], 'items' => [], 'threshold_days' => 30];
+                    }
+                    $cIds = [];
+                    if ($selectedConcernId !== null) {
+                        $cIds = [$selectedConcernId];
+                    } elseif (!$isGlobalAdmin && !empty($allowedConcernIds)) {
+                        $cIds = $allowedConcernIds;
+                    }
+                    $res = ReminderService::getExpiryReminders([
+                        'concern_ids' => $cIds,
+                        'status'      => 'all',
+                    ]);
+                    $res['items'] = array_slice($res['items'], 0, 10);
+                    return $res;
+                } catch (\Throwable $e) {
+                    return ['summary' => [], 'items' => [], 'threshold_days' => 30];
+                }
+            })(),
         ];
     }
 
@@ -522,6 +546,7 @@ class AdminController {
                 'outward'                    => ['allmodules/outward', 'allmodules/outward'],
                 'production_stock_requests'  => ['production/stock-requests', 'production/stock-requests/create'],
                 'production_hsn'             => ['production/hsn-config', 'production/hsn-config/create'],
+                'reminders'                  => ['allmodules/reminders', null],
                 'asset_register'             => ['assets', 'assets/create'],
                 'asset_maintenance'          => ['assets/maintenance', 'assets/maintenance/create'],
                 'reports'                    => ['export', null],

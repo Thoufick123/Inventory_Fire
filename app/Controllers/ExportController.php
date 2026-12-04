@@ -108,7 +108,7 @@ class ExportController {
         [$startDate, $endDate, $periodLabel] = $this->resolveDatePeriod($_REQUEST);
 
         $allModules = [
-            'purchases', 'rolls', 'raw_materials', 'third_party_products', 'qr_generations', 'suppliers', 'goods_inward',
+            'purchases', 'rolls', 'raw_materials', 'third_party_products', 'qr_generations', 'qr_profit_loss', 'suppliers', 'goods_inward',
             'programs', 'cuttings', 'cutting_outwards', 'stitching', 'qc', 'damages', 'damage_outwards', 'catalog', 'variants',
             'outward', 'inventory', 'stock_ledger', 'stock_requests',
             'billing', 'direct_billing', 'coupons', 'returns', 'wastage', 'expenses', 'cash_flow', 'assets', 'asset_maintenance'
@@ -414,6 +414,13 @@ class ExportController {
                 'color' => 'success',
                 'category' => 'Sales & Finance'
             ],
+            'qr_profit_loss' => [
+                'name' => 'QR Profit & Loss Detailed Report',
+                'desc' => 'Detailed product-level P&L comparing QR purchase rate vs selling price, unit margin, total cost/sales value & realized profit/loss',
+                'icon' => 'bi bi-graph-up-arrow',
+                'color' => 'success',
+                'category' => 'Sales & Finance'
+            ],
 
             // ASSETS & INFRASTRUCTURE
             'assets' => [
@@ -547,6 +554,7 @@ class ExportController {
             'raw_materials'        => ['production_purchases', 'purchases'],
             'third_party_products' => ['production_purchase_mapping', 'production_purchases', 'purchases'],
             'qr_generations'       => ['production_purchase_mapping', 'production_purchases'],
+            'qr_profit_loss'       => ['reports', 'production_purchase_mapping', 'production_purchases'],
             'suppliers'            => ['sellers', 'wh_sellers'],
             'goods_inward'         => ['inward'],
             'programs'             => ['programs'],
@@ -664,6 +672,51 @@ class ExportController {
             }
         }
         $_REQUEST['custom_filename'] = $isOverall ? 'admin_overall_stock_ledger_export' : 'stock_ledger_only_export';
+        $this->download();
+    }
+
+    /**
+     * Dedicated export for QR Purchase Rate vs Selling Price Profit & Loss Report (CSV)
+     */
+    public function qrProfitLossCsv(): void {
+        $_REQUEST['period_type'] = $_REQUEST['period_type'] ?? 'MONTH';
+        $_REQUEST['selected_month'] = $_REQUEST['selected_month'] ?? date('n');
+        $_REQUEST['selected_year'] = $_REQUEST['selected_year'] ?? date('Y');
+        $_REQUEST['format'] = 'CSV';
+        $_REQUEST['modules'] = ['qr_profit_loss'];
+        $isOverall = (!empty($_REQUEST['overall']) || (function_exists('isAdmin') && isAdmin() && empty($_REQUEST['concern_ids'])));
+        if ($isOverall && function_exists('isAdmin') && isAdmin()) {
+            $_REQUEST['overall'] = '1';
+            $_REQUEST['concern_ids'] = [];
+        } elseif (function_exists('currentConcernId') && empty($_REQUEST['concern_ids'])) {
+            $curCid = currentConcernId();
+            if ($curCid > 0) {
+                $_REQUEST['concern_ids'] = [$curCid];
+            }
+        }
+        $_REQUEST['custom_filename'] = 'qr_profit_loss_detailed_report';
+        $this->download();
+    }
+
+    /**
+     * Dedicated export for QR Purchase Rate vs Selling Price Profit & Loss Report (Printable PDF)
+     */
+    public function qrProfitLossPrint(): void {
+        $_REQUEST['period_type'] = $_REQUEST['period_type'] ?? 'MONTH';
+        $_REQUEST['selected_month'] = $_REQUEST['selected_month'] ?? date('n');
+        $_REQUEST['selected_year'] = $_REQUEST['selected_year'] ?? date('Y');
+        $_REQUEST['format'] = 'PRINT';
+        $_REQUEST['modules'] = ['qr_profit_loss'];
+        $isOverall = (!empty($_REQUEST['overall']) || (function_exists('isAdmin') && isAdmin() && empty($_REQUEST['concern_ids'])));
+        if ($isOverall && function_exists('isAdmin') && isAdmin()) {
+            $_REQUEST['overall'] = '1';
+            $_REQUEST['concern_ids'] = [];
+        } elseif (function_exists('currentConcernId') && empty($_REQUEST['concern_ids'])) {
+            $curCid = currentConcernId();
+            if ($curCid > 0) {
+                $_REQUEST['concern_ids'] = [$curCid];
+            }
+        }
         $this->download();
     }
 

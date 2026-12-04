@@ -653,8 +653,8 @@ class StockService {
         foreach ($rows as &$r) {
             $r['quantity'] = (float)($r['quantity'] ?? 0);
             $r['qr_generation_id'] = !empty($r['qr_generation_id']) ? (int)$r['qr_generation_id'] : null;
-            $r['label'] = function_exists('formatQrStickerDateLine')
-                ? formatQrStickerDateLine($r['purchased_date'] ?? null, $r['expiry_date'] ?? null)
+            $r['label'] = function_exists('formatStockLotDateLine')
+                ? formatStockLotDateLine($r['purchased_date'] ?? null, $r['expiry_date'] ?? null)
                 : trim((string)($r['purchased_date'] ?? '') . ' / ' . (string)($r['expiry_date'] ?? ''), ' /');
             if ($r['label'] === '') {
                 $r['label'] = !empty($r['batch_code']) ? (string)$r['batch_code'] : 'Standard Lot';

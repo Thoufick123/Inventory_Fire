@@ -631,6 +631,11 @@ class Router {
         $this->get('allmodules/reports', 'AllmodulesController', 'reports', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
         $this->get('allmodules/reports/export', 'ExportController', 'download', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
 
+        // Production HSN Config & Expiry Reminders
+        $this->get('allmodules/reminders', 'AllmodulesController', 'remindersIndex', ['AuthMiddleware', ['PermissionMiddleware', [['reminders', 'view'], ['production_purchase_mapping', 'view']]]]);
+        $this->post('allmodules/reminders/settings', 'AllmodulesController', 'saveReminderSettings', ['AuthMiddleware', ['PermissionMiddleware', [['reminders', 'edit'], ['reminders', 'create'], ['settings', 'edit']]]]);
+        $this->get('api/allmodules/reminders/summary', 'AllmodulesController', 'ajaxRemindersSummary', ['AuthMiddleware', ['PermissionMiddleware', [['reminders', 'view'], ['production_purchase_mapping', 'view']]]]);
+
         // ==========================================
         // PRODUCTION HSN CONFIG MODULE
         // ==========================================
@@ -656,6 +661,8 @@ class Router {
         $this->get('export/normal-bills-csv', 'ExportController', 'normalBillsCsv', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
         $this->get('export/stock-ledger-csv', 'ExportController', 'stockLedgerCsv', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
         $this->get('export/stock-ledger-print', 'ExportController', 'stockLedgerPrint', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
+        $this->get('export/qr-profit-loss-csv', 'ExportController', 'qrProfitLossCsv', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
+        $this->get('export/qr-profit-loss-print', 'ExportController', 'qrProfitLossPrint', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
         $this->get('api/export/concern-summary', 'ExportController', 'ajaxConcernSummary', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
 
         // ==========================================

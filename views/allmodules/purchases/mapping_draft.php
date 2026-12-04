@@ -2117,9 +2117,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         $isFabricRollLabel = strtoupper((string)($item['item_type'] ?? '')) === 'FABRIC_ROLL';
                         foreach ($batchQrItems as $qIdx => $q):
                             $purSrcDate = !empty($item['purchased_date']) ? (string)$item['purchased_date'] : (!empty($bill['invoice_date']) ? (string)$bill['invoice_date'] : (string)($q['created_at'] ?? 'now'));
-                            $expSrcDate = !empty($item['expiry_date']) ? (string)$item['expiry_date'] : null;
                             $rollMonthYear = formatMonthYear($purSrcDate) ?: date('m/Y', strtotime($purSrcDate));
-                            $dateCaption = function_exists('formatQrStickerDateLine') ? formatQrStickerDateLine($purSrcDate, $expSrcDate) : '';
+                            $dateCaption = function_exists('formatQrStickerDateLine') ? formatQrStickerDateLine($purSrcDate, null) : '';
                             $cardQrCode = (!$isFabricRollLabel && $itemVarCode !== '') ? $itemVarCode : (string)($q['qr_code'] ?? ''); ?>
                         <div class="col-xl-3 col-lg-4 col-md-6">
                             <div class="card h-100 border border-light-subtle shadow-sm qr-label-card"
@@ -2548,8 +2547,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const attrs = esc((data.attributes || '').slice(0, 22));
         const dateRaw = String(data.dateCaption || '').trim();
         const purM = dateRaw.match(/Pur:\s*(\d{2})\/(\d{4})/i);
-        const expM = dateRaw.match(/Exp:\s*(\d{2})\/(\d{4})/i);
-        const dateCap = esc((purM && expM) ? `P:${purM[1]}/${purM[2].slice(2)} E:${expM[1]}/${expM[2].slice(2)}` : dateRaw.slice(0, 24));
+        const dateCap = esc(purM ? `Pur: ${purM[1]}/${purM[2]}` : dateRaw.replace(/\s*\|\s*Exp:\s*.*$/i, '').slice(0, 24));
         const mrp = esc(data.mrp || '');
         const sp = esc(data.sellingPrice || '');
         const code = esc(data.qrCode || '');

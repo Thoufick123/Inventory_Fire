@@ -1422,6 +1422,7 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                         <th>Brand / Category</th>
                         <th>Size / Color / Design</th>
                         <th class="center">Qty</th>
+                        <th class="right">Purchase Rate (₹)</th>
                         <th class="right">MRP (₹)</th>
                         <th class="right">Selling Price (₹)</th>
                         <th>Stock Added</th>
@@ -1439,6 +1440,7 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                             </td>
                             <td><?= htmlspecialchars(trim(($qg['size_name'] ?? '') . ' · ' . ($qg['color_name'] ?? '') . ' · ' . ($qg['design_name'] ?? ''), ' ·')) ?: '-' ?></td>
                             <td class="center fw-bold"><?= (int)($qg['quantity'] ?? 0) ?></td>
+                            <td class="right"><?= formatCurrency((float)($qg['purchase_rate'] ?? 0)) ?></td>
                             <td class="right"><?= formatCurrency((float)($qg['mrp'] ?? 0)) ?></td>
                             <td class="right fw-bold"><?= formatCurrency((float)($qg['selling_price'] ?? 0)) ?></td>
                             <td><span class="badge <?= !empty($qg['stock_added']) ? 'badge-success' : 'badge-secondary' ?>"><?= !empty($qg['stock_added']) ? 'YES' : 'NO' ?></span></td>
@@ -1447,6 +1449,117 @@ $isProfit = ($fin['net_profit_loss'] ?? 0) >= 0;
                     <?php endforeach; ?>
                 </tbody>
             </table>
+        </div>
+    <?php endif; ?>
+
+    <!-- QR Profit & Loss Detailed Report (Purchase Rate vs Selling Price) -->
+    <?php if (in_array('qr_profit_loss', $selectedModules, true) && !empty($data['qr_profit_loss'])): ?>
+        <?php
+            $plSum = $data['qr_profit_loss_summary'] ?? [];
+            $netExpPL = (float)($plSum['total_expected_profit_loss'] ?? 0);
+            $netRealPL = (float)($plSum['total_realized_profit_loss'] ?? 0);
+        ?>
+        <div class="section">
+            <div class="section-header">
+                <h3 class="section-title">QR Profit &amp; Loss Detailed Report (Purchase Rate vs Selling Price)</h3>
+                <span class="section-count"><?= count($data['qr_profit_loss']) ?> batches</span>
+            </div>
+            <div class="kpi-grid" style="margin-bottom: 14px;">
+                <div class="kpi-card cost">
+                    <div class="kpi-label text-danger">Total Purchase Cost</div>
+                    <div class="kpi-val text-danger"><?= formatCurrency((float)($plSum['total_purchase_cost'] ?? 0)) ?></div>
+                    <div class="kpi-sub"><?= number_format((float)($plSum['total_generated_qty'] ?? 0), 0) ?> generated pcs</div>
+                </div>
+                <div class="kpi-card stock">
+                    <div class="kpi-label text-primary">Total Expected Selling</div>
+                    <div class="kpi-val text-primary"><?= formatCurrency((float)($plSum['total_expected_selling_value'] ?? 0)) ?></div>
+                    <div class="kpi-sub">Overall Margin: <strong><?= number_format((float)($plSum['overall_margin_pct'] ?? 0), 2) ?>%</strong></div>
+                </div>
+                <div class="kpi-card <?= $netExpPL >= 0 ? 'profit-pos' : 'profit-neg' ?>">
+                    <div class="kpi-label <?= $netExpPL >= 0 ? 'text-success' : 'text-danger' ?>">Expected Profit / Loss</div>
+                    <div class="kpi-val <?= $netExpPL >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($netExpPL < 0 ? '-' : '') . formatCurrency(abs($netExpPL)) ?></div>
+                    <div class="kpi-sub"><?= (int)($plSum['profit_batches_count'] ?? 0) ?> Profit · <?= (int)($plSum['loss_batches_count'] ?? 0) ?> Loss</div>
+                </div>
+                <div class="kpi-card <?= $netRealPL >= 0 ? 'profit-pos' : 'profit-neg' ?>">
+                    <div class="kpi-label <?= $netRealPL >= 0 ? 'text-success' : 'text-danger' ?>">Realized Profit / Loss (Sold)</div>
+                    <div class="kpi-val <?= $netRealPL >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($netRealPL < 0 ? '-' : '') . formatCurrency(abs($netRealPL)) ?></div>
+                    <div class="kpi-sub"><?= number_format((float)($plSum['total_sold_qty'] ?? 0), 0) ?> sold pcs · Rev: <?= formatCurrency((float)($plSum['total_realized_revenue'] ?? 0)) ?></div>
+                </div>
+            </div>
+            <div class="table-scroll-wrap">
+                <table class="data-table compact-table">
+                    <thead>
+                        <tr>
+                            <th>Batch Code</th>
+                            <th>Product / Brand / Variant</th>
+                            <th>Supplier / Ref</th>
+                            <th class="center">Gen / Sold</th>
+                            <th class="right">Purchase Rate</th>
+                            <th class="right">Selling Price</th>
+                            <th class="right">Unit P/L</th>
+                            <th class="right">Margin %</th>
+                            <th class="right">Total Cost</th>
+                            <th class="right">Total Selling</th>
+                            <th class="right">Expected P/L</th>
+                            <th class="right">Realized P/L</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($data['qr_profit_loss'] as $pl): ?>
+                            <?php
+                                $uPl = (float)($pl['unit_profit_loss'] ?? 0);
+                                $expPl = (float)($pl['total_expected_profit_loss'] ?? 0);
+                                $realPl = (float)($pl['realized_profit_loss'] ?? 0);
+                                $plStat = $pl['pl_status'] ?? 'BREAK-EVEN';
+                                $plBadge = $plStat === 'PROFIT' ? 'badge-success' : ($plStat === 'LOSS' ? 'badge-danger' : 'badge-secondary');
+                            ?>
+                            <tr>
+                                <td>
+                                    <strong><?= htmlspecialchars($pl['batch_code'] ?? '-') ?></strong>
+                                    <br><small><?= !empty($pl['created_at']) ? date('d M Y', strtotime($pl['created_at'])) : '-' ?></small>
+                                </td>
+                                <td>
+                                    <strong><?= htmlspecialchars($pl['product_name'] ?? '-') ?></strong>
+                                    <?php if (!empty($pl['brand_name'])): ?><br><small><?= htmlspecialchars($pl['brand_name']) ?></small><?php endif; ?>
+                                    <br><small><?= htmlspecialchars(trim(($pl['variant_code'] ?? '') . ' ' . ($pl['size_name'] ?? '') . ' ' . ($pl['color_name'] ?? ''))) ?: '-' ?></small>
+                                </td>
+                                <td>
+                                    <?= htmlspecialchars($pl['supplier_name'] ?: '-') ?>
+                                    <?php if (!empty($pl['invoice_number']) || !empty($pl['purchase_number'])): ?>
+                                        <br><small><?= htmlspecialchars($pl['invoice_number'] ?: $pl['purchase_number']) ?></small>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="center"><?= number_format((float)($pl['generated_qty'] ?? 0), 0) ?> / <?= number_format((float)($pl['sold_qty'] ?? 0), 0) ?></td>
+                                <td class="right"><?= formatCurrency((float)($pl['purchase_rate'] ?? 0)) ?></td>
+                                <td class="right fw-bold"><?= formatCurrency((float)($pl['selling_price'] ?? 0)) ?></td>
+                                <td class="right fw-bold <?= $uPl >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($uPl < 0 ? '-' : '') . formatCurrency(abs($uPl)) ?></td>
+                                <td class="right"><?= number_format((float)($pl['margin_pct'] ?? 0), 2) ?>%</td>
+                                <td class="right"><?= formatCurrency((float)($pl['total_purchase_cost'] ?? 0)) ?></td>
+                                <td class="right"><?= formatCurrency((float)($pl['total_expected_selling_value'] ?? 0)) ?></td>
+                                <td class="right fw-bold <?= $expPl >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($expPl < 0 ? '-' : '') . formatCurrency(abs($expPl)) ?></td>
+                                <td class="right fw-bold <?= $realPl >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($realPl < 0 ? '-' : '') . formatCurrency(abs($realPl)) ?></td>
+                                <td><span class="badge <?= $plBadge ?>"><?= htmlspecialchars($plStat) ?></span></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        <?php if (!empty($plSum)): ?>
+                            <tr style="background: #f1f5f9; font-weight: 800;">
+                                <td colspan="3">TOTAL (<?= (int)($plSum['total_batches'] ?? 0) ?> Batches)</td>
+                                <td class="center"><?= number_format((float)($plSum['total_generated_qty'] ?? 0), 0) ?> / <?= number_format((float)($plSum['total_sold_qty'] ?? 0), 0) ?></td>
+                                <td class="right">-</td>
+                                <td class="right">-</td>
+                                <td class="right">-</td>
+                                <td class="right"><?= number_format((float)($plSum['overall_margin_pct'] ?? 0), 2) ?>%</td>
+                                <td class="right"><?= formatCurrency((float)($plSum['total_purchase_cost'] ?? 0)) ?></td>
+                                <td class="right"><?= formatCurrency((float)($plSum['total_expected_selling_value'] ?? 0)) ?></td>
+                                <td class="right <?= $netExpPL >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($netExpPL < 0 ? '-' : '') . formatCurrency(abs($netExpPL)) ?></td>
+                                <td class="right <?= $netRealPL >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($netRealPL < 0 ? '-' : '') . formatCurrency(abs($netRealPL)) ?></td>
+                                <td><span class="badge <?= $netExpPL >= 0 ? 'badge-success' : 'badge-danger' ?>"><?= $netExpPL >= 0 ? 'NET PROFIT' : 'NET LOSS' ?></span></td>
+                            </tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
         </div>
     <?php endif; ?>
 

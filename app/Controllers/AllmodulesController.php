@@ -4766,8 +4766,8 @@ class AllmodulesController {
             );
             if (!empty($item['qr_generation_id'])) {
                 Database::execute(
-                    "UPDATE qr_generations SET purchased_date = ?, expiry_date = ? WHERE id = ?",
-                    [$purchasedDate, $expiryDate, (int)$item['qr_generation_id']]
+                    "UPDATE qr_generations SET purchased_date = ?, expiry_date = ?, purchase_rate = ? WHERE id = ?",
+                    [$purchasedDate, $expiryDate, $unitPrice, (int)$item['qr_generation_id']]
                 );
             }
 
@@ -6093,6 +6093,7 @@ class AllmodulesController {
                 'size_name'            => $variant['size'] ?? '',
                 'design_name'          => $variant['item_name'] ?? '',
                 'mrp'                  => (float)($variant['mrp'] ?? 0),
+                'purchase_rate'        => (float)($variant['purchase_rate'] ?? ($variant['unit_price'] ?? 0)),
                 'selling_price'        => (float)($variant['selling_price'] ?? 0),
                 'purchased_date'       => $_POST['purchased_date'] ?? ($variant['purchased_date'] ?? ($variant['purchase_date'] ?? null)),
                 'expiry_date'          => $_POST['expiry_date'] ?? ($variant['expiry_date'] ?? null),
@@ -6288,6 +6289,7 @@ class AllmodulesController {
                         'size_name'            => $var['size'] ?? '',
                         'design_name'          => $item['item_name'] ?? '',
                         'mrp'                  => (float)($var['mrp'] ?? 0),
+                        'purchase_rate'        => (float)($var['purchase_rate'] ?? ($var['unit_price'] ?? ($item['unit_price'] ?? 0))),
                         'selling_price'        => (float)($var['selling_price'] ?? 0),
                         'purchased_date'       => $var['purchased_date'] ?? ($item['purchase_date'] ?? null),
                         'expiry_date'          => $var['expiry_date'] ?? null,
@@ -6465,6 +6467,7 @@ class AllmodulesController {
                 'size_name'            => $item['size'] ?? '',
                 'design_name'          => $item['design_name'] ?? ($item['item_name'] ?? ''),
                 'mrp'                  => (float)($item['mrp'] ?? 0),
+                'purchase_rate'        => (float)($item['unit_price'] ?? 0),
                 'selling_price'        => (float)($item['selling_price'] ?? 0),
                 'purchased_date'       => $item['purchased_date'] ?? ($item['invoice_date'] ?? null),
                 'expiry_date'          => $item['expiry_date'] ?? null,
@@ -31947,6 +31950,130 @@ class AllmodulesController {
             Database::rollback();
             Response::json(['success' => false, 'message' => 'Failed to delete stock line: ' . $e->getMessage()], 500);
         }
+    }
+
+    /**
+     * PAGE: Expiry Reminders Module (Tracks QR products with expiry date & dynamic remaining days).
+     */
+    public function remindersIndex(): void {
+        if (!class_exists('ReminderService')) {
+            require_once BASE_PATH . '/app/Services/ReminderService.php';
+        }
+
+        $isAdminUser = function_exists('isAdmin') && isAdmin();
+        $curCid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $requestedCid = isset($_GET['concern_id']) ? trim((string)$_GET['concern_id']) : '';
+
+        $concernIds = [];
+        if ($curCid !== null && $curCid > 0) {
+            $concernIds = [$curCid];
+        } elseif ($requestedCid !== '' && $requestedCid !== 'all' && (int)$requestedCid > 0) {
+            $concernIds = [(int)$requestedCid];
+        } elseif (!$isAdminUser) {
+            $avail = function_exists('getAvailableUserConcerns') ? getAvailableUserConcerns() : [];
+            $concernIds = array_values(array_unique(array_filter(array_map('intval', array_column($avail, 'id')))));
+        }
+
+        $configuredDays = ReminderService::getThresholdDays();
+        $activeDays = isset($_GET['days']) && (int)$_GET['days'] > 0
+            ? max(1, min(365, (int)$_GET['days']))
+            : $configuredDays;
+        $statusFilter = strtolower(trim((string)($_GET['status'] ?? 'all')));
+        $sourceFilter = strtoupper(trim((string)($_GET['source'] ?? 'ALL')));
+        $search = trim((string)($_GET['search'] ?? ''));
+
+        $result = ReminderService::getExpiryReminders([
+            'concern_ids' => $concernIds,
+            'days'        => $activeDays,
+            'status'      => $statusFilter,
+            'source'      => $sourceFilter,
+            'search'      => $search,
+        ]);
+
+        $concerns = function_exists('getAvailableUserConcerns') ? getAvailableUserConcerns() : [];
+
+        Response::view('allmodules.reminders.index', [
+            'pageTitle'      => 'Expiry Reminders',
+            'activeModule'   => 'allmodules',
+            'activeMenu'     => 'prod-reminders',
+            'items'          => $result['items'],
+            'summary'        => $result['summary'],
+            'thresholdDays'  => $result['threshold_days'],
+            'configuredDays' => $result['configured_days'],
+            'todayDate'      => $result['today'],
+            'statusFilter'   => $statusFilter,
+            'sourceFilter'   => $sourceFilter,
+            'search'         => $search,
+            'concerns'       => $concerns,
+            'selectedCid'    => $curCid ? (string)$curCid : ($requestedCid !== '' ? $requestedCid : 'all'),
+            'canEditDays'    => $isAdminUser || hasPermission('reminders', 'edit') || hasPermission('reminders', 'create') || hasPermission('settings', 'edit'),
+            'breadcrumb'     => [
+                ['label' => 'All Modules', 'url' => url('allmodules/purchases/mapping')],
+                ['label' => 'Expiry Reminders'],
+            ],
+        ]);
+    }
+
+    /**
+     * POST: Save admin-configured dynamic expiry reminder threshold days.
+     */
+    public function saveReminderSettings(): void {
+        if (!class_exists('ReminderService')) {
+            require_once BASE_PATH . '/app/Services/ReminderService.php';
+        }
+        $days = max(1, min(365, (int)($_POST['expiry_reminder_days'] ?? 30)));
+        $saved = ReminderService::saveThresholdDays($days);
+
+        if (Request::isAjax() || str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json')) {
+            $curCid = function_exists('currentConcernId') ? currentConcernId() : null;
+            $res = ReminderService::getExpiryReminders([
+                'concern_id' => $curCid,
+                'days'       => $saved,
+                'status'     => 'all',
+            ]);
+            Response::json([
+                'success'        => true,
+                'message'        => "Reminder threshold dynamically updated to {$saved} days.",
+                'threshold_days' => $saved,
+                'summary'        => $res['summary'],
+                'items'          => $res['items'],
+            ]);
+            return;
+        }
+
+        Session::flash('success', "Expiry reminder window updated to {$saved} days.");
+        Response::redirect(url('allmodules/reminders?days=' . $saved));
+    }
+
+    /**
+     * AJAX GET: Return live expiry reminder summary & items for dynamic dashboard/filter updates.
+     */
+    public function ajaxRemindersSummary(): void {
+        if (!class_exists('ReminderService')) {
+            require_once BASE_PATH . '/app/Services/ReminderService.php';
+        }
+        $curCid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $reqCid = isset($_GET['concern_id']) ? trim((string)$_GET['concern_id']) : '';
+        $concernId = $curCid ?: (($reqCid !== '' && $reqCid !== 'all' && (int)$reqCid > 0) ? (int)$reqCid : null);
+        $days = isset($_GET['days']) && (int)$_GET['days'] > 0 ? (int)$_GET['days'] : null;
+        $status = strtolower(trim((string)($_GET['status'] ?? 'all')));
+        $search = trim((string)($_GET['search'] ?? ''));
+
+        $res = ReminderService::getExpiryReminders([
+            'concern_id' => $concernId,
+            'days'       => $days,
+            'status'     => $status,
+            'search'     => $search,
+        ]);
+
+        Response::json([
+            'success'        => true,
+            'threshold_days' => $res['threshold_days'],
+            'configured_days'=> $res['configured_days'],
+            'today'          => $res['today'],
+            'summary'        => $res['summary'],
+            'items'          => $res['items'],
+        ]);
     }
 }
 

@@ -115,7 +115,7 @@
             $spVal = (float)($variant['selling_price'] ?? 0);
             $attrLine = trim(($variant['size_name'] ?? '') . ' / ' . ($variant['color_name'] ?? ''), ' /');
             $varDateCaption = function_exists('formatQrStickerDateLine')
-                ? formatQrStickerDateLine($variant['mfg_date'] ?? null, $variant['expiry_date'] ?? null)
+                ? formatQrStickerDateLine($variant['mfg_date'] ?? null, null)
                 : '';
         ?>
         <div class="thermal-label">

@@ -1253,7 +1253,7 @@ tr.table-danger, tr.table-danger > td {
                 <div class="row g-3">
                     <?php
                         $billDateCaption = function_exists('formatQrStickerDateLine')
-                            ? formatQrStickerDateLine($itemVar['purchased_date'] ?? ($purchase['purchase_date'] ?? null), $itemVar['expiry_date'] ?? null)
+                            ? formatQrStickerDateLine($itemVar['purchased_date'] ?? ($purchase['purchase_date'] ?? null), null)
                             : '';
                     ?>
                     <?php if (empty($batchQrItems)): ?>

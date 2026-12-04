@@ -70,7 +70,7 @@
                         <div class="col-md-6">
                             <label class="form-label fw-semibold" for="qrExpiryDateInput">Expiry Date <span class="text-muted fw-normal">(Optional)</span></label>
                             <input type="date" name="expiry_date" id="qrExpiryDateInput" class="form-control" value="<?= e($defaultExpiryDate ?? '') ?>">
-                            <div class="form-text">Used for FEFO stock rotation at POS billing &amp; shown as <code>MM/YYYY</code> on label.</div>
+                            <div class="form-text">Used for FEFO stock rotation &amp; Expiry Reminders (not printed on QR label).</div>
                         </div>
                     </div>
 

@@ -230,11 +230,10 @@
         const clean = sanitizeTsplText(dateStr);
         if (!clean) return '';
         const purMatch = clean.match(/Pur:\s*(\d{2})\/(\d{4})/i);
-        const expMatch = clean.match(/Exp:\s*(\d{2})\/(\d{4})/i);
-        if (purMatch && expMatch) {
-            return `P:${purMatch[1]}/${purMatch[2].slice(2)} E:${expMatch[1]}/${expMatch[2].slice(2)}`;
+        if (purMatch) {
+            return `Pur: ${purMatch[1]}/${purMatch[2]}`;
         }
-        return clean;
+        return clean.replace(/\s*\|\s*Exp:\s*.*$/i, '').replace(/Exp:\s*\d{2}\/\d{4}/ig, '').trim();
     }
 
     function fitTsplText(text, availDots, preferredFont) {

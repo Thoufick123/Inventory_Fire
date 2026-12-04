@@ -227,6 +227,15 @@ class SidebarMenu {
                 'permissions'  => ['coupons'],
                 'icon'         => '',
             ],
+            [
+                'key'          => 'reminders',
+                'label'        => 'Expiry Reminders',
+                'url'          => 'allmodules/reminders',
+                'active_menus' => ['prod-reminders', 'reminders'],
+                'module'       => 'production',
+                'permissions'  => ['reminders', 'production_purchase_mapping'],
+                'icon'         => '',
+            ],
         ];
     }
 

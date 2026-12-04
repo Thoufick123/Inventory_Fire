@@ -226,7 +226,7 @@
                             $itemColor = trim((string)($item['color_name'] ?? '') ?: (string)($stock['color_name'] ?? ''));
                             $attrText = implode(' / ', array_filter([$itemSize, $itemColor]));
                             $stockDateCaption = function_exists('formatQrStickerDateLine')
-                                ? formatQrStickerDateLine($stock['purchased_date'] ?? ($stock['purchase_date'] ?? null), $stock['expiry_date'] ?? null)
+                                ? formatQrStickerDateLine($stock['purchased_date'] ?? ($stock['purchase_date'] ?? null), null)
                                 : '';
                             $labelNo = $idx + 1;
                         ?>
