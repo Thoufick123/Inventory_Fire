@@ -170,6 +170,15 @@ class SystemController {
                 $remDays = (int)$settingsData['expiry_reminder_days'];
                 $settingsData['expiry_reminder_days'] = (string)max(1, min(365, $remDays > 0 ? $remDays : 30));
             }
+            if (isset($settingsData['pos_font_size'])) {
+                $fs = (float)$settingsData['pos_font_size'];
+                $settingsData['pos_font_size'] = (string)max(8, min(28, $fs > 0 ? $fs : 12.5));
+            }
+            if (isset($settingsData['pos_font_weight'])) {
+                $fw = (string)$settingsData['pos_font_weight'];
+                $settingsData['pos_font_weight'] = in_array($fw, ['400', '500', '600', '700', '800'], true) ? $fw : '500';
+            }
+            $settingsData['pos_bolder'] = in_array((string)($settingsData['pos_bolder'] ?? '0'), ['1', 'true'], true) ? '1' : '0';
         }
         if ($group === 'backup') {
             $freq = strtolower(trim((string)($settingsData['auto_backup_frequency'] ?? 'monthly')));
