@@ -222,6 +222,9 @@ $definitions = array_merge($definitions, [
     ['module' => 'reminders', 'action' => 'create', 'desc' => 'Configure Expiry Reminder Thresholds'],
     ['module' => 'reminders', 'action' => 'edit', 'desc' => 'Update Expiry Dates & Reminder Settings'],
     ['module' => 'reminders', 'action' => 'delete', 'desc' => 'Dismiss or Clear Expiry Reminder Records'],
+
+    // Universal QR Status Finder (selective staff access)
+    ['module' => 'qr_finder', 'action' => 'view', 'desc' => 'Access Universal QR Status Finder & Export Trace Report'],
 ]);
 
 $inserted = 0;

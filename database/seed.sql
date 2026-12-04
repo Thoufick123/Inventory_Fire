@@ -367,7 +367,8 @@ INSERT INTO `permissions` (`module`, `action`, `description`, `slug`, `created_a
 ('reminders', 'view', 'View Product Expiry Reminders & Remaining Days', 'reminders.view', NOW()),
 ('reminders', 'create', 'Configure Expiry Reminder Thresholds', 'reminders.create', NOW()),
 ('reminders', 'edit', 'Update Expiry Dates & Reminder Settings', 'reminders.edit', NOW()),
-('reminders', 'delete', 'Dismiss or Clear Expiry Reminder Records', 'reminders.delete', NOW());
+('reminders', 'delete', 'Dismiss or Clear Expiry Reminder Records', 'reminders.delete', NOW()),
+('qr_finder', 'view', 'Access Universal QR Status Finder & Export Trace Report', 'qr_finder.view', NOW());
 
 -- ------------------------------------------------------------
 -- 5. Role Permissions Binding (Super Admin & Admin)

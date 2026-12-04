@@ -482,19 +482,21 @@ if (!empty($authUser['production_unit_name'])) {
                     </div>
 
                     <?php if (hasPermission('reminders', 'view')): ?>
-                    <a href="<?= url('allmodules/reminders') ?>" class="btn btn-sm <?= $sidebarExpiryAlertCount > 0 ? 'btn-outline-danger' : 'btn-outline-secondary' ?> shadow-sm fw-semibold d-flex align-items-center gap-1.5" title="Product Expiry Reminders">
+                    <button type="button" id="navbarRemindersBtn" class="btn btn-sm <?= $sidebarExpiryAlertCount > 0 ? 'btn-outline-danger' : 'btn-outline-secondary' ?> shadow-sm fw-semibold d-flex align-items-center gap-1.5" data-bs-toggle="offcanvas" data-bs-target="#remindersQuickOffcanvas" aria-controls="remindersQuickOffcanvas" title="Product Expiry Reminders">
                         <i class="bi bi-bell-fill"></i>
                         <span class="d-none d-lg-inline">Reminders</span>
                         <?php if ($sidebarExpiryAlertCount > 0): ?>
-                            <span class="badge rounded-pill bg-danger text-white"><?= $sidebarExpiryAlertCount ?></span>
+                            <span id="navbarRemindersCountBadge" class="badge rounded-pill bg-danger text-white"><?= $sidebarExpiryAlertCount ?></span>
                         <?php endif; ?>
-                    </a>
+                    </button>
                     <?php endif; ?>
 
+                    <?php if (hasPermission('qr_finder', 'view')): ?>
                     <button type="button" class="btn btn-sm btn-outline-dark shadow-sm fw-semibold d-flex align-items-center gap-1.5" data-bs-toggle="modal" data-bs-target="#qrStatusFinderModal">
                         <i class="bi bi-qr-code-scan text-primary"></i>
                         <span class="d-none d-md-inline">QR Finder</span>
                     </button>
+                    <?php endif; ?>
 
                     <!-- User Profile Dropdown -->
                     <div class="dropdown">
@@ -586,8 +588,14 @@ if (!empty($authUser['production_unit_name'])) {
             <script src="<?= asset('js/' . $script) ?>"></script>
         <?php endforeach; ?>
     <?php endif; ?>
+    <?php if (hasPermission('qr_finder', 'view')): ?>
     <!-- Global Universal QR Status Finder Modal -->
     <?php require BASE_PATH . '/views/partials/qr_status_finder_modal.php'; ?>
+    <?php endif; ?>
+    <?php if (hasPermission('reminders', 'view')): ?>
+    <!-- Global Right-Side Expiry Reminders Offcanvas -->
+    <?php require BASE_PATH . '/views/partials/reminders_offcanvas.php'; ?>
+    <?php endif; ?>
     <!-- Global Modern Confirmation Modal -->
     <?php require BASE_PATH . '/views/partials/confirm_modal.php'; ?>
     <!-- Global Filter-Aware Module Export & PDF Preview Modal -->

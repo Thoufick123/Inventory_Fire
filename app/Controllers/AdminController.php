@@ -1919,6 +1919,13 @@ class AdminController {
      * Universal QR & Barcode Status Finder API endpoint.
      */
     public function ajaxQrStatusFinder(): void {
+        if (!hasPermission('qr_finder', 'view')) {
+            Response::json([
+                'success' => false,
+                'message' => 'Access restricted: QR Finder permission is required.'
+            ], 403);
+            return;
+        }
         $rawCode = trim((string)($_GET['code'] ?? ''));
         if ($rawCode === '') {
             Response::json([
@@ -1951,6 +1958,10 @@ class AdminController {
     public function exportQrStatusFinder(): void {
         if (!Auth::check()) {
             Response::error(401, 'Authentication required.');
+            return;
+        }
+        if (!hasPermission('qr_finder', 'view')) {
+            Response::error(403, 'Access restricted: QR Finder permission is required.');
             return;
         }
         $rawCode = trim((string)($_GET['code'] ?? ''));

@@ -3405,12 +3405,13 @@ INSERT IGNORE INTO `permissions` (`module`, `action`, `description`, `slug`, `cr
   ('reminders', 'view',   'View Product Expiry Reminders & Remaining Days', 'reminders.view', NOW()),
   ('reminders', 'create', 'Configure Expiry Reminder Thresholds',          'reminders.create', NOW()),
   ('reminders', 'edit',   'Update Expiry Dates & Reminder Settings',       'reminders.edit', NOW()),
-  ('reminders', 'delete', 'Dismiss or Clear Expiry Reminder Records',      'reminders.delete', NOW());
+  ('reminders', 'delete', 'Dismiss or Clear Expiry Reminder Records',      'reminders.delete', NOW()),
+  ('qr_finder', 'view',   'Access Universal QR Status Finder & Export Trace Report', 'qr_finder.view', NOW());
 
 INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`)
 SELECT r.id, p.id
 FROM `roles` r
-JOIN `permissions` p ON p.module = 'reminders'
+JOIN `permissions` p ON p.module IN ('reminders', 'qr_finder')
 WHERE r.slug IN ('super-admin', 'super_admin', 'admin') OR r.id IN (1, 2);
 
 SET FOREIGN_KEY_CHECKS = 1;
