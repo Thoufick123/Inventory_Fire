@@ -507,7 +507,157 @@ class BackupService {
     }
 
     /**
-     * Run scheduled monthly auto-backup if enabled and due (or when forced).
+     * Evaluate whether the configured auto-backup schedule is due right now.
+     */
+    public static function evaluateAutoBackupSchedule(?int $nowTs = null): array {
+        $nowTs = $nowTs ?? time();
+        $freq = strtolower(trim((string)SettingsService::get('auto_backup_frequency', 'monthly')));
+        if (!in_array($freq, ['monthly', 'weekly', 'daily', 'specific_date'], true)) {
+            $freq = 'monthly';
+        }
+        $rawDay = (int)SettingsService::get('auto_backup_day', 1);
+        $configuredDay = ($rawDay === -1) ? -1 : max(1, min(31, $rawDay));
+        $weekday = max(1, min(7, (int)SettingsService::get('auto_backup_weekday', 1)));
+        $specificDate = trim((string)SettingsService::get('auto_backup_specific_date', ''));
+        $sendTime = trim((string)SettingsService::get('auto_backup_send_time', '00:00'));
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $sendTime)) {
+            $sendTime = '00:00';
+        }
+
+        $todayStr = date('Y-m-d', $nowTs);
+        $nowTimeStr = date('H:i', $nowTs);
+        $currentYm = date('Y-m', $nowTs);
+        $currentDay = (int)date('j', $nowTs);
+        $daysInMonth = (int)date('t', $nowTs);
+        $lastRunKey = trim((string)SettingsService::get('auto_backup_last_run_key', ''));
+        $lastRunYm = trim((string)SettingsService::get('auto_backup_last_run_ym', ''));
+
+        $due = true;
+        $reason = 'due';
+        $periodKey = $todayStr;
+
+        if ($nowTimeStr < $sendTime) {
+            return [
+                'due' => false,
+                'reason' => 'before_send_time',
+                'period_key' => $periodKey,
+                'frequency' => $freq,
+            ];
+        }
+
+        if ($freq === 'monthly') {
+            $targetDay = ($configuredDay === -1) ? $daysInMonth : min($configuredDay, $daysInMonth);
+            $periodKey = $currentYm;
+            if ($currentDay < $targetDay) {
+                $due = false;
+                $reason = 'not_due_yet';
+            } elseif ($lastRunKey === $periodKey || $lastRunYm === $currentYm) {
+                $due = false;
+                $reason = 'already_ran_this_month';
+            }
+        } elseif ($freq === 'weekly') {
+            $todayWeekday = (int)date('N', $nowTs);
+            $periodKey = date('o-\WW', $nowTs);
+            if ($todayWeekday < $weekday) {
+                $due = false;
+                $reason = 'not_due_this_week';
+            } elseif ($lastRunKey === $periodKey) {
+                $due = false;
+                $reason = 'already_ran_this_week';
+            }
+        } elseif ($freq === 'daily') {
+            $periodKey = $todayStr;
+            if ($lastRunKey === $periodKey) {
+                $due = false;
+                $reason = 'already_ran_today';
+            }
+        } elseif ($freq === 'specific_date') {
+            $periodKey = 'date:' . $specificDate;
+            if ($specificDate === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $specificDate)) {
+                $due = false;
+                $reason = 'missing_specific_date';
+            } elseif ($todayStr < $specificDate) {
+                $due = false;
+                $reason = 'specific_date_in_future';
+            } elseif ($todayStr > $specificDate && $lastRunKey === $periodKey) {
+                $due = false;
+                $reason = 'specific_date_already_sent';
+            } elseif ($lastRunKey === $periodKey) {
+                $due = false;
+                $reason = 'already_ran_for_specific_date';
+            }
+        }
+
+        return [
+            'due' => $due,
+            'reason' => $reason,
+            'period_key' => $periodKey,
+            'frequency' => $freq,
+            'send_time' => $sendTime,
+        ];
+    }
+
+    /**
+     * Resolve start/end dates for automated backup report generation.
+     */
+    public static function resolveAutoBackupReportWindow(?int $nowTs = null): array {
+        $nowTs = $nowTs ?? time();
+        $rangeMode = strtolower(trim((string)SettingsService::get('auto_backup_data_range', 'current_month')));
+        $today = date('Y-m-d', $nowTs);
+
+        if ($rangeMode === 'previous_month') {
+            $start = date('Y-m-01', strtotime('first day of last month', $nowTs));
+            $end = date('Y-m-t', strtotime('last day of last month', $nowTs));
+            return [$start, $end, date('F Y', strtotime($start))];
+        }
+        if ($rangeMode === 'last_7_days') {
+            $start = date('Y-m-d', strtotime('-6 days', $nowTs));
+            return [$start, $today, 'Last 7 Days'];
+        }
+        if ($rangeMode === 'last_30_days') {
+            $start = date('Y-m-d', strtotime('-29 days', $nowTs));
+            return [$start, $today, 'Last 30 Days'];
+        }
+        if ($rangeMode === 'custom') {
+            $customStart = trim((string)SettingsService::get('auto_backup_range_start', ''));
+            $customEnd = trim((string)SettingsService::get('auto_backup_range_end', ''));
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $customStart) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $customEnd) && $customStart <= $customEnd) {
+                return [$customStart, $customEnd, "{$customStart} to {$customEnd}"];
+            }
+        }
+
+        return [date('Y-m-01', $nowTs), $today, date('F Y', $nowTs)];
+    }
+
+    /**
+     * Human-readable summary of the active auto-backup schedule for UI headers.
+     */
+    public static function getAutoBackupScheduleSummary(): string {
+        $enabled = SettingsService::get('auto_backup_enabled', 'true');
+        if ($enabled === false || $enabled === 'false' || $enabled === '0') {
+            return 'Auto-Backup Paused';
+        }
+        $freq = strtolower(trim((string)SettingsService::get('auto_backup_frequency', 'monthly')));
+        $time = trim((string)SettingsService::get('auto_backup_send_time', '00:00')) ?: '00:00';
+        if ($freq === 'daily') {
+            return "Daily after {$time}";
+        }
+        if ($freq === 'weekly') {
+            $weekdays = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'];
+            $wd = max(1, min(7, (int)SettingsService::get('auto_backup_weekday', 1)));
+            return "Every {$weekdays[$wd]} after {$time}";
+        }
+        if ($freq === 'specific_date') {
+            $sd = trim((string)SettingsService::get('auto_backup_specific_date', ''));
+            return $sd !== '' ? ("Scheduled: " . date('d M Y', strtotime($sd)) . " after {$time}") : 'Specific Date Not Set';
+        }
+        $rawDay = (int)SettingsService::get('auto_backup_day', 1);
+        $dayLabel = ($rawDay === -1) ? 'Last Day' : ('Day ' . max(1, min(31, $rawDay)));
+        return "Monthly ({$dayLabel}) after {$time}";
+    }
+
+    /**
+     * Run scheduled auto-backup if enabled and due (or when forced).
      */
     public static function runScheduledBackupIfDue(bool $force = false): array {
         $enabled = SettingsService::get('auto_backup_enabled', 'true');
@@ -516,18 +666,10 @@ class BackupService {
             return ['ran' => false, 'reason' => 'disabled'];
         }
 
-        $configuredDay = max(1, min(28, (int)SettingsService::get('auto_backup_day', 1)));
-        $currentDay = (int)date('j');
+        $scheduleEval = self::evaluateAutoBackupSchedule();
         $currentYm = date('Y-m');
-        $lastRunYm = trim((string)SettingsService::get('auto_backup_last_run_ym', ''));
-
-        if (!$force) {
-            if ($currentDay < $configuredDay) {
-                return ['ran' => false, 'reason' => 'not_due_yet'];
-            }
-            if ($lastRunYm === $currentYm) {
-                return ['ran' => false, 'reason' => 'already_ran_this_month'];
-            }
+        if (!$force && empty($scheduleEval['due'])) {
+            return ['ran' => false, 'reason' => $scheduleEval['reason'] ?? 'not_due'];
         }
 
         $lockFile = self::getBackupDir() . '.auto_backup.lock';
@@ -544,11 +686,11 @@ class BackupService {
             }
 
             $packageType = (string)SettingsService::get('auto_backup_format', 'ALL');
-            $startDate = date('Y-m-01');
-            $endDate = date('Y-m-d');
-            $notes = 'Automated Monthly Backup (' . date('F Y') . ')';
+            [$startDate, $endDate, $periodDesc] = self::resolveAutoBackupReportWindow();
+            $freqLabel = strtoupper(str_replace('_', ' ', (string)($scheduleEval['frequency'] ?? 'monthly')));
+            $notes = "Automated Backup ({$freqLabel} · {$periodDesc})";
 
-            $filename = self::createWholeBackupPackage($packageType, $startDate, $endDate, $notes, 'monthly_auto');
+            $filename = self::createWholeBackupPackage($packageType, $startDate, $endDate, $notes, 'scheduled_auto');
             $delivery = self::sendBackupByEmail(implode(',', $recipients), $filename, false);
 
             $statusText = $delivery['success']
@@ -556,7 +698,10 @@ class BackupService {
                 : ('Failed: ' . (MailService::getLastError() ?: 'SMTP error'));
 
             if ($delivery['success']) {
-                SettingsService::set('auto_backup_last_run_ym', $currentYm, 'backup');
+                SettingsService::set('auto_backup_last_run_key', (string)($scheduleEval['period_key'] ?? date('Y-m-d')), 'backup');
+                if (($scheduleEval['frequency'] ?? 'monthly') === 'monthly') {
+                    SettingsService::set('auto_backup_last_run_ym', $currentYm, 'backup');
+                }
             }
             SettingsService::set('auto_backup_last_run_at', date('Y-m-d H:i:s'), 'backup');
             SettingsService::set('auto_backup_last_status', $statusText, 'backup');

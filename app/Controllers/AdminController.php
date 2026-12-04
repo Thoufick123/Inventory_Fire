@@ -511,8 +511,9 @@ class AdminController {
      * Admin Dashboard.
      */
     public function dashboard(): void {
-        if (isAdmin() && empty($_SESSION['_auto_backup_checked_ym']) || (isAdmin() && ($_SESSION['_auto_backup_checked_ym'] ?? '') !== date('Y-m'))) {
-            $_SESSION['_auto_backup_checked_ym'] = date('Y-m');
+        $autoCheckBucket = date('Y-m-d-H');
+        if (isAdmin() && ($_SESSION['_auto_backup_checked_key'] ?? '') !== $autoCheckBucket) {
+            $_SESSION['_auto_backup_checked_key'] = $autoCheckBucket;
             try {
                 if (class_exists('BackupService')) {
                     BackupService::runScheduledBackupIfDue(false);

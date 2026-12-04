@@ -168,7 +168,52 @@ class SystemController {
             unset($settingsData['default_warehouse_id']);
         }
         if ($group === 'backup') {
-            $day = max(1, min(28, (int)($settingsData['auto_backup_day'] ?? 1)));
+            $freq = strtolower(trim((string)($settingsData['auto_backup_frequency'] ?? 'monthly')));
+            if (!in_array($freq, ['monthly', 'weekly', 'daily', 'specific_date'], true)) {
+                $freq = 'monthly';
+            }
+
+            $rawDay = (int)($settingsData['auto_backup_day'] ?? 1);
+            $day = ($rawDay === -1) ? -1 : max(1, min(31, $rawDay));
+
+            $weekday = max(1, min(7, (int)($settingsData['auto_backup_weekday'] ?? 1)));
+            $specificDate = trim((string)($settingsData['auto_backup_specific_date'] ?? ''));
+            if ($specificDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $specificDate)) {
+                Session::setFlash('error', 'Scheduled specific backup date must be a valid YYYY-MM-DD date.');
+                Response::redirect(url('system/settings?tab=backup'));
+                return;
+            }
+            $isAutoEnabled = ($settingsData['auto_backup_enabled'] ?? 'false') === 'true';
+            if ($isAutoEnabled && $freq === 'specific_date' && $specificDate === '') {
+                Session::setFlash('error', 'Please choose a Specific Backup Date to send.');
+                Response::redirect(url('system/settings?tab=backup'));
+                return;
+            }
+
+            $sendTime = trim((string)($settingsData['auto_backup_send_time'] ?? '00:00'));
+            if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $sendTime)) {
+                $sendTime = '00:00';
+            }
+
+            $dataRange = strtolower(trim((string)($settingsData['auto_backup_data_range'] ?? 'current_month')));
+            if (!in_array($dataRange, ['current_month', 'previous_month', 'last_7_days', 'last_30_days', 'custom'], true)) {
+                $dataRange = 'current_month';
+            }
+            $rangeStart = trim((string)($settingsData['auto_backup_range_start'] ?? ''));
+            $rangeEnd = trim((string)($settingsData['auto_backup_range_end'] ?? ''));
+            if ($dataRange === 'custom') {
+                if ($rangeStart === '' || $rangeEnd === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $rangeStart) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $rangeEnd)) {
+                    Session::setFlash('error', 'Please select valid From and To dates for the custom backup data range.');
+                    Response::redirect(url('system/settings?tab=backup'));
+                    return;
+                }
+                if ($rangeStart > $rangeEnd) {
+                    Session::setFlash('error', 'Backup data From Date cannot be later than To Date.');
+                    Response::redirect(url('system/settings?tab=backup'));
+                    return;
+                }
+            }
+
             $primaryEmail = trim((string)($settingsData['auto_backup_email'] ?? ''));
             $secondaryEmail = trim((string)($settingsData['auto_backup_secondary_email'] ?? ''));
 
@@ -182,9 +227,18 @@ class SystemController {
                 Response::redirect(url('system/settings?tab=backup'));
                 return;
             }
+            $settingsData['auto_backup_frequency'] = $freq;
             $settingsData['auto_backup_day'] = (string)$day;
+            $settingsData['auto_backup_weekday'] = (string)$weekday;
+            $settingsData['auto_backup_specific_date'] = $specificDate;
+            $settingsData['auto_backup_send_time'] = $sendTime;
+            $settingsData['auto_backup_data_range'] = $dataRange;
+            $settingsData['auto_backup_range_start'] = $rangeStart;
+            $settingsData['auto_backup_range_end'] = $rangeEnd;
             $settingsData['auto_backup_email'] = $primaryEmail;
             $settingsData['auto_backup_secondary_email'] = $secondaryEmail;
+
+            unset($_SESSION['_auto_backup_checked_key'], $_SESSION['_auto_backup_checked_ym']);
         }
 
         if ($group === 'theme') {
@@ -352,7 +406,7 @@ class SystemController {
         try {
             $res = BackupService::runScheduledBackupIfDue(true);
             if (!empty($res['success'])) {
-                Session::setFlash('success', "Monthly auto-backup dispatched ({$res['filename']}) to: " . implode(', ', $res['emails'] ?? []));
+                Session::setFlash('success', "Auto-backup dispatched ({$res['filename']}) to: " . implode(', ', $res['emails'] ?? []));
             } else {
                 Session::setFlash('warning', "Auto-backup ran ({$res['filename']}), but email delivery reported: " . ($res['status'] ?? 'Failed'));
             }
