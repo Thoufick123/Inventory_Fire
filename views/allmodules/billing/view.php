@@ -56,56 +56,6 @@ $isCompletedMode = !empty($showCompletedModal);
     </div>
 </div>
 
-<div class="card border-0 shadow-sm mb-3">
-    <div class="table-responsive">
-        <table class="table align-middle mb-0">
-            <thead class="table-light"><tr><th>Item / Variant ID</th><th>HSN</th><th class="text-center">Qty</th><th class="text-end">MRP</th><th class="text-end">Discount</th><th class="text-end">Selling</th><th>GST details</th><th class="text-end">Tax</th><th class="text-end">Total</th></tr></thead>
-            <tbody>
-                <?php foreach ($billItems as $item): ?>
-                    <tr>
-                        <td>
-                            <div class="fw-semibold">
-                                <?= htmlspecialchars($item['product_name']) ?>
-                                <?php if (!empty($item['is_complementary'])): ?>
-                                    <span class="badge bg-info-subtle text-info border ms-1"><i class="bi bi-gift-fill me-1"></i>Complementary</span>
-                                <?php endif; ?>
-                            </div>
-                            <?php
-                                $viewVariantDisplay = trim((string)($item['display_variant_id'] ?? ($item['variant_code'] ?? '')));
-                                if ($viewVariantDisplay === '') {
-                                    $vFallback = !empty($item['tags'][0]) ? (string)$item['tags'][0] : (string)($item['sku'] ?? '');
-                                    $viewVariantDisplay = trim((string)(preg_replace('/-\d+$/', '', trim($vFallback)) ?? $vFallback));
-                                }
-                            ?>
-                            <div class="small text-muted"><?= htmlspecialchars(trim(($item['size_name'] ?? '') . ' ' . ($item['color_name'] ?? ''))) ?></div>
-                            <?php if ($viewVariantDisplay !== ''): ?>
-                                <div class="small font-monospace text-muted">Variant ID: <?= htmlspecialchars($viewVariantDisplay) ?></div>
-                            <?php endif; ?></td>
-                        <td><span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars($item['hsn_code'] ?? '6109') ?></span></td><td class="text-center"><?= (int)$item['quantity'] ?></td>
-                        <td class="text-end"><?= formatCurrency((float)((float)$item['mrp'] * (int)$item['quantity'])) ?></td>
-                        <td class="text-end"><?= formatCurrency((float)((float)$item['discount_amount'])) ?></td>
-                        <td class="text-end"><?= formatCurrency((float)((float)$item['taxable_amount'])) ?></td>
-                        <td>
-                            <div><?= htmlspecialchars($item['gst_type'] ?? 'BOTH') ?> · <?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? 'Percentage' : 'Fixed' ?></div>
-                            <?php if (($item['gst_type'] ?? '') === 'BOTH'): ?>
-                                <small class="text-muted">SGST <?= number_format((float)$item['sgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?> · CGST <?= number_format((float)$item['cgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
-                            <?php elseif (($item['gst_type'] ?? '') === 'IGST'): ?>
-                                <small class="text-muted">IGST <?= number_format((float)$item['igst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
-                            <?php elseif (($item['gst_type'] ?? '') === 'SGST'): ?>
-                                <small class="text-muted">SGST <?= number_format((float)$item['sgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
-                            <?php elseif (($item['gst_type'] ?? '') === 'CGST'): ?>
-                                <small class="text-muted">CGST <?= number_format((float)$item['cgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
-                            <?php endif; ?>
-                        </td>
-                        <td class="text-end"><?= formatCurrency((float)((float)$item['tax_amount'])) ?></td>
-                        <td class="text-end fw-semibold"><?= formatCurrency((float)((float)$item['total_amount'])) ?></td>
-                    </tr>
-                <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
-</div>
-
 <?php if (!empty($bill['returned_items'])): ?>
 <div class="card border-0 shadow-sm mb-3">
     <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -159,6 +109,63 @@ $isCompletedMode = !empty($showCompletedModal);
     </div>
 </div>
 <?php endif; ?>
+
+<div class="card border-0 shadow-sm mb-3">
+    <?php if (!empty($bill['returned_items'])): ?>
+        <div class="card-header bg-white py-2">
+            <div class="fw-bold text-primary">
+                <i class="bi bi-arrow-repeat me-1"></i>Replaced Item(s) (New POS Bill)
+            </div>
+        </div>
+    <?php endif; ?>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead class="table-light"><tr><th>Item / Variant ID</th><th>HSN</th><th class="text-center">Qty</th><th class="text-end">MRP</th><th class="text-end">Discount</th><th class="text-end">Selling</th><th>GST details</th><th class="text-end">Tax</th><th class="text-end">Total</th></tr></thead>
+            <tbody>
+                <?php foreach ($billItems as $item): ?>
+                    <tr>
+                        <td>
+                            <div class="fw-semibold">
+                                <?= htmlspecialchars($item['product_name']) ?>
+                                <?php if (!empty($item['is_complementary'])): ?>
+                                    <span class="badge bg-info-subtle text-info border ms-1"><i class="bi bi-gift-fill me-1"></i>Complementary</span>
+                                <?php endif; ?>
+                            </div>
+                            <?php
+                                $viewVariantDisplay = trim((string)($item['display_variant_id'] ?? ($item['variant_code'] ?? '')));
+                                if ($viewVariantDisplay === '') {
+                                    $vFallback = !empty($item['tags'][0]) ? (string)$item['tags'][0] : (string)($item['sku'] ?? '');
+                                    $viewVariantDisplay = trim((string)(preg_replace('/-\d+$/', '', trim($vFallback)) ?? $vFallback));
+                                }
+                            ?>
+                            <div class="small text-muted"><?= htmlspecialchars(trim(($item['size_name'] ?? '') . ' ' . ($item['color_name'] ?? ''))) ?></div>
+                            <?php if ($viewVariantDisplay !== ''): ?>
+                                <div class="small font-monospace text-muted">Variant ID: <?= htmlspecialchars($viewVariantDisplay) ?></div>
+                            <?php endif; ?></td>
+                        <td><span class="badge bg-light text-dark border font-monospace"><?= htmlspecialchars($item['hsn_code'] ?? '6109') ?></span></td><td class="text-center"><?= (int)$item['quantity'] ?></td>
+                        <td class="text-end"><?= formatCurrency((float)((float)$item['mrp'] * (int)$item['quantity'])) ?></td>
+                        <td class="text-end"><?= formatCurrency((float)((float)$item['discount_amount'])) ?></td>
+                        <td class="text-end"><?= formatCurrency((float)((float)$item['taxable_amount'])) ?></td>
+                        <td>
+                            <div><?= htmlspecialchars($item['gst_type'] ?? 'BOTH') ?> · <?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? 'Percentage' : 'Fixed' ?></div>
+                            <?php if (($item['gst_type'] ?? '') === 'BOTH'): ?>
+                                <small class="text-muted">SGST <?= number_format((float)$item['sgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?> · CGST <?= number_format((float)$item['cgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
+                            <?php elseif (($item['gst_type'] ?? '') === 'IGST'): ?>
+                                <small class="text-muted">IGST <?= number_format((float)$item['igst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
+                            <?php elseif (($item['gst_type'] ?? '') === 'SGST'): ?>
+                                <small class="text-muted">SGST <?= number_format((float)$item['sgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
+                            <?php elseif (($item['gst_type'] ?? '') === 'CGST'): ?>
+                                <small class="text-muted">CGST <?= number_format((float)$item['cgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
+                            <?php endif; ?>
+                        </td>
+                        <td class="text-end"><?= formatCurrency((float)((float)$item['tax_amount'])) ?></td>
+                        <td class="text-end fw-semibold"><?= formatCurrency((float)((float)$item['total_amount'])) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
 
 <div class="row justify-content-end">
     <div class="col-md-5 col-lg-4">
