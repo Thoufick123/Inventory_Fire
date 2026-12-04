@@ -7,24 +7,7 @@
             <span>Data Export</span>
         </h2>
     </div>
-    <div class="d-flex align-items-center gap-2 flex-wrap">
-        <button type="button" class="btn btn-outline-success btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitQrProfitLossExport('CSV')" title="Export detailed QR Purchase Rate vs Selling Price Profit &amp; Loss report as CSV">
-            <i class="bi bi-graph-up-arrow"></i>
-            <span>QR Profit &amp; Loss CSV</span>
-        </button>
-        <button type="button" class="btn btn-outline-dark btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitQrProfitLossExport('PRINT')" title="Open printable PDF view for QR Profit &amp; Loss report">
-            <i class="bi bi-file-earmark-bar-graph"></i>
-            <span>QR Profit &amp; Loss PDF</span>
-        </button>
-        <button type="button" class="btn btn-outline-success btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitStockLedgerOnlyExport('CSV')" title="Export Stock Ledger only as CSV (uses selected period &amp; overall admin scope)">
-            <i class="bi bi-journal-arrow-down"></i>
-            <span>Stock Ledger CSV<?= (function_exists('isAdmin') && isAdmin()) ? ' (Overall)' : '' ?></span>
-        </button>
-        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitStockLedgerOnlyExport('PRINT')" title="Open printable PDF view for Stock Ledger only">
-            <i class="bi bi-journal-text"></i>
-            <span>Stock Ledger PDF<?= (function_exists('isAdmin') && isAdmin()) ? ' (Overall)' : '' ?></span>
-        </button>
-    </div>
+
 </div>
 
 <!-- Quick Stats & Facility Overview -->
@@ -221,7 +204,7 @@
                     </div>
                 </div>
             </div>
-            <?php elseif (!empty($concerns)): ?>
+            <?php elseif (!empty($concerns) && empty($isAdminUser)): ?>
                 <?php foreach ($concerns as $onlyConcern): ?>
                     <input type="hidden" name="concern_ids[]" class="concern-filter-hidden" value="<?= (int)$onlyConcern['id'] ?>">
                 <?php endforeach; ?>
@@ -229,20 +212,66 @@
 
             <!-- 1c. Destination Warehouse Filter -->
             <div class="mb-4 pb-3 border-bottom">
-                <label class="form-label fw-bold text-dark mb-2 fs-6">
-                    <i class="bi bi-building me-1 text-primary"></i>
-                    Filter by Consignee / Destination Warehouse
-                </label>
-                <select name="warehouse_ids[]" id="exportWarehouseSelect" class="form-select" multiple size="4" aria-describedby="warehouseFilterHelp">
-                    <?php foreach ($warehouses as $warehouse): ?>
-                        <option value="<?= (int)$warehouse['id'] ?>" data-concern-id="<?= (int)($warehouse['concern_id'] ?? 0) ?>">
-                            <?= e($warehouse['name']) ?><?= !empty($warehouse['code']) ? ' (' . e($warehouse['code']) . ')' : '' ?><?= !empty($warehouse['concern_code']) ? ' [' . e($warehouse['concern_code']) . ']' : '' ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-                <div id="warehouseFilterEmpty" class="alert alert-warning d-none small mt-2 mb-0" role="status" aria-live="polite"></div>
-                <div id="warehouseFilterHelp" class="form-text">
-                    Select one or more warehouses to filter the outward dispatch and detailed stock ledger data. Leave unselected to include every warehouse.
+                <div class="warehouse-filter-panel border rounded-3 bg-light bg-opacity-50 p-3 p-md-4">
+                    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
+                        <div>
+                            <label class="form-label fw-bold text-dark mb-1 fs-6">
+                                <i class="bi bi-buildings me-1 text-primary"></i>
+                                Filter by Consignee / Destination Warehouse
+                            </label>
+                            <div class="small text-muted">Choose one or more warehouses to scope outward dispatches &amp; stock ledger, or leave unselected for all warehouses.</div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="selectWarehouseFilter('ALL')">
+                                <i class="bi bi-check2-all me-1"></i>All warehouses
+                            </button>
+                            <button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none" onclick="clearWarehouseFilter()">
+                                Clear
+                            </button>
+                        </div>
+                    </div>
+
+                    <?php if (!empty($warehouses)): ?>
+                        <div class="row g-2" id="exportWarehouseOptions" role="group" aria-label="Destination warehouse filters">
+                            <?php foreach ($warehouses as $warehouse): ?>
+                                <div class="col-sm-6 col-xl-4 warehouse-filter-col" data-concern-id="<?= (int)($warehouse['concern_id'] ?? 0) ?>">
+                                    <label class="warehouse-filter-card concern-filter-card d-flex align-items-start gap-3 border rounded-3 bg-white p-3 h-100" for="exportWarehouse<?= (int)$warehouse['id'] ?>">
+                                        <input type="checkbox"
+                                               class="form-check-input mt-1 warehouse-filter-checkbox"
+                                               name="warehouse_ids[]"
+                                               id="exportWarehouse<?= (int)$warehouse['id'] ?>"
+                                               value="<?= (int)$warehouse['id'] ?>"
+                                               data-code="<?= e($warehouse['code'] ?? '') ?>"
+                                               data-name="<?= e($warehouse['name'] ?? '') ?>"
+                                               data-concern-id="<?= (int)($warehouse['concern_id'] ?? 0) ?>"
+                                               onchange="handleWarehouseSelectionChange()">
+                                        <span class="flex-grow-1 min-w-0">
+                                            <span class="d-flex justify-content-between align-items-center gap-2">
+                                                <span class="fw-semibold text-dark text-truncate"><?= e($warehouse['name']) ?></span>
+                                                <?php if (!empty($warehouse['code'])): ?>
+                                                    <span class="badge bg-primary-subtle text-primary border flex-shrink-0"><?= e($warehouse['code']) ?></span>
+                                                <?php endif; ?>
+                                            </span>
+                                            <?php if (!empty($warehouse['concern_name']) || !empty($warehouse['concern_code'])): ?>
+                                                <span class="d-block small text-muted mt-1">
+                                                    <i class="bi bi-diagram-2 me-1"></i><?= e($warehouse['concern_name'] ?: $warehouse['concern_code']) ?><?= (!empty($warehouse['concern_name']) && !empty($warehouse['concern_code'])) ? ' (' . e($warehouse['concern_code']) . ')' : '' ?>
+                                                </span>
+                                            <?php endif; ?>
+                                        </span>
+                                    </label>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <div id="warehouseFilterEmpty" class="alert alert-warning <?= empty($warehouses) ? '' : 'd-none' ?> small mt-2 mb-0" role="status" aria-live="polite">
+                        <?= empty($warehouses) ? 'No active warehouses are available. Create or activate a warehouse to use this filter.' : '' ?>
+                    </div>
+
+                    <div id="warehouseFilterHelp" class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+                        <span class="small text-muted">Leave unselected to include every destination warehouse across your export.</span>
+                        <span id="warehouseSelectionBadge" class="badge rounded-pill bg-primary-subtle text-primary border px-3 py-2" aria-live="polite">All Warehouses (Consolidated)</span>
+                    </div>
                 </div>
             </div>
 
@@ -711,14 +740,11 @@ function submitSingleModuleExport(csvBaseUrl, printBaseUrl, format = 'CSV') {
         params.set('emp_id', empIdVal);
     }
 
-    const whSelect = document.getElementById('exportWarehouseSelect');
-    if (whSelect) {
-        Array.from(whSelect.selectedOptions).forEach(opt => {
-            if (opt.value && !opt.disabled) params.append('warehouse_ids[]', opt.value);
-        });
-    }
+    document.querySelectorAll('.warehouse-filter-checkbox:checked').forEach(cb => {
+        if (cb.value && !cb.disabled) params.append('warehouse_ids[]', cb.value);
+    });
 
-    const selectedConcerns = Array.from(document.querySelectorAll('.concern-filter-checkbox:checked'))
+    const selectedConcerns = Array.from(document.querySelectorAll('.concern-filter-checkbox:checked, .concern-filter-hidden'))
         .map(cb => cb.value)
         .filter(v => v && v !== '0');
     if (selectedConcerns.length > 0) {
@@ -854,24 +880,22 @@ function clearConcernFilter() {
 }
 
 function filterWarehousesByConcerns(concernIds) {
-    const whSelect = document.getElementById('exportWarehouseSelect');
-    if (!whSelect) return;
+    const whCheckboxes = Array.from(document.querySelectorAll('.warehouse-filter-checkbox'));
+    if (whCheckboxes.length === 0) return;
 
     const cIds = concernIds.map(id => parseInt(id, 10));
-    const options = Array.from(whSelect.options);
     let visibleCount = 0;
-    options.forEach(opt => {
-        const whCid = parseInt(opt.dataset.concernId || 0, 10);
-        if (cIds.length === 0 || cIds.includes(whCid) || whCid === 0) {
-            opt.style.display = '';
-            opt.disabled = false;
-            visibleCount++;
-        } else {
-            opt.style.display = 'none';
-            opt.disabled = true;
-            opt.selected = false;
-        }
+    whCheckboxes.forEach(cb => {
+        const col = cb.closest('.warehouse-filter-col');
+        const whCid = parseInt(cb.dataset.concernId || '0', 10);
+        const visible = (cIds.length === 0 || cIds.includes(whCid) || whCid === 0);
+        if (col) col.classList.toggle('d-none', !visible);
+        cb.disabled = !visible;
+        if (!visible) cb.checked = false;
+        if (visible) visibleCount++;
     });
+
+    handleWarehouseSelectionChange(true);
 
     const emptyState = document.getElementById('warehouseFilterEmpty');
     if (emptyState) {
@@ -880,11 +904,58 @@ function filterWarehousesByConcerns(concernIds) {
             emptyState.textContent = '';
         } else {
             emptyState.classList.remove('d-none');
-            emptyState.textContent = options.length === 0
+            emptyState.textContent = whCheckboxes.length === 0
                 ? 'No active warehouses are available. Create or activate a warehouse to use this filter.'
                 : 'No active warehouses are linked to the selected concern. Choose All concerns or assign a warehouse to the concern.';
         }
     }
+}
+
+function handleWarehouseSelectionChange(skipRefresh = false) {
+    const badge = document.getElementById('warehouseSelectionBadge');
+    const whCheckboxes = Array.from(document.querySelectorAll('.warehouse-filter-checkbox'));
+    const checked = [];
+
+    whCheckboxes.forEach(cb => {
+        const card = cb.closest('.warehouse-filter-card');
+        if (card) {
+            card.classList.toggle('border-primary', cb.checked && !cb.disabled);
+            card.classList.toggle('bg-primary-subtle', cb.checked && !cb.disabled);
+            card.classList.toggle('shadow-sm', cb.checked && !cb.disabled);
+        }
+        if (cb.checked && !cb.disabled) checked.push(cb);
+    });
+
+    if (badge) {
+        if (checked.length === 0) {
+            badge.className = 'badge rounded-pill bg-primary-subtle text-primary border px-3 py-2';
+            badge.textContent = 'All Warehouses (Consolidated)';
+        } else {
+            const labels = checked.map(cb => cb.dataset.code || cb.dataset.name).filter(Boolean);
+            badge.className = 'badge rounded-pill bg-success-subtle text-success border px-3 py-2';
+            badge.textContent = checked.length === 1
+                ? `Scoped Warehouse: ${labels[0] || '1 Selected'}`
+                : `Scoped: ${checked.length} Warehouses (${labels.join(', ')})`;
+        }
+    }
+    if (!skipRefresh) {
+        markExportPreviewStale();
+    }
+}
+
+function selectWarehouseFilter(target) {
+    document.querySelectorAll('.warehouse-filter-checkbox').forEach(cb => {
+        if (cb.disabled) {
+            cb.checked = false;
+            return;
+        }
+        cb.checked = (target === 'ALL');
+    });
+    handleWarehouseSelectionChange();
+}
+
+function clearWarehouseFilter() {
+    selectWarehouseFilter('NONE');
 }
 
 function selectEnabledConcernModules() {
@@ -946,12 +1017,9 @@ function buildExportPrintParams(includePreviewFlag) {
         if (cb.value) params.append('concern_ids[]', cb.value);
     });
 
-    const whSelect = document.getElementById('exportWarehouseSelect');
-    if (whSelect) {
-        Array.from(whSelect.selectedOptions).forEach(opt => {
-            if (opt.value && !opt.disabled) params.append('warehouse_ids[]', opt.value);
-        });
-    }
+    document.querySelectorAll('.warehouse-filter-checkbox:checked').forEach(cb => {
+        if (cb.value && !cb.disabled) params.append('warehouse_ids[]', cb.value);
+    });
 
     const staffVal = document.getElementById('exportStaffSelect')?.value || '0';
     if (parseInt(staffVal, 10) > 0) {
@@ -1338,6 +1406,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (hasConcernCheckboxes) {
         handleConcernSelectionChange();
     } else {
+        const hiddenConcernIds = Array.from(document.querySelectorAll('.concern-filter-hidden')).map(el => el.value).filter(Boolean);
+        filterWarehousesByConcerns(hiddenConcernIds);
         refreshExportModuleCounts();
     }
 

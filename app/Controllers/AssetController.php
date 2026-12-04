@@ -7,6 +7,7 @@
 require_once BASE_PATH . '/app/Models/Asset.php';
 require_once BASE_PATH . '/app/Models/AssetCategory.php';
 require_once BASE_PATH . '/app/Models/AssetMaintenance.php';
+require_once BASE_PATH . '/app/Services/CashFlowService.php';
 
 class AssetController {
 
@@ -45,6 +46,9 @@ class AssetController {
     public function create(): void {
         if (!hasPermission('asset_register', 'create') && !hasPermission('assets', 'create')) {
             Response::error(403, 'Access denied.');
+            return;
+        }
+        if (!CashFlowService::ensureOpenShiftOrBlock('recording an asset purchase / expense')) {
             return;
         }
 
@@ -108,6 +112,10 @@ class AssetController {
     public function store(): void {
         if (!hasPermission('asset_register', 'create') && !hasPermission('assets', 'create')) {
             Response::error(403, 'Access denied.');
+            return;
+        }
+        $assetCid = function_exists('resolveSubmittedConcernId') ? resolveSubmittedConcernId() : (function_exists('currentConcernId') ? currentConcernId() : null);
+        if (!CashFlowService::ensureOpenShiftOrBlock('recording an asset purchase / expense', $assetCid)) {
             return;
         }
         $this->ensureAssetLocationTypeVarchar();
@@ -350,6 +358,9 @@ class AssetController {
             Response::error(403, 'Access denied.');
             return;
         }
+        if (!CashFlowService::ensureOpenShiftOrBlock('logging an asset maintenance expense')) {
+            return;
+        }
 
         $assets = Asset::getAll();
         $nextLogNumber = AssetMaintenance::generateLogNumber();
@@ -373,6 +384,9 @@ class AssetController {
     public function maintenanceStore(): void {
         if (!hasPermission('asset_maintenance', 'create') && !hasPermission('assets', 'create')) {
             Response::error(403, 'Access denied.');
+            return;
+        }
+        if (!CashFlowService::ensureOpenShiftOrBlock('logging an asset maintenance expense')) {
             return;
         }
 

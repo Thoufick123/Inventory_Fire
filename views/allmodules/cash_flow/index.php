@@ -1,5 +1,16 @@
 <?php
 declare(strict_types=1);
+$denomSpecs = $denomSpecs ?? CashFlowService::getDenominationSpecs();
+$formatDenomBadges = static function (array $map) use ($denomSpecs): string {
+    $parts = [];
+    foreach ($denomSpecs as $spec) {
+        $cnt = (int)($map[$spec['key']] ?? 0);
+        if ($cnt > 0) {
+            $parts[] = e($spec['label']) . '×' . $cnt;
+        }
+    }
+    return implode(', ', $parts);
+};
 ?>
 
 <div class="container-fluid py-3 cash-flow-page">
@@ -190,13 +201,13 @@ declare(strict_types=1);
     <div class="card-header bg-white py-2">
         <ul class="nav nav-tabs card-header-tabs" id="cashFlowTabs" role="tablist">
             <li class="nav-item" role="presentation">
-                <button class="nav-link fw-semibold active" id="tabLedgerBtn" data-bs-toggle="tab" data-bs-target="#tabLedger" type="button" role="tab">
-                    <i class="bi bi-journal-text me-1"></i>Cash Flow Ledger <span class="badge bg-secondary-subtle text-secondary ms-1"><?= count($transactions) ?></span>
+                <button class="nav-link fw-semibold active" id="tabShiftsBtn" data-bs-toggle="tab" data-bs-target="#tabShifts" type="button" role="tab">
+                    <i class="bi bi-clock-history me-1"></i>Open/Close Shift Logs <span class="badge bg-secondary-subtle text-secondary ms-1"><?= count($shiftLogs) ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link fw-semibold" id="tabShiftsBtn" data-bs-toggle="tab" data-bs-target="#tabShifts" type="button" role="tab">
-                    <i class="bi bi-clock-history me-1"></i>Open/Close Shift Logs <span class="badge bg-secondary-subtle text-secondary ms-1"><?= count($shiftLogs) ?></span>
+                <button class="nav-link fw-semibold" id="tabLedgerBtn" data-bs-toggle="tab" data-bs-target="#tabLedger" type="button" role="tab">
+                    <i class="bi bi-journal-text me-1"></i>Cash Flow Ledger <span class="badge bg-secondary-subtle text-secondary ms-1"><?= count($transactions) ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -213,9 +224,87 @@ declare(strict_types=1);
     </div>
     <div class="card-body p-0">
         <div class="tab-content" id="cashFlowTabContent">
-            
-            <!-- TAB 1: Cash Flow Ledger -->
-            <div class="tab-pane fade show active" id="tabLedger" role="tabpanel">
+
+            <!-- TAB 1 (Default): Open/Close Shift Logs -->
+            <div class="tab-pane fade show active" id="tabShifts" role="tabpanel">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr class="small text-uppercase text-secondary">
+                                <th>Shift Code</th>
+                                <th>Status</th>
+                                <th>Cashier</th>
+                                <th>Opened At</th>
+                                <th>Closed At</th>
+                                <th class="text-end">Opening Float</th>
+                                <th class="text-end">Expected Till</th>
+                                <th class="text-end">Actual Counted</th>
+                                <th class="text-end">Variance</th>
+                                <th>Denominations (Open / Close)</th>
+                                <th>Closing Notes</th>
+                                <th>Concern</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($shiftLogs)): ?>
+                                <tr><td colspan="12" class="text-center text-muted py-5">No shift history found. Open a shift to record your starting drawer count.</td></tr>
+                            <?php else: foreach ($shiftLogs as $sh):
+                                $var = (float)$sh['variance'];
+                                $openDenomStr = !empty($sh['opening_denominations'])
+                                    ? $formatDenomBadges(CashFlowService::normalizeDenominationMap($sh['opening_denominations']))
+                                    : '';
+                                $closeDenomStr = !empty($sh['denominations'])
+                                    ? $formatDenomBadges(CashFlowService::normalizeDenominationMap($sh['denominations']))
+                                    : '';
+                            ?>
+                                <tr>
+                                    <td class="font-monospace fw-bold text-primary"><?= e($sh['shift_code']) ?></td>
+                                    <td>
+                                        <?php if ($sh['status'] === 'OPEN'): ?>
+                                            <span class="badge bg-success"><i class="bi bi-circle-fill me-1" style="font-size: 8px;"></i>OPEN</span>
+                                        <?php else: ?>
+                                            <span class="badge bg-secondary"><i class="bi bi-lock me-1"></i>CLOSED</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="fw-semibold small"><?= e($sh['cashier_name'] ?? '—') ?></td>
+                                    <td class="small text-nowrap"><?= e(formatDateTime($sh['opened_at'])) ?></td>
+                                    <td class="small text-nowrap"><?= !empty($sh['closed_at']) ? e(formatDateTime($sh['closed_at'])) : '—' ?></td>
+                                    <td class="text-end fw-semibold"><?= formatCurrency((float)((float)$sh['opening_float'])) ?></td>
+                                    <td class="text-end fw-semibold text-primary"><?= formatCurrency((float)((float)$sh['expected_cash'])) ?></td>
+                                    <td class="text-end fw-bold"><?= formatCurrency((float)((float)$sh['actual_cash'])) ?></td>
+                                    <td class="text-end">
+                                        <?php if ($sh['status'] === 'OPEN'): ?>
+                                            <span class="text-muted small">In Progress</span>
+                                        <?php elseif ($var == 0): ?>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check-circle me-1"></i>₹0.00 Exact</span>
+                                        <?php elseif ($var > 0): ?>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border"><i class="bi bi-arrow-up me-1"></i>+<?= formatCurrency((float)($var)) ?> Surplus</span>
+                                        <?php else: ?>
+                                            <span class="badge bg-danger-subtle text-danger border"><i class="bi bi-arrow-down me-1"></i>-<?= formatCurrency((float)(abs($var))) ?> Short</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="small" style="min-width: 170px;">
+                                        <?php if ($openDenomStr !== ''): ?>
+                                            <div class="text-muted"><strong class="text-primary">Open:</strong> <?= $openDenomStr ?></div>
+                                        <?php endif; ?>
+                                        <?php if ($closeDenomStr !== ''): ?>
+                                            <div class="text-muted"><strong class="text-danger">Close:</strong> <?= $closeDenomStr ?></div>
+                                        <?php endif; ?>
+                                        <?php if ($openDenomStr === '' && $closeDenomStr === ''): ?>
+                                            <span class="text-muted">—</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="small text-muted"><?= e($sh['closing_notes'] ?: '—') ?></td>
+                                    <td><?= renderConcernBadge($sh) ?></td>
+                                </tr>
+                            <?php endforeach; endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 2: Cash Flow Ledger -->
+            <div class="tab-pane fade" id="tabLedger" role="tabpanel">
                 <div class="p-3 border-bottom bg-light-subtle d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <small class="text-muted">Sales and shift-generated entries are read-only. Manual top-ups, expenses, and bank deposits are tracked with full audit history.</small>
                     <input type="text" id="ledgerSearchInput" class="form-control form-control-sm" placeholder="🔍 Search records..." style="width: 240px;" oninput="filterLedgerTable(this.value)">
@@ -288,66 +377,6 @@ declare(strict_types=1);
                 $paginationDefaultSize = 10;
                 include BASE_PATH . '/views/partials/pagination_bar.php';
                 ?>
-            </div>
-
-            <!-- TAB 2: Shift Logs -->
-            <div class="tab-pane fade" id="tabShifts" role="tabpanel">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr class="small text-uppercase text-secondary">
-                                <th>Shift Code</th>
-                                <th>Status</th>
-                                <th>Cashier</th>
-                                <th>Opened At</th>
-                                <th>Closed At</th>
-                                <th class="text-end">Opening Float</th>
-                                <th class="text-end">Expected Till</th>
-                                <th class="text-end">Actual Counted</th>
-                                <th class="text-end">Variance</th>
-                                <th>Closing Notes</th>
-                                <th>Concern</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (empty($shiftLogs)): ?>
-                                <tr><td colspan="11" class="text-center text-muted py-5">No shift history found.</td></tr>
-                            <?php else: foreach ($shiftLogs as $sh): 
-                                $var = (float)$sh['variance'];
-                            ?>
-                                <tr>
-                                    <td class="font-monospace fw-bold text-primary"><?= e($sh['shift_code']) ?></td>
-                                    <td>
-                                        <?php if ($sh['status'] === 'OPEN'): ?>
-                                            <span class="badge bg-success"><i class="bi bi-circle-fill me-1" style="font-size: 8px;"></i>OPEN</span>
-                                        <?php else: ?>
-                                            <span class="badge bg-secondary"><i class="bi bi-lock me-1"></i>CLOSED</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td class="fw-semibold small"><?= e($sh['cashier_name'] ?? '—') ?></td>
-                                    <td class="small text-nowrap"><?= e(formatDateTime($sh['opened_at'])) ?></td>
-                                    <td class="small text-nowrap"><?= !empty($sh['closed_at']) ? e(formatDateTime($sh['closed_at'])) : '—' ?></td>
-                                    <td class="text-end fw-semibold"><?= formatCurrency((float)((float)$sh['opening_float'])) ?></td>
-                                    <td class="text-end fw-semibold text-primary"><?= formatCurrency((float)((float)$sh['expected_cash'])) ?></td>
-                                    <td class="text-end fw-bold"><?= formatCurrency((float)((float)$sh['actual_cash'])) ?></td>
-                                    <td class="text-end">
-                                        <?php if ($sh['status'] === 'OPEN'): ?>
-                                            <span class="text-muted small">In Progress</span>
-                                        <?php elseif ($var == 0): ?>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check-circle me-1"></i>₹0.00 Exact</span>
-                                        <?php elseif ($var > 0): ?>
-                                            <span class="badge bg-warning-subtle text-warning-emphasis border"><i class="bi bi-arrow-up me-1"></i>+<?= formatCurrency((float)($var)) ?> Surplus</span>
-                                        <?php else: ?>
-                                            <span class="badge bg-danger-subtle text-danger border"><i class="bi bi-arrow-down me-1"></i>-<?= formatCurrency((float)(abs($var))) ?> Short</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td class="small text-muted"><?= e($sh['closing_notes'] ?: '—') ?></td>
-                                    <td><?= renderConcernBadge($sh) ?></td>
-                                </tr>
-                            <?php endforeach; endif; ?>
-                        </tbody>
-                    </table>
-                </div>
             </div>
 
             <!-- TAB 3: Petty Expenses -->
@@ -553,54 +582,14 @@ declare(strict_types=1);
                             <span class="badge bg-primary" id="denomCountedBadge">Counted Total: ₹0.00</span>
                         </div>
                         <div class="row g-2 text-center">
+                            <?php foreach ($denomSpecs as $spec): ?>
                             <div class="col-md-3 col-6">
                                 <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-light fw-bold" style="width: 55px;">₹500</span>
-                                    <input type="number" min="0" step="1" class="form-control text-center denom-input" data-multiplier="500" name="denom_500" value="0">
+                                    <span class="input-group-text bg-light fw-bold justify-content-center" style="width: 74px;"><?= e($spec['label']) ?></span>
+                                    <input type="number" min="0" step="<?= e($spec['step']) ?>" class="form-control text-center denom-input" data-multiplier="<?= (int)$spec['mult'] ?>" name="<?= e($spec['post']) ?>" value="0">
                                 </div>
                             </div>
-                            <div class="col-md-3 col-6">
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-light fw-bold" style="width: 55px;">₹200</span>
-                                    <input type="number" min="0" step="1" class="form-control text-center denom-input" data-multiplier="200" name="denom_200" value="0">
-                                </div>
-                            </div>
-                            <div class="col-md-3 col-6">
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-light fw-bold" style="width: 55px;">₹100</span>
-                                    <input type="number" min="0" step="1" class="form-control text-center denom-input" data-multiplier="100" name="denom_100" value="0">
-                                </div>
-                            </div>
-                            <div class="col-md-3 col-6">
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-light fw-bold" style="width: 55px;">₹50</span>
-                                    <input type="number" min="0" step="1" class="form-control text-center denom-input" data-multiplier="50" name="denom_50" value="0">
-                                </div>
-                            </div>
-                            <div class="col-md-3 col-6">
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-light fw-bold" style="width: 55px;">₹20</span>
-                                    <input type="number" min="0" step="1" class="form-control text-center denom-input" data-multiplier="20" name="denom_20" value="0">
-                                </div>
-                            </div>
-                            <div class="col-md-3 col-6">
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-light fw-bold" style="width: 55px;">₹10</span>
-                                    <input type="number" min="0" step="1" class="form-control text-center denom-input" data-multiplier="10" name="denom_10" value="0">
-                                </div>
-                            </div>
-                            <div class="col-md-3 col-6">
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-light fw-bold" style="width: 55px;">₹5</span>
-                                    <input type="number" min="0" step="1" class="form-control text-center denom-input" data-multiplier="5" name="denom_5" value="0">
-                                </div>
-                            </div>
-                            <div class="col-md-3 col-6">
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-light fw-bold" style="width: 55px;">Coins</span>
-                                    <input type="number" min="0" step="1" class="form-control text-center denom-input" data-multiplier="1" name="denom_coins" value="0">
-                                </div>
-                            </div>
+                            <?php endforeach; ?>
                         </div>
                     </div>
 
@@ -655,16 +644,7 @@ $lastCashierDisplay = $hasLastClosed
     ? (string)(($lastClosedShift['closed_by_name'] ?? '') ?: ($lastClosedShift['cashier_name'] ?? 'Staff'))
     : '';
 $openDenomTotal = 0.0;
-$openDenomSpecs = [
-    ['key' => 'c500', 'label' => '₹500', 'mult' => 500, 'step' => '1'],
-    ['key' => 'c200', 'label' => '₹200', 'mult' => 200, 'step' => '1'],
-    ['key' => 'c100', 'label' => '₹100', 'mult' => 100, 'step' => '1'],
-    ['key' => 'c50',  'label' => '₹50',  'mult' => 50,  'step' => '1'],
-    ['key' => 'c20',  'label' => '₹20',  'mult' => 20,  'step' => '1'],
-    ['key' => 'c10',  'label' => '₹10',  'mult' => 10,  'step' => '1'],
-    ['key' => 'c5',   'label' => '₹5',   'mult' => 5,   'step' => '1'],
-    ['key' => 'coins','label' => 'Coins','mult' => 1,   'step' => '0.01'],
-];
+$openDenomSpecs = $denomSpecs;
 foreach ($openDenomSpecs as $spec) {
     $openDenomTotal += ((float)($carriedDenoms[$spec['key']] ?? 0) * $spec['mult']);
 }
@@ -746,7 +726,7 @@ foreach ($openDenomSpecs as $spec) {
 
                     <div class="p-3 rounded-3 border">
                         <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="fw-bold small text-muted"><i class="bi bi-calculator me-1 text-success"></i>Starting Denominations Count (Optional)</span>
+                            <span class="fw-bold small text-muted"><i class="bi bi-calculator me-1 text-success"></i>Physical Cash Denomination Count (Opening Count)</span>
                             <span class="badge bg-primary" id="openDenomTotalBadge">Denom Total: <?= formatCurrency($openDenomTotal) ?></span>
                         </div>
                         <div class="row g-2">
@@ -755,12 +735,13 @@ foreach ($openDenomSpecs as $spec) {
                             ?>
                             <div class="col-md-3 col-6">
                                 <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-light fw-bold" style="width: 58px;"><?= $spec['label'] ?></span>
+                                    <span class="input-group-text bg-light fw-bold justify-content-center" style="width: 74px;"><?= e($spec['label']) ?></span>
                                     <input type="number"
                                            min="0"
-                                           step="<?= $spec['step'] ?>"
+                                           step="<?= e($spec['step']) ?>"
                                            class="form-control text-center fw-semibold open-denom-input"
-                                           data-multiplier="<?= $spec['mult'] ?>"
+                                           name="<?= e($spec['post']) ?>"
+                                           data-multiplier="<?= (int)$spec['mult'] ?>"
                                            value="<?= e((string)$val) ?>"
                                            <?= $hasLastClosed ? 'readonly' : '' ?>>
                                 </div>

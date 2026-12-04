@@ -2019,7 +2019,6 @@ class ExportService
                     'Realized Revenue: ' . number_format((float)($plSum['total_realized_revenue'] ?? 0), 2, '.', ''),
                     'Realized Profit/Loss: ' . number_format((float)($plSum['total_realized_profit_loss'] ?? 0), 2, '.', ''),
                     'Less Expenses (' . (int)($plSum['expenses_count'] ?? 0) . '): ' . number_format((float)($plSum['total_expenses'] ?? 0), 2, '.', ''),
-                    'Final Net Expected P/L: ' . number_format((float)($plSum['net_expected_profit_after_expenses'] ?? 0), 2, '.', ''),
                     'Final Net Realized P/L: ' . number_format((float)($plSum['net_realized_profit_after_expenses'] ?? 0), 2, '.', ''),
                 ]);
             }
@@ -2094,7 +2093,7 @@ class ExportService
                     'LESS: EXPENSES (' . (int)($plSum['expenses_count'] ?? 0) . ' entries)', '', '', '', '', '', '', '', '', '', '',
                     '', '', '', '-', '-', '-', '-', '-', '-',
                     '', '',
-                    number_format(-$expTotalCsv, 2, '.', ''),
+                    '-',
                     '', '',
                     number_format(-$expTotalCsv, 2, '.', ''),
                     'Paid: ' . number_format((float)($plSum['expenses_paid'] ?? 0), 2, '.', '') . ' | Pending: ' . number_format((float)($plSum['expenses_pending'] ?? 0), 2, '.', ''),
@@ -2111,7 +2110,7 @@ class ExportService
                     '-',
                     number_format((float)($plSum['total_purchase_cost'] ?? 0), 2, '.', ''),
                     number_format((float)($plSum['total_expected_selling_value'] ?? 0), 2, '.', ''),
-                    number_format($netExpAfterCsv, 2, '.', ''),
+                    number_format((float)($plSum['total_expected_profit_loss'] ?? 0), 2, '.', ''),
                     number_format((float)($plSum['total_realized_revenue'] ?? 0), 2, '.', ''),
                     number_format((float)($plSum['total_realized_cost'] ?? 0), 2, '.', ''),
                     number_format($netRealAfterCsv, 2, '.', ''),

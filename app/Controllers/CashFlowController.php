@@ -153,6 +153,7 @@ class CashFlowController {
             'expenses' => $expenses,
             'bankDeposits' => $bankDeposits,
             'transactions' => $transactions,
+            'denomSpecs' => CashFlowService::getDenominationSpecs(),
         ]);
     }
 
@@ -166,21 +167,29 @@ class CashFlowController {
         $cid = currentConcernId();
         $cashierId = (int)(Session::get('user_id') ?? 1);
         $lastClosedShift = CashFlowService::getLastClosedShift($cid);
-        $floatAmount = $lastClosedShift
-            ? (float)$lastClosedShift['carried_float']
-            : (float)($_POST['opening_float'] ?? 0);
+        $openingDenoms = CashFlowService::extractDenominationsFromPost($_POST);
+        $denomSum = CashFlowService::calculateDenominationTotal($openingDenoms);
+        if ($lastClosedShift) {
+            $floatAmount = (float)$lastClosedShift['carried_float'];
+            if ($denomSum <= 0 && !empty($lastClosedShift['denominations_map'])) {
+                $openingDenoms = CashFlowService::normalizeDenominationMap($lastClosedShift['denominations_map']);
+            }
+        } else {
+            $postedFloat = (float)($_POST['opening_float'] ?? 0);
+            $floatAmount = $postedFloat > 0 ? $postedFloat : $denomSum;
+        }
         $notes = trim((string)($_POST['opening_notes'] ?? ''));
         if ($notes === '' && $lastClosedShift) {
             $notes = 'Opening float carried from shift ' . ($lastClosedShift['shift_code'] ?? '');
         }
 
         try {
-            $shiftId = CashFlowService::openShift($cid, $cashierId, $floatAmount, $notes);
+            $shiftId = CashFlowService::openShift($cid, $cashierId, $floatAmount, $notes, $openingDenoms);
             Session::flash('success', 'Till shift opened successfully with ₹' . number_format($floatAmount, 2) . ' opening float.');
         } catch (\Throwable $e) {
             Session::flash('error', $e->getMessage());
         }
-        Response::redirect(url('production/cash-flow'));
+        Response::redirect(url('allmodules/cash-flow'));
     }
 
     public function topUp(): void {
@@ -291,16 +300,7 @@ class CashFlowController {
 
         $actualCash = (float)($_POST['actual_cash'] ?? 0);
         $closingNotes = trim((string)($_POST['closing_notes'] ?? ''));
-        $denominations = [
-            'c500' => (int)($_POST['denom_500'] ?? 0),
-            'c200' => (int)($_POST['denom_200'] ?? 0),
-            'c100' => (int)($_POST['denom_100'] ?? 0),
-            'c50'  => (int)($_POST['denom_50'] ?? 0),
-            'c20'  => (int)($_POST['denom_20'] ?? 0),
-            'c10'  => (int)($_POST['denom_10'] ?? 0),
-            'c5'   => (int)($_POST['denom_5'] ?? 0),
-            'coins'=> (float)($_POST['denom_coins'] ?? 0)
-        ];
+        $denominations = CashFlowService::extractDenominationsFromPost($_POST);
         $userId = (int)(Session::get('user_id') ?? 1);
 
         try {

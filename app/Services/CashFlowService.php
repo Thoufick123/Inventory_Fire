@@ -35,6 +35,13 @@ class CashFlowService {
             INDEX idx_shift_opened_at (opened_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+        try {
+            $hasOpenDenomCol = (bool)Database::fetchOne("SHOW COLUMNS FROM shop_shifts LIKE 'opening_denominations'");
+            if (!$hasOpenDenomCol) {
+                Database::execute("ALTER TABLE shop_shifts ADD COLUMN opening_denominations JSON DEFAULT NULL AFTER opening_float");
+            }
+        } catch (\Throwable $e) {}
+
         // 2. Cash Flow Transactions Ledger table
         Database::execute("CREATE TABLE IF NOT EXISTS cash_flow_transactions (
             id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -172,16 +179,7 @@ class CashFlowService {
             }
         }
 
-        $shift['denominations_map'] = [
-            'c500' => (int)($decodedDenoms['c500'] ?? 0),
-            'c200' => (int)($decodedDenoms['c200'] ?? 0),
-            'c100' => (int)($decodedDenoms['c100'] ?? 0),
-            'c50'  => (int)($decodedDenoms['c50'] ?? 0),
-            'c20'  => (int)($decodedDenoms['c20'] ?? 0),
-            'c10'  => (int)($decodedDenoms['c10'] ?? 0),
-            'c5'   => (int)($decodedDenoms['c5'] ?? 0),
-            'coins'=> (float)($decodedDenoms['coins'] ?? 0),
-        ];
+        $shift['denominations_map'] = self::normalizeDenominationMap($shift['denominations'] ?? null);
 
         $carriedFloat = $shift['actual_cash'] !== null
             ? (float)$shift['actual_cash']
@@ -191,7 +189,108 @@ class CashFlowService {
         return $shift;
     }
 
-    public static function openShift(?int $concernId, int $cashierId, float $openingFloat, string $notes = ''): int {
+    /**
+     * Authoritative physical cash denomination specs (notes + ₹20/₹2/₹1 coins).
+     */
+    public static function getDenominationSpecs(): array {
+        return [
+            ['key' => 'c500',     'post' => 'denom_500',     'label' => '₹500',     'mult' => 500, 'step' => '1'],
+            ['key' => 'c200',     'post' => 'denom_200',     'label' => '₹200',     'mult' => 200, 'step' => '1'],
+            ['key' => 'c100',     'post' => 'denom_100',     'label' => '₹100',     'mult' => 100, 'step' => '1'],
+            ['key' => 'c50',      'post' => 'denom_50',      'label' => '₹50',      'mult' => 50,  'step' => '1'],
+            ['key' => 'c20',      'post' => 'denom_20',      'label' => '₹20',      'mult' => 20,  'step' => '1'],
+            ['key' => 'c10',      'post' => 'denom_10',      'label' => '₹10',      'mult' => 10,  'step' => '1'],
+            ['key' => 'c5',       'post' => 'denom_5',       'label' => '₹5',       'mult' => 5,   'step' => '1'],
+            ['key' => 'c20_coin', 'post' => 'denom_20_coin', 'label' => '₹20 Coin', 'mult' => 20,  'step' => '1'],
+            ['key' => 'c2_coin',  'post' => 'denom_2_coin',  'label' => '₹2 Coin',  'mult' => 2,   'step' => '1'],
+            ['key' => 'c1_coin',  'post' => 'denom_1_coin',  'label' => '₹1 Coin',  'mult' => 1,   'step' => '1'],
+        ];
+    }
+
+    /**
+     * Extract physical denomination counts from POST fields cleanly.
+     */
+    public static function extractDenominationsFromPost(array $post): array {
+        $map = [];
+        foreach (self::getDenominationSpecs() as $spec) {
+            $val = max(0, (int)($post[$spec['post']] ?? 0));
+            $map[$spec['key']] = $val;
+        }
+        // Backwards compatibility with legacy single `denom_coins` field if posted
+        if (isset($post['denom_coins']) && (float)$post['denom_coins'] > 0 && $map['c1_coin'] === 0) {
+            $map['c1_coin'] = max(0, (int)round((float)$post['denom_coins']));
+        }
+        return $map;
+    }
+
+    /**
+     * Normalize stored JSON or array denomination map to include new coin keys cleanly.
+     */
+    public static function normalizeDenominationMap(mixed $raw): array {
+        $decoded = [];
+        if (is_string($raw) && trim($raw) !== '') {
+            $parsed = json_decode($raw, true);
+            if (is_array($parsed)) {
+                $decoded = $parsed;
+            }
+        } elseif (is_array($raw)) {
+            $decoded = $raw;
+        }
+
+        $map = [];
+        foreach (self::getDenominationSpecs() as $spec) {
+            $map[$spec['key']] = max(0, (int)($decoded[$spec['key']] ?? 0));
+        }
+        if ($map['c1_coin'] === 0 && isset($decoded['coins']) && (float)$decoded['coins'] > 0) {
+            $map['c1_coin'] = max(0, (int)round((float)$decoded['coins']));
+        }
+        return $map;
+    }
+
+    /**
+     * Compute total ₹ value represented by a denomination count map.
+     */
+    public static function calculateDenominationTotal(array $map): float {
+        $total = 0.0;
+        foreach (self::getDenominationSpecs() as $spec) {
+            $total += (max(0, (int)($map[$spec['key']] ?? 0)) * (float)$spec['mult']);
+        }
+        return round($total, 2);
+    }
+
+    /**
+     * Require an open Cash Management shift before POS billing, expense, or asset expense creation.
+     */
+    public static function ensureOpenShiftOrBlock(string $actionLabel = 'continuing', ?int $concernId = null, bool $isJson = false): ?array {
+        self::ensureSchema();
+        $cid = $concernId ?? (function_exists('currentConcernId') ? currentConcernId() : null);
+        $active = self::getActiveShift($cid);
+        if ($active) {
+            return $active;
+        }
+
+        $msg = "Cash Management shift is not open (opening count not recorded). Please open a Cash Shift & record your opening count before {$actionLabel}.";
+        $cashFlowUrl = function_exists('url') ? url('allmodules/cash-flow') : '/allmodules/cash-flow';
+
+        if ($isJson || (class_exists('Request') && Request::isAjax())) {
+            Response::json([
+                'success'  => false,
+                'message'  => $msg,
+                'redirect' => $cashFlowUrl,
+            ], 403);
+            return null;
+        }
+
+        if (class_exists('Session')) {
+            Session::flash('error', $msg);
+        }
+        if (class_exists('Response')) {
+            Response::redirect($cashFlowUrl);
+        }
+        return null;
+    }
+
+    public static function openShift(?int $concernId, int $cashierId, float $openingFloat, string $notes = '', array $openingDenominations = []): int {
         self::ensureSchema();
         if ($openingFloat < 0) {
             throw new InvalidArgumentException('Opening float cannot be negative.');
@@ -207,12 +306,14 @@ class CashFlowService {
             $shiftCode = 'REG-' . date('Ymd') . '-' . sprintf('%04d', rand(1000, 9999));
         }
 
+        $openDenomJson = !empty($openingDenominations) ? json_encode(self::normalizeDenominationMap($openingDenominations)) : null;
+
         Database::beginTransaction();
         try {
             Database::execute(
-                "INSERT INTO shop_shifts (concern_id, shift_code, cashier_id, opening_float, opened_at, expected_cash, status, closing_notes)
-                 VALUES (?, ?, ?, ?, NOW(), ?, 'OPEN', ?)",
-                [$concernId, $shiftCode, $cashierId, $openingFloat, $openingFloat, $notes]
+                "INSERT INTO shop_shifts (concern_id, shift_code, cashier_id, opening_float, opening_denominations, opened_at, expected_cash, status, closing_notes)
+                 VALUES (?, ?, ?, ?, ?, NOW(), ?, 'OPEN', ?)",
+                [$concernId, $shiftCode, $cashierId, $openingFloat, $openDenomJson, $openingFloat, $notes]
             );
             $shiftId = (int)Database::lastInsertId();
 

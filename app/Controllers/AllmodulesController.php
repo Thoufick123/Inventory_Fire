@@ -28407,12 +28407,16 @@ class AllmodulesController {
             ];
         }
 
+        require_once BASE_PATH . '/app/Services/CashFlowService.php';
+        $activeCashShift = CashFlowService::getActiveShift(currentConcernId());
+
         Response::view('allmodules.expenses.index', [
             'pageTitle'      => 'Expenses',
             'activeModule'   => 'production',
             'activeMenu'     => 'production-expenses',
             'expenses'       => $expenses,
             'stats'          => $stats,
+            'activeCashShift'=> $activeCashShift,
             'programs'       => $programs,
             'expenseItems'   => $expenseItems,
             'unitsList'      => $unitsList,
@@ -28435,6 +28439,11 @@ class AllmodulesController {
         if (!CSRF::validateRequest()) {
             Session::flash('error', 'Invalid security token. Please try again.');
             Response::back();
+            return;
+        }
+        require_once BASE_PATH . '/app/Services/CashFlowService.php';
+        $expConcernId = function_exists('resolveSubmittedConcernId') ? resolveSubmittedConcernId() : currentConcernId();
+        if (!CashFlowService::ensureOpenShiftOrBlock('recording an expense', $expConcernId)) {
             return;
         }
 

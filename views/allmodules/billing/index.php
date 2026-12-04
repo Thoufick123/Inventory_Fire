@@ -4,9 +4,25 @@
         <div class="text-muted small">Bills from QC-passed Production Inventory</div>
     </div>
     <?php if (hasPermission('production_billing', 'create')): ?>
-        <a class="btn btn-primary" href="<?= url('production/billing/create') ?>"><i class="bi bi-plus-lg me-1"></i>Create Bill</a>
+        <?php if (!empty($activeCashShift)): ?>
+            <a class="btn btn-primary" href="<?= url('production/billing/create') ?>"><i class="bi bi-plus-lg me-1"></i>Create Bill</a>
+        <?php else: ?>
+            <a class="btn btn-warning fw-semibold" href="<?= url('allmodules/cash-flow') ?>"><i class="bi bi-lock-fill me-1"></i>Open Cash Shift to Bill</a>
+        <?php endif; ?>
     <?php endif; ?>
 </div>
+
+<?php if (empty($activeCashShift)): ?>
+<div class="alert alert-warning border-warning d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4 shadow-sm">
+    <div>
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+        <strong>Cash Management Shift Closed:</strong> You must open Cash Management &amp; record the opening count before creating any POS bill.
+    </div>
+    <a href="<?= url('allmodules/cash-flow') ?>" class="btn btn-sm btn-dark fw-semibold text-nowrap">
+        <i class="bi bi-door-open me-1"></i>Open Cash Shift Now
+    </a>
+</div>
+<?php endif; ?>
 
 <!-- Production Billing KPI Summary Cards -->
 <div class="row g-3 mb-4">
