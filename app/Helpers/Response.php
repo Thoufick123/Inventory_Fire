@@ -613,6 +613,9 @@ function hasPermission(string $module, ?string $action = null): bool {
     $userPermissions = null;
 
     if ($roleId === 1 || $roleSlug === 'super_admin') {
+        if ($module === 'qr_finder') {
+            return true;
+        }
         $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
         if ($activeCid === null) {
             return true;
