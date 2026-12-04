@@ -15,7 +15,7 @@
         <div class="card revenue-kpi-card border-0 border-start border-success border-4 p-3 shadow-sm h-100">
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
-                    <div class="text-uppercase fw-semibold text-muted small"><?= ($activeTab ?? 'normal') === 'direct' ? 'Direct Bills Revenue' : (($activeTab ?? 'normal') === 'all' ? 'All Billed Revenue' : 'Standard Billed Revenue') ?></div>
+                    <div class="text-uppercase fw-semibold text-muted small"><?= ($activeTab ?? 'normal') === 'direct' ? 'Direct Bills Revenue' : (($activeTab ?? 'normal') === 'exchange' ? 'Exchange Billed Revenue' : (($activeTab ?? 'normal') === 'all' ? 'All Billed Revenue' : 'Standard Billed Revenue')) ?></div>
                     <div class="fw-bold text-success fs-3 mt-1"><?= formatCurrency((float)($stats['total_revenue'] ?? 0)) ?></div>
                     <div class="small text-muted mt-2 d-flex align-items-center gap-1 flex-wrap">
                         <span class="text-success fw-semibold"><?= formatCurrency((float)($stats['paid_revenue'] ?? 0)) ?></span> Paid
@@ -35,7 +35,7 @@
         <div class="card revenue-kpi-card border-0 border-start border-primary border-4 p-3 shadow-sm h-100">
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
-                    <div class="text-uppercase fw-semibold text-muted small"><?= ($activeTab ?? 'normal') === 'direct' ? 'Direct Invoices' : (($activeTab ?? 'normal') === 'all' ? 'Total Invoices' : 'Standard Invoices') ?></div>
+                    <div class="text-uppercase fw-semibold text-muted small"><?= ($activeTab ?? 'normal') === 'direct' ? 'Direct Invoices' : (($activeTab ?? 'normal') === 'exchange' ? 'Exchange Invoices' : (($activeTab ?? 'normal') === 'all' ? 'Total Invoices' : 'Standard Invoices')) ?></div>
                     <div class="fw-bold text-primary fs-3 mt-1"><?= number_format($stats['total_bills'] ?? 0) ?></div>
                     <div class="small text-muted mt-2 d-flex align-items-center gap-1 flex-wrap">
                         <span class="badge bg-success-subtle text-success"><?= $stats['paid_count'] ?? 0 ?> Settled</span>
@@ -112,6 +112,15 @@
             <span>Company Bills</span>
             <span class="badge <?= ($activeTab ?? '') === 'company' ? 'bg-white text-primary' : 'bg-primary-subtle text-primary' ?> rounded-pill">
                 <?= (int)($tabCounts['company_count'] ?? 0) ?>
+            </span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link <?= ($activeTab ?? '') === 'exchange' ? 'active bg-danger text-white' : 'bg-white border text-dark' ?> fw-semibold py-2 px-3 d-flex align-items-center gap-2" href="<?= url('production/billing?tab=exchange') ?>">
+            <i class="bi bi-arrow-left-right"></i>
+            <span>Exchange Bills</span>
+            <span class="badge <?= ($activeTab ?? '') === 'exchange' ? 'bg-white text-danger' : 'bg-danger-subtle text-danger' ?> rounded-pill">
+                <?= (int)($tabCounts['exchange_count'] ?? 0) ?>
             </span>
         </a>
     </li>

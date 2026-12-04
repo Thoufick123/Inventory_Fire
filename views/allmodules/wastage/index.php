@@ -872,42 +872,71 @@
 <!-- 3. PRINTABLE RECEIPT SLIP MODAL                                           -->
 <!-- ========================================================================= -->
 <div class="modal fade" id="wastageReceiptModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <?php
+        $_vBrand = function_exists('getConcernBranding') ? getConcernBranding() : [];
+        $_vName = !empty($_vBrand['name']) ? $_vBrand['name'] : 'GRM APPARELS';
+        $_vLogo = $_vBrand['logo_url'] ?? '';
+        $_vAddr = $_vBrand['address'] ?? '';
+        $_vPhone = $_vBrand['phone'] ?? '';
+        $_vGst = $_vBrand['gst_number'] ?? '';
+    ?>
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content shadow-lg">
-            <div class="modal-header bg-dark text-white py-2">
+            <div class="modal-header text-white py-2" style="background: var(--primary, #0f172a);">
                 <h6 class="modal-title fw-bold">
                     <i class="bi bi-receipt me-1"></i>Wastage Sale Voucher
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4" id="printableReceiptArea">
-                <div class="text-center mb-3">
-                    <h5 class="fw-bold mb-0 text-dark">GRM APPARELS</h5>
-                    <small class="text-muted d-block">Production Scrap &amp; Wastage Sales Voucher</small>
-                    <span class="badge bg-light text-dark border mt-1" id="recSaleNo">WST-2026-0001</span>
+                <div class="inv-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:12px;border-bottom:2px solid var(--sidebar-bg,#0f172a);margin-bottom:14px;">
+                    <div class="brand-block" style="display:flex;gap:12px;align-items:flex-start;">
+                        <?php if (!empty($_vLogo)): ?>
+                            <img src="<?= htmlspecialchars($_vLogo, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($_vName, ENT_QUOTES, 'UTF-8') ?>" class="brand-logo" style="max-width:72px;max-height:54px;object-fit:contain;border-radius:6px;">
+                        <?php endif; ?>
+                        <div>
+                            <div class="brand-name fw-bold fs-5 text-dark"><?= htmlspecialchars($_vName) ?></div>
+                            <?php if ($_vAddr !== ''): ?><div class="small text-muted"><?= nl2br(htmlspecialchars($_vAddr)) ?></div><?php endif; ?>
+                            <?php if ($_vPhone !== ''): ?><div class="small text-muted">Ph: <?= htmlspecialchars($_vPhone) ?></div><?php endif; ?>
+                            <?php if ($_vGst !== ''): ?><div class="small fw-semibold">GSTIN: <?= htmlspecialchars($_vGst) ?></div><?php endif; ?>
+                        </div>
+                    </div>
+                    <div class="inv-badge-box text-end">
+                        <div class="inv-title fw-bold" style="font-size:16px;color:var(--primary,#4f46e5);letter-spacing:0.04em;">WASTAGE SALE VOUCHER</div>
+                        <span class="badge inv-copy-tag mt-1" id="recSaleNo" style="background:var(--primary-light,#eef2ff);color:var(--primary,#4f46e5);border:1px solid var(--primary-tint,#c7d2fe);">WST-2026-0001</span>
+                        <div class="small text-muted mt-1">Date: <strong id="recDate" class="text-dark">-</strong></div>
+                        <div class="small text-muted">Status: <strong id="recStatus" class="text-dark">-</strong></div>
+                    </div>
                 </div>
-                <hr class="my-2">
-                <div class="row g-1 small mb-3">
-                    <div class="col-6"><strong>Date:</strong> <span id="recDate">-</span></div>
-                    <div class="col-6 text-end"><strong>Status:</strong> <span id="recStatus">-</span></div>
-                    <div class="col-12"><strong>Buyer:</strong> <span id="recBuyer">-</span></div>
-                    <div class="col-12" id="recCompanyRow"><strong>Company:</strong> <span id="recCompany">-</span></div>
-                    <div class="col-12" id="recPhoneRow"><strong>Phone:</strong> <span id="recPhone">-</span></div>
-                    <div class="col-12 text-muted" id="recBatchRow"><strong>Cutting Batch:</strong> <span id="recBatch">-</span></div>
+                <div class="row g-2 mb-3 small meta-grid">
+                    <div class="col-md-6">
+                        <div class="p-2 rounded border bg-light meta-card h-100">
+                            <div class="text-uppercase fw-bold text-muted" style="font-size:10.5px;">Buyer / Party</div>
+                            <div class="fw-bold text-dark mt-1" id="recBuyer">-</div>
+                            <div id="recCompanyRow"><strong>Company:</strong> <span id="recCompany">-</span></div>
+                            <div id="recPhoneRow"><strong>Phone:</strong> <span id="recPhone">-</span></div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="p-2 rounded border bg-light meta-card h-100">
+                            <div class="text-uppercase fw-bold text-muted" style="font-size:10.5px;">Batch Reference</div>
+                            <div id="recBatchRow" class="mt-1"><strong>Cutting Batch:</strong> <span id="recBatch">-</span></div>
+                        </div>
+                    </div>
                 </div>
                 <div class="table-responsive mb-3 voucher-table-wrap" style="overflow-x: visible;">
-                    <table class="table table-bordered table-sm small mb-0" style="width: 100%; table-layout: fixed;">
-                        <thead class="table-light">
-                            <tr>
-                                <th style="width: 38%;">Item / Type</th>
-                                <th class="text-end" style="width: 20%;">Weight</th>
-                                <th class="text-end" style="width: 20%;">Rate/kg</th>
-                                <th class="text-end" style="width: 22%;">Amount</th>
+                    <table class="table table-sm small mb-0 items-table" style="width: 100%; table-layout: fixed;">
+                        <thead>
+                            <tr style="background: var(--sidebar-bg, #0f172a); color: #fff;">
+                                <th style="width: 38%; background: var(--sidebar-bg, #0f172a); color: #fff;">Item / Type</th>
+                                <th class="text-end" style="width: 20%; background: var(--sidebar-bg, #0f172a); color: #fff;">Weight</th>
+                                <th class="text-end" style="width: 20%; background: var(--sidebar-bg, #0f172a); color: #fff;">Rate/kg</th>
+                                <th class="text-end" style="width: 22%; background: var(--sidebar-bg, #0f172a); color: #fff;">Amount</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr>
-                                <td id="recType" style="word-break: break-word;">Fabric Scrap</td>
+                                <td id="recType" style="word-break: break-word; font-weight:600;">Fabric Scrap</td>
                                 <td class="text-end" id="recWeight">0.00 kg</td>
                                 <td class="text-end" id="recRate">₹0.00</td>
                                 <td class="text-end fw-bold" id="recTotal">₹0.00</td>
@@ -930,9 +959,9 @@
                     </table>
                 </div>
                 <div class="small text-muted mb-3" id="recNotes"></div>
-                <div class="d-flex justify-content-between text-muted small pt-3 border-top">
+                <div class="d-flex justify-content-between text-muted small pt-3 border-top inv-footer">
                     <div>Receiver's Signature</div>
-                    <div>Authorized Signatory</div>
+                    <div>For <?= htmlspecialchars($_vName) ?> &middot; Authorized Signatory</div>
                 </div>
             </div>
             <div class="modal-footer bg-light py-2">
@@ -1444,12 +1473,21 @@ function printVoucherDocument(areaId, docTitle) {
             print-color-adjust: exact !important;
         }
         .voucher-sheet {
-            max-width: 650px;
+            max-width: 210mm;
             margin: 0 auto;
-            border: 1px solid #dee2e6;
+            border: 1px solid #cbd5e1;
             border-radius: 8px;
-            padding: 24px;
+            padding: 14mm;
             background: #fff;
+        }
+        <?php
+            $_wTheme = class_exists('SettingsService') ? SettingsService::getThemeConfig() : ['primary' => '#4f46e5', 'primary_light' => '#eef2ff', 'primary_tint' => '#c7d2fe', 'sidebar_bg' => '#0f172a'];
+        ?>
+        :root {
+            --primary: <?= htmlspecialchars((string)$_wTheme['primary'], ENT_QUOTES, 'UTF-8') ?>;
+            --primary-light: <?= htmlspecialchars((string)$_wTheme['primary_light'], ENT_QUOTES, 'UTF-8') ?>;
+            --primary-tint: <?= htmlspecialchars((string)$_wTheme['primary_tint'], ENT_QUOTES, 'UTF-8') ?>;
+            --sidebar-bg: <?= htmlspecialchars((string)$_wTheme['sidebar_bg'], ENT_QUOTES, 'UTF-8') ?>;
         }
         .table-responsive {
             overflow: visible !important;
@@ -1468,20 +1506,29 @@ function printVoucherDocument(areaId, docTitle) {
             word-wrap: break-word !important;
             overflow-wrap: break-word !important;
             font-size: 13px !important;
-            padding: 6px 8px !important;
+            padding: 7px 8px !important;
+            border-bottom: 1px solid #e2e8f0 !important;
         }
-        th {
-            background-color: #f8f9fa !important;
-            color: #212529 !important;
-            font-weight: 600 !important;
+        thead th {
+            background-color: var(--sidebar-bg, #0f172a) !important;
+            color: #ffffff !important;
+            font-weight: 700 !important;
+            text-transform: uppercase;
+            font-size: 11px !important;
+        }
+        tfoot th {
+            background-color: #f8fafc !important;
+            color: #0f172a !important;
+            font-weight: 700 !important;
         }
         .badge {
             display: inline-block !important;
-            padding: 4px 8px !important;
+            padding: 3px 9px !important;
             font-size: 11px !important;
-            border: 1px solid #adb5bd !important;
-            background-color: #f8f9fa !important;
-            color: #212529 !important;
+            border: 1px solid var(--primary-tint, #c7d2fe) !important;
+            background-color: var(--primary-light, #eef2ff) !important;
+            color: var(--primary, #4f46e5) !important;
+            border-radius: 999px !important;
         }
         hr {
             margin: 12px 0 !important;

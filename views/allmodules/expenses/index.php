@@ -905,43 +905,72 @@
 <!-- 3. PRINTABLE EXPENSE VOUCHER MODAL                                        -->
 <!-- ========================================================================= -->
 <div class="modal fade" id="expenseReceiptModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <?php
+        $_vExpBrand = function_exists('getConcernBranding') ? getConcernBranding() : [];
+        $_vExpName = !empty($_vExpBrand['name']) ? $_vExpBrand['name'] : 'GRM APPARELS';
+        $_vExpLogo = $_vExpBrand['logo_url'] ?? '';
+        $_vExpAddr = $_vExpBrand['address'] ?? '';
+        $_vExpPhone = $_vExpBrand['phone'] ?? '';
+        $_vExpGst = $_vExpBrand['gst_number'] ?? '';
+    ?>
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content shadow-lg">
-            <div class="modal-header bg-dark text-white py-2">
+            <div class="modal-header text-white py-2" style="background: var(--primary, #0f172a);">
                 <h6 class="modal-title fw-bold">
                     <i class="bi bi-receipt me-1"></i>Production Expense Voucher
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4" id="printableExpenseVoucherArea">
-                <div class="text-center mb-3">
-                    <h5 class="fw-bold mb-0 text-dark">GRM APPARELS</h5>
-                    <small class="text-muted d-block">Production Expense Voucher</small>
-                    <span class="badge bg-light text-dark border mt-1" id="recExpNo">EXP-2026-0001</span>
+                <div class="inv-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:12px;border-bottom:2px solid var(--sidebar-bg,#0f172a);margin-bottom:14px;">
+                    <div class="brand-block" style="display:flex;gap:12px;align-items:flex-start;">
+                        <?php if (!empty($_vExpLogo)): ?>
+                            <img src="<?= htmlspecialchars($_vExpLogo, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($_vExpName, ENT_QUOTES, 'UTF-8') ?>" class="brand-logo" style="max-width:72px;max-height:54px;object-fit:contain;border-radius:6px;">
+                        <?php endif; ?>
+                        <div>
+                            <div class="brand-name fw-bold fs-5 text-dark"><?= htmlspecialchars($_vExpName) ?></div>
+                            <?php if ($_vExpAddr !== ''): ?><div class="small text-muted"><?= nl2br(htmlspecialchars($_vExpAddr)) ?></div><?php endif; ?>
+                            <?php if ($_vExpPhone !== ''): ?><div class="small text-muted">Ph: <?= htmlspecialchars($_vExpPhone) ?></div><?php endif; ?>
+                            <?php if ($_vExpGst !== ''): ?><div class="small fw-semibold">GSTIN: <?= htmlspecialchars($_vExpGst) ?></div><?php endif; ?>
+                        </div>
+                    </div>
+                    <div class="inv-badge-box text-end">
+                        <div class="inv-title fw-bold" style="font-size:15px;color:var(--primary,#4f46e5);letter-spacing:0.04em;">PRODUCTION EXPENSE VOUCHER</div>
+                        <span class="badge inv-copy-tag mt-1" id="recExpNo" style="background:var(--primary-light,#eef2ff);color:var(--primary,#4f46e5);border:1px solid var(--primary-tint,#c7d2fe);">EXP-2026-0001</span>
+                        <div class="small text-muted mt-1">Date: <strong id="recExpDate" class="text-dark">-</strong></div>
+                        <div class="small text-muted">Status: <strong id="recExpStatus" class="text-dark">-</strong></div>
+                    </div>
                 </div>
-                <hr class="my-2">
-                <div class="row g-1 small mb-3">
-                    <div class="col-6"><strong>Date:</strong> <span id="recExpDate">-</span></div>
-                    <div class="col-6 text-end"><strong>Status:</strong> <span id="recExpStatus">-</span></div>
-                    <div class="col-12"><strong>Production Unit:</strong> <span id="recExpUnit">-</span></div>
-                    <div class="col-12"><strong>Category:</strong> <span id="recExpCategory">-</span></div>
-                    <div class="col-12"><strong>Paid To / Vendor:</strong> <span id="recExpVendor">-</span></div>
-                    <div class="col-12" id="recExpCompanyRow"><strong>Company:</strong> <span id="recExpCompany">-</span></div>
-                    <div class="col-12" id="recExpProgramRow"><strong>Linked Program:</strong> <span id="recExpProgram">-</span></div>
+                <div class="row g-2 mb-3 small meta-grid">
+                    <div class="col-md-6">
+                        <div class="p-2 rounded border bg-light meta-card h-100">
+                            <div class="text-uppercase fw-bold text-muted" style="font-size:10.5px;">Payee / Vendor</div>
+                            <div class="fw-bold text-dark mt-1" id="recExpVendor">-</div>
+                            <div id="recExpCompanyRow"><strong>Company:</strong> <span id="recExpCompany">-</span></div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="p-2 rounded border bg-light meta-card h-100">
+                            <div class="text-uppercase fw-bold text-muted" style="font-size:10.5px;">Facility &amp; Category</div>
+                            <div class="mt-1"><strong>Unit:</strong> <span id="recExpUnit">-</span></div>
+                            <div><strong>Category:</strong> <span id="recExpCategory">-</span></div>
+                            <div id="recExpProgramRow"><strong>Program:</strong> <span id="recExpProgram">-</span></div>
+                        </div>
+                    </div>
                 </div>
                 <div class="table-responsive mb-3">
-                    <table class="table table-bordered table-sm small mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Item Description</th>
-                                <th class="text-end">Quantity</th>
-                                <th class="text-end">Unit Rate</th>
-                                <th class="text-end">Amount</th>
+                    <table class="table table-sm small mb-0 items-table">
+                        <thead>
+                            <tr style="background: var(--sidebar-bg, #0f172a); color: #fff;">
+                                <th style="background: var(--sidebar-bg, #0f172a); color: #fff;">Item Description</th>
+                                <th class="text-end" style="background: var(--sidebar-bg, #0f172a); color: #fff;">Quantity</th>
+                                <th class="text-end" style="background: var(--sidebar-bg, #0f172a); color: #fff;">Unit Rate</th>
+                                <th class="text-end" style="background: var(--sidebar-bg, #0f172a); color: #fff;">Amount</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr>
-                                <td id="recExpItem">-</td>
+                                <td id="recExpItem" style="font-weight:600;">-</td>
                                 <td class="text-end" id="recExpQty">0.00</td>
                                 <td class="text-end" id="recExpRate">₹0.00</td>
                                 <td class="text-end fw-bold" id="recExpTotal">₹0.00</td>
@@ -964,9 +993,9 @@
                     </table>
                 </div>
                 <div class="small text-muted mb-3" id="recExpNotes"></div>
-                <div class="d-flex justify-content-between text-muted small pt-3 border-top">
+                <div class="d-flex justify-content-between text-muted small pt-3 border-top inv-footer">
                     <div>Receiver's Signature</div>
-                    <div>Authorized Signatory</div>
+                    <div>For <?= htmlspecialchars($_vExpName) ?> &middot; Authorized Signatory</div>
                 </div>
             </div>
             <div class="modal-footer bg-light py-2">
@@ -1514,13 +1543,16 @@ function openExpenseReceipt(id) {
 
 function printExpenseVoucherArea() {
     const printContent = document.getElementById('printableExpenseVoucherArea').innerHTML;
-    const printWin = window.open('', '_blank', 'width=750,height=600');
-    printWin.document.write('<html><head><title>Print Voucher</title>');
+    <?php
+        $_expTheme = class_exists('SettingsService') ? SettingsService::getThemeConfig() : ['primary' => '#4f46e5', 'primary_light' => '#eef2ff', 'primary_tint' => '#c7d2fe', 'sidebar_bg' => '#0f172a'];
+    ?>
+    const printWin = window.open('', '_blank', 'width=850,height=700');
+    printWin.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Production Expense Voucher</title>');
     printWin.document.write('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">');
-    printWin.document.write('<style>body{padding:20px;font-family:sans-serif;} @media print{.no-print{display:none;}}</style>');
-    printWin.document.write('</head><body>');
+    printWin.document.write('<style>@page{size:A4 portrait;margin:12mm 15mm;} :root{--primary:<?= htmlspecialchars((string)$_expTheme['primary'], ENT_QUOTES, 'UTF-8') ?>;--primary-light:<?= htmlspecialchars((string)$_expTheme['primary_light'], ENT_QUOTES, 'UTF-8') ?>;--primary-tint:<?= htmlspecialchars((string)$_expTheme['primary_tint'], ENT_QUOTES, 'UTF-8') ?>;--sidebar-bg:<?= htmlspecialchars((string)$_expTheme['sidebar_bg'], ENT_QUOTES, 'UTF-8') ?>;} body{padding:16px;font-family:"Segoe UI",system-ui,Arial,sans-serif;background:#fff;-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;} .voucher-sheet{max-width:210mm;margin:0 auto;border:1px solid #cbd5e1;border-radius:8px;padding:14mm;} thead th{background:var(--sidebar-bg,#0f172a) !important;color:#fff !important;font-size:11px;text-transform:uppercase;} tfoot th{background:#f8fafc !important;} @media print{.no-print{display:none;}.voucher-sheet{border:none;padding:0;max-width:100%;}}</style>');
+    printWin.document.write('</head><body><div class="voucher-sheet">');
     printWin.document.write(printContent);
-    printWin.document.write('</body></html>');
+    printWin.document.write('</div></body></html>');
     printWin.document.close();
     printWin.focus();
     setTimeout(() => {
