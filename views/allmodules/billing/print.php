@@ -423,11 +423,28 @@ $totalAmount = (float)($bill['total_amount'] ?? 0);
                         <span>-<?= formatCurrency($couponDiscount) ?></span>
                     </div>
                 <?php endif; ?>
-                <?php if ((float)($bill['exchange_credit_amount'] ?? 0) > 0): ?>
+                <?php if ((float)($bill['exchange_credit_amount'] ?? 0) > 0):
+                    $exRet = $bill['exchange_return'] ?? null;
+                    $returnedPaidAmt = (float)($exRet['returned_paid_amount'] ?? $bill['exchange_credit_amount'] ?? 0);
+                    $storeCreditAmt = (float)($exRet['store_credit_generated'] ?? 0);
+                    $storeCreditCode = (string)($exRet['store_credit_code'] ?? '');
+                ?>
+                    <?php if ($returnedPaidAmt > (float)$bill['exchange_credit_amount'] + 0.009): ?>
+                        <div class="sum-line">
+                            <span class="muted">Returned Paid (<?= htmlspecialchars($bill['source_return_number'] ?? 'Return') ?>)</span>
+                            <span><?= formatCurrency($returnedPaidAmt) ?></span>
+                        </div>
+                    <?php endif; ?>
                     <div class="sum-line" style="color:#16a34a;">
-                        <span>Return Credit (<?= htmlspecialchars($bill['source_return_number'] ?? 'Exchange') ?>)</span>
+                        <span>Return Credit Applied (<?= htmlspecialchars($bill['source_return_number'] ?? 'Exchange') ?>)</span>
                         <span>-<?= formatCurrency((float)$bill['exchange_credit_amount']) ?></span>
                     </div>
+                    <?php if ($storeCreditAmt > 0): ?>
+                        <div class="sum-line" style="color:#0369a1;">
+                            <span>Store Credit Issued<?= $storeCreditCode !== '' ? ' (' . htmlspecialchars($storeCreditCode) . ')' : '' ?></span>
+                            <span><?= formatCurrency($storeCreditAmt) ?></span>
+                        </div>
+                    <?php endif; ?>
                 <?php endif; ?>
                 <div class="sum-total">
                     <span>NET AMOUNT</span>

@@ -90,9 +90,10 @@ $returnFirmGstin = !empty($concernBrand['gst_number']) ? $concernBrand['gst_numb
             <tr><td>GST Reversal Amount</td><td class="right"><?= formatCurrency((float)((float)($return['gst_reversal_amount'] ?? $return['total_gst_reversal'] ?? 0))) ?></td></tr>
             <tr class="total"><td>Net Credit Note Amount</td><td class="right"><?= formatCurrency((float)((float)($return['net_amount'] ?? $return['total_credit_amount'] ?? 0))) ?></td></tr>
             <?php if (!empty($return['exchange_bill_number'])): ?>
-                <tr><td>Replacement Items Total</td><td class="right"><?= formatCurrency((float)($return['replacement_total'] ?? 0)) ?></td></tr>
-                <tr><td>Return Credit Applied</td><td class="right">-<?= formatCurrency((float)($return['exchange_credit_applied'] ?? 0)) ?></td></tr>
-                <tr><td><strong>Exchange Net Payable</strong></td><td class="right"><strong><?= formatCurrency((float)($return['exchange_net_payable'] ?? 0)) ?></strong></td></tr>
+                <tr><td>Current Buying Amount (Replacement)</td><td class="right"><?= formatCurrency((float)($return['replacement_total'] ?? 0)) ?></td></tr>
+                <tr><td>Returned Paid Amount</td><td class="right">-<?= formatCurrency((float)($return['net_amount'] ?? 0)) ?></td></tr>
+                <tr><td>Credit Applied to Exchange Bill</td><td class="right"><?= formatCurrency((float)($return['exchange_credit_applied'] ?? 0)) ?></td></tr>
+                <tr><td><strong>Exchange Customer Payment</strong></td><td class="right"><strong><?= formatCurrency((float)($return['exchange_net_payable'] ?? 0)) ?></strong></td></tr>
             <?php endif; ?>
             <?php if ((float)($return['store_credit_generated'] ?? 0) > 0): ?>
                 <tr><td><strong>Store Credit Issued (<?= htmlspecialchars($return['store_credit_code'] ?? '') ?>)</strong></td><td class="right"><strong><?= formatCurrency((float)$return['store_credit_generated']) ?></strong></td></tr>

@@ -1166,13 +1166,13 @@ function updateExchangeTotals() {
     if (countBadge) countBadge.textContent = `${totalPieces} replacement piece(s)`;
 
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    const grandTotalEl = document.getElementById('exGrandTotal');
     setTxt('exGrossTotal', formatCurrency(gross));
     setTxt('exDiscountTotal', formatCurrency(discount));
     setTxt('exSubtotal', formatCurrency(subtotal));
     setTxt('exTaxTotal', formatCurrency(taxes));
     setTxt('exReplacementTotal', formatCurrency(replacementTotal));
     setTxt('exReturnCreditTotal', '-' + formatCurrency(returnedPaid));
-    setTxt('exGrandTotal', formatCurrency(netPayable));
 
     const tallyRow = document.getElementById('exTallyDiffRow');
     const tallyLabel = document.getElementById('exTallyDiffLabel');
@@ -1186,6 +1186,10 @@ function updateExchangeTotals() {
     if (exchangeCart.size === 0) {
         if (tallyRow) tallyRow.classList.add('d-none');
         if (totalLabel) totalLabel.textContent = 'Customer Payment';
+        if (grandTotalEl) {
+            grandTotalEl.className = 'text-primary fs-3 font-monospace';
+            grandTotalEl.textContent = formatCurrency(0);
+        }
         if (scenarioBadge) scenarioBadge.innerHTML = '';
         if (scBanner) scBanner.classList.add('d-none');
         if (submitBtn) submitBtn.disabled = true;
@@ -1198,9 +1202,9 @@ function updateExchangeTotals() {
                 tallyVal.className = 'font-monospace text-primary';
                 tallyVal.textContent = formatCurrency(netPayable);
             } else if (storeCredit > 0) {
-                tallyLabel.textContent = 'Balance Credit (Paid − Buying)';
-                tallyVal.className = 'font-monospace text-info-emphasis';
-                tallyVal.textContent = formatCurrency(storeCredit);
+                tallyLabel.textContent = 'Customer Payment Due';
+                tallyVal.className = 'font-monospace text-success';
+                tallyVal.textContent = formatCurrency(0);
             } else {
                 tallyLabel.textContent = 'Tally (Paid − Buying)';
                 tallyVal.className = 'font-monospace text-success';
@@ -1209,15 +1213,27 @@ function updateExchangeTotals() {
         }
         if (netPayable > 0) {
             if (totalLabel) totalLabel.textContent = 'Customer Payment';
+            if (grandTotalEl) {
+                grandTotalEl.className = 'text-primary fs-3 font-monospace';
+                grandTotalEl.textContent = formatCurrency(netPayable);
+            }
             if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Customer pays difference: ${formatCurrency(netPayable)}</span>`;
             if (scBanner) scBanner.classList.add('d-none');
         } else if (storeCredit > 0) {
-            if (totalLabel) totalLabel.textContent = 'Customer Payment';
-            if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Lower-value replacement &middot; Store Credit ${formatCurrency(storeCredit)}</span>`;
+            if (totalLabel) totalLabel.textContent = 'Store Credit Balance';
+            if (grandTotalEl) {
+                grandTotalEl.className = 'text-info-emphasis fs-3 font-monospace';
+                grandTotalEl.textContent = formatCurrency(storeCredit);
+            }
+            if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Lower-value replacement &middot; Customer Payment ₹0 (No cash due)</span>`;
             if (scBanner) scBanner.classList.remove('d-none');
             if (scAmt) scAmt.textContent = formatCurrency(storeCredit);
         } else {
             if (totalLabel) totalLabel.textContent = 'Customer Payment';
+            if (grandTotalEl) {
+                grandTotalEl.className = 'text-success fs-3 font-monospace';
+                grandTotalEl.textContent = formatCurrency(0);
+            }
             if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle">Equal-value exchange &middot; No payment required</span>`;
             if (scBanner) scBanner.classList.add('d-none');
         }

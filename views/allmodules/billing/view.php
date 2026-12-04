@@ -128,11 +128,28 @@ $isCompletedMode = !empty($showCompletedModal);
                     <strong>-<?= formatCurrency((float)$bill['coupon_discount_amount']) ?></strong>
                 </div>
             <?php endif; ?>
-            <?php if ((float)($bill['exchange_credit_amount'] ?? 0) > 0): ?>
+            <?php if ((float)($bill['exchange_credit_amount'] ?? 0) > 0):
+                $exRet = $bill['exchange_return'] ?? null;
+                $returnedPaidAmt = (float)($exRet['returned_paid_amount'] ?? $bill['exchange_credit_amount'] ?? 0);
+                $storeCreditAmt = (float)($exRet['store_credit_generated'] ?? 0);
+                $storeCreditCode = (string)($exRet['store_credit_code'] ?? '');
+            ?>
+                <?php if ($returnedPaidAmt > (float)$bill['exchange_credit_amount'] + 0.009): ?>
+                    <div class="d-flex justify-content-between py-1 text-muted">
+                        <span>Returned Paid Amount<?= !empty($bill['source_return_number']) ? ' (' . htmlspecialchars($bill['source_return_number']) . ')' : '' ?></span>
+                        <strong><?= formatCurrency($returnedPaidAmt) ?></strong>
+                    </div>
+                <?php endif; ?>
                 <div class="d-flex justify-content-between py-1 text-primary">
-                    <span>Exchange Return Credit<?= !empty($bill['source_return_number']) ? ' (' . htmlspecialchars($bill['source_return_number']) . ')' : '' ?></span>
+                    <span>Exchange Credit Applied<?= !empty($bill['source_return_number']) ? ' (' . htmlspecialchars($bill['source_return_number']) . ')' : '' ?></span>
                     <strong>-<?= formatCurrency((float)$bill['exchange_credit_amount']) ?></strong>
                 </div>
+                <?php if ($storeCreditAmt > 0): ?>
+                    <div class="d-flex justify-content-between py-1 text-info-emphasis">
+                        <span>Store Credit Issued<?= $storeCreditCode !== '' ? ' (' . htmlspecialchars($storeCreditCode) . ')' : '' ?></span>
+                        <strong><?= formatCurrency($storeCreditAmt) ?></strong>
+                    </div>
+                <?php endif; ?>
             <?php endif; ?>
             <hr>
             <div class="d-flex justify-content-between fs-5"><span class="fw-bold">Total</span><strong><?= formatCurrency((float)((float)$bill['total_amount'])) ?></strong></div>
