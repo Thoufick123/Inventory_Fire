@@ -173,6 +173,10 @@ class SettingsService {
                 'pos_show_variant_id'    => 'true',
                 'pos_show_total_qty'     => 'true',
                 'pos_total_qty_position' => 'above_subtotal',
+                'pos_show_coupon'        => 'true',
+                'pos_coupon_position'    => 'totals_row',
+                'pos_show_discount'      => 'true',
+                'pos_discount_position'  => 'totals_row',
                 'pos_receipt_header'     => 'TAX INVOICE / RETAIL RECEIPT',
                 'pos_receipt_footer'  => 'Thank you for shopping with us!',
             ],
@@ -497,6 +501,16 @@ class SettingsService {
             $qtyPosition = 'above_subtotal';
         }
 
+        $couponPosition = strtolower(trim((string)($input['pos_coupon_position'] ?? $defaults['pos_coupon_position'])));
+        if (!in_array($couponPosition, ['totals_row', 'totals_col', 'header_col', 'table_footer', 'below_net'], true)) {
+            $couponPosition = 'totals_row';
+        }
+
+        $discountPosition = strtolower(trim((string)($input['pos_discount_position'] ?? $defaults['pos_discount_position'])));
+        if (!in_array($discountPosition, ['totals_row', 'item_col', 'item_row', 'header_col', 'below_net'], true)) {
+            $discountPosition = 'totals_row';
+        }
+
         $headerText = trim((string)($input['pos_receipt_header'] ?? $defaults['pos_receipt_header']));
         if ($headerText === '') {
             $headerText = $defaults['pos_receipt_header'];
@@ -522,6 +536,10 @@ class SettingsService {
             'pos_show_variant_id'    => $toBoolStr($input['pos_show_variant_id'] ?? 'true', 'true'),
             'pos_show_total_qty'     => $toBoolStr($input['pos_show_total_qty'] ?? 'true', 'true'),
             'pos_total_qty_position' => $qtyPosition,
+            'pos_show_coupon'        => $toBoolStr($input['pos_show_coupon'] ?? 'true', 'true'),
+            'pos_coupon_position'    => $couponPosition,
+            'pos_show_discount'      => $toBoolStr($input['pos_show_discount'] ?? 'true', 'true'),
+            'pos_discount_position'  => $discountPosition,
             'pos_receipt_header'     => $headerText,
             'pos_receipt_footer'  => $footerText,
         ];
@@ -563,11 +581,13 @@ class SettingsService {
         $fontSizeVal = (float)$clean['pos_font_size'];
         $marginLeftVal = (float)$clean['pos_margin_left'];
         $marginRightVal = (float)$clean['pos_margin_right'];
-        $basePaperPx = $clean['pos_paper_width'] === '58mm' ? 300 : 390;
+        $showDiscount = ($clean['pos_show_discount'] === 'true');
+        $discColExtra = ($showDiscount && $clean['pos_discount_position'] === 'item_col') ? 55 : 0;
+        $basePaperPx = ($clean['pos_paper_width'] === '58mm' ? 300 : 390) + $discColExtra;
         $extraSizePx = max(0.0, $fontSizeVal - 12.5) * 14.0;
         $extraPadPx = max(0.0, ($marginLeftVal + $marginRightVal) - 4.0) * 3.78;
-        $previewMaxPx = (int)min(560, max($basePaperPx, round($basePaperPx + $extraSizePx + $extraPadPx)));
-        $popupMaxPx = (int)min(640, max(440, $previewMaxPx + 90));
+        $previewMaxPx = (int)min(590, max($basePaperPx, round($basePaperPx + $extraSizePx + $extraPadPx)));
+        $popupMaxPx = (int)min(680, max(440, $previewMaxPx + 90));
 
         return [
             'paper_width'        => $clean['pos_paper_width'],
@@ -594,6 +614,10 @@ class SettingsService {
             'show_variant_id'    => $clean['pos_show_variant_id'] === 'true',
             'show_total_qty'     => $clean['pos_show_total_qty'] === 'true',
             'total_qty_position' => $clean['pos_total_qty_position'],
+            'show_coupon'        => $clean['pos_show_coupon'] === 'true',
+            'coupon_position'    => $clean['pos_coupon_position'],
+            'show_discount'      => $showDiscount,
+            'discount_position'  => $clean['pos_discount_position'],
             'header_text'        => $clean['pos_receipt_header'],
             'footer_text'        => $clean['pos_receipt_footer'],
         ];

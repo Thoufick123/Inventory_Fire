@@ -37,16 +37,35 @@ $posCfg = class_exists('SettingsService')
         'show_variant_id'    => true,
         'show_total_qty'     => true,
         'total_qty_position' => 'above_subtotal',
+        'show_coupon'        => true,
+        'coupon_position'    => 'totals_row',
+        'show_discount'      => true,
+        'discount_position'  => 'totals_row',
         'header_text'        => 'TAX INVOICE / RETAIL RECEIPT',
         'footer_text'        => 'Thank you for shopping with us!',
     ];
 $totalReceiptQty = 0;
+$sumItemDiscount = 0.0;
 foreach ($billItems as $qItem) {
     $totalReceiptQty += (int)($qItem['quantity'] ?? 0);
+    $sumItemDiscount += (float)($qItem['discount_amount'] ?? 0);
 }
 $totalQtyLabel = $totalReceiptQty . ' ' . ($totalReceiptQty === 1 ? 'pc' : 'pcs');
 $showTotalQty = !empty($posCfg['show_total_qty']);
 $qtyPosition = (string)($posCfg['total_qty_position'] ?? 'above_subtotal');
+$showCoupon = !empty($posCfg['show_coupon']);
+$couponPosition = (string)($posCfg['coupon_position'] ?? 'totals_row');
+$showDiscount = !empty($posCfg['show_discount']);
+$discountPosition = (string)($posCfg['discount_position'] ?? 'totals_row');
+$showDiscCol = ($showDiscount && $discountPosition === 'item_col');
+
+$billDiscountTotal = round(max((float)($bill['discount_amount'] ?? 0), $sumItemDiscount), 2);
+$hasDiscountData = ($billDiscountTotal > 0);
+$couponCode = trim((string)($bill['applied_coupon_code'] ?? ''));
+$couponDiscAmt = round((float)($bill['coupon_discount_amount'] ?? 0), 2);
+$hasCouponData = ($couponDiscAmt > 0 || $couponCode !== '');
+$couponValueText = $couponDiscAmt > 0 ? ('-' . formatCurrency($couponDiscAmt)) : 'Applied';
+
 $posInkColor = (string)($posCfg['ink_color'] ?? '#111827');
 $posMutedColor = (string)($posCfg['muted_color'] ?? '#374151');
 $posBorderColor = (string)($posCfg['border_color'] ?? '#94a3b8');
@@ -101,6 +120,11 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
 #posThermalReceiptContent table.pos-items-table td {
     word-break: break-word;
     overflow-wrap: anywhere;
+    padding: 0.2rem 2px;
+}
+#posThermalReceiptContent table.pos-items-table th.pos-num-col,
+#posThermalReceiptContent table.pos-items-table td.pos-num-col {
+    white-space: nowrap;
 }
 #posThermalReceiptContent .pos-sub-meta {
     font-size: 0.86em;
@@ -150,6 +174,9 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
                     <div><?= htmlspecialchars($receiptPartyPhone) ?></div>
                 <?php endif; ?>
                 <div class="mt-1">Payment: <?= htmlspecialchars($receiptPayLabel) ?></div>
+                <?php if ($showDiscount && $discountPosition === 'header_col' && $hasDiscountData): ?>
+                <div class="mt-1 fw-semibold">Discount: -<?= formatCurrency($billDiscountTotal) ?></div>
+                <?php endif; ?>
             </div>
             <div class="text-end">
                 <div class="fw-semibold">Inv No:</div>
@@ -157,6 +184,9 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
                 <div class="mt-1">Date: <?= htmlspecialchars(date('d M Y', strtotime($bill['bill_date']))) ?></div>
                 <?php if ($showTotalQty && $qtyPosition === 'customer_row'): ?>
                 <div class="mt-1 fw-semibold">Total Qty: <?= htmlspecialchars($totalQtyLabel) ?></div>
+                <?php endif; ?>
+                <?php if ($showCoupon && $couponPosition === 'header_col' && $hasCouponData): ?>
+                <div class="mt-1 fw-semibold">Coupon<?= $couponCode !== '' ? ': ' . htmlspecialchars($couponCode) : '' ?> (<?= htmlspecialchars($couponValueText) ?>)</div>
                 <?php endif; ?>
             </div>
         </div>
@@ -217,16 +247,21 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
     <table class="table table-sm table-borderless pos-items-table mb-2">
         <thead class="pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
             <tr class="text-muted">
-                <th class="ps-0 fw-semibold" style="width: 42%;">Item</th>
-                <th class="text-center fw-semibold" style="width: 13%;">Qty</th>
-                <th class="text-end fw-semibold" style="width: 22%;">MRP Price</th>
-                <th class="pe-0 text-end fw-semibold" style="width: 23%;">Bill Amt</th>
+                <th class="ps-0 fw-semibold" style="width: <?= $showDiscCol ? '33%' : '38%' ?>;">Item</th>
+                <th class="text-center fw-semibold pos-num-col" style="width: <?= $showDiscCol ? '10%' : '11%' ?>;">Qty</th>
+                <th class="text-end fw-semibold pos-num-col" style="width: <?= $showDiscCol ? '19%' : '25%' ?>;">MRP</th>
+                <?php if ($showDiscCol): ?>
+                <th class="text-end fw-semibold pos-num-col" style="width: 17%;">Disc</th>
+                <?php endif; ?>
+                <th class="pe-0 text-end fw-semibold pos-num-col" style="width: <?= $showDiscCol ? '21%' : '26%' ?>;">Amt</th>
             </tr>
         </thead>
         <tbody class="pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
             <?php foreach ($billItems as $item):
                 $rowMrp = (float)$item['mrp'] * (int)$item['quantity'];
                 $rowAmt = (float)$item['taxable_amount'];
+                $rowDiscAmt = round((float)($item['discount_amount'] ?? 0), 2);
+                $rowDiscPct = round((float)($item['discount_percentage'] ?? 0), 2);
                 $variantDisplay = trim((string)($item['display_variant_id'] ?? ($item['variant_code'] ?? '')));
                 if ($variantDisplay === '') {
                     $fallbackCode = !empty($item['tags'][0]) ? (string)$item['tags'][0] : (string)($item['sku'] ?? '');
@@ -245,20 +280,34 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
                     <?php if (!empty($posCfg['show_variant_id']) && $variantDisplay !== ''): ?>
                         <div class="text-muted pos-sub-meta">Variant ID: <?= htmlspecialchars($variantDisplay) ?></div>
                     <?php endif; ?>
+                    <?php if ($showDiscount && $discountPosition === 'item_row' && $rowDiscAmt > 0): ?>
+                        <div class="text-muted pos-sub-meta">Disc: -<?= formatCurrency($rowDiscAmt) ?><?= $rowDiscPct > 0 ? ' (' . rtrim(rtrim(number_format($rowDiscPct, 2), '0'), '.') . '%)' : '' ?></div>
+                    <?php endif; ?>
                 </td>
-                <td class="text-center py-1 align-middle"><?= (int)$item['quantity'] ?></td>
-                <td class="text-end py-1 align-middle"><?= formatCurrency($rowMrp) ?></td>
-                <td class="pe-0 text-end py-1 align-middle"><?= formatCurrency($rowAmt) ?></td>
+                <td class="text-center py-1 align-middle pos-num-col"><?= (int)$item['quantity'] ?></td>
+                <td class="text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowMrp) ?></td>
+                <?php if ($showDiscCol): ?>
+                <td class="text-end py-1 align-middle pos-num-col"><?= $rowDiscAmt > 0 ? ('-' . formatCurrency($rowDiscAmt)) : '—' ?></td>
+                <?php endif; ?>
+                <td class="pe-0 text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowAmt) ?></td>
             </tr>
             <?php endforeach; ?>
         </tbody>
-        <?php if ($showTotalQty && $qtyPosition === 'table_footer'): ?>
+        <?php if (($showTotalQty && $qtyPosition === 'table_footer') || ($showCoupon && $couponPosition === 'table_footer' && $hasCouponData)): ?>
         <tfoot class="pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
+            <?php if ($showTotalQty && $qtyPosition === 'table_footer'): ?>
             <tr class="fw-bold">
                 <td class="ps-0 py-1">Total Qty</td>
-                <td class="text-center py-1"><?= (int)$totalReceiptQty ?></td>
-                <td colspan="2" class="pe-0 text-end py-1 text-muted pos-sub-meta"><?= htmlspecialchars($totalQtyLabel) ?></td>
+                <td class="text-center py-1 pos-num-col"><?= (int)$totalReceiptQty ?></td>
+                <td colspan="<?= $showDiscCol ? 3 : 2 ?>" class="pe-0 text-end py-1 text-muted pos-sub-meta pos-num-col"><?= htmlspecialchars($totalQtyLabel) ?></td>
             </tr>
+            <?php endif; ?>
+            <?php if ($showCoupon && $couponPosition === 'table_footer' && $hasCouponData): ?>
+            <tr class="fw-semibold">
+                <td colspan="<?= $showDiscCol ? 3 : 2 ?>" class="ps-0 py-1">Coupon<?= $couponCode !== '' ? ' (' . htmlspecialchars($couponCode) . ')' : '' ?></td>
+                <td colspan="2" class="pe-0 text-end py-1 pos-num-col"><?= htmlspecialchars($couponValueText) ?></td>
+            </tr>
+            <?php endif; ?>
         </tfoot>
         <?php endif; ?>
     </table>
@@ -268,6 +317,12 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
         <div class="d-flex justify-content-between py-1 fw-semibold">
             <span>Total Qty:</span>
             <span><?= htmlspecialchars($totalQtyLabel) ?></span>
+        </div>
+        <?php endif; ?>
+        <?php if ($showDiscount && in_array($discountPosition, ['totals_row', 'item_row'], true) && $hasDiscountData): ?>
+        <div class="d-flex justify-content-between py-1">
+            <span>Total Discount:</span>
+            <span>-<?= formatCurrency($billDiscountTotal) ?></span>
         </div>
         <?php endif; ?>
         <div class="d-flex justify-content-between py-1">
@@ -286,10 +341,15 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
             <span><?= formatCurrency($replacedGrossTotal) ?></span>
         </div>
         <?php endif; ?>
-        <?php if ((float)($bill['coupon_discount_amount'] ?? 0) > 0): ?>
+        <?php if ($showCoupon && $couponPosition === 'totals_row' && $hasCouponData): ?>
         <div class="d-flex justify-content-between py-1 text-primary">
-            <span>Coupon (<?= htmlspecialchars($bill['applied_coupon_code'] ?? '') ?>):</span>
-            <span>-<?= formatCurrency((float)$bill['coupon_discount_amount']) ?></span>
+            <span>Coupon<?= $couponCode !== '' ? ' (' . htmlspecialchars($couponCode) . ')' : '' ?>:</span>
+            <span><?= htmlspecialchars($couponValueText) ?></span>
+        </div>
+        <?php elseif ($showCoupon && $couponPosition === 'totals_col' && $hasCouponData): ?>
+        <div class="row g-1 py-1">
+            <div class="col-6"><span class="text-muted">Coupon:</span> <strong><?= htmlspecialchars($couponCode ?: 'Applied') ?></strong></div>
+            <div class="col-6 text-end fw-semibold text-primary"><?= htmlspecialchars($couponValueText) ?></div>
         </div>
         <?php endif; ?>
         <?php if ((float)($bill['exchange_credit_amount'] ?? 0) > 0):
@@ -326,6 +386,18 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
     <div class="d-flex justify-content-between py-1 fw-semibold pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
         <span>Total Qty:</span>
         <span><?= htmlspecialchars($totalQtyLabel) ?></span>
+    </div>
+    <?php endif; ?>
+    <?php if ($showDiscount && $discountPosition === 'below_net' && $hasDiscountData): ?>
+    <div class="d-flex justify-content-between py-1 fw-semibold pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
+        <span>Total Discount:</span>
+        <span>-<?= formatCurrency($billDiscountTotal) ?></span>
+    </div>
+    <?php endif; ?>
+    <?php if ($showCoupon && $couponPosition === 'below_net' && $hasCouponData): ?>
+    <div class="d-flex justify-content-between py-1 fw-semibold pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
+        <span>Coupon<?= $couponCode !== '' ? ' (' . htmlspecialchars($couponCode) . ')' : '' ?>:</span>
+        <span><?= htmlspecialchars($couponValueText) ?></span>
     </div>
     <?php endif; ?>
 
