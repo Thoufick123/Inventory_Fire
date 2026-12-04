@@ -24,7 +24,8 @@ $isGlobalAdmin = function_exists('currentConcernId') && currentConcernId() === n
         </h2>
         <div class="text-muted small">
             Dynamically tracks QR-generated products with expiry dates and shows remaining days from today
-            (<strong class="text-dark"><?= date('d M Y', strtotime($todayDate)) ?></strong>).
+            (<strong class="text-dark"><?= date('d M Y', strtotime($todayDate)) ?></strong>
+            &middot; Alert window: <strong class="text-dark"><?= $thresholdDays ?> day<?= $thresholdDays === 1 ? '' : 's' ?></strong>).
         </div>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -41,54 +42,6 @@ $isGlobalAdmin = function_exists('currentConcernId') && currentConcernId() === n
             <i class="bi bi-boxes me-1"></i>Purchased Stock
         </a>
         <?php endif; ?>
-    </div>
-</div>
-
-<!-- Admin Dynamic Reminder Threshold Config -->
-<div class="card border-0 shadow-sm mb-4 rounded-3">
-    <div class="card-body py-3 px-4">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-            <div>
-                <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                    <i class="bi bi-sliders text-primary"></i>
-                    <span>Dynamic Expiry Reminder Window</span>
-                    <span class="badge bg-primary-subtle text-primary border" id="activeWindowBadge">
-                        Alerting within <?= $thresholdDays ?> day<?= $thresholdDays === 1 ? '' : 's' ?>
-                    </span>
-                </div>
-                <div class="small text-muted mt-0.5">
-                    Products expiring within this number of days (or already expired) are highlighted dynamically across the Reminders module, Navbar &amp; Admin Dashboard.
-                </div>
-            </div>
-            <form method="POST" action="<?= url('allmodules/reminders/settings') ?>" id="reminderThresholdForm" class="d-flex align-items-center gap-2 flex-wrap">
-                <?= CSRF::field() ?>
-                <div class="btn-group btn-group-sm" role="group" aria-label="Quick days presets">
-                    <?php foreach ([7, 15, 30, 60, 90] as $preset): ?>
-                        <button type="button"
-                                class="btn <?= $thresholdDays === $preset ? 'btn-primary' : 'btn-outline-primary' ?> js-preset-days"
-                                data-days="<?= $preset ?>">
-                            <?= $preset ?>d
-                        </button>
-                    <?php endforeach; ?>
-                </div>
-                <div class="input-group input-group-sm" style="width: 175px;">
-                    <span class="input-group-text bg-light fw-semibold">Days</span>
-                    <input type="number"
-                           name="expiry_reminder_days"
-                           id="reminderThresholdInput"
-                           class="form-control fw-bold text-center"
-                           min="1"
-                           max="365"
-                           value="<?= $thresholdDays ?>"
-                           <?= $canEditDays ? '' : 'readonly' ?>>
-                    <?php if ($canEditDays): ?>
-                        <button type="submit" class="btn btn-primary fw-semibold" title="Save dynamic alert window">
-                            <i class="bi bi-check2"></i> Save
-                        </button>
-                    <?php endif; ?>
-                </div>
-            </form>
-        </div>
     </div>
 </div>
 
@@ -412,21 +365,5 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     searchInput?.addEventListener('input', filterRows);
-
-    const daysInput = document.getElementById('reminderThresholdInput');
-    const thresholdForm = document.getElementById('reminderThresholdForm');
-    document.querySelectorAll('.js-preset-days').forEach(btn => {
-        btn.addEventListener('click', function () {
-            const d = this.dataset.days;
-            if (daysInput) daysInput.value = d;
-            if (thresholdForm && !daysInput?.readOnly) {
-                thresholdForm.submit();
-            } else {
-                const url = new URL(window.location.href);
-                url.searchParams.set('days', d);
-                window.location.href = url.toString();
-            }
-        });
-    });
 });
 </script>

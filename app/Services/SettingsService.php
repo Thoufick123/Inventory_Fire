@@ -153,6 +153,7 @@ class SettingsService {
             'inventory' => [
                 'low_stock_threshold'   => '10',
                 'default_warehouse_id'  => '1',
+                'expiry_reminder_days'  => '30',
                 'audit_stock_movement' => 'true',
             ],
             'coupons' => [

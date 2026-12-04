@@ -166,6 +166,10 @@ class SystemController {
         $settingsData = is_array($_POST['settings'] ?? null) ? $_POST['settings'] : [];
         if ($group === 'inventory') {
             unset($settingsData['default_warehouse_id']);
+            if (isset($settingsData['expiry_reminder_days'])) {
+                $remDays = (int)$settingsData['expiry_reminder_days'];
+                $settingsData['expiry_reminder_days'] = (string)max(1, min(365, $remDays > 0 ? $remDays : 30));
+            }
         }
         if ($group === 'backup') {
             $freq = strtolower(trim((string)($settingsData['auto_backup_frequency'] ?? 'monthly')));
