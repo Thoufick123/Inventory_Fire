@@ -396,18 +396,36 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                 <?php
                     $bCfg = $settings['backup'] ?? [];
                     $autoEnabled = ($bCfg['auto_backup_enabled'] ?? 'true') !== 'false';
-                    $autoDay = max(1, min(28, (int)($bCfg['auto_backup_day'] ?? 1)));
+                    $autoFreq = strtolower(trim((string)($bCfg['auto_backup_frequency'] ?? 'monthly')));
+                    if (!in_array($autoFreq, ['monthly', 'weekly', 'daily', 'specific_date'], true)) {
+                        $autoFreq = 'monthly';
+                    }
+                    $rawAutoDay = (int)($bCfg['auto_backup_day'] ?? 1);
+                    $autoDay = ($rawAutoDay === -1) ? -1 : max(1, min(31, $rawAutoDay));
+                    $autoWeekday = max(1, min(7, (int)($bCfg['auto_backup_weekday'] ?? 1)));
+                    $autoSpecificDate = (string)($bCfg['auto_backup_specific_date'] ?? date('Y-m-d'));
+                    $autoSendTime = (string)($bCfg['auto_backup_send_time'] ?? '00:00');
+                    $autoDataRange = strtolower(trim((string)($bCfg['auto_backup_data_range'] ?? 'current_month')));
+                    if (!in_array($autoDataRange, ['current_month', 'previous_month', 'last_7_days', 'last_30_days', 'custom'], true)) {
+                        $autoDataRange = 'current_month';
+                    }
+                    $autoRangeStart = (string)($bCfg['auto_backup_range_start'] ?? date('Y-m-01'));
+                    $autoRangeEnd = (string)($bCfg['auto_backup_range_end'] ?? date('Y-m-d'));
                     $autoFormat = (string)($bCfg['auto_backup_format'] ?? 'ALL');
                     $primaryEmail = (string)($bCfg['auto_backup_email'] ?? env('BACKUP_EMAIL', ''));
                     $secondaryEmail = (string)($bCfg['auto_backup_secondary_email'] ?? '');
                     $lastRunAt = (string)($bCfg['auto_backup_last_run_at'] ?? '');
                     $lastStatus = (string)($bCfg['auto_backup_last_status'] ?? '');
+                    $weekdaysMap = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'];
+                    $nextScheduleText = class_exists('BackupService') && method_exists('BackupService', 'getAutoBackupScheduleSummary')
+                        ? BackupService::getAutoBackupScheduleSummary()
+                        : '';
                 ?>
                 <div class="tab-pane fade <?= $activeTab === 'backup' ? 'show active' : '' ?>" id="backup-pane">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
                         <div>
-                            <h5 class="fw-bold text-dark mb-1"><i class="bi bi-cloud-check text-primary me-2"></i>Whole Data Backup &amp; Monthly Auto-Schedule</h5>
-                            <p class="text-muted small mb-0">Configure automated monthly email backups (Primary &amp; Secondary), export separate Excel/PDF reports, or import &amp; restore database archives.</p>
+                            <h5 class="fw-bold text-dark mb-1"><i class="bi bi-cloud-check text-primary me-2"></i>Whole Data Backup &amp; Auto-Schedule</h5>
+                            <p class="text-muted small mb-0">Configure which date &amp; time automated backups send to Primary &amp; Secondary emails, what report period to include, or download/restore manual archives.</p>
                         </div>
                         <div class="d-flex flex-wrap gap-2">
                             <?php if ($canCreateBackup): ?>
@@ -423,15 +441,22 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                         </div>
                     </div>
 
-                    <!-- 1. Monthly Auto-Backup Configuration -->
+                    <!-- 1. Auto-Backup Schedule & Date Configuration -->
                     <div class="card border shadow-xs rounded-3 mb-4">
                         <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span class="fw-bold small text-uppercase text-secondary"><i class="bi bi-calendar-check me-1 text-primary"></i>Monthly Auto-Backup Configuration</span>
-                            <?php if ($lastRunAt !== ''): ?>
-                                <span class="badge bg-info-subtle text-dark border small">
-                                    Last Run: <?= e($lastRunAt) ?><?= $lastStatus !== '' ? ' · ' . e($lastStatus) : '' ?>
-                                </span>
-                            <?php endif; ?>
+                            <span class="fw-bold small text-uppercase text-secondary"><i class="bi bi-calendar-check me-1 text-primary"></i>Auto-Backup Date &amp; Email Configuration</span>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <?php if ($nextScheduleText !== ''): ?>
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle small">
+                                        <i class="bi bi-alarm me-1"></i><?= e($nextScheduleText) ?>
+                                    </span>
+                                <?php endif; ?>
+                                <?php if ($lastRunAt !== ''): ?>
+                                    <span class="badge bg-info-subtle text-dark border small">
+                                        Last Run: <?= e($lastRunAt) ?><?= $lastStatus !== '' ? ' · ' . e($lastStatus) : '' ?>
+                                    </span>
+                                <?php endif; ?>
+                            </div>
                         </div>
                         <div class="card-body p-3">
                             <form method="POST" action="<?= url('system/settings/update') ?>">
@@ -443,20 +468,74 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                             <div class="form-check form-switch">
                                                 <input type="hidden" name="settings[auto_backup_enabled]" value="false">
                                                 <input class="form-check-input" type="checkbox" name="settings[auto_backup_enabled]" value="true" id="autoBackupEnabledSwitch" <?= $autoEnabled ? 'checked' : '' ?>>
-                                                <label class="form-check-label fw-semibold" for="autoBackupEnabledSwitch">Enable Automated Monthly Backup</label>
-                                                <div class="form-text">Automatically generates the whole-data backup on the configured day each month and emails it to both configured email IDs.</div>
+                                                <label class="form-check-label fw-semibold" for="autoBackupEnabledSwitch">Enable Automated Backup Delivery</label>
+                                                <div class="form-text">Automatically generates the whole-data backup on the configured schedule date/time and emails it to both configured addresses.</div>
                                             </div>
                                         </div>
                                         <div class="col-md-3">
-                                            <label class="form-label fw-semibold small">Monthly Backup Day (1–28)</label>
+                                            <label class="form-label fw-semibold small">Send Schedule Frequency</label>
+                                            <select name="settings[auto_backup_frequency]" id="autoBackupFreqSelect" class="form-select" onchange="toggleAutoBackupScheduleFields()">
+                                                <option value="monthly" <?= $autoFreq === 'monthly' ? 'selected' : '' ?>>Monthly (Selected Date)</option>
+                                                <option value="weekly" <?= $autoFreq === 'weekly' ? 'selected' : '' ?>>Weekly (Selected Weekday)</option>
+                                                <option value="daily" <?= $autoFreq === 'daily' ? 'selected' : '' ?>>Daily (Every Day)</option>
+                                                <option value="specific_date" <?= $autoFreq === 'specific_date' ? 'selected' : '' ?>>Specific Calendar Date</option>
+                                            </select>
+                                            <div class="form-text">Choose how often auto-backup runs.</div>
+                                        </div>
+                                        <div class="col-md-3 <?= $autoFreq !== 'monthly' ? 'd-none' : '' ?>" id="backupMonthlyDayWrap">
+                                            <label class="form-label fw-semibold small">Monthly Date to Send (1–31)</label>
                                             <select name="settings[auto_backup_day]" class="form-select">
-                                                <?php for ($d = 1; $d <= 28; $d++): ?>
+                                                <?php for ($d = 1; $d <= 31; $d++): ?>
                                                     <option value="<?= $d ?>" <?= $autoDay === $d ? 'selected' : '' ?>>Day <?= $d ?> of every month</option>
                                                 <?php endfor; ?>
+                                                <option value="-1" <?= $autoDay === -1 ? 'selected' : '' ?>>Last Day of every month (28–31)</option>
                                             </select>
-                                            <div class="form-text">Dynamically configurable day each month.</div>
+                                            <div class="form-text">Supports any day (1–31) or month-end.</div>
                                         </div>
-                                        <div class="col-md-3">
+                                        <div class="col-md-3 <?= $autoFreq !== 'weekly' ? 'd-none' : '' ?>" id="backupWeeklyDayWrap">
+                                            <label class="form-label fw-semibold small">Weekly Day to Send</label>
+                                            <select name="settings[auto_backup_weekday]" class="form-select">
+                                                <?php foreach ($weekdaysMap as $wNum => $wLabel): ?>
+                                                    <option value="<?= $wNum ?>" <?= $autoWeekday === $wNum ? 'selected' : '' ?>>Every <?= e($wLabel) ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                            <div class="form-text">Weekly recurring delivery day.</div>
+                                        </div>
+                                        <div class="col-md-3 <?= $autoFreq !== 'specific_date' ? 'd-none' : '' ?>" id="backupSpecificDateWrap">
+                                            <label class="form-label fw-semibold small">Specific Date to Send <span class="text-danger">*</span></label>
+                                            <input type="date" name="settings[auto_backup_specific_date]" class="form-control" value="<?= e($autoSpecificDate) ?>">
+                                            <div class="form-text">Backup dispatches on this exact date.</div>
+                                        </div>
+                                        <div class="col-md-3 <?= $autoFreq !== 'daily' ? 'd-none' : '' ?>" id="backupDailyInfoWrap">
+                                            <label class="form-label fw-semibold small">Daily Delivery</label>
+                                            <div class="form-control bg-light text-muted small">Every calendar day</div>
+                                            <div class="form-text">Runs once per day after the configured time.</div>
+                                        </div>
+                                        <div class="col-md-2">
+                                            <label class="form-label fw-semibold small">Send After Time</label>
+                                            <input type="time" name="settings[auto_backup_send_time]" class="form-control" value="<?= e($autoSendTime) ?>">
+                                            <div class="form-text">Earliest send time.</div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label fw-semibold small">Report Data Date Range</label>
+                                            <select name="settings[auto_backup_data_range]" id="autoBackupRangeSelect" class="form-select" onchange="toggleAutoBackupScheduleFields()">
+                                                <option value="current_month" <?= $autoDataRange === 'current_month' ? 'selected' : '' ?>>Current Month (1st of Month to Run Date)</option>
+                                                <option value="previous_month" <?= $autoDataRange === 'previous_month' ? 'selected' : '' ?>>Previous Full Month (Recommended for Day 1)</option>
+                                                <option value="last_7_days" <?= $autoDataRange === 'last_7_days' ? 'selected' : '' ?>>Last 7 Days</option>
+                                                <option value="last_30_days" <?= $autoDataRange === 'last_30_days' ? 'selected' : '' ?>>Last 30 Days</option>
+                                                <option value="custom" <?= $autoDataRange === 'custom' ? 'selected' : '' ?>>Custom Report Date Range</option>
+                                            </select>
+                                            <div class="form-text">Select which dates' report data gets sent.</div>
+                                        </div>
+                                        <div class="col-md-3 <?= $autoDataRange !== 'custom' ? 'd-none' : '' ?>" id="backupCustomRangeStartWrap">
+                                            <label class="form-label fw-semibold small">Data From Date</label>
+                                            <input type="date" name="settings[auto_backup_range_start]" class="form-control" value="<?= e($autoRangeStart) ?>">
+                                        </div>
+                                        <div class="col-md-3 <?= $autoDataRange !== 'custom' ? 'd-none' : '' ?>" id="backupCustomRangeEndWrap">
+                                            <label class="form-label fw-semibold small">Data To Date</label>
+                                            <input type="date" name="settings[auto_backup_range_end]" class="form-control" value="<?= e($autoRangeEnd) ?>">
+                                        </div>
+                                        <div class="col-md-4">
                                             <label class="form-label fw-semibold small">Auto-Backup Package Content</label>
                                             <select name="settings[auto_backup_format]" class="form-select">
                                                 <option value="ALL" <?= $autoFormat === 'ALL' ? 'selected' : '' ?>>Whole DB + Excel + PDF Reports</option>
@@ -465,12 +544,12 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                 <option value="DB_ONLY" <?= $autoFormat === 'DB_ONLY' ? 'selected' : '' ?>>Database SQL/ZIP Only</option>
                                             </select>
                                         </div>
-                                        <div class="col-md-3">
+                                        <div class="col-md-4">
                                             <label class="form-label fw-semibold small">Primary Backup Email <span class="text-danger">*</span></label>
                                             <input type="email" name="settings[auto_backup_email]" class="form-control" value="<?= e($primaryEmail) ?>" placeholder="primary@example.com">
-                                            <div class="form-text">Primary recipient for monthly backups.</div>
+                                            <div class="form-text">Primary recipient for scheduled backups.</div>
                                         </div>
-                                        <div class="col-md-3">
+                                        <div class="col-md-4">
                                             <label class="form-label fw-semibold small">Secondary Backup Email</label>
                                             <input type="email" name="settings[auto_backup_secondary_email]" class="form-control" value="<?= e($secondaryEmail) ?>" placeholder="secondary@example.com">
                                             <div class="form-text">Optional secondary / CC backup email.</div>
@@ -479,7 +558,7 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                     <div class="mt-3 pt-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
                                         <div>
                                             <?php if ($canCreateBackup): ?>
-                                                <button type="submit" formaction="<?= url('system/backup/run-auto-now') ?>" class="btn btn-outline-info btn-sm fw-semibold" onclick="return confirm('Run the monthly auto-backup now and email it to the configured Primary & Secondary addresses?');">
+                                                <button type="submit" formaction="<?= url('system/backup/run-auto-now') ?>" class="btn btn-outline-info btn-sm fw-semibold" onclick="return confirm('Run the auto-backup now using your configured data range and email it to Primary & Secondary addresses?');">
                                                     <i class="bi bi-send-check me-1"></i> Run Auto-Backup Now
                                                 </button>
                                             <?php endif; ?>
@@ -971,5 +1050,30 @@ document.addEventListener('DOMContentLoaded', () => {
             deletePresetForm.submit();
         });
     });
+
+    if (typeof toggleAutoBackupScheduleFields === 'function') {
+        toggleAutoBackupScheduleFields();
+    }
 });
+
+function toggleAutoBackupScheduleFields() {
+    const freqEl = document.getElementById('autoBackupFreqSelect');
+    const rangeEl = document.getElementById('autoBackupRangeSelect');
+    const freq = freqEl ? freqEl.value : 'monthly';
+    const rangeVal = rangeEl ? rangeEl.value : 'current_month';
+
+    const showHide = (id, show) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('d-none', !show);
+    };
+
+    showHide('backupMonthlyDayWrap', freq === 'monthly');
+    showHide('backupWeeklyDayWrap', freq === 'weekly');
+    showHide('backupSpecificDateWrap', freq === 'specific_date');
+    showHide('backupDailyInfoWrap', freq === 'daily');
+
+    const isCustom = rangeVal === 'custom';
+    showHide('backupCustomRangeStartWrap', isCustom);
+    showHide('backupCustomRangeEndWrap', isCustom);
+}
 </script>
