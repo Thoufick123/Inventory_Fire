@@ -275,7 +275,7 @@ $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOT
                                 </div>
                                 <div class="col-sm-6">
                                     <label class="form-label fw-bold text-dark mb-1" for="exchangePaymentMethod"><i class="bi bi-credit-card text-primary me-1"></i>Payment method</label>
-                                    <select class="form-select fw-semibold" name="exchange_payment_method" id="exchangePaymentMethod">
+                                    <select class="form-select fw-semibold" name="exchange_payment_method" id="exchangePaymentMethod" autocomplete="off">
                                         <option value="CASH" selected>Cash</option>
                                         <option value="UPI">UPI</option>
                                         <option value="CASH_UPI">Cash + UPI</option>
@@ -286,49 +286,12 @@ $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOT
                                 </div>
                             </div>
 
-                            <!-- Payment Status: Fully Paid or COD -->
-                            <div class="mb-3" id="exchangePaymentStatusGroup">
-                                <label class="form-label fw-bold text-dark mb-1"><i class="bi bi-wallet2 text-primary me-1"></i>Payment Status</label>
-                                <div class="btn-group w-100" role="group" aria-label="Exchange Payment Status">
-                                    <input type="radio" class="btn-check" name="exchange_payment_status" id="exPaymentStatusPaid" value="PAID" checked onchange="onExPaymentStatusChange('PAID')">
-                                    <label class="btn btn-outline-success fw-semibold" for="exPaymentStatusPaid"><i class="bi bi-check-circle-fill me-1"></i>Fully Paid</label>
-
-                                    <input type="radio" class="btn-check" name="exchange_payment_status" id="exPaymentStatusCod" value="COD" onchange="onExPaymentStatusChange('COD')">
-                                    <label class="btn btn-outline-warning text-dark fw-semibold" for="exPaymentStatusCod"><i class="bi bi-truck me-1"></i>COD (Partial / Cash on Delivery)</label>
-                                </div>
-                            </div>
+                            <input type="hidden" name="exchange_payment_status" id="exchangePaymentStatusInput" value="PAID">
 
                             <!-- Even Swap / Store Credit Covered Notice -->
                             <div id="exZeroPayableNotice" class="alert alert-success border-success-subtle py-2 px-3 mb-3 small d-none">
                                 <i class="bi bi-check-circle-fill me-1"></i>
                                 <span id="exZeroPayableNoticeText">Net payable is ₹0.00 — covered completely by Return Credit.</span>
-                            </div>
-
-                            <!-- COD Paid & Remaining -->
-                            <div id="exCodPaymentFields" class="p-3 bg-warning-subtle bg-opacity-50 rounded-3 border border-warning-subtle mb-3 d-none">
-                                <div class="row g-3">
-                                    <div class="col-sm-6">
-                                        <label class="form-label fw-bold text-dark mb-1" for="exPaidAmountInput">
-                                            <i class="bi bi-cash-coin text-success me-1"></i>Paid Amount (₹)
-                                        </label>
-                                        <input type="text" inputmode="decimal" autocomplete="off" name="exchange_paid_amount" id="exPaidAmountInput"
-                                               class="form-control form-control-lg text-end fw-bold font-monospace fs-5 border-warning"
-                                               placeholder="0.00" value="0.00" oninput="updateExCodAmounts()">
-                                    </div>
-                                    <div class="col-sm-6">
-                                        <label class="form-label fw-bold text-dark mb-1" for="exRemainingAmountInput">
-                                            <i class="bi bi-hourglass-split text-danger me-1"></i>Remaining Amount (₹)
-                                        </label>
-                                        <input type="text" inputmode="decimal" id="exRemainingAmountInput"
-                                               class="form-control form-control-lg text-end fw-bold font-monospace text-danger fs-5 bg-white border-2 border-warning"
-                                               readonly value="0.00">
-                                    </div>
-                                    <div class="col-12 mt-1">
-                                        <div id="exCodStatusHelp" class="small text-muted fw-semibold">
-                                            Enter the amount paid now; remaining COD balance is auto-calculated.
-                                        </div>
-                                    </div>
-                                </div>
                             </div>
 
                             <!-- Split Cash + UPI -->
@@ -414,16 +377,20 @@ $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOT
                                 <strong id="exTaxTotal" class="text-info font-monospace">₹0.00</strong>
                             </div>
                             <div class="d-flex justify-content-between py-1 text-muted small">
-                                <span>Replacement Items Total</span>
+                                <span>Current Buying Amount</span>
                                 <strong id="exReplacementTotal" class="text-dark font-monospace">₹0.00</strong>
                             </div>
                             <div class="d-flex justify-content-between py-1 text-success small">
-                                <span><i class="bi bi-arrow-return-left me-1"></i>Less: Return Credit</span>
+                                <span><i class="bi bi-arrow-return-left me-1"></i>Returned Product Paid Amount</span>
                                 <strong id="exReturnCreditTotal" class="text-success font-monospace">-₹0.00</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-1 small d-none" id="exTallyDiffRow">
+                                <span id="exTallyDiffLabel">Tally (Paid − Buying)</span>
+                                <strong id="exTallyDiffValue" class="font-monospace">₹0.00</strong>
                             </div>
                             <hr class="my-2">
                             <div class="d-flex justify-content-between align-items-center py-2">
-                                <span class="fw-bold fs-5 text-dark" id="exTotalLabel">Total</span>
+                                <span class="fw-bold fs-5 text-dark" id="exTotalLabel">Customer Payment</span>
                                 <strong id="exGrandTotal" class="text-primary fs-3 font-monospace">₹0.00</strong>
                             </div>
                             <div id="exScenarioBadge" class="small mb-2"></div>
@@ -776,6 +743,12 @@ function handleUniversalScan() {
             let targetRowToHighlight = null;
 
             data.items.forEach(item => {
+                const paidUnitPrice = parseFloat(item.paid_unit_price ?? item.unit_price ?? 0);
+                const listUnitPrice = parseFloat(item.unit_price ?? 0);
+                const hasCouponAdj = listUnitPrice > paidUnitPrice + 0.009;
+                const priceCellHtml = hasCouponAdj
+                    ? `${formatCurrency(paidUnitPrice)}<div class="small text-muted text-decoration-line-through">${formatCurrency(listUnitPrice)}</div>`
+                    : formatCurrency(paidUnitPrice);
                 const tags = item.tags || [];
                 if (tags.length > 0) {
                     tags.forEach((tagObj) => {
@@ -790,7 +763,7 @@ function handleUniversalScan() {
                                 ${isReturned ? '<span class="badge bg-secondary-subtle text-secondary border px-2 py-1"><i class="bi bi-check2"></i> Returned</span>' : `
                                     <input type="checkbox" name="selected_tags[]" value="${tagObj.tag_code}" 
                                            class="form-check-input return-checkbox" id="chk_tag_${tagObj.tag_code}" 
-                                           onchange="calcReturnTotals()" data-price="${item.unit_price}" 
+                                           onchange="calcReturnTotals()" data-price="${paidUnitPrice}" 
                                            ${isScannedMatch ? 'checked' : ''}>
                                     <input type="hidden" name="tags[${tagObj.tag_code}][bill_item_id]" value="${item.id}">
                                     <input type="hidden" name="tags[${tagObj.tag_code}][tag_code]" value="${tagObj.tag_code}">
@@ -805,7 +778,7 @@ function handleUniversalScan() {
                             <td class="text-center">
                                 <span class="font-monospace badge bg-dark text-white px-2 py-1 fs-6">${tagObj.tag_code}</span>
                             </td>
-                            <td class="text-end fw-semibold">${formatCurrency(parseFloat(item.unit_price))}</td>
+                            <td class="text-end fw-semibold">${priceCellHtml}</td>
                             <td>
                                 <input type="text" name="tags[${tagObj.tag_code}][reason]" class="form-control form-control-sm" 
                                        placeholder="Reason (e.g. Size fitting, exchange, flaw)" 
@@ -831,7 +804,7 @@ function handleUniversalScan() {
                             ${isFullyReturned ? '<span class="badge bg-secondary-subtle text-secondary border px-2 py-1"><i class="bi bi-check2"></i> Returned</span>' : `
                                 <input type="checkbox" name="selected_items[]" value="${item.id}" 
                                        class="form-check-input return-checkbox" id="chk_item_${item.id}" 
-                                       onchange="calcReturnTotals()" data-price="${item.unit_price}"
+                                       onchange="calcReturnTotals()" data-price="${paidUnitPrice}"
                                        ${isSkuMatch ? 'checked' : ''}>
                             `}
                         </td>
@@ -849,7 +822,7 @@ function handleUniversalScan() {
                                 </div>
                             `}
                         </td>
-                        <td class="text-end fw-semibold">${formatCurrency(parseFloat(item.unit_price))}</td>
+                        <td class="text-end fw-semibold">${priceCellHtml}</td>
                         <td>
                             <input type="text" name="items[${item.id}][reason]" class="form-control form-control-sm" 
                                    placeholder="Reason" value="Customer return" ${isFullyReturned ? 'disabled' : ''}>
@@ -973,30 +946,11 @@ function resetExchangeCart() {
 }
 
 function exGetSelectedPaymentStatus() {
-    const codRadio = document.getElementById('exPaymentStatusCod');
-    return (codRadio && codRadio.checked) ? 'COD' : 'PAID';
+    return 'PAID';
 }
 
 function exGetEffectivePayableTarget(total) {
-    if (total <= 0) return 0;
-    if (exGetSelectedPaymentStatus() === 'COD') {
-        const paidEl = document.getElementById('exPaidAmountInput');
-        const paidVal = parseFloat(exSanitizeNumeric(paidEl?.value || '0', true)) || 0;
-        return Math.max(0, Math.min(total, paidVal));
-    }
-    return total;
-}
-
-function onExPaymentStatusChange(status) {
-    const codFields = document.getElementById('exCodPaymentFields');
-    const paidInput = document.getElementById('exPaidAmountInput');
-    const isCod = status === 'COD' && exLastNetPayable > 0;
-    if (codFields) codFields.classList.toggle('d-none', !isCod);
-    if (isCod && paidInput && paidInput.value.trim() === '') {
-        paidInput.value = '0.00';
-    }
-    updateExCodAmounts(exLastNetPayable);
-    updateExCashAndChange(exLastNetPayable);
+    return total > 0 ? total : 0;
 }
 
 function updateExPaymentFields() {
@@ -1010,8 +964,8 @@ function updateExPaymentFields() {
     const upiRef = document.getElementById('exUpiReference');
     const cashAmt = document.getElementById('exCashAmount');
     const upiAmt = document.getElementById('exUpiAmount');
-    const statusGrp = document.getElementById('exchangePaymentStatusGroup');
     const cashBox = document.getElementById('exCashCalculatorBox');
+    const cashReqStar = document.getElementById('exCashRequiredStar');
     const zeroNotice = document.getElementById('exZeroPayableNotice');
     const zeroNoticeTxt = document.getElementById('exZeroPayableNoticeText');
 
@@ -1021,59 +975,31 @@ function updateExPaymentFields() {
     if (upiAmt) upiAmt.required = usesSplit;
     if (upiRef) upiRef.required = usesUpi;
 
-    if (statusGrp) statusGrp.classList.toggle('d-none', !hasPayable && exchangeCart.size > 0);
-    if (cashBox) cashBox.classList.toggle('d-none', !hasPayable && exchangeCart.size > 0);
+    // Always keep Cash Given / Change to Return visible
+    if (cashBox) cashBox.classList.remove('d-none');
+    if (cashReqStar) cashReqStar.classList.toggle('d-none', !hasPayable);
     if (zeroNotice && zeroNoticeTxt) {
-        const showZero = !hasPayable && exchangeCart.size > 0;
-        zeroNotice.classList.toggle('d-none', !showZero);
-        if (showZero) {
+        const showBanner = exchangeCart.size > 0;
+        zeroNotice.classList.toggle('d-none', !showBanner);
+        if (showBanner) {
             const storeCredit = Math.max(0, Math.round((currentReturnCreditTotal - exLastReplacementTotal) * 100) / 100);
-            zeroNoticeTxt.textContent = storeCredit > 0
-                ? `Net payable is ₹0.00. Remaining ${formatCurrency(storeCredit)} will be recorded as traceable Customer Store Credit.`
-                : 'Net payable is ₹0.00 (Equal-Value Exchange). No payment is required.';
+            if (hasPayable) {
+                zeroNotice.className = 'alert alert-primary border-primary-subtle py-2 px-3 mb-3 small';
+                zeroNoticeTxt.innerHTML = `Tally: Buying <strong>${formatCurrency(exLastReplacementTotal)}</strong> &minus; Returned Paid <strong>${formatCurrency(currentReturnCreditTotal)}</strong> = <strong>Customer Payment Due: ${formatCurrency(exLastNetPayable)}</strong>`;
+            } else if (storeCredit > 0) {
+                zeroNotice.className = 'alert alert-success border-success-subtle py-2 px-3 mb-3 small';
+                zeroNoticeTxt.innerHTML = `Tally: Returned Paid <strong>${formatCurrency(currentReturnCreditTotal)}</strong> &minus; Buying <strong>${formatCurrency(exLastReplacementTotal)}</strong> = <strong>${formatCurrency(storeCredit)} Store Credit</strong> (Customer Payment Due: <strong>₹0.00</strong>).`;
+            } else {
+                zeroNotice.className = 'alert alert-success border-success-subtle py-2 px-3 mb-3 small';
+                zeroNoticeTxt.innerHTML = `Tally: Returned Paid <strong>${formatCurrency(currentReturnCreditTotal)}</strong> &minus; Buying <strong>${formatCurrency(exLastReplacementTotal)}</strong> = <strong>₹0.00</strong> (Even Exchange &middot; No payment needed).`;
+            }
         }
     }
 }
 
 function updateExCodAmounts(total) {
     if (total !== undefined) exLastNetPayable = total;
-    else total = exLastNetPayable;
-
-    const paidInput = document.getElementById('exPaidAmountInput');
-    const remainingInput = document.getElementById('exRemainingAmountInput');
-    const codStatusHelp = document.getElementById('exCodStatusHelp');
-    const codFields = document.getElementById('exCodPaymentFields');
-    if (!paidInput || !remainingInput) return;
-
-    const isCod = exGetSelectedPaymentStatus() === 'COD' && total > 0;
-    if (codFields) codFields.classList.toggle('d-none', !isCod);
-    if (!isCod) {
-        remainingInput.value = '0.00';
-        return;
-    }
-
-    const sanitizedPaid = exSanitizeNumeric(paidInput.value, true);
-    if (paidInput.value !== sanitizedPaid) paidInput.value = sanitizedPaid;
-    const paid = parseFloat(sanitizedPaid) || 0;
-    const remaining = total - paid;
-
-    if (paid > total + 0.009) {
-        remainingInput.value = '0.00';
-        remainingInput.className = 'form-control form-control-lg text-end fw-bold font-monospace text-danger fs-5 bg-white border-2 border-danger';
-        if (codStatusHelp) codStatusHelp.innerHTML = `<span class="text-danger fw-bold">Paid amount cannot exceed payable balance (${formatCurrency(total)}).</span>`;
-    } else {
-        const clampedRem = Math.max(0, remaining);
-        remainingInput.value = clampedRem.toFixed(2);
-        remainingInput.className = clampedRem > 0
-            ? 'form-control form-control-lg text-end fw-bold font-monospace text-danger fs-5 bg-white border-2 border-warning'
-            : 'form-control form-control-lg text-end fw-bold font-monospace text-success fs-5 bg-white border-2 border-success';
-        if (codStatusHelp) {
-            codStatusHelp.innerHTML = clampedRem > 0
-                ? `<span class="text-dark">Remaining COD balance to collect: <strong class="text-danger">${formatCurrency(clampedRem)}</strong></span>`
-                : `<span class="text-success fw-bold">Full payable amount covered.</span>`;
-        }
-    }
-    updateExCashAndChange(total);
+    updateExCashAndChange(exLastNetPayable);
 }
 
 function updateExCashAndChange(total) {
@@ -1228,9 +1154,10 @@ function updateExchangeTotals() {
     });
 
     replacementTotal = Math.round(replacementTotal * 100) / 100;
-    const creditApplied = Math.round(Math.min(currentReturnCreditTotal, replacementTotal) * 100) / 100;
-    const netPayable = Math.round(Math.max(0, replacementTotal - creditApplied) * 100) / 100;
-    const storeCredit = Math.round(Math.max(0, currentReturnCreditTotal - replacementTotal) * 100) / 100;
+    const returnedPaid = Math.round(currentReturnCreditTotal * 100) / 100;
+    const tallyDiff = Math.round((returnedPaid - replacementTotal) * 100) / 100;
+    const netPayable = Math.round(Math.max(0, replacementTotal - returnedPaid) * 100) / 100;
+    const storeCredit = Math.round(Math.max(0, returnedPaid - replacementTotal) * 100) / 100;
 
     exLastReplacementTotal = replacementTotal;
     exLastNetPayable = netPayable;
@@ -1244,9 +1171,12 @@ function updateExchangeTotals() {
     setTxt('exSubtotal', formatCurrency(subtotal));
     setTxt('exTaxTotal', formatCurrency(taxes));
     setTxt('exReplacementTotal', formatCurrency(replacementTotal));
-    setTxt('exReturnCreditTotal', '-' + formatCurrency(creditApplied));
+    setTxt('exReturnCreditTotal', '-' + formatCurrency(returnedPaid));
     setTxt('exGrandTotal', formatCurrency(netPayable));
 
+    const tallyRow = document.getElementById('exTallyDiffRow');
+    const tallyLabel = document.getElementById('exTallyDiffLabel');
+    const tallyVal = document.getElementById('exTallyDiffValue');
     const totalLabel = document.getElementById('exTotalLabel');
     const scenarioBadge = document.getElementById('exScenarioBadge');
     const scBanner = document.getElementById('exStoreCreditBanner');
@@ -1254,23 +1184,40 @@ function updateExchangeTotals() {
     const submitBtn = document.getElementById('btnSubmitExchangeBill');
 
     if (exchangeCart.size === 0) {
-        if (totalLabel) totalLabel.textContent = 'Total';
+        if (tallyRow) tallyRow.classList.add('d-none');
+        if (totalLabel) totalLabel.textContent = 'Customer Payment';
         if (scenarioBadge) scenarioBadge.innerHTML = '';
         if (scBanner) scBanner.classList.add('d-none');
         if (submitBtn) submitBtn.disabled = true;
     } else {
         if (submitBtn) submitBtn.disabled = false;
+        if (tallyRow && tallyLabel && tallyVal) {
+            tallyRow.classList.remove('d-none');
+            if (netPayable > 0) {
+                tallyLabel.textContent = 'Balance Due (Buying − Paid)';
+                tallyVal.className = 'font-monospace text-primary';
+                tallyVal.textContent = formatCurrency(netPayable);
+            } else if (storeCredit > 0) {
+                tallyLabel.textContent = 'Balance Credit (Paid − Buying)';
+                tallyVal.className = 'font-monospace text-info-emphasis';
+                tallyVal.textContent = formatCurrency(storeCredit);
+            } else {
+                tallyLabel.textContent = 'Tally (Paid − Buying)';
+                tallyVal.className = 'font-monospace text-success';
+                tallyVal.textContent = formatCurrency(0);
+            }
+        }
         if (netPayable > 0) {
-            if (totalLabel) totalLabel.textContent = 'Net Payable';
+            if (totalLabel) totalLabel.textContent = 'Customer Payment';
             if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Customer pays difference: ${formatCurrency(netPayable)}</span>`;
             if (scBanner) scBanner.classList.add('d-none');
         } else if (storeCredit > 0) {
-            if (totalLabel) totalLabel.textContent = 'Net Payable';
-            if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Lower-value replacement &middot; Store Credit issued</span>`;
+            if (totalLabel) totalLabel.textContent = 'Customer Payment';
+            if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Lower-value replacement &middot; Store Credit ${formatCurrency(storeCredit)}</span>`;
             if (scBanner) scBanner.classList.remove('d-none');
             if (scAmt) scAmt.textContent = formatCurrency(storeCredit);
         } else {
-            if (totalLabel) totalLabel.textContent = 'Net Payable';
+            if (totalLabel) totalLabel.textContent = 'Customer Payment';
             if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle">Equal-value exchange &middot; No payment required</span>`;
             if (scBanner) scBanner.classList.add('d-none');
         }
@@ -1683,8 +1630,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 if (exchangeCart.size > 0 && exLastNetPayable > 0) {
                     const pm = document.getElementById('exchangePaymentMethod')?.value || 'CASH';
-                    const pStatus = exGetSelectedPaymentStatus();
-                    if (pm === 'CASH' && pStatus === 'PAID') {
+                    if (pm === 'CASH') {
                         const cashGivenVal = (document.getElementById('exCashGivenInput')?.value || '').trim();
                         const cashGivenNum = parseFloat(cashGivenVal);
                         if (!cashGivenVal || !Number.isFinite(cashGivenNum) || cashGivenNum + 0.01 < exLastNetPayable) {
@@ -1694,7 +1640,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             return false;
                         }
                     }
-                    if (['UPI', 'CASH_UPI'].includes(pm) && exGetEffectivePayableTarget(exLastNetPayable) > 0) {
+                    if (['UPI', 'CASH_UPI'].includes(pm)) {
                         const upiRef = (document.getElementById('exUpiReference')?.value || '').trim();
                         if (!upiRef) {
                             e.preventDefault();
@@ -1706,18 +1652,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (pm === 'CASH_UPI') {
                         const c = parseFloat(document.getElementById('exCashAmount')?.value || '0') || 0;
                         const u = parseFloat(document.getElementById('exUpiAmount')?.value || '0') || 0;
-                        const target = exGetEffectivePayableTarget(exLastNetPayable);
-                        if (Math.abs((c + u) - target) > 0.01) {
+                        if (Math.abs((c + u) - exLastNetPayable) > 0.01) {
                             e.preventDefault();
-                            alert(`Cash and UPI amounts must equal ${formatCurrency(target)}.`);
-                            return false;
-                        }
-                    }
-                    if (pStatus === 'COD') {
-                        const paidAmt = parseFloat(document.getElementById('exPaidAmountInput')?.value || '0') || 0;
-                        if (paidAmt > exLastNetPayable + 0.01) {
-                            e.preventDefault();
-                            alert('COD Paid Amount cannot exceed the net payable amount.');
+                            alert(`Cash and UPI amounts must equal ${formatCurrency(exLastNetPayable)}.`);
                             return false;
                         }
                     }
