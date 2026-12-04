@@ -391,6 +391,7 @@ class AllmodulesReturnController
                 "SELECT * FROM production_bill_items WHERE bill_id = ? ORDER BY id",
                 [$billId]
             );
+            $paidUnitPrices = $this->resolveBillItemPaidPrices($bill, $billItems);
 
             // Fetch piece tags belonging to this bill from production_bill_item_tags
             // UNION with any tags that were previously returned for this bill in production_return_items
@@ -452,6 +453,7 @@ class AllmodulesReturnController
 
             foreach ($billItems as &$bi) {
                 $itemId = (int)$bi['id'];
+                $bi['paid_unit_price'] = $paidUnitPrices[$itemId] ?? round((float)$bi['unit_price'], 2);
                 $biTags = $tagsByItem[$itemId] ?? [];
                 $bi['tags'] = $biTags;
                 $qty = (int)$bi['quantity'];
@@ -632,6 +634,9 @@ class AllmodulesReturnController
                 $returnedQtyByItem[(int)$rqr['bill_item_id']] = (int)$rqr['total_returned_qty'];
             }
 
+            $billItemsAll = Database::fetchAll("SELECT * FROM production_bill_items WHERE bill_id = ? ORDER BY id", [$billId]);
+            $paidUnitPrices = $this->resolveBillItemPaidPrices($bill, $billItemsAll);
+
             $totalQty = 0;
             $subtotal = 0.0;
             $gstReversal = 0.0;
@@ -674,8 +679,8 @@ class AllmodulesReturnController
 
                     $reason = trim((string)($tagInfo['reason'] ?? ($returnType === 'EXCHANGE' ? 'Size/Product Exchange' : 'Customer Return')));
 
-                    // Original POS selling price (unit_price) is already GST-inclusive; back-calculate taxable & GST reversal
-                    $unitPrice = (float)$bi['unit_price'];
+                    // Original POS paid selling price (including GST, after any bill coupon) is already GST-inclusive
+                    $unitPrice = (float)($paidUnitPrices[(int)$bi['id']] ?? $bi['unit_price']);
                     $gstPct = (float)$bi['gst_percentage'];
                     $itemTotal = round($unitPrice, 2);
                     if ($gstPct > 0) {
@@ -740,8 +745,8 @@ class AllmodulesReturnController
 
                     $reason = trim((string)($itemInfo['reason'] ?? ($returnType === 'EXCHANGE' ? 'Size/Product Exchange' : 'Customer Return')));
 
-                    // Original POS selling price (unit_price) is already GST-inclusive; back-calculate taxable & GST reversal
-                    $unitPrice = (float)$bi['unit_price'];
+                    // Original POS paid selling price (including GST, after any bill coupon) is already GST-inclusive
+                    $unitPrice = (float)($paidUnitPrices[(int)$bi['id']] ?? $bi['unit_price']);
                     $gstPct = (float)$bi['gst_percentage'];
                     $itemTotal = round($unitPrice * $requestedQty, 2);
                     if ($gstPct > 0) {
@@ -1492,6 +1497,47 @@ class AllmodulesReturnController
             error_log('resolveReturnLotMeta note: ' . $e->getMessage());
         }
         return null;
+    }
+
+    /**
+     * Resolve effective per-piece paid price (GST-inclusive) for each bill item after any coupon discount.
+     */
+    private function resolveBillItemPaidPrices(array $bill, array $billItems): array
+    {
+        $result = [];
+        $couponDiscount = max(0.0, (float)($bill['coupon_discount_amount'] ?? 0));
+        $couponMode = strtoupper(trim((string)($bill['coupon_apply_mode'] ?? 'DIRECT')));
+
+        $eligibleTotal = 0.0;
+        foreach ($billItems as $bi) {
+            $id = (int)$bi['id'];
+            $unitPrice = max(0.0, (float)($bi['unit_price'] ?? 0));
+            $result[$id] = round($unitPrice, 2);
+
+            $qty = max(1, (int)($bi['quantity'] ?? 1));
+            $lineTotal = max(0.0, (float)($bi['total_amount'] ?? ($unitPrice * $qty)));
+            $isEligible = ($couponMode === 'PRODUCT_BUY') ? !empty($bi['is_coupon_product']) : true;
+            if ($isEligible && $lineTotal > 0) {
+                $eligibleTotal += $lineTotal;
+            }
+        }
+
+        if ($couponDiscount <= 0 || $eligibleTotal <= 0) {
+            return $result;
+        }
+
+        $discountRatio = min(1.0, $couponDiscount / $eligibleTotal);
+        foreach ($billItems as $bi) {
+            $id = (int)$bi['id'];
+            $isEligible = ($couponMode === 'PRODUCT_BUY') ? !empty($bi['is_coupon_product']) : true;
+            if (!$isEligible) {
+                continue;
+            }
+            $unitPrice = max(0.0, (float)($bi['unit_price'] ?? 0));
+            $result[$id] = round(max(0.0, $unitPrice * (1.0 - $discountRatio)), 2);
+        }
+
+        return $result;
     }
 }
 

@@ -377,16 +377,20 @@ $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOT
                                 <strong id="exTaxTotal" class="text-info font-monospace">₹0.00</strong>
                             </div>
                             <div class="d-flex justify-content-between py-1 text-muted small">
-                                <span>Replacement Items Total</span>
+                                <span>Current Buying Amount</span>
                                 <strong id="exReplacementTotal" class="text-dark font-monospace">₹0.00</strong>
                             </div>
                             <div class="d-flex justify-content-between py-1 text-success small">
-                                <span><i class="bi bi-arrow-return-left me-1"></i>Less: Return Credit</span>
+                                <span><i class="bi bi-arrow-return-left me-1"></i>Returned Product Paid Amount</span>
                                 <strong id="exReturnCreditTotal" class="text-success font-monospace">-₹0.00</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-1 small d-none" id="exTallyDiffRow">
+                                <span id="exTallyDiffLabel">Tally (Paid − Buying)</span>
+                                <strong id="exTallyDiffValue" class="font-monospace">₹0.00</strong>
                             </div>
                             <hr class="my-2">
                             <div class="d-flex justify-content-between align-items-center py-2">
-                                <span class="fw-bold fs-5 text-dark" id="exTotalLabel">Total</span>
+                                <span class="fw-bold fs-5 text-dark" id="exTotalLabel">Customer Payment</span>
                                 <strong id="exGrandTotal" class="text-primary fs-3 font-monospace">₹0.00</strong>
                             </div>
                             <div id="exScenarioBadge" class="small mb-2"></div>
@@ -739,6 +743,12 @@ function handleUniversalScan() {
             let targetRowToHighlight = null;
 
             data.items.forEach(item => {
+                const paidUnitPrice = parseFloat(item.paid_unit_price ?? item.unit_price ?? 0);
+                const listUnitPrice = parseFloat(item.unit_price ?? 0);
+                const hasCouponAdj = listUnitPrice > paidUnitPrice + 0.009;
+                const priceCellHtml = hasCouponAdj
+                    ? `${formatCurrency(paidUnitPrice)}<div class="small text-muted text-decoration-line-through">${formatCurrency(listUnitPrice)}</div>`
+                    : formatCurrency(paidUnitPrice);
                 const tags = item.tags || [];
                 if (tags.length > 0) {
                     tags.forEach((tagObj) => {
@@ -753,7 +763,7 @@ function handleUniversalScan() {
                                 ${isReturned ? '<span class="badge bg-secondary-subtle text-secondary border px-2 py-1"><i class="bi bi-check2"></i> Returned</span>' : `
                                     <input type="checkbox" name="selected_tags[]" value="${tagObj.tag_code}" 
                                            class="form-check-input return-checkbox" id="chk_tag_${tagObj.tag_code}" 
-                                           onchange="calcReturnTotals()" data-price="${item.unit_price}" 
+                                           onchange="calcReturnTotals()" data-price="${paidUnitPrice}" 
                                            ${isScannedMatch ? 'checked' : ''}>
                                     <input type="hidden" name="tags[${tagObj.tag_code}][bill_item_id]" value="${item.id}">
                                     <input type="hidden" name="tags[${tagObj.tag_code}][tag_code]" value="${tagObj.tag_code}">
@@ -768,7 +778,7 @@ function handleUniversalScan() {
                             <td class="text-center">
                                 <span class="font-monospace badge bg-dark text-white px-2 py-1 fs-6">${tagObj.tag_code}</span>
                             </td>
-                            <td class="text-end fw-semibold">${formatCurrency(parseFloat(item.unit_price))}</td>
+                            <td class="text-end fw-semibold">${priceCellHtml}</td>
                             <td>
                                 <input type="text" name="tags[${tagObj.tag_code}][reason]" class="form-control form-control-sm" 
                                        placeholder="Reason (e.g. Size fitting, exchange, flaw)" 
@@ -794,7 +804,7 @@ function handleUniversalScan() {
                             ${isFullyReturned ? '<span class="badge bg-secondary-subtle text-secondary border px-2 py-1"><i class="bi bi-check2"></i> Returned</span>' : `
                                 <input type="checkbox" name="selected_items[]" value="${item.id}" 
                                        class="form-check-input return-checkbox" id="chk_item_${item.id}" 
-                                       onchange="calcReturnTotals()" data-price="${item.unit_price}"
+                                       onchange="calcReturnTotals()" data-price="${paidUnitPrice}"
                                        ${isSkuMatch ? 'checked' : ''}>
                             `}
                         </td>
@@ -812,7 +822,7 @@ function handleUniversalScan() {
                                 </div>
                             `}
                         </td>
-                        <td class="text-end fw-semibold">${formatCurrency(parseFloat(item.unit_price))}</td>
+                        <td class="text-end fw-semibold">${priceCellHtml}</td>
                         <td>
                             <input type="text" name="items[${item.id}][reason]" class="form-control form-control-sm" 
                                    placeholder="Reason" value="Customer return" ${isFullyReturned ? 'disabled' : ''}>
@@ -969,13 +979,20 @@ function updateExPaymentFields() {
     if (cashBox) cashBox.classList.remove('d-none');
     if (cashReqStar) cashReqStar.classList.toggle('d-none', !hasPayable);
     if (zeroNotice && zeroNoticeTxt) {
-        const showZero = !hasPayable && exchangeCart.size > 0;
-        zeroNotice.classList.toggle('d-none', !showZero);
-        if (showZero) {
+        const showBanner = exchangeCart.size > 0;
+        zeroNotice.classList.toggle('d-none', !showBanner);
+        if (showBanner) {
             const storeCredit = Math.max(0, Math.round((currentReturnCreditTotal - exLastReplacementTotal) * 100) / 100);
-            zeroNoticeTxt.textContent = storeCredit > 0
-                ? `Net payable is ₹0.00. Remaining ${formatCurrency(storeCredit)} will be recorded as traceable Customer Store Credit.`
-                : 'Net payable is ₹0.00 (Equal-Value Exchange). No payment is required.';
+            if (hasPayable) {
+                zeroNotice.className = 'alert alert-primary border-primary-subtle py-2 px-3 mb-3 small';
+                zeroNoticeTxt.innerHTML = `Tally: Buying <strong>${formatCurrency(exLastReplacementTotal)}</strong> &minus; Returned Paid <strong>${formatCurrency(currentReturnCreditTotal)}</strong> = <strong>Customer Payment Due: ${formatCurrency(exLastNetPayable)}</strong>`;
+            } else if (storeCredit > 0) {
+                zeroNotice.className = 'alert alert-success border-success-subtle py-2 px-3 mb-3 small';
+                zeroNoticeTxt.innerHTML = `Tally: Returned Paid <strong>${formatCurrency(currentReturnCreditTotal)}</strong> &minus; Buying <strong>${formatCurrency(exLastReplacementTotal)}</strong> = <strong>${formatCurrency(storeCredit)} Store Credit</strong> (Customer Payment Due: <strong>₹0.00</strong>).`;
+            } else {
+                zeroNotice.className = 'alert alert-success border-success-subtle py-2 px-3 mb-3 small';
+                zeroNoticeTxt.innerHTML = `Tally: Returned Paid <strong>${formatCurrency(currentReturnCreditTotal)}</strong> &minus; Buying <strong>${formatCurrency(exLastReplacementTotal)}</strong> = <strong>₹0.00</strong> (Even Exchange &middot; No payment needed).`;
+            }
         }
     }
 }
@@ -1137,9 +1154,10 @@ function updateExchangeTotals() {
     });
 
     replacementTotal = Math.round(replacementTotal * 100) / 100;
-    const creditApplied = Math.round(Math.min(currentReturnCreditTotal, replacementTotal) * 100) / 100;
-    const netPayable = Math.round(Math.max(0, replacementTotal - creditApplied) * 100) / 100;
-    const storeCredit = Math.round(Math.max(0, currentReturnCreditTotal - replacementTotal) * 100) / 100;
+    const returnedPaid = Math.round(currentReturnCreditTotal * 100) / 100;
+    const tallyDiff = Math.round((returnedPaid - replacementTotal) * 100) / 100;
+    const netPayable = Math.round(Math.max(0, replacementTotal - returnedPaid) * 100) / 100;
+    const storeCredit = Math.round(Math.max(0, returnedPaid - replacementTotal) * 100) / 100;
 
     exLastReplacementTotal = replacementTotal;
     exLastNetPayable = netPayable;
@@ -1153,9 +1171,12 @@ function updateExchangeTotals() {
     setTxt('exSubtotal', formatCurrency(subtotal));
     setTxt('exTaxTotal', formatCurrency(taxes));
     setTxt('exReplacementTotal', formatCurrency(replacementTotal));
-    setTxt('exReturnCreditTotal', '-' + formatCurrency(creditApplied));
+    setTxt('exReturnCreditTotal', '-' + formatCurrency(returnedPaid));
     setTxt('exGrandTotal', formatCurrency(netPayable));
 
+    const tallyRow = document.getElementById('exTallyDiffRow');
+    const tallyLabel = document.getElementById('exTallyDiffLabel');
+    const tallyVal = document.getElementById('exTallyDiffValue');
     const totalLabel = document.getElementById('exTotalLabel');
     const scenarioBadge = document.getElementById('exScenarioBadge');
     const scBanner = document.getElementById('exStoreCreditBanner');
@@ -1163,23 +1184,40 @@ function updateExchangeTotals() {
     const submitBtn = document.getElementById('btnSubmitExchangeBill');
 
     if (exchangeCart.size === 0) {
-        if (totalLabel) totalLabel.textContent = 'Total';
+        if (tallyRow) tallyRow.classList.add('d-none');
+        if (totalLabel) totalLabel.textContent = 'Customer Payment';
         if (scenarioBadge) scenarioBadge.innerHTML = '';
         if (scBanner) scBanner.classList.add('d-none');
         if (submitBtn) submitBtn.disabled = true;
     } else {
         if (submitBtn) submitBtn.disabled = false;
+        if (tallyRow && tallyLabel && tallyVal) {
+            tallyRow.classList.remove('d-none');
+            if (netPayable > 0) {
+                tallyLabel.textContent = 'Balance Due (Buying − Paid)';
+                tallyVal.className = 'font-monospace text-primary';
+                tallyVal.textContent = formatCurrency(netPayable);
+            } else if (storeCredit > 0) {
+                tallyLabel.textContent = 'Balance Credit (Paid − Buying)';
+                tallyVal.className = 'font-monospace text-info-emphasis';
+                tallyVal.textContent = formatCurrency(storeCredit);
+            } else {
+                tallyLabel.textContent = 'Tally (Paid − Buying)';
+                tallyVal.className = 'font-monospace text-success';
+                tallyVal.textContent = formatCurrency(0);
+            }
+        }
         if (netPayable > 0) {
-            if (totalLabel) totalLabel.textContent = 'Net Payable';
+            if (totalLabel) totalLabel.textContent = 'Customer Payment';
             if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Customer pays difference: ${formatCurrency(netPayable)}</span>`;
             if (scBanner) scBanner.classList.add('d-none');
         } else if (storeCredit > 0) {
-            if (totalLabel) totalLabel.textContent = 'Net Payable';
-            if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Lower-value replacement &middot; Store Credit issued</span>`;
+            if (totalLabel) totalLabel.textContent = 'Customer Payment';
+            if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Lower-value replacement &middot; Store Credit ${formatCurrency(storeCredit)}</span>`;
             if (scBanner) scBanner.classList.remove('d-none');
             if (scAmt) scAmt.textContent = formatCurrency(storeCredit);
         } else {
-            if (totalLabel) totalLabel.textContent = 'Net Payable';
+            if (totalLabel) totalLabel.textContent = 'Customer Payment';
             if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle">Equal-value exchange &middot; No payment required</span>`;
             if (scBanner) scBanner.classList.add('d-none');
         }
