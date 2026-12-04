@@ -664,9 +664,14 @@ class ExportService
                         c.code AS concern_code, c.name AS concern_name,
                         qg.category_name, qg.subcategory_name, qg.sub_subcategory_name,
                         qg.color_name, qg.size_name, qg.design_name,
-                        qg.quantity, qg.mrp, qg.selling_price, qg.qr_prefix, qg.stock_added,
+                        qg.quantity, qg.mrp,
+                        COALESCE(NULLIF(qg.purchase_rate, 0), NULLIF(mi.unit_price, 0), NULLIF(ppi.unit_price, 0), NULLIF(pv.purchase_price, 0), 0) AS purchase_rate,
+                        qg.selling_price, qg.qr_prefix, qg.stock_added,
                         qg.created_at, u.full_name AS created_by_name
                  FROM qr_generations qg
+                 LEFT JOIN third_party_mapping_items mi ON mi.id = qg.source_mapping_item_id
+                 LEFT JOIN production_purchase_items ppi ON ppi.id = qg.source_purchase_item_id
+                 LEFT JOIN product_variants pv ON pv.id = qg.variant_id
                  LEFT JOIN production_purchases pp ON pp.id = qg.source_purchase_id
                  LEFT JOIN stitching_batches sb ON sb.id = qg.stitching_batch_id
                  LEFT JOIN qc_batches qb ON qb.id = qg.qc_batch_id
@@ -677,6 +682,169 @@ class ExportService
                  ORDER BY qg.id DESC",
                 $csParams([$startDateTime, $endDateTime])
             );
+        }
+
+        // 19a. QR Profit & Loss Detailed Report (Purchase Rate vs Selling Price)
+        if (in_array('qr_profit_loss', $selectedModules, true)) {
+            try {
+                if (class_exists('QrGenerationService')) {
+                    \QrGenerationService::ensureSourceSchema();
+                }
+                $hasBillLotsTable = (bool)Database::fetchOne("SHOW TABLES LIKE 'production_bill_item_lots'");
+                $hasLotBalTable = (bool)Database::fetchOne("SHOW TABLES LIKE 'stock_lot_balances'");
+
+                $soldJoinSql = $hasBillLotsTable
+                    ? "LEFT JOIN (
+                           SELECT pbil.qr_generation_id,
+                                  COALESCE(SUM(pbil.quantity), 0) AS sold_qty,
+                                  COALESCE(SUM(CASE WHEN pbi.quantity > 0 THEN (pbi.total_amount / pbi.quantity) * pbil.quantity ELSE pbi.unit_price * pbil.quantity END), 0) AS actual_sold_revenue
+                           FROM production_bill_item_lots pbil
+                           JOIN production_bill_items pbi ON pbi.id = pbil.bill_item_id
+                           WHERE pbil.qr_generation_id IS NOT NULL
+                           GROUP BY pbil.qr_generation_id
+                       ) lot_sales ON lot_sales.qr_generation_id = qg.id"
+                    : "LEFT JOIN (
+                           SELECT pbi.qr_generation_id,
+                                  COALESCE(SUM(pbi.quantity), 0) AS sold_qty,
+                                  COALESCE(SUM(pbi.total_amount), 0) AS actual_sold_revenue
+                           FROM production_bill_items pbi
+                           WHERE pbi.qr_generation_id IS NOT NULL
+                           GROUP BY pbi.qr_generation_id
+                       ) lot_sales ON lot_sales.qr_generation_id = qg.id";
+
+                $availJoinSql = $hasLotBalTable
+                    ? "LEFT JOIN (
+                           SELECT qr_generation_id, COALESCE(SUM(quantity), 0) AS available_qty
+                           FROM stock_lot_balances
+                           WHERE stock_state = 'AVAILABLE' AND qr_generation_id IS NOT NULL
+                           GROUP BY qr_generation_id
+                       ) lot_stock ON lot_stock.qr_generation_id = qg.id"
+                    : "";
+
+                $availExpr = $hasLotBalTable
+                    ? "CASE WHEN qg.stock_added = 1 AND lot_stock.qr_generation_id IS NOT NULL THEN COALESCE(lot_stock.available_qty, 0) ELSE GREATEST(0, qg.quantity - COALESCE(lot_sales.sold_qty, 0)) END"
+                    : "GREATEST(0, qg.quantity - COALESCE(lot_sales.sold_qty, 0))";
+
+                $plRows = Database::fetchAll(
+                    "SELECT qg.id, qg.batch_code, qg.qr_source, qg.generation_type, qg.brand_name,
+                            COALESCE(NULLIF(mi.item_name, ''), NULLIF(ppi.item_name, ''), NULLIF(p.name, ''), NULLIF(qg.design_name, ''), qg.sub_subcategory_name, qg.batch_code) AS product_name,
+                            COALESCE(NULLIF(pv.variant_code, ''), CASE WHEN qg.variant_id > 0 THEN CONCAT('V', LPAD(qg.variant_id, 4, '0')) ELSE '' END) AS variant_code,
+                            qg.category_name, qg.subcategory_name, qg.sub_subcategory_name,
+                            qg.size_name, qg.color_name, qg.design_name,
+                            COALESCE(mi.unit, ppi.unit, 'PCS') AS unit,
+                            COALESCE(pp.purchase_number, '') AS purchase_number,
+                            COALESCE(mb.invoice_number, pp.invoice_number, '') AS invoice_number,
+                            COALESCE(s.company, s.name, mb_s.company, mb_s.name, '') AS supplier_name,
+                            qg.quantity AS generated_qty,
+                            COALESCE(lot_sales.sold_qty, 0) AS sold_qty,
+                            {$availExpr} AS available_qty,
+                            COALESCE(NULLIF(qg.purchase_rate, 0), NULLIF(mi.unit_price, 0), NULLIF(ppi.unit_price, 0), NULLIF(pv.purchase_price, 0), NULLIF(pv.production_cost, 0), 0) AS purchase_rate,
+                            COALESCE(NULLIF(qg.mrp, 0), NULLIF(mi.mrp, 0), NULLIF(ppi.mrp, 0), NULLIF(pv.mrp, 0), 0) AS mrp,
+                            COALESCE(NULLIF(qg.selling_price, 0), NULLIF(mi.selling_price, 0), NULLIF(ppi.selling_price, 0), NULLIF(pv.selling_price, 0), 0) AS selling_price,
+                            COALESCE(lot_sales.actual_sold_revenue, 0) AS actual_sold_revenue,
+                            qg.purchased_date, qg.expiry_date, qg.stock_added, qg.created_at,
+                            c.code AS concern_code, c.name AS concern_name,
+                            u.full_name AS created_by_name
+                     FROM qr_generations qg
+                     LEFT JOIN third_party_mapping_items mi ON mi.id = qg.source_mapping_item_id
+                     LEFT JOIN third_party_mapping_bills mb ON mb.id = mi.mapping_bill_id
+                     LEFT JOIN production_purchase_items ppi ON ppi.id = qg.source_purchase_item_id
+                     LEFT JOIN production_purchases pp ON pp.id = COALESCE(qg.source_purchase_id, ppi.purchase_id)
+                     LEFT JOIN sellers s ON s.id = pp.seller_id
+                     LEFT JOIN sellers mb_s ON mb_s.id = mb.seller_id
+                     LEFT JOIN product_variants pv ON pv.id = COALESCE(NULLIF(qg.variant_id, 0), NULLIF(mi.variant_id, 0), NULLIF(ppi.variant_id, 0))
+                     LEFT JOIN products p ON p.id = COALESCE(NULLIF(qg.product_id, 0), NULLIF(mi.product_id, 0), NULLIF(ppi.product_id, 0), pv.product_id)
+                     LEFT JOIN concerns c ON c.id = qg.concern_id
+                     LEFT JOIN users u ON u.id = qg.created_by
+                     {$soldJoinSql}
+                     {$availJoinSql}
+                     WHERE qg.created_at >= ? AND qg.created_at <= ?
+                     " . $cWhere('qg.concern_id') . $sWhere('qg.created_by') . "
+                     ORDER BY qg.id DESC",
+                    $csParams([$startDateTime, $endDateTime])
+                ) ?: [];
+
+                $plSummary = [
+                    'total_batches'                => 0,
+                    'total_generated_qty'          => 0.0,
+                    'total_sold_qty'               => 0.0,
+                    'total_available_qty'          => 0.0,
+                    'total_purchase_cost'          => 0.0,
+                    'total_expected_selling_value' => 0.0,
+                    'total_expected_profit_loss'   => 0.0,
+                    'overall_margin_pct'           => 0.0,
+                    'total_realized_revenue'       => 0.0,
+                    'total_realized_cost'          => 0.0,
+                    'total_realized_profit_loss'   => 0.0,
+                    'profit_batches_count'         => 0,
+                    'loss_batches_count'           => 0,
+                    'breakeven_batches_count'      => 0,
+                ];
+
+                foreach ($plRows as &$pr) {
+                    $qty = (float)($pr['generated_qty'] ?? 0);
+                    $soldQty = (float)($pr['sold_qty'] ?? 0);
+                    $availQty = (float)($pr['available_qty'] ?? 0);
+                    $purRate = round((float)($pr['purchase_rate'] ?? 0), 2);
+                    $sp = round((float)($pr['selling_price'] ?? 0), 2);
+                    $mrp = round((float)($pr['mrp'] ?? 0), 2);
+
+                    $unitPL = round($sp - $purRate, 2);
+                    $marginPct = $sp > 0 ? round(($unitPL / $sp) * 100, 2) : 0.0;
+                    $markupPct = $purRate > 0 ? round(($unitPL / $purRate) * 100, 2) : 0.0;
+                    $totalPurCost = round($qty * $purRate, 2);
+                    $totalExpSpVal = round($qty * $sp, 2);
+                    $totalExpPL = round($totalExpSpVal - $totalPurCost, 2);
+
+                    $actualSoldRev = round((float)($pr['actual_sold_revenue'] ?? 0), 2);
+                    $realizedCost = round($soldQty * $purRate, 2);
+                    $realizedPL = round($actualSoldRev - $realizedCost, 2);
+
+                    $plStatus = $unitPL > 0.004 ? 'PROFIT' : ($unitPL < -0.004 ? 'LOSS' : 'BREAK-EVEN');
+
+                    $pr['purchase_rate'] = $purRate;
+                    $pr['selling_price'] = $sp;
+                    $pr['mrp'] = $mrp;
+                    $pr['unit_profit_loss'] = $unitPL;
+                    $pr['margin_pct'] = $marginPct;
+                    $pr['markup_pct'] = $markupPct;
+                    $pr['total_purchase_cost'] = $totalPurCost;
+                    $pr['total_expected_selling_value'] = $totalExpSpVal;
+                    $pr['total_expected_profit_loss'] = $totalExpPL;
+                    $pr['realized_cost'] = $realizedCost;
+                    $pr['realized_profit_loss'] = $realizedPL;
+                    $pr['pl_status'] = $plStatus;
+
+                    $plSummary['total_batches']++;
+                    $plSummary['total_generated_qty'] += $qty;
+                    $plSummary['total_sold_qty'] += $soldQty;
+                    $plSummary['total_available_qty'] += $availQty;
+                    $plSummary['total_purchase_cost'] += $totalPurCost;
+                    $plSummary['total_expected_selling_value'] += $totalExpSpVal;
+                    $plSummary['total_expected_profit_loss'] += $totalExpPL;
+                    $plSummary['total_realized_revenue'] += $actualSoldRev;
+                    $plSummary['total_realized_cost'] += $realizedCost;
+                    $plSummary['total_realized_profit_loss'] += $realizedPL;
+                    if ($plStatus === 'PROFIT') {
+                        $plSummary['profit_batches_count']++;
+                    } elseif ($plStatus === 'LOSS') {
+                        $plSummary['loss_batches_count']++;
+                    } else {
+                        $plSummary['breakeven_batches_count']++;
+                    }
+                }
+                unset($pr);
+
+                $plSummary['overall_margin_pct'] = $plSummary['total_expected_selling_value'] > 0
+                    ? round(($plSummary['total_expected_profit_loss'] / $plSummary['total_expected_selling_value']) * 100, 2)
+                    : 0.0;
+
+                $data['qr_profit_loss'] = $plRows;
+                $data['qr_profit_loss_summary'] = $plSummary;
+            } catch (\Throwable $e) {
+                $data['qr_profit_loss'] = [];
+                $data['qr_profit_loss_summary'] = [];
+            }
         }
 
         // 19b. Cutting Outwards
@@ -1780,7 +1948,7 @@ class ExportService
         // 20. QR Code Generation Batches
         if (!empty($data['qr_generations'])) {
             fputcsv($out, ['=== 20. QR CODE GENERATION BATCHES ===']);
-            fputcsv($out, ['Batch Code', 'QR Source', 'Generation Type', 'Source PO / Batch', 'Brand', 'Category', 'Subcategory', 'Sub-Subcategory', 'Color', 'Size', 'Design', 'Generated Quantity', 'MRP (INR)', 'Selling Price (INR)', 'QR Prefix', 'Stock Added Status', 'Created By', 'Created Date', 'Concern']);
+            fputcsv($out, ['Batch Code', 'QR Source', 'Generation Type', 'Source PO / Batch', 'Brand', 'Category', 'Subcategory', 'Sub-Subcategory', 'Color', 'Size', 'Design', 'Generated Quantity', 'Purchase Rate (INR)', 'MRP (INR)', 'Selling Price (INR)', 'QR Prefix', 'Stock Added Status', 'Created By', 'Created Date', 'Concern']);
             foreach ($data['qr_generations'] as $qr) {
                 $srcRef = $qr['source_purchase_number'] ?: ($qr['stitching_batch_number'] ?: ($qr['qc_number'] ?: '-'));
                 fputcsv($out, [
@@ -1796,6 +1964,7 @@ class ExportService
                     $qr['size_name'] ?: '-',
                     $qr['design_name'] ?: '-',
                     (int)($qr['quantity'] ?? 0),
+                    number_format((float)($qr['purchase_rate'] ?? 0), 2, '.', ''),
                     number_format((float)($qr['mrp'] ?? 0), 2, '.', ''),
                     number_format((float)($qr['selling_price'] ?? 0), 2, '.', ''),
                     $qr['qr_prefix'] ?: '-',
@@ -1803,6 +1972,89 @@ class ExportService
                     $qr['created_by_name'] ?: '-',
                     !empty($qr['created_at']) ? date('d M Y', strtotime($qr['created_at'])) : '-',
                     $qr['concern_code'] ?? '-',
+                ]);
+            }
+            fputcsv($out, []);
+        }
+
+        // 20a. QR Profit & Loss Detailed Report (Purchase Rate vs Selling Price)
+        if (!empty($data['qr_profit_loss'])) {
+            $plSum = $data['qr_profit_loss_summary'] ?? [];
+            fputcsv($out, ['=== 20A. QR PROFIT & LOSS DETAILED REPORT (PURCHASE RATE VS SELLING PRICE) ===']);
+            if (!empty($plSum)) {
+                fputcsv($out, [
+                    'Summary:',
+                    'Batches: ' . (int)($plSum['total_batches'] ?? 0),
+                    'Total Gen Qty: ' . number_format((float)($plSum['total_generated_qty'] ?? 0), 0, '.', ''),
+                    'Total Purchase Cost: ' . number_format((float)($plSum['total_purchase_cost'] ?? 0), 2, '.', ''),
+                    'Total Expected Selling: ' . number_format((float)($plSum['total_expected_selling_value'] ?? 0), 2, '.', ''),
+                    'Net Expected Profit/Loss: ' . number_format((float)($plSum['total_expected_profit_loss'] ?? 0), 2, '.', ''),
+                    'Overall Margin %: ' . number_format((float)($plSum['overall_margin_pct'] ?? 0), 2, '.', '') . '%',
+                    'Sold Qty: ' . number_format((float)($plSum['total_sold_qty'] ?? 0), 0, '.', ''),
+                    'Realized Revenue: ' . number_format((float)($plSum['total_realized_revenue'] ?? 0), 2, '.', ''),
+                    'Realized Profit/Loss: ' . number_format((float)($plSum['total_realized_profit_loss'] ?? 0), 2, '.', ''),
+                ]);
+            }
+            fputcsv($out, [
+                'Batch Code', 'Generated Date', 'Source', 'Supplier', 'Invoice / PO #',
+                'Product Name', 'Brand', 'Category', 'Variant Code', 'Size / Color',
+                'Generated Qty', 'Sold Qty', 'Available Qty',
+                'Purchase Rate (INR)', 'MRP (INR)', 'Selling Price (INR)',
+                'Unit Profit / Loss (INR)', 'Margin %', 'Markup %',
+                'Total Purchase Cost (INR)', 'Total Expected Selling (INR)', 'Expected Profit / Loss (INR)',
+                'Actual Sold Revenue (INR)', 'Realized Cost (INR)', 'Realized Profit / Loss (INR)',
+                'Status', 'Concern'
+            ]);
+            foreach ($data['qr_profit_loss'] as $pl) {
+                $catTrail = implode(' / ', array_filter([$pl['category_name'] ?? '', $pl['subcategory_name'] ?? '', $pl['sub_subcategory_name'] ?? '']));
+                $attrTxt = implode(' / ', array_filter([$pl['size_name'] ?? '', $pl['color_name'] ?? '']));
+                fputcsv($out, [
+                    $pl['batch_code'],
+                    !empty($pl['created_at']) ? date('d M Y', strtotime($pl['created_at'])) : '-',
+                    $pl['qr_source'] ?? 'THIRD_PARTY',
+                    $pl['supplier_name'] ?: '-',
+                    $pl['invoice_number'] ?: ($pl['purchase_number'] ?: '-'),
+                    $pl['product_name'] ?: '-',
+                    $pl['brand_name'] ?: '-',
+                    $catTrail ?: '-',
+                    $pl['variant_code'] ?: '-',
+                    $attrTxt ?: 'Standard',
+                    number_format((float)($pl['generated_qty'] ?? 0), 0, '.', ''),
+                    number_format((float)($pl['sold_qty'] ?? 0), 0, '.', ''),
+                    number_format((float)($pl['available_qty'] ?? 0), 0, '.', ''),
+                    number_format((float)($pl['purchase_rate'] ?? 0), 2, '.', ''),
+                    number_format((float)($pl['mrp'] ?? 0), 2, '.', ''),
+                    number_format((float)($pl['selling_price'] ?? 0), 2, '.', ''),
+                    number_format((float)($pl['unit_profit_loss'] ?? 0), 2, '.', ''),
+                    number_format((float)($pl['margin_pct'] ?? 0), 2, '.', '') . '%',
+                    number_format((float)($pl['markup_pct'] ?? 0), 2, '.', '') . '%',
+                    number_format((float)($pl['total_purchase_cost'] ?? 0), 2, '.', ''),
+                    number_format((float)($pl['total_expected_selling_value'] ?? 0), 2, '.', ''),
+                    number_format((float)($pl['total_expected_profit_loss'] ?? 0), 2, '.', ''),
+                    number_format((float)($pl['actual_sold_revenue'] ?? 0), 2, '.', ''),
+                    number_format((float)($pl['realized_cost'] ?? 0), 2, '.', ''),
+                    number_format((float)($pl['realized_profit_loss'] ?? 0), 2, '.', ''),
+                    $pl['pl_status'] ?? 'BREAK-EVEN',
+                    $pl['concern_code'] ?? '-',
+                ]);
+            }
+            if (!empty($plSum)) {
+                fputcsv($out, [
+                    'TOTAL', '', '', '', '', '', '', '', '', '',
+                    number_format((float)($plSum['total_generated_qty'] ?? 0), 0, '.', ''),
+                    number_format((float)($plSum['total_sold_qty'] ?? 0), 0, '.', ''),
+                    number_format((float)($plSum['total_available_qty'] ?? 0), 0, '.', ''),
+                    '-', '-', '-', '-',
+                    number_format((float)($plSum['overall_margin_pct'] ?? 0), 2, '.', '') . '%',
+                    '-',
+                    number_format((float)($plSum['total_purchase_cost'] ?? 0), 2, '.', ''),
+                    number_format((float)($plSum['total_expected_selling_value'] ?? 0), 2, '.', ''),
+                    number_format((float)($plSum['total_expected_profit_loss'] ?? 0), 2, '.', ''),
+                    number_format((float)($plSum['total_realized_revenue'] ?? 0), 2, '.', ''),
+                    number_format((float)($plSum['total_realized_cost'] ?? 0), 2, '.', ''),
+                    number_format((float)($plSum['total_realized_profit_loss'] ?? 0), 2, '.', ''),
+                    ($plSum['total_expected_profit_loss'] ?? 0) >= 0 ? 'NET PROFIT' : 'NET LOSS',
+                    ''
                 ]);
             }
             fputcsv($out, []);
@@ -2051,6 +2303,7 @@ class ExportService
             'raw_materials'        => ["SELECT COUNT(*) AS c FROM production_purchase_items ppi JOIN production_purchases pp ON pp.id = ppi.purchase_id WHERE ppi.item_type = 'RAW_MATERIAL' AND pp.purchase_date >= ? AND pp.purchase_date <= ?" . $cWhere('pp.concern_id'), $cParams([$startDate, $endDate])],
             'third_party_products' => ["SELECT COUNT(*) AS c FROM third_party_products tpp WHERE tpp.created_at >= ? AND tpp.created_at <= ?" . $cWhere('tpp.concern_id'), $cParams([$startDT, $endDT])],
             'qr_generations'       => ["SELECT COUNT(*) AS c FROM qr_generations qg WHERE qg.created_at >= ? AND qg.created_at <= ?" . $cWhere('qg.concern_id'), $cParams([$startDT, $endDT])],
+            'qr_profit_loss'       => ["SELECT COUNT(*) AS c FROM qr_generations qg WHERE qg.created_at >= ? AND qg.created_at <= ?" . $cWhere('qg.concern_id'), $cParams([$startDT, $endDT])],
             'suppliers'            => ["SELECT COUNT(*) AS c FROM sellers s WHERE (s.is_active IS NULL OR s.is_active = 1)" . $cWhere('s.concern_id'), $hasConcerns ? $concernIds : []],
             'goods_inward'         => ["SELECT COUNT(*) AS c FROM production_batches pb WHERE pb.status IN ('DISPATCHED','RECEIVED') AND pb.created_at >= ? AND pb.created_at <= ?" . $cWhere('pb.concern_id'), $cParams([$startDT, $endDT])],
             'programs'             => ["SELECT COUNT(*) AS c FROM production_programs pp WHERE pp.created_at >= ? AND pp.created_at <= ?" . $cWhere('pp.concern_id'), $cParams([$startDT, $endDT])],

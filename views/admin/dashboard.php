@@ -267,12 +267,100 @@ $trendSubtitle = $analytics['trendSubtitle'] ?? 'Monthly Total Purchase vs Selli
     </div>
 </div>
 
+<!-- Dynamic Product Expiry Reminders (Admin Live Countdown) -->
+<?php
+$expRem = $analytics['expiryReminders'] ?? ['summary' => [], 'items' => [], 'threshold_days' => 30];
+$expSum = $expRem['summary'] ?? [];
+$expThresh = (int)($expRem['threshold_days'] ?? 30);
+?>
+<div class="row g-3 mb-4">
+    <div class="col-12">
+        <div class="card dashboard-chart-card border-0 shadow-sm">
+            <div class="card-header bg-white py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                    <h5 class="mb-0 fw-bold d-flex align-items-center gap-2">
+                        <i class="bi bi-bell-fill text-danger"></i>
+                        <span>Dynamic Product Expiry Reminders</span>
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle" id="dashExpAlertBadge">
+                            <?= (int)($expSum['alert_count'] ?? 0) ?> Alert<?= ((int)($expSum['alert_count'] ?? 0)) === 1 ? '' : 's' ?>
+                        </span>
+                    </h5>
+                    <small class="text-muted">Live remaining-days countdown for QR products with expiry dates (Today: <?= date('d M Y') ?>)</small>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="input-group input-group-sm" style="width: 195px;" title="Dynamically adjust expiry alert days">
+                        <span class="input-group-text bg-light fw-semibold">Within</span>
+                        <input type="number" id="dashExpDaysInput" class="form-control text-center fw-bold" min="1" max="365" value="<?= $expThresh ?>">
+                        <span class="input-group-text bg-light">days</span>
+                    </div>
+                    <button type="button" id="btnDashExpSaveDays" class="btn btn-sm btn-outline-primary fw-semibold" title="Save as default reminder threshold">
+                        <i class="bi bi-check2 me-1"></i>Apply &amp; Save
+                    </button>
+                    <a href="<?= url('allmodules/reminders') ?>" class="btn btn-sm btn-primary fw-semibold">
+                        <i class="bi bi-arrow-right-circle me-1"></i>Open Reminders Module
+                    </a>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-md-3">
+                        <div class="p-2.5 rounded-3 border bg-danger-subtle bg-opacity-50 d-flex justify-content-between align-items-center">
+                            <span class="small fw-semibold text-danger">Expired</span>
+                            <span class="fw-bold fs-5 text-danger" id="dashExpExpiredCount"><?= (int)($expSum['expired_count'] ?? 0) ?></span>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2.5 rounded-3 border bg-warning-subtle bg-opacity-50 d-flex justify-content-between align-items-center">
+                            <span class="small fw-semibold text-warning-emphasis">Expiring (&le; <span id="dashExpWindowLabel"><?= $expThresh ?></span>d)</span>
+                            <span class="fw-bold fs-5 text-warning-emphasis" id="dashExpSoonCount"><?= (int)($expSum['expiring_soon_count'] ?? 0) ?></span>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2.5 rounded-3 border bg-success-subtle bg-opacity-50 d-flex justify-content-between align-items-center">
+                            <span class="small fw-semibold text-success">Safe (&gt; <span class="js-dash-exp-window"><?= $expThresh ?></span>d)</span>
+                            <span class="fw-bold fs-5 text-success" id="dashExpSafeCount"><?= (int)($expSum['upcoming_count'] ?? 0) ?></span>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-2.5 rounded-3 border bg-light d-flex justify-content-between align-items-center">
+                            <span class="small fw-semibold text-muted">Total Tracked</span>
+                            <span class="fw-bold fs-5 text-dark" id="dashExpTotalCount"><?= (int)($expSum['total_tracked'] ?? 0) ?></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0" style="font-size: 12.5px;">
+                        <thead class="table-light text-uppercase small">
+                            <tr>
+                                <th>Batch Code</th>
+                                <th>Product &amp; Brand</th>
+                                <th>Variant</th>
+                                <th>Concern</th>
+                                <th class="text-end">Avail Qty</th>
+                                <th>Expiry Date</th>
+                                <th class="text-center">Remaining Days</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashExpiryRemindersBody">
+                            <tr><td colspan="7" class="text-center text-muted py-3">Loading expiry reminders...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Chart.js & Dynamic Concern Filter Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
 (function() {
     const initialAnalytics = <?= json_encode($analytics, JSON_UNESCAPED_UNICODE) ?>;
     const revenueApiUrl = '<?= url("api/admin/dashboard/revenue") ?>';
+    const remindersApiUrl = '<?= url("api/allmodules/reminders/summary") ?>';
+    const remindersSaveUrl = '<?= url("allmodules/reminders/settings") ?>';
+    const remindersPageUrl = '<?= url("allmodules/reminders") ?>';
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
     let trendChartInstance = null;
     let splitChartInstance = null;
@@ -548,6 +636,7 @@ $trendSubtitle = $analytics['trendSubtitle'] ?? 'Monthly Total Purchase vs Selli
 
             renderCards(currentAnalytics);
             renderCharts(currentAnalytics);
+            renderExpiryReminders(currentAnalytics.expiryReminders || {});
 
             const pageUrl = new URL(window.location.href);
             if (concernVal === 'all') {
@@ -565,9 +654,77 @@ $trendSubtitle = $analytics['trendSubtitle'] ?? 'Monthly Total Purchase vs Selli
         }
     }
 
+    function renderExpiryReminders(expData) {
+        const sum = expData.summary || {};
+        const items = Array.isArray(expData.items) ? expData.items : [];
+        const thresh = Number(expData.threshold_days || 30);
+
+        const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+        const alertCount = Number(sum.alert_count || 0);
+        setText('dashExpAlertBadge', alertCount + (alertCount === 1 ? ' Alert' : ' Alerts'));
+        setText('dashExpExpiredCount', Number(sum.expired_count || 0).toLocaleString('en-IN'));
+        setText('dashExpSoonCount', Number(sum.expiring_soon_count || 0).toLocaleString('en-IN'));
+        setText('dashExpSafeCount', Number(sum.upcoming_count || 0).toLocaleString('en-IN'));
+        setText('dashExpTotalCount', Number(sum.total_tracked || 0).toLocaleString('en-IN'));
+        setText('dashExpWindowLabel', thresh);
+        document.querySelectorAll('.js-dash-exp-window').forEach(el => { el.textContent = String(thresh); });
+        const dInput = document.getElementById('dashExpDaysInput');
+        if (dInput && document.activeElement !== dInput) dInput.value = thresh;
+
+        const tbody = document.getElementById('dashExpiryRemindersBody');
+        if (!tbody) return;
+        if (items.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3"><i class="bi bi-calendar-check text-success me-1"></i>No products with expiry dates found for this concern.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = items.slice(0, 10).map(it => {
+            const variantTxt = [it.size_name || '', it.color_name || ''].filter(Boolean).join(' / ') || 'Standard';
+            const expDisp = it.expiry_date_clean || it.expiry_date || '-';
+            const badgeCls = it.badge_class || 'bg-secondary';
+            return `
+                <tr class="${escapeHtml(it.row_class || '')}">
+                    <td class="font-monospace fw-bold"><a href="${remindersPageUrl}" class="text-decoration-none">${escapeHtml(it.batch_code || '-')}</a></td>
+                    <td><strong>${escapeHtml(it.product_name || '-')}</strong>${it.brand_name ? ` <span class="text-muted small">(${escapeHtml(it.brand_name)})</span>` : ''}</td>
+                    <td class="small text-muted">${it.variant_code ? `<span class="badge bg-light text-dark border font-monospace me-1">${escapeHtml(it.variant_code)}</span>` : ''}${escapeHtml(variantTxt)}</td>
+                    <td><span class="badge bg-primary-subtle text-primary border">${escapeHtml(it.concern_code || '-')}</span></td>
+                    <td class="text-end font-monospace fw-semibold">${Number(it.available_qty || 0).toLocaleString('en-IN')} <small class="text-muted">${escapeHtml(it.unit || 'PCS')}</small></td>
+                    <td class="font-monospace fw-semibold">${escapeHtml(expDisp)}</td>
+                    <td class="text-center"><span class="badge ${escapeHtml(badgeCls)} px-2 py-1 fw-bold">${escapeHtml(it.remaining_label || '')}</span></td>
+                </tr>
+            `;
+        }).join('');
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
         renderCards(currentAnalytics);
         renderCharts(currentAnalytics);
+        renderExpiryReminders(currentAnalytics.expiryReminders || {});
+
+        const btnSaveDays = document.getElementById('btnDashExpSaveDays');
+        const daysInput = document.getElementById('dashExpDaysInput');
+        if (btnSaveDays && daysInput) {
+            const refreshDashReminders = async (save) => {
+                const days = Math.max(1, Math.min(365, parseInt(daysInput.value || '30', 10) || 30));
+                daysInput.value = days;
+                const concernVal = document.getElementById('dashboardConcernFilter')?.value || 'all';
+                if (save) {
+                    const body = new URLSearchParams({ expiry_reminder_days: String(days), csrf_token: csrfToken });
+                    await fetch(remindersSaveUrl, {
+                        method: 'POST',
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body: body.toString()
+                    });
+                }
+                const q = new URLSearchParams({ concern_id: concernVal, days: String(days) });
+                const resp = await fetch(remindersApiUrl + '?' + q.toString(), { headers: { 'Accept': 'application/json' } });
+                const data = await resp.json();
+                if (data && data.success) {
+                    renderExpiryReminders(data);
+                }
+            };
+            btnSaveDays.addEventListener('click', () => refreshDashReminders(true));
+            daysInput.addEventListener('change', () => refreshDashReminders(false));
+        }
 
         const concernSelect = document.getElementById('dashboardConcernFilter');
         const fromInput = document.getElementById('dashboardFromDate');

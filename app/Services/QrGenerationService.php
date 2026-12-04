@@ -64,7 +64,7 @@ class QrGenerationService {
         if ($done) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && (int)($_SESSION['_qr_schema_ensured'] ?? 0) >= 5) {
+        if (session_status() === PHP_SESSION_ACTIVE && (int)($_SESSION['_qr_schema_ensured'] ?? 0) >= 6) {
             $done = true;
             return;
         }
@@ -101,6 +101,7 @@ class QrGenerationService {
         Database::ensureColumn('stitching_batches', 'qr_batch_code', 'VARCHAR(50) DEFAULT NULL AFTER qr_generation_id');
         Database::ensureColumn('qr_generations', 'labels_printed_at', 'TIMESTAMP NULL DEFAULT NULL AFTER stock_added_by');
         Database::ensureColumn('qr_generations', 'labels_print_count', 'INT UNSIGNED NOT NULL DEFAULT 0 AFTER labels_printed_at');
+        Database::ensureColumn('qr_generations', 'purchase_rate', 'DECIMAL(12,2) DEFAULT NULL AFTER mrp');
         Database::ensureColumn('qr_generations', 'purchased_date', 'DATE DEFAULT NULL AFTER selling_price');
         Database::ensureColumn('qr_generations', 'expiry_date', 'DATE DEFAULT NULL AFTER purchased_date');
         if (Database::fetchOne("SHOW TABLES LIKE 'third_party_mapping_bills'")) {
@@ -131,6 +132,7 @@ class QrGenerationService {
         foreach ([
             'ALTER TABLE qr_generations ADD KEY idx_qrg_source (qr_source)',
             'ALTER TABLE qr_generations ADD KEY idx_qrg_source_purchase (source_purchase_id, qr_source)',
+            'ALTER TABLE qr_generations ADD KEY idx_qrg_expiry_date (expiry_date, concern_id)',
         ] as $ddl) {
             try {
                 Database::execute($ddl);
@@ -140,7 +142,7 @@ class QrGenerationService {
         }
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_qr_schema_ensured'] = 5;
+            $_SESSION['_qr_schema_ensured'] = 6;
         }
         $done = true;
     }
@@ -319,6 +321,7 @@ class QrGenerationService {
         // 5. Quantity & Prices
         $quantity = max(1, min(1000, (int)($data['quantity'] ?? 1)));
         $mrp = max(0.0, (float)($data['mrp'] ?? 0));
+        $purchaseRate = max(0.0, (float)($data['purchase_rate'] ?? ($data['unit_price'] ?? 0)));
         $sellingPrice = max(0.0, (float)($data['selling_price'] ?? 0));
         if ($sellingPrice <= 0) $sellingPrice = $mrp;
 
@@ -355,8 +358,8 @@ class QrGenerationService {
                 "INSERT INTO qr_generations 
                  (batch_code, generation_type, qr_source, concern_id, brand_name, category_id, subcategory_id, sub_subcategory_id,
                   category_name, subcategory_name, sub_subcategory_name, color_id, design_id, size_id,
-                  color_name, design_name, size_name, mrp, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
-                 VALUES (?, 'MANUAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                  color_name, design_name, size_name, mrp, purchase_rate, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
+                 VALUES (?, 'MANUAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     $batchCode,
                     self::SOURCE_THIRD_PARTY,
@@ -375,6 +378,7 @@ class QrGenerationService {
                     $designName,
                     $sizeName,
                     $mrp,
+                    $purchaseRate,
                     $sellingPrice,
                     $purchasedDate,
                     $expiryDate,
@@ -529,6 +533,7 @@ class QrGenerationService {
         if ($sellingPrice <= 0 && $variant) {
             $sellingPrice = (float)($variant['selling_price'] ?? 0);
         }
+        $purchaseRate = max(0.0, (float)($data['purchase_rate'] ?? ($data['unit_price'] ?? ($variant['purchase_price'] ?? ($variant['production_cost'] ?? 0)))));
         $colorName = trim((string)($data['color_name'] ?? ($variant['color_name'] ?? '')));
         $designName = trim((string)($data['design_name'] ?? ($variant['design_name'] ?? ($product['name'] ?? ''))));
         $sizeName = trim((string)($data['size_name'] ?? ($variant['size_name'] ?? '')));
@@ -555,8 +560,8 @@ class QrGenerationService {
                 "INSERT INTO qr_generations 
                  (batch_code, generation_type, qr_source, concern_id, brand_name, category_id, subcategory_id, sub_subcategory_id,
                   category_name, subcategory_name, sub_subcategory_name, product_id, variant_id,
-                  color_id, design_id, size_id, color_name, design_name, size_name, mrp, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
-                 VALUES (?, 'CATALOG_VARIANT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                  color_id, design_id, size_id, color_name, design_name, size_name, mrp, purchase_rate, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
+                 VALUES (?, 'CATALOG_VARIANT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     $batchCode,
                     self::SOURCE_THIRD_PARTY,
@@ -577,6 +582,7 @@ class QrGenerationService {
                     $designName !== '' ? $designName : null,
                     $sizeName !== '' ? $sizeName : null,
                     $mrp,
+                    $purchaseRate,
                     $sellingPrice,
                     $purchasedDate,
                     $expiryDate,
@@ -766,6 +772,7 @@ class QrGenerationService {
         $codes = [];
         $mrp = 0.0;
         $sellingPrice = 0.0;
+        $purchaseRate = max(0.0, (float)($data['purchase_rate'] ?? ($item['unit_price'] ?? 0)));
         $productId = (int)($item['product_id'] ?? 0);
         $variantId = (int)($item['variant_id'] ?? 0);
         $categoryId = $source === self::SOURCE_THIRD_PARTY
@@ -908,8 +915,8 @@ class QrGenerationService {
                     (batch_code, generation_type, qr_source, concern_id, source_purchase_id, source_purchase_item_id,
                      brand_name, category_id, subcategory_id, sub_subcategory_id,
                      category_name, subcategory_name, sub_subcategory_name,
-                     product_id, variant_id, color_name, design_name, size_name, mrp, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     product_id, variant_id, color_name, design_name, size_name, mrp, purchase_rate, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     $batchCode, $generationType, $source, $generationConcernId,
                     (int)$item['purchase_id'], $itemId,
@@ -917,7 +924,7 @@ class QrGenerationService {
                     $item['category_name'] ?? null, $item['subcategory_name'] ?? null, $item['sub_subcategory_name'] ?? null,
                     $productId ?: null, $variantId ?: null,
                     $item['color'] ?? null, $item['design_name'] ?? null, $item['size'] ?? null,
-                    $mrp, $sellingPrice, $purchasedDate, $expiryDate, count($codes), $qrPrefix, $notes,
+                    $mrp, $purchaseRate, $sellingPrice, $purchasedDate, $expiryDate, count($codes), $qrPrefix, $notes,
                     (session_status() === PHP_SESSION_ACTIVE && class_exists('Auth') && Auth::check()) ? Auth::id() : null,
                 ]
             );
@@ -1164,6 +1171,7 @@ class QrGenerationService {
 
         $codes = [];
         $mrp = (float)($item['mrp'] ?: ($item['variant_mrp'] ?? 0));
+        $purchaseRate = max(0.0, (float)($data['purchase_rate'] ?? ($item['unit_price'] ?? 0)));
         $sellingPrice = (float)($item['selling_price'] ?: ($item['variant_selling_price'] ?? ($item['unit_price'] ?? 0)));
 
         if ($source === self::SOURCE_THIRD_PARTY) {
@@ -1227,8 +1235,8 @@ class QrGenerationService {
                      source_mapping_item_id, source_variant_id,
                      brand_name, category_id, subcategory_id, sub_subcategory_id,
                      category_name, subcategory_name, sub_subcategory_name,
-                     product_id, variant_id, color_name, design_name, size_name, mrp, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     product_id, variant_id, color_name, design_name, size_name, mrp, purchase_rate, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     $batchCode, $generationType, $source, $generationConcernId,
                     !empty($item['purchase_id']) ? (int)$item['purchase_id'] : null,
@@ -1238,7 +1246,7 @@ class QrGenerationService {
                     $item['category_name'] ?? null, $item['subcategory_name'] ?? null, $item['sub_subcategory_name'] ?? null,
                     $productId ?: null, $variantId ?: null,
                     $item['color'] ?? null, $item['item_name'] ?? null, $item['size'] ?? null,
-                    $mrp, $sellingPrice, $purchasedDate, $expiryDate, count($codes), $qrPrefix, $notes,
+                    $mrp, $purchaseRate, $sellingPrice, $purchasedDate, $expiryDate, count($codes), $qrPrefix, $notes,
                     (session_status() === PHP_SESSION_ACTIVE && class_exists('Auth') && Auth::check()) ? Auth::id() : null,
                 ]
             );

@@ -38,7 +38,7 @@ class Role {
             'production', 'sellers', 'production_purchases', 'production_purchase_mapping', 'cash_flow', 'damages', 'catalog', 'variants', 'purchased_stock', 'programs', 'cutting', 'wastage',
             'stitching', 'qc', 'inventory', 'production_expenses',
             'production_billing', 'production_returns', 'batches', 'outward', 'production_stock_requests',
-            'production_hsn', 'reports'
+            'production_hsn', 'reminders', 'reports'
         ],
         'ASSETS' => ['asset_register', 'asset_dashboard', 'asset_maintenance'],
         'GENERAL'    => [
@@ -272,6 +272,11 @@ class Role {
             ['coupons', 'create', 'Create POS Coupons & Discount Offers', 'coupons.create', 'production'],
             ['coupons', 'edit', 'Edit POS Coupons & Usage Limits', 'coupons.edit', 'production'],
             ['coupons', 'delete', 'Delete POS Coupons', 'coupons.delete', 'production'],
+
+            ['reminders', 'view', 'View Product Expiry Reminders & Remaining Days', 'reminders.view', 'production'],
+            ['reminders', 'create', 'Configure Expiry Reminder Thresholds', 'reminders.create', 'production'],
+            ['reminders', 'edit', 'Update Expiry Dates & Reminder Settings', 'reminders.edit', 'production'],
+            ['reminders', 'delete', 'Dismiss or Clear Expiry Reminder Records', 'reminders.delete', 'production'],
 
             ['production_returns', 'view', 'View Production Customer Returns & Exchanges', 'production_returns.view', 'production'],
             ['production_returns', 'create', 'Process Return Items & Credit Notes', 'production_returns.create', 'production'],
@@ -786,9 +791,9 @@ class Role {
                 SELECT r.id, p.id
                 FROM roles r
                 CROSS JOIN permissions p
-                WHERE (r.slug IN ('super-admin', 'super_admin', 'admin') OR r.id IN (1, 2))
+                    WHERE (r.slug IN ('super-admin', 'super_admin', 'admin') OR r.id IN (1, 2))
                   AND (
-                      p.module IN ('cash_flow', 'production_hsn', 'purchased_stock', 'wastage')
+                      p.module IN ('cash_flow', 'production_hsn', 'purchased_stock', 'wastage', 'reminders')
                       OR (p.module = 'production_billing' AND p.action = 'price_edit')
                   )
             ");
@@ -866,6 +871,7 @@ class Role {
                     'outward'                   => ['name' => 'Outward & Dispatch', 'icon' => 'bi-truck', 'desc' => 'Direct product outward, delivery challans, and dispatch to warehouses', 'department' => 'PRODUCTION'],
                     'production_stock_requests' => ['name' => 'Stock Request', 'icon' => 'bi-inbox', 'desc' => 'Warehouse stock requisitions and production fulfillment requests', 'department' => 'PRODUCTION'],
                     'production_hsn'            => ['name' => 'HSN Config', 'icon' => 'bi-hash', 'desc' => 'Production HSN codes, tax slabs, GST percentage, and category tax rates', 'department' => 'PRODUCTION'],
+                    'reminders'                 => ['name' => 'Expiry Reminders', 'icon' => 'bi-bell-fill', 'desc' => 'Track QR product expiry dates, remaining days countdown, and dynamic admin alert windows', 'department' => 'PRODUCTION'],
                 ]
             ],
             'assets' => [

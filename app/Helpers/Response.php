@@ -451,8 +451,17 @@ function formatMonthYear(?string $date): string {
 
 /**
  * Format compact Month/Year sticker date caption placed above price on QR labels.
+ * Shows Purchased Month/Year only (expiry date is intentionally excluded from printed QR stickers).
  */
-function formatQrStickerDateLine(?string $purchasedDate, ?string $expiryDate, string $purLabel = 'Pur', string $expLabel = 'Exp'): string {
+function formatQrStickerDateLine(?string $purchasedDate, ?string $expiryDate = null, string $purLabel = 'Pur', string $expLabel = 'Exp'): string {
+    $p = formatMonthYear($purchasedDate);
+    return $p !== '' ? ($purLabel . ': ' . $p) : '';
+}
+
+/**
+ * Format full lot date line (Purchased + Expiry Month/Year) for internal stock lot & QR finder displays.
+ */
+function formatStockLotDateLine(?string $purchasedDate, ?string $expiryDate, string $purLabel = 'Pur', string $expLabel = 'Exp'): string {
     $p = formatMonthYear($purchasedDate);
     $e = formatMonthYear($expiryDate);
     $chunks = [];
@@ -519,6 +528,7 @@ function concernModuleForPermission(string $module): ?string {
         'cash_flow' => 'production',
         'production_hsn' => 'production',
         'hsn_config' => 'production',
+        'reminders' => 'production',
     ];
 
     return $moduleMap[$module] ?? null;

@@ -240,12 +240,16 @@ if (!empty($authUser['production_unit_name'])) {
 
                     $canViewProduction = (
                         ($modPurchases && (hasPermission('sellers', 'view') || hasPermission('production_purchases', 'view') || hasPermission('production_purchase_mapping', 'view') || hasPermission('purchases', 'view')))
-                        || ($modProduction && (hasPermission('production', 'view') || hasPermission('damages', 'view') || hasPermission('catalog', 'view') || hasPermission('variants', 'view') || hasPermission('purchased_stock', 'view') || hasPermission('programs', 'view') || hasPermission('cutting', 'view') || hasPermission('wastage', 'view') || hasPermission('stitching', 'view') || hasPermission('qc', 'view') || hasPermission('cash_flow', 'view') || hasPermission('shop_cash', 'view') || hasPermission('production_hsn', 'view') || hasPermission('hsn_config', 'view')))
+                        || ($modProduction && (hasPermission('production', 'view') || hasPermission('damages', 'view') || hasPermission('catalog', 'view') || hasPermission('variants', 'view') || hasPermission('purchased_stock', 'view') || hasPermission('programs', 'view') || hasPermission('cutting', 'view') || hasPermission('wastage', 'view') || hasPermission('stitching', 'view') || hasPermission('qc', 'view') || hasPermission('cash_flow', 'view') || hasPermission('shop_cash', 'view') || hasPermission('production_hsn', 'view') || hasPermission('hsn_config', 'view') || hasPermission('reminders', 'view')))
                         || ($modWarehouse && (hasPermission('inventory', 'view') || hasPermission('inward', 'view') || hasPermission('batches', 'view') || hasPermission('outward', 'view') || hasPermission('outward', 'create') || hasPermission('production_stock_requests', 'view')))
                         || ($modExpenses && hasPermission('production_expenses', 'view'))
                         || ($modRetailPos && hasPermission('production_billing', 'view'))
                         || ($modReturns && hasPermission('production_returns', 'view'))
                     );
+                    $sidebarExpiryAlertCount = 0;
+                    if (class_exists('ReminderService') && (hasPermission('reminders', 'view') || hasPermission('production_purchase_mapping', 'view'))) {
+                        $sidebarExpiryAlertCount = ReminderService::getAlertCount(function_exists('currentConcernId') ? currentConcernId() : null);
+                    }
                     ?>
                     <?php if ($canViewProduction): ?>
                     <li class="nav-item has-submenu">
@@ -266,7 +270,9 @@ if (!empty($authUser['production_unit_name'])) {
                             ];
                             $activeSidebarConcernId = function_exists('currentConcernId') ? currentConcernId() : null;
                             foreach (SidebarMenu::getOrderedItemsForUser(Auth::id(), $activeSidebarConcernId) as $navItem):
-                                $modEnabled = $moduleFlagMap[$navItem['module']] ?? false;
+                                $modEnabled = $navItem['key'] === 'reminders'
+                                    ? ($modProduction || $modPurchases || $modWarehouse)
+                                    : ($moduleFlagMap[$navItem['module']] ?? false);
                                 if (!$modEnabled) {
                                     continue;
                                 }
@@ -282,7 +288,7 @@ if (!empty($authUser['production_unit_name'])) {
                                 }
                                 $isActiveItem = in_array($activeMenu ?? '', $navItem['active_menus'], true);
                             ?>
-                            <li><a href="<?= url($navItem['url']) ?>" class="<?= $isActiveItem ? 'active' : '' ?>"><?php if (!empty($navItem['icon'])): ?><i class="<?= e($navItem['icon']) ?>" aria-hidden="true"></i><?php endif; ?><?= e($navItem['label']) ?></a></li>
+                            <li><a href="<?= url($navItem['url']) ?>" class="<?= $isActiveItem ? 'active' : '' ?> d-flex align-items-center justify-content-between"><span><?php if (!empty($navItem['icon'])): ?><i class="<?= e($navItem['icon']) ?>" aria-hidden="true"></i><?php endif; ?><?= e($navItem['label']) ?></span><?php if ($navItem['key'] === 'reminders' && $sidebarExpiryAlertCount > 0): ?><span class="badge rounded-pill bg-danger ms-1" style="font-size: 10px;"><?= $sidebarExpiryAlertCount ?></span><?php endif; ?></a></li>
                             <?php endforeach; ?>
                         </ul>
                     </li>
@@ -474,6 +480,16 @@ if (!empty($authUser['production_unit_name'])) {
                             <?php endif; ?>
                         </ul>
                     </div>
+
+                    <?php if (hasPermission('reminders', 'view') || hasPermission('production_purchase_mapping', 'view')): ?>
+                    <a href="<?= url('allmodules/reminders') ?>" class="btn btn-sm <?= $sidebarExpiryAlertCount > 0 ? 'btn-outline-danger' : 'btn-outline-secondary' ?> shadow-sm fw-semibold d-flex align-items-center gap-1.5" title="Product Expiry Reminders">
+                        <i class="bi bi-bell-fill"></i>
+                        <span class="d-none d-lg-inline">Reminders</span>
+                        <?php if ($sidebarExpiryAlertCount > 0): ?>
+                            <span class="badge rounded-pill bg-danger text-white"><?= $sidebarExpiryAlertCount ?></span>
+                        <?php endif; ?>
+                    </a>
+                    <?php endif; ?>
 
                     <button type="button" class="btn btn-sm btn-outline-dark shadow-sm fw-semibold d-flex align-items-center gap-1.5" data-bs-toggle="modal" data-bs-target="#qrStatusFinderModal">
                         <i class="bi bi-qr-code-scan text-primary"></i>

@@ -1379,8 +1379,8 @@ class QrFinderService {
                 [$variantId]
             );
             foreach ($lotRows as $lr) {
-                $dateLine = function_exists('formatQrStickerDateLine')
-                    ? formatQrStickerDateLine($lr['purchased_date'] ?? null, $lr['expiry_date'] ?? null)
+                $dateLine = function_exists('formatStockLotDateLine')
+                    ? formatStockLotDateLine($lr['purchased_date'] ?? null, $lr['expiry_date'] ?? null)
                     : trim((!empty($lr['purchased_date']) ? 'Pur: ' . date('m/Y', strtotime($lr['purchased_date'])) : '') . (!empty($lr['expiry_date']) ? ' | Exp: ' . date('m/Y', strtotime($lr['expiry_date'])) : ''), ' |');
                 $lots[] = [
                     'batch_code' => (string)($lr['batch_code'] ?? ('Lot #' . (int)($lr['qr_generation_id'] ?? 0))),

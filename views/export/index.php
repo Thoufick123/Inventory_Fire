@@ -8,6 +8,14 @@
         </h2>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
+        <button type="button" class="btn btn-outline-success btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitQrProfitLossExport('CSV')" title="Export detailed QR Purchase Rate vs Selling Price Profit &amp; Loss report as CSV">
+            <i class="bi bi-graph-up-arrow"></i>
+            <span>QR Profit &amp; Loss CSV</span>
+        </button>
+        <button type="button" class="btn btn-outline-dark btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitQrProfitLossExport('PRINT')" title="Open printable PDF view for QR Profit &amp; Loss report">
+            <i class="bi bi-file-earmark-bar-graph"></i>
+            <span>QR Profit &amp; Loss PDF</span>
+        </button>
         <button type="button" class="btn btn-outline-success btn-sm fw-semibold shadow-sm px-3 d-flex align-items-center gap-1.5" onclick="submitStockLedgerOnlyExport('CSV')" title="Export Stock Ledger only as CSV (uses selected period &amp; overall admin scope)">
             <i class="bi bi-journal-arrow-down"></i>
             <span>Stock Ledger CSV<?= (function_exists('isAdmin') && isAdmin()) ? ' (Overall)' : '' ?></span>
@@ -571,10 +579,10 @@
 
 <script>
 const CONCERN_MODULE_MAPPING = {
-    'purchases': ['purchases', 'rolls', 'raw_materials', 'third_party_products', 'qr_generations', 'suppliers', 'goods_inward'],
-    'production': ['programs', 'cuttings', 'cutting_outwards', 'stitching', 'qc', 'damages', 'damage_outwards', 'catalog', 'variants', 'qr_generations'],
+    'purchases': ['purchases', 'rolls', 'raw_materials', 'third_party_products', 'qr_generations', 'qr_profit_loss', 'suppliers', 'goods_inward'],
+    'production': ['programs', 'cuttings', 'cutting_outwards', 'stitching', 'qc', 'damages', 'damage_outwards', 'catalog', 'variants', 'qr_generations', 'qr_profit_loss'],
     'warehouse': ['outward', 'inventory', 'stock_ledger', 'stock_requests'],
-    'retail_pos': ['billing', 'direct_billing', 'coupons', 'cash_flow'],
+    'retail_pos': ['billing', 'direct_billing', 'coupons', 'cash_flow', 'qr_profit_loss'],
     'digital_sales': ['billing', 'direct_billing', 'outward', 'cash_flow'],
     'returns': ['returns'],
     'expenses': ['expenses', 'wastage', 'cash_flow'],
@@ -665,7 +673,7 @@ function selectStockLedgerOnly() {
     }
 }
 
-function submitStockLedgerOnlyExport(format = 'CSV') {
+function submitSingleModuleExport(csvBaseUrl, printBaseUrl, format = 'CSV') {
     const params = new URLSearchParams();
     const isMonth = Boolean(document.getElementById('periodTypeMonth')?.checked);
     params.set('period_type', isMonth ? 'MONTH' : 'CUSTOM');
@@ -708,15 +716,21 @@ function submitStockLedgerOnlyExport(format = 'CSV') {
         params.set('overall', '1');
     }
 
-    const targetBase = format === 'PRINT'
-        ? `<?= url('export/stock-ledger-print') ?>`
-        : `<?= url('export/stock-ledger-csv') ?>`;
+    const targetBase = format === 'PRINT' ? printBaseUrl : csvBaseUrl;
     const targetUrl = `${targetBase}?${params.toString()}`;
     if (format === 'PRINT') {
         window.open(targetUrl, '_blank');
     } else {
         window.location.href = targetUrl;
     }
+}
+
+function submitStockLedgerOnlyExport(format = 'CSV') {
+    submitSingleModuleExport(`<?= url('export/stock-ledger-csv') ?>`, `<?= url('export/stock-ledger-print') ?>`, format);
+}
+
+function submitQrProfitLossExport(format = 'CSV') {
+    submitSingleModuleExport(`<?= url('export/qr-profit-loss-csv') ?>`, `<?= url('export/qr-profit-loss-print') ?>`, format);
 }
 
 function handleConcernSelectionChange() {
