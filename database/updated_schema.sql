@@ -3212,5 +3212,43 @@ CREATE TABLE IF NOT EXISTS `wh_category_attributes` (
 
 -- Dump completed on 2026-11-23 18:08:55
 
+CREATE TABLE IF NOT EXISTS `shop_shifts` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `concern_id` INT UNSIGNED NULL,
+    `shift_code` VARCHAR(50) NOT NULL UNIQUE,
+    `cashier_id` INT UNSIGNED NOT NULL,
+    `opening_float` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `opening_denominations` JSON DEFAULT NULL,
+    `opened_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `closed_at` DATETIME DEFAULT NULL,
+    `closed_by` INT UNSIGNED DEFAULT NULL,
+    `expected_cash` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `actual_cash` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `variance` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `denominations` JSON DEFAULT NULL,
+    `closing_notes` TEXT DEFAULT NULL,
+    `status` ENUM('OPEN', 'CLOSED') NOT NULL DEFAULT 'OPEN',
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX `idx_shift_concern_status` (`concern_id`, `status`),
+    INDEX `idx_shift_opened_at` (`opened_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Default dynamic expiry reminder window setting (30 days)
+INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`, `setting_group`, `is_public`, `created_at`)
+VALUES ('expiry_reminder_days', '30', 'reminders', 0, NOW());
+
+-- Seed Expiry Reminders CRUD permissions (view, create, edit, delete) & grant to Admin roles
+INSERT IGNORE INTO `permissions` (`module`, `action`, `description`, `slug`, `created_at`) VALUES
+  ('reminders', 'view',   'View Product Expiry Reminders & Remaining Days', 'reminders.view', NOW()),
+  ('reminders', 'create', 'Configure Expiry Reminder Thresholds',          'reminders.create', NOW()),
+  ('reminders', 'edit',   'Update Expiry Dates & Reminder Settings',       'reminders.edit', NOW()),
+  ('reminders', 'delete', 'Dismiss or Clear Expiry Reminder Records',      'reminders.delete', NOW());
+
+INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`)
+SELECT r.id, p.id
+FROM `roles` r
+JOIN `permissions` p ON p.module = 'reminders'
+WHERE r.slug IN ('super-admin', 'super_admin', 'admin') OR r.id IN (1, 2);
 
 SET FOREIGN_KEY_CHECKS = 1;

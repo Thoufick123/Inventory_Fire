@@ -247,7 +247,7 @@ if (!empty($authUser['production_unit_name'])) {
                         || ($modReturns && hasPermission('production_returns', 'view'))
                     );
                     $sidebarExpiryAlertCount = 0;
-                    if (class_exists('ReminderService') && (hasPermission('reminders', 'view') || hasPermission('production_purchase_mapping', 'view'))) {
+                    if (class_exists('ReminderService') && hasPermission('reminders', 'view')) {
                         $sidebarExpiryAlertCount = ReminderService::getAlertCount(function_exists('currentConcernId') ? currentConcernId() : null);
                     }
                     ?>
@@ -481,7 +481,7 @@ if (!empty($authUser['production_unit_name'])) {
                         </ul>
                     </div>
 
-                    <?php if (hasPermission('reminders', 'view') || hasPermission('production_purchase_mapping', 'view')): ?>
+                    <?php if (hasPermission('reminders', 'view')): ?>
                     <a href="<?= url('allmodules/reminders') ?>" class="btn btn-sm <?= $sidebarExpiryAlertCount > 0 ? 'btn-outline-danger' : 'btn-outline-secondary' ?> shadow-sm fw-semibold d-flex align-items-center gap-1.5" title="Product Expiry Reminders">
                         <i class="bi bi-bell-fill"></i>
                         <span class="d-none d-lg-inline">Reminders</span>

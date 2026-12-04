@@ -3337,4 +3337,80 @@ SET @schema_sql = IF(
 );
 PREPARE schema_stmt FROM @schema_sql; EXECUTE schema_stmt; DEALLOCATE PREPARE schema_stmt;
 
+-- -------------------------------------------------------------
+-- Incremental Migration: Expiry Reminders, QR Purchase Rate & Cash Shift Denominations
+-- (Safe idempotent updates for existing live databases)
+-- -------------------------------------------------------------
+SET @schema_sql = IF(
+  EXISTS(SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generations' AND COLUMN_NAME = 'purchase_rate'),
+  'SELECT 1',
+  'ALTER TABLE `qr_generations` ADD COLUMN `purchase_rate` decimal(12,2) DEFAULT NULL AFTER `mrp`'
+);
+PREPARE schema_stmt FROM @schema_sql; EXECUTE schema_stmt; DEALLOCATE PREPARE schema_stmt;
+
+SET @schema_sql = IF(
+  EXISTS(SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generations' AND COLUMN_NAME = 'purchased_date'),
+  'SELECT 1',
+  'ALTER TABLE `qr_generations` ADD COLUMN `purchased_date` date DEFAULT NULL AFTER `selling_price`'
+);
+PREPARE schema_stmt FROM @schema_sql; EXECUTE schema_stmt; DEALLOCATE PREPARE schema_stmt;
+
+SET @schema_sql = IF(
+  EXISTS(SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generations' AND COLUMN_NAME = 'expiry_date'),
+  'SELECT 1',
+  'ALTER TABLE `qr_generations` ADD COLUMN `expiry_date` date DEFAULT NULL AFTER `purchased_date`'
+);
+PREPARE schema_stmt FROM @schema_sql; EXECUTE schema_stmt; DEALLOCATE PREPARE schema_stmt;
+
+SET @schema_sql = IF(
+  EXISTS(SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generations' AND INDEX_NAME = 'idx_qrg_expiry_date'),
+  'SELECT 1',
+  'ALTER TABLE `qr_generations` ADD KEY `idx_qrg_expiry_date` (`expiry_date`, `concern_id`)'
+);
+PREPARE schema_stmt FROM @schema_sql; EXECUTE schema_stmt; DEALLOCATE PREPARE schema_stmt;
+
+CREATE TABLE IF NOT EXISTS `shop_shifts` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `concern_id` INT UNSIGNED NULL,
+    `shift_code` VARCHAR(50) NOT NULL UNIQUE,
+    `cashier_id` INT UNSIGNED NOT NULL,
+    `opening_float` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `opening_denominations` JSON DEFAULT NULL,
+    `opened_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `closed_at` DATETIME DEFAULT NULL,
+    `closed_by` INT UNSIGNED DEFAULT NULL,
+    `expected_cash` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `actual_cash` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `variance` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `denominations` JSON DEFAULT NULL,
+    `closing_notes` TEXT DEFAULT NULL,
+    `status` ENUM('OPEN', 'CLOSED') NOT NULL DEFAULT 'OPEN',
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX `idx_shift_concern_status` (`concern_id`, `status`),
+    INDEX `idx_shift_opened_at` (`opened_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET @schema_sql = IF(
+  EXISTS(SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'shop_shifts' AND COLUMN_NAME = 'opening_denominations'),
+  'SELECT 1',
+  'ALTER TABLE `shop_shifts` ADD COLUMN `opening_denominations` JSON DEFAULT NULL AFTER `opening_float`'
+);
+PREPARE schema_stmt FROM @schema_sql; EXECUTE schema_stmt; DEALLOCATE PREPARE schema_stmt;
+
+INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`, `setting_group`, `is_public`, `created_at`)
+VALUES ('expiry_reminder_days', '30', 'reminders', 0, NOW());
+
+INSERT IGNORE INTO `permissions` (`module`, `action`, `description`, `slug`, `created_at`) VALUES
+  ('reminders', 'view',   'View Product Expiry Reminders & Remaining Days', 'reminders.view', NOW()),
+  ('reminders', 'create', 'Configure Expiry Reminder Thresholds',          'reminders.create', NOW()),
+  ('reminders', 'edit',   'Update Expiry Dates & Reminder Settings',       'reminders.edit', NOW()),
+  ('reminders', 'delete', 'Dismiss or Clear Expiry Reminder Records',      'reminders.delete', NOW());
+
+INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`)
+SELECT r.id, p.id
+FROM `roles` r
+JOIN `permissions` p ON p.module = 'reminders'
+WHERE r.slug IN ('super-admin', 'super_admin', 'admin') OR r.id IN (1, 2);
+
 SET FOREIGN_KEY_CHECKS = 1;

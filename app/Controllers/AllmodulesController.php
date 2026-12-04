@@ -32032,7 +32032,10 @@ class AllmodulesController {
             'search'         => $search,
             'concerns'       => $concerns,
             'selectedCid'    => $curCid ? (string)$curCid : ($requestedCid !== '' ? $requestedCid : 'all'),
-            'canEditDays'    => $isAdminUser || hasPermission('reminders', 'edit') || hasPermission('reminders', 'create') || hasPermission('settings', 'edit'),
+            'canViewReminder'   => $isAdminUser || hasPermission('reminders', 'view'),
+            'canEditDays'       => $isAdminUser || hasPermission('reminders', 'create') || hasPermission('reminders', 'edit'),
+            'canEditReminder'   => $isAdminUser || hasPermission('reminders', 'edit'),
+            'canDeleteReminder' => $isAdminUser || hasPermission('reminders', 'delete'),
             'breadcrumb'     => [
                 ['label' => 'All Modules', 'url' => url('allmodules/purchases/mapping')],
                 ['label' => 'Expiry Reminders'],
@@ -32069,6 +32072,46 @@ class AllmodulesController {
 
         Session::flash('success', "Expiry reminder window updated to {$saved} days.");
         Response::redirect(url('allmodules/reminders?days=' . $saved));
+    }
+
+    /**
+     * POST: Dismiss / clear tracked expiry date on a reminder batch.
+     */
+    public function clearReminderExpiry(string $id): void {
+        if (!CSRF::validateRequest()) {
+            Session::flash('error', 'Invalid security token.');
+            Response::back();
+            return;
+        }
+        $genId = (int)$id;
+        $row = Database::fetchOne("SELECT id, batch_code, source_mapping_item_id FROM qr_generations WHERE id = ?", [$genId]);
+        if (!$row) {
+            Session::flash('error', 'Reminder batch not found.');
+            Response::redirect(url('allmodules/reminders'));
+            return;
+        }
+        Database::beginTransaction();
+        try {
+            Database::execute("UPDATE qr_generations SET expiry_date = NULL WHERE id = ?", [$genId]);
+            if (!empty($row['source_mapping_item_id'])) {
+                Database::execute("UPDATE third_party_mapping_items SET expiry_date = NULL WHERE id = ?", [(int)$row['source_mapping_item_id']]);
+            }
+            try {
+                Database::execute("UPDATE stock_lot_balances SET expiry_date = NULL, updated_at = NOW() WHERE qr_generation_id = ?", [$genId]);
+            } catch (\Throwable $e) {}
+            Database::commit();
+            AuditService::log('reminders', 'DELETE', 'qr_generations', $genId, null, [
+                'batch_code' => $row['batch_code'] ?? '',
+                'action'     => 'Cleared expiry date from Expiry Reminders',
+            ]);
+            Session::flash('success', "Cleared expiry reminder for batch {$row['batch_code']}.");
+        } catch (\Throwable $e) {
+            if (Database::inTransaction()) {
+                Database::rollback();
+            }
+            Session::flash('error', 'Failed to clear expiry reminder: ' . $e->getMessage());
+        }
+        Response::redirect(url('allmodules/reminders'));
     }
 
     /**

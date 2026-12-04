@@ -7,7 +7,10 @@ $todayDate = $todayDate ?? date('Y-m-d');
 $statusFilter = $statusFilter ?? 'all';
 $sourceFilter = $sourceFilter ?? 'ALL';
 $search = $search ?? '';
+$canViewReminder = $canViewReminder ?? (isAdmin() || hasPermission('reminders', 'view'));
 $canEditDays = !empty($canEditDays);
+$canEditReminder = $canEditReminder ?? (isAdmin() || hasPermission('reminders', 'edit'));
+$canDeleteReminder = $canDeleteReminder ?? (isAdmin() || hasPermission('reminders', 'delete'));
 $isGlobalAdmin = function_exists('currentConcernId') && currentConcernId() === null && isSuperAdmin();
 ?>
 
@@ -28,12 +31,16 @@ $isGlobalAdmin = function_exists('currentConcernId') && currentConcernId() === n
         <span class="badge bg-light text-dark border px-3 py-2 rounded-pill">
             <i class="bi bi-calendar-check text-primary me-1"></i>Today: <?= date('d M Y', strtotime($todayDate)) ?>
         </span>
+        <?php if (hasPermission('production_purchase_mapping', 'view')): ?>
         <a href="<?= url('allmodules/purchases/mapping') ?>" class="btn btn-outline-primary btn-sm fw-semibold">
             <i class="bi bi-qr-code-scan me-1"></i>QR Generations
         </a>
+        <?php endif; ?>
+        <?php if (hasPermission('purchased_stock', 'view')): ?>
         <a href="<?= url('allmodules/purchased-stock') ?>" class="btn btn-outline-secondary btn-sm fw-semibold">
             <i class="bi bi-boxes me-1"></i>Purchased Stock
         </a>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -334,12 +341,24 @@ $isGlobalAdmin = function_exists('currentConcernId') && currentConcernId() === n
                         </td>
                         <td class="text-end text-nowrap">
                             <div class="btn-group btn-group-sm">
+                                <?php if ($canViewReminder): ?>
                                 <a href="<?= $viewHref ?>" class="btn btn-outline-primary" title="View Product / QR Batch">
                                     <i class="bi bi-eye"></i>
                                 </a>
+                                <?php endif; ?>
+                                <?php if ($canEditReminder): ?>
                                 <a href="<?= $editHref ?>" class="btn btn-outline-secondary" title="Edit Expiry Date">
                                     <i class="bi bi-pencil"></i>
                                 </a>
+                                <?php endif; ?>
+                                <?php if ($canDeleteReminder): ?>
+                                <form method="POST" action="<?= url('allmodules/reminders/clear/' . (int)$it['generation_id']) ?>" class="d-inline" onsubmit="return confirm('Clear expiry date reminder for <?= e($it['batch_code']) ?>?');">
+                                    <?= CSRF::field() ?>
+                                    <button type="submit" class="btn btn-outline-danger btn-sm" title="Clear Expiry Reminder">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                                <?php endif; ?>
                             </div>
                         </td>
                     </tr>
