@@ -363,7 +363,12 @@ INSERT INTO `permissions` (`module`, `action`, `description`, `slug`, `created_a
 ('whatsapp_returns', 'create', 'Create return request for WhatsApp', 'whatsapp_returns.create', NOW()),
 ('whatsapp_returns', 'print', 'Print WhatsApp return credit notes', 'whatsapp_returns.print', NOW()),
 ('whatsapp_returns', 'process', 'Process return and restock/refund', 'whatsapp_returns.process', NOW()),
-('whatsapp_returns', 'view', 'View WhatsApp returns and exchanges', 'whatsapp_returns.view', NOW());
+('whatsapp_returns', 'view', 'View WhatsApp returns and exchanges', 'whatsapp_returns.view', NOW()),
+('reminders', 'view', 'View Product Expiry Reminders & Remaining Days', 'reminders.view', NOW()),
+('reminders', 'create', 'Configure Expiry Reminder Thresholds', 'reminders.create', NOW()),
+('reminders', 'edit', 'Update Expiry Dates & Reminder Settings', 'reminders.edit', NOW()),
+('reminders', 'delete', 'Dismiss or Clear Expiry Reminder Records', 'reminders.delete', NOW()),
+('qr_finder', 'view', 'Access Universal QR Status Finder & Export Trace Report', 'qr_finder.view', NOW());
 
 -- ------------------------------------------------------------
 -- 5. Role Permissions Binding (Super Admin & Admin)

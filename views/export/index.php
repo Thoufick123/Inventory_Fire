@@ -349,16 +349,6 @@
                             <input class="form-check-input cursor-pointer" type="checkbox" id="toggleOnlyWithData" onchange="applyExportModuleVisibility()">
                             <label class="form-check-label small fw-semibold cursor-pointer" for="toggleOnlyWithData">Only With Data</label>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-success py-0.5 px-2.5 fw-semibold fs-7" onclick="selectStockLedgerOnly()" title="Select only Stock Ledger for export or live preview">
-                            <i class="bi bi-arrow-left-right me-1"></i>Stock Ledger Only
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-dark py-0.5 px-2.5 fw-semibold fs-7" onclick="selectQrProfitLossOnly()" title="Select only Profit & Loss module for standalone export or live preview">
-                            <i class="bi bi-graph-up-arrow me-1 text-success"></i>Profit &amp; Loss Only
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-primary py-0.5 px-2.5 fw-semibold fs-7" onclick="selectEnabledConcernModules()" id="btnAutoConcernModules" title="Automatically check only modules authorized for the selected concern(s)">
-                            <i class="bi bi-shield-check me-1"></i>Select Concern Modules
-                        </button>
-                        <span class="text-muted">|</span>
                         <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none fw-semibold" onclick="toggleAllExportModules(true)">Select All</button>
                         <span class="text-muted">|</span>
                         <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-secondary fw-semibold" onclick="toggleAllExportModules(false)">Clear</button>
@@ -563,7 +553,7 @@
                             <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-2" style="font-size: 11.5px;" onclick="toggleAllPreviewTables(true)">All</button>
                             <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-2" style="font-size: 11.5px;" onclick="toggleAllPreviewTables(false)">Clear</button>
                             <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-2" id="btnTogglePreviewTables" style="font-size: 11.5px;" onclick="togglePreviewTablesDrawer()">
-                                <i class="bi bi-chevron-up me-1"></i>Hide Tables
+                                <i class="bi bi-chevron-down me-1"></i>Show Tables
                             </button>
                             <button type="button" class="btn btn-primary btn-sm fw-semibold px-3 py-1" onclick="applyPreviewFiltersAndReload()">
                                 <i class="bi bi-funnel-fill me-1"></i>Apply &amp; Refresh
@@ -571,7 +561,7 @@
                         </div>
                     </div>
 
-                    <div id="previewTableSelectionWrap" class="mt-2 pt-2 border-top">
+                    <div id="previewTableSelectionWrap" class="mt-2 pt-2 border-top d-none">
                         <div class="preview-mod-grid" id="previewTableSelectionGrid">
                             <?php foreach ($modules as $modKey => $modInfo): ?>
                                 <label class="preview-mod-chip" data-search="<?= e(strtolower($modInfo['name'] . ' ' . ($modInfo['category'] ?? ''))) ?>">
@@ -1289,6 +1279,10 @@ function getExportPreviewModal() {
 
 function openExportPdfPreview() {
     syncMainFiltersToPreviewControls();
+    const tblWrap = document.getElementById('previewTableSelectionWrap');
+    const tblToggleBtn = document.getElementById('btnTogglePreviewTables');
+    if (tblWrap) tblWrap.classList.add('d-none');
+    if (tblToggleBtn) tblToggleBtn.innerHTML = '<i class="bi bi-chevron-down me-1"></i>Show Tables';
     const tblSearch = document.getElementById('previewTableSearchInput');
     if (tblSearch) tblSearch.value = '';
     filterPreviewTablePills('');

@@ -216,6 +216,15 @@ $definitions = array_merge($definitions, [
     ['module' => 'warehouse', 'action' => 'receive', 'desc' => 'Receive warehouse transfer'],
     ['module' => 'stock', 'action' => 'edit', 'desc' => 'Edit warehouse stock prices (MRP and selling price)'],
     ['module' => 'assets', 'action' => 'print', 'desc' => 'Print asset labels'],
+
+    // Product Expiry Reminders (view, create, edit, delete)
+    ['module' => 'reminders', 'action' => 'view', 'desc' => 'View Product Expiry Reminders & Remaining Days'],
+    ['module' => 'reminders', 'action' => 'create', 'desc' => 'Configure Expiry Reminder Thresholds'],
+    ['module' => 'reminders', 'action' => 'edit', 'desc' => 'Update Expiry Dates & Reminder Settings'],
+    ['module' => 'reminders', 'action' => 'delete', 'desc' => 'Dismiss or Clear Expiry Reminder Records'],
+
+    // Universal QR Status Finder (selective staff access)
+    ['module' => 'qr_finder', 'action' => 'view', 'desc' => 'Access Universal QR Status Finder & Export Trace Report'],
 ]);
 
 $inserted = 0;

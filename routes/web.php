@@ -171,8 +171,8 @@ class Router {
         $this->get('admin/change-password', 'AuthController', 'changePasswordForm', ['AuthMiddleware']);
         $this->post('admin/change-password', 'AuthController', 'changePassword', ['AuthMiddleware']);
 
-        $this->get('api/qr/status-finder', 'AdminController', 'ajaxQrStatusFinder', ['AuthMiddleware']);
-        $this->get('api/qr/status-finder/export', 'AdminController', 'exportQrStatusFinder', ['AuthMiddleware']);
+        $this->get('api/qr/status-finder', 'AdminController', 'ajaxQrStatusFinder', ['AuthMiddleware', ['PermissionMiddleware', 'qr_finder', 'view']]);
+        $this->get('api/qr/status-finder/export', 'AdminController', 'exportQrStatusFinder', ['AuthMiddleware', ['PermissionMiddleware', 'qr_finder', 'view']]);
         $this->post('api/user/export-columns', 'AdminController', 'ajaxSaveExportColumnPrefs', ['AuthMiddleware']);
 
 
@@ -317,7 +317,8 @@ class Router {
 
         // Purchased Stock Sub-Module (Fabric Rolls, Raw Materials, Third-Party)
         $purchasedStockViewPerms   = [['purchased_stock', 'view']];
-        $purchasedStockEditPerms   = [['purchased_stock', 'edit']];
+        $purchasedStockItemViewPerms = [['purchased_stock', 'view'], ['reminders', 'view']];
+        $purchasedStockEditPerms   = [['purchased_stock', 'edit'], ['reminders', 'edit']];
         $purchasedStockDeletePerms = [['purchased_stock', 'delete']];
         $this->get('allmodules/purchased-stock/view/{id}', 'AllmodulesController', 'purchasedStockView', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockViewPerms]]);
         $this->get('allmodules/purchased-stock/edit/{id}', 'AllmodulesController', 'purchasedStockEdit', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockEditPerms]]);
@@ -633,9 +634,10 @@ class Router {
         $this->get('allmodules/reports/export', 'ExportController', 'download', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
 
         // Production HSN Config & Expiry Reminders
-        $this->get('allmodules/reminders', 'AllmodulesController', 'remindersIndex', ['AuthMiddleware', ['PermissionMiddleware', [['reminders', 'view'], ['production_purchase_mapping', 'view']]]]);
-        $this->post('allmodules/reminders/settings', 'AllmodulesController', 'saveReminderSettings', ['AuthMiddleware', ['PermissionMiddleware', [['reminders', 'edit'], ['reminders', 'create'], ['settings', 'edit']]]]);
-        $this->get('api/allmodules/reminders/summary', 'AllmodulesController', 'ajaxRemindersSummary', ['AuthMiddleware', ['PermissionMiddleware', [['reminders', 'view'], ['production_purchase_mapping', 'view']]]]);
+        $this->get('allmodules/reminders', 'AllmodulesController', 'remindersIndex', ['AuthMiddleware', ['PermissionMiddleware', 'reminders', 'view']]);
+        $this->post('allmodules/reminders/settings', 'AllmodulesController', 'saveReminderSettings', ['AuthMiddleware', ['PermissionMiddleware', [['reminders', 'create'], ['reminders', 'edit']]]]);
+        $this->post('allmodules/reminders/clear/{id}', 'AllmodulesController', 'clearReminderExpiry', ['AuthMiddleware', ['PermissionMiddleware', 'reminders', 'delete']]);
+        $this->get('api/allmodules/reminders/summary', 'AllmodulesController', 'ajaxRemindersSummary', ['AuthMiddleware', ['PermissionMiddleware', 'reminders', 'view']]);
 
         // ==========================================
         // PRODUCTION HSN CONFIG MODULE

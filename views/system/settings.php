@@ -65,11 +65,44 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                         <fieldset <?= !$canEditSettings ? 'disabled' : '' ?>>
                         <h5 class="fw-bold text-dark mb-3"><i class="bi bi-box-seam me-2 text-primary"></i>Stock & Inventory Threshold Rules</h5>
                         
+                        <?php
+                        $activeReminderDays = max(1, min(365, (int)(SettingsService::get('expiry_reminder_days', 30) ?: 30)));
+                        ?>
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold">Default Low Stock Alert Threshold (Units)</label>
                                 <input type="number" name="settings[low_stock_threshold]" class="form-control" value="<?= e($settings['inventory']['low_stock_threshold'] ?? '10') ?>" min="1">
                                 <div class="form-text">Triggers automated low-stock warnings when available inventory drops below this quantity.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold d-flex align-items-center justify-content-between gap-2">
+                                    <span>Dynamic Expiry Reminder Window (Days)</span>
+                                    <span class="badge bg-primary-subtle text-primary border" id="settingsReminderWindowBadge">
+                                        Alerting within <?= $activeReminderDays ?> day<?= $activeReminderDays === 1 ? '' : 's' ?>
+                                    </span>
+                                </label>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <div class="btn-group btn-group-sm" role="group" aria-label="Quick expiry reminder presets">
+                                        <?php foreach ([7, 15, 30, 60, 90] as $presetDay): ?>
+                                            <button type="button"
+                                                    class="btn <?= $activeReminderDays === $presetDay ? 'btn-primary' : 'btn-outline-primary' ?> js-settings-reminder-preset"
+                                                    data-days="<?= $presetDay ?>">
+                                                <?= $presetDay ?>d
+                                            </button>
+                                        <?php endforeach; ?>
+                                    </div>
+                                    <div class="input-group input-group-sm" style="max-width: 145px;">
+                                        <span class="input-group-text bg-light fw-semibold">Days</span>
+                                        <input type="number"
+                                               name="settings[expiry_reminder_days]"
+                                               id="settingsExpiryReminderDays"
+                                               class="form-control fw-bold text-center"
+                                               value="<?= $activeReminderDays ?>"
+                                               min="1"
+                                               max="365">
+                                    </div>
+                                </div>
+                                <div class="form-text">Products expiring within this number of days (or already expired) are highlighted in Navbar, Reminders Drawer &amp; Reminders page.</div>
                             </div>
                             <div class="col-md-12">
                                 <div class="form-check form-switch mt-2">
@@ -1054,6 +1087,29 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof toggleAutoBackupScheduleFields === 'function') {
         toggleAutoBackupScheduleFields();
     }
+
+    const remDaysInput = document.getElementById('settingsExpiryReminderDays');
+    const remWindowBadge = document.getElementById('settingsReminderWindowBadge');
+    const remPresetBtns = document.querySelectorAll('.js-settings-reminder-preset');
+    const syncReminderPresetUI = (val) => {
+        const d = Math.max(1, Math.min(365, parseInt(val || '30', 10) || 30));
+        remPresetBtns.forEach(btn => {
+            const active = parseInt(btn.dataset.days || '0', 10) === d;
+            btn.classList.toggle('btn-primary', active);
+            btn.classList.toggle('btn-outline-primary', !active);
+        });
+        if (remWindowBadge) {
+            remWindowBadge.textContent = `Alerting within ${d} day${d === 1 ? '' : 's'}`;
+        }
+    };
+    remPresetBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const d = btn.dataset.days || '30';
+            if (remDaysInput) remDaysInput.value = d;
+            syncReminderPresetUI(d);
+        });
+    });
+    remDaysInput?.addEventListener('input', () => syncReminderPresetUI(remDaysInput.value));
 });
 
 function toggleAutoBackupScheduleFields() {

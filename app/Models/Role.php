@@ -38,11 +38,11 @@ class Role {
             'production', 'sellers', 'production_purchases', 'production_purchase_mapping', 'cash_flow', 'damages', 'catalog', 'variants', 'purchased_stock', 'programs', 'cutting', 'wastage',
             'stitching', 'qc', 'inventory', 'production_expenses',
             'production_billing', 'production_returns', 'batches', 'outward', 'production_stock_requests',
-            'production_hsn', 'reminders', 'reports'
+            'production_hsn', 'reminders', 'qr_finder', 'reports'
         ],
         'ASSETS' => ['asset_register', 'asset_dashboard', 'asset_maintenance'],
         'GENERAL'    => [
-            'dashboard', 'concerns', 'staff', 'roles', 'audit', 'settings', 'backup', 'notifications'
+            'dashboard', 'concerns', 'staff', 'roles', 'audit', 'settings', 'backup', 'notifications', 'qr_finder'
         ],
     ];
 
@@ -277,6 +277,8 @@ class Role {
             ['reminders', 'create', 'Configure Expiry Reminder Thresholds', 'reminders.create', 'production'],
             ['reminders', 'edit', 'Update Expiry Dates & Reminder Settings', 'reminders.edit', 'production'],
             ['reminders', 'delete', 'Dismiss or Clear Expiry Reminder Records', 'reminders.delete', 'production'],
+
+            ['qr_finder', 'view', 'Access Universal QR Status Finder & Export Trace Report', 'qr_finder.view', 'production'],
 
             ['production_returns', 'view', 'View Production Customer Returns & Exchanges', 'production_returns.view', 'production'],
             ['production_returns', 'create', 'Process Return Items & Credit Notes', 'production_returns.create', 'production'],
@@ -793,7 +795,7 @@ class Role {
                 CROSS JOIN permissions p
                     WHERE (r.slug IN ('super-admin', 'super_admin', 'admin') OR r.id IN (1, 2))
                   AND (
-                      p.module IN ('cash_flow', 'production_hsn', 'purchased_stock', 'wastage', 'reminders')
+                      p.module IN ('cash_flow', 'production_hsn', 'purchased_stock', 'wastage', 'reminders', 'qr_finder')
                       OR (p.module = 'production_billing' AND p.action = 'price_edit')
                   )
             ");
@@ -872,6 +874,7 @@ class Role {
                     'production_stock_requests' => ['name' => 'Stock Request', 'icon' => 'bi-inbox', 'desc' => 'Warehouse stock requisitions and production fulfillment requests', 'department' => 'PRODUCTION'],
                     'production_hsn'            => ['name' => 'HSN Config', 'icon' => 'bi-hash', 'desc' => 'Production HSN codes, tax slabs, GST percentage, and category tax rates', 'department' => 'PRODUCTION'],
                     'reminders'                 => ['name' => 'Expiry Reminders', 'icon' => 'bi-bell-fill', 'desc' => 'Track QR product expiry dates, remaining days countdown, and dynamic admin alert windows', 'department' => 'PRODUCTION'],
+                    'qr_finder'                 => ['name' => 'QR Finder', 'icon' => 'bi-qr-code-scan', 'desc' => 'Access Universal QR Status Finder, scan barcodes/QRs, view buyer logs, and export trace reports', 'department' => 'ALL'],
                 ]
             ],
             'assets' => [
