@@ -58,6 +58,7 @@ class QrFinderService {
             $stockLocations = [];
             $lots = [];
             $summary = [];
+            $customerSales = [];
 
         // =========================================================================
         // 0. ACTIVE QR GENERATIONS ENGINE (qr_generation_items & qr_generations)
@@ -388,6 +389,14 @@ class QrFinderService {
                 $stockLocations = $enriched['stock_locations'];
                 $lots = $enriched['lots'];
                 $summary = $enriched['summary'];
+                $customerSales = $enriched['customer_sales'] ?? [];
+            } else {
+                $hsnMeta = self::resolveVariantCleanHsn(0, $qri['variant_hsn'] ?? '', $qri['prod_hsn'] ?? '');
+                if ($hsnMeta['hsn_code'] !== '') {
+                    $details['HSN Code'] = $hsnMeta['hsn_code'];
+                    $details['HSN / GST'] = $hsnMeta['hsn_code'] . ' (' . rtrim(rtrim(number_format($hsnMeta['gst_rate'], 2), '0'), '.') . '%)';
+                }
+                $customerSales = self::fetchCustomerSalesLog(null, $code);
             }
         }
 
@@ -748,8 +757,13 @@ class QrFinderService {
                         $variantMatch['subcategory_name'] ?? '',
                         $variantMatch['sub_subcategory_name'] ?? '',
                     ]));
-                    $hsnVal = trim((string)($variantMatch['hsn_code'] ?: ($variantMatch['prod_hsn_code'] ?? '')));
-                    $gstVal = (float)($variantMatch['gst_rate'] ?? ($variantMatch['prod_gst_rate'] ?? 0));
+                    $hsnInfo = self::resolveVariantCleanHsn(
+                        (int)($variantMatch['id'] ?? 0),
+                        $variantMatch['hsn_code'] ?? '',
+                        $variantMatch['prod_hsn_code'] ?? ''
+                    );
+                    $hsnVal = $hsnInfo['hsn_code'];
+                    $gstVal = (float)($variantMatch['gst_rate'] ?? ($variantMatch['prod_gst_rate'] ?? $hsnInfo['gst_rate']));
                     $mrpVal = (float)($variantMatch['mrp'] ?? 0);
                     $spVal = (float)($variantMatch['selling_price'] ?? 0);
                     $costVal = (float)($variantMatch['purchase_price'] ?: ($variantMatch['production_cost'] ?? 0));
@@ -768,8 +782,11 @@ class QrFinderService {
                     if (!empty($variantMatch['design_name']) && strcasecmp((string)$variantMatch['design_name'], 'Standard') !== 0) {
                         $details['Design / Pattern'] = $variantMatch['design_name'];
                     }
+                    if ($hsnVal !== '') {
+                        $details['HSN Code'] = $hsnVal;
+                    }
                     if ($hsnVal !== '' || $gstVal > 0) {
-                        $details['HSN / GST'] = ($hsnVal !== '' ? $hsnVal : 'N/A') . ' (' . rtrim(rtrim(number_format($gstVal, 2), '0'), '.') . '%)';
+                        $details['HSN / GST'] = ($hsnVal !== '' ? $hsnVal : 'Not Set') . ' (' . rtrim(rtrim(number_format($gstVal, 2), '0'), '.') . '%)';
                     }
                     if ($mrpVal > 0) {
                         $details['MRP'] = '₹ ' . number_format($mrpVal, 2);
@@ -998,6 +1015,9 @@ class QrFinderService {
                     $stockLocations = $enriched['stock_locations'];
                     $lots = $enriched['lots'];
                     $summary = $enriched['summary'];
+                    $customerSales = $enriched['customer_sales'] ?? [];
+                } elseif (!empty($bill)) {
+                    $customerSales = self::fetchCustomerSalesLog(null, $code);
                 }
             }
         }
@@ -1247,6 +1267,7 @@ class QrFinderService {
                 $currentStatus = 'SOLD';
                 $statusColor = 'dark';
                 $currentLocation = 'Dispatched to Customer (' . $cust . ')';
+                $customerSales = self::fetchCustomerSalesLog(null, null, (int)$billRec['id']);
             }
         }
 
@@ -1276,6 +1297,7 @@ class QrFinderService {
             'summary' => $summary,
             'stock_locations' => $stockLocations,
             'lots' => $lots,
+            'customer_sales' => $customerSales,
             'timeline' => $timeline,
             'timeline_count' => count($timeline),
         ];
@@ -1557,9 +1579,32 @@ class QrFinderService {
             }
         } catch (Throwable $e) {}
 
-        // POS Sales / Billing Aggregate
+        // Ensure clean non-PENDING HSN Code & HSN / GST across every variant path
+        $resolvedHsn = self::resolveVariantCleanHsn(
+            $variantId,
+            $details['HSN Code'] ?? '',
+            $variantRow['hsn_code'] ?? '',
+            $variantRow['prod_hsn_code'] ?? ''
+        );
+        if ($resolvedHsn['hsn_code'] !== '') {
+            $details['HSN Code'] = $resolvedHsn['hsn_code'];
+            $gstRateClean = $resolvedHsn['gst_rate'] > 0
+                ? $resolvedHsn['gst_rate']
+                : (float)($variantRow['gst_rate'] ?? ($variantRow['prod_gst_rate'] ?? 0));
+            if (
+                empty($details['HSN / GST'])
+                || stripos((string)$details['HSN / GST'], 'PENDING') !== false
+                || stripos((string)$details['HSN / GST'], 'N/A') !== false
+                || stripos((string)$details['HSN / GST'], 'Not Set') !== false
+            ) {
+                $details['HSN / GST'] = $resolvedHsn['hsn_code'] . ' (' . rtrim(rtrim(number_format($gstRateClean, 2), '0'), '.') . '%)';
+            }
+        }
+
+        // POS Sales / Billing Aggregate & Full Customer Purchase Log
         $totalSoldQty = 0;
         $lastBillNo = '';
+        $customerSales = self::fetchCustomerSalesLog($variantId);
         try {
             $salesAgg = Database::fetchOne(
                 "SELECT COALESCE(SUM(pbi.quantity), 0) AS total_sold_qty,
@@ -1572,17 +1617,28 @@ class QrFinderService {
             );
             $totalSoldQty = (int)($salesAgg['total_sold_qty'] ?? 0);
             $details['Total Sold'] = $totalSoldQty . ' pcs' . ($totalSoldQty > 0 ? ' (₹ ' . number_format((float)($salesAgg['total_sales_amount'] ?? 0), 2) . ')' : '');
-            $lastBill = Database::fetchOne(
-                "SELECT pb.bill_number, pb.bill_date, pb.created_at
-                 FROM production_bill_items pbi
-                 JOIN production_bills pb ON pb.id = pbi.bill_id
-                 WHERE pbi.variant_id = ?
-                 ORDER BY pb.id DESC LIMIT 1",
-                [$variantId]
-            );
-            if ($lastBill) {
-                $lastBillNo = (string)$lastBill['bill_number'];
-                $details['Last Sold Invoice'] = '#' . $lastBillNo . ' (' . date('d M Y', strtotime($lastBill['bill_date'] ?: $lastBill['created_at'])) . ')';
+            if (!empty($customerSales)) {
+                $lastSale = $customerSales[0];
+                $lastBillNo = (string)$lastSale['bill_number'];
+                $custLabel = $lastSale['customer_name'] ?: ($lastSale['company_name'] ?: 'Customer');
+                $details['Last Sold Invoice'] = '#' . $lastBillNo . ' — ' . $custLabel . ' (' . $lastSale['bill_date_display'] . ')';
+                if (!$hasStage($timeline, 'BILLED')) {
+                    foreach (array_slice($customerSales, 0, 5) as $saleRow) {
+                        $buyerName = $saleRow['customer_name'] ?: ($saleRow['company_name'] ?: 'Customer');
+                        $timeline[] = [
+                            'stage' => 'BILLED',
+                            'title' => 'Sold to ' . $buyerName . ' (#' . $saleRow['bill_number'] . ')',
+                            'timestamp' => $saleRow['created_at'] ?: $saleRow['bill_date'],
+                            'badge' => 'Sold · ' . (int)$saleRow['quantity'] . ' pcs',
+                            'badge_color' => 'dark',
+                            'icon' => 'bi-receipt',
+                            'location' => ($saleRow['concern_name'] ?: 'POS Billing') . ' → ' . $buyerName,
+                            'description' => 'Qty: ' . (int)$saleRow['quantity'] . ' pcs @ ₹' . number_format((float)$saleRow['unit_price'], 2)
+                                . ' (Total ₹' . number_format((float)$saleRow['total_amount'], 2) . ', ' . ($saleRow['payment_method'] ?: 'CASH') . ' / ' . ($saleRow['payment_status'] ?: 'PAID') . ').'
+                                . (!empty($saleRow['tag_codes']) ? ' Tags: ' . $saleRow['tag_codes'] : ''),
+                        ];
+                    }
+                }
             }
         } catch (Throwable $e) {}
 
@@ -1664,6 +1720,156 @@ class QrFinderService {
             'stock_locations' => $stockLocations,
             'lots' => $lots,
             'summary' => $summary,
+            'customer_sales' => $customerSales,
         ];
+    }
+
+    /**
+     * Resolve first valid non-placeholder HSN code and GST rate for a product variant.
+     */
+    private static function resolveVariantCleanHsn(int $variantId, ?string ...$inlineCandidates): array {
+        $clean = function (?string ...$vals): string {
+            if (function_exists('cleanHsnCode')) {
+                return cleanHsnCode(...$vals);
+            }
+            foreach ($vals as $v) {
+                $s = strtoupper(trim((string)($v ?? '')));
+                if ($s !== '' && !in_array($s, ['PENDING', 'N/A', 'NA', 'NONE', '-', 'NULL'], true)) {
+                    return $s;
+                }
+            }
+            return '';
+        };
+
+        $hsn = $clean(...$inlineCandidates);
+        $gst = 0.0;
+        if ($variantId <= 0) {
+            return ['hsn_code' => $hsn, 'gst_rate' => $gst];
+        }
+
+        try {
+            $pvRow = Database::fetchOne(
+                "SELECT pv.product_id, pv.hsn_code, pv.gst_rate, p.hsn_code AS prod_hsn_code, p.gst_percentage AS prod_gst_rate
+                 FROM product_variants pv
+                 LEFT JOIN products p ON p.id = pv.product_id
+                 WHERE pv.id = ? LIMIT 1",
+                [$variantId]
+            );
+            if ($pvRow) {
+                $gst = (float)(($pvRow['gst_rate'] ?? 0) > 0 ? $pvRow['gst_rate'] : ($pvRow['prod_gst_rate'] ?? 0));
+                if ($hsn === '') {
+                    $hsn = $clean($pvRow['hsn_code'] ?? '', $pvRow['prod_hsn_code'] ?? '');
+                }
+                if ($hsn === '') {
+                    $tpmi = Database::fetchOne(
+                        "SELECT hsn_code, gst_rate
+                         FROM third_party_mapping_items
+                         WHERE (variant_id = ? OR product_id = ?)
+                           AND hsn_code IS NOT NULL AND TRIM(hsn_code) <> ''
+                           AND UPPER(TRIM(hsn_code)) NOT IN ('PENDING','N/A','NA','NONE','-','NULL')
+                         ORDER BY CASE WHEN variant_id = ? THEN 0 ELSE 1 END, id DESC
+                         LIMIT 1",
+                        [$variantId, (int)($pvRow['product_id'] ?? 0), $variantId]
+                    );
+                    if ($tpmi) {
+                        $hsn = $clean($tpmi['hsn_code'] ?? '');
+                        if ($gst <= 0 && (float)($tpmi['gst_rate'] ?? 0) > 0) {
+                            $gst = (float)$tpmi['gst_rate'];
+                        }
+                    }
+                }
+                if ($hsn === '') {
+                    $pbi = Database::fetchOne(
+                        "SELECT hsn_code, gst_percentage
+                         FROM production_bill_items
+                         WHERE variant_id = ?
+                           AND hsn_code IS NOT NULL AND TRIM(hsn_code) <> ''
+                           AND UPPER(TRIM(hsn_code)) NOT IN ('PENDING','N/A','NA','NONE','-','NULL')
+                         ORDER BY id DESC LIMIT 1",
+                        [$variantId]
+                    );
+                    if ($pbi) {
+                        $hsn = $clean($pbi['hsn_code'] ?? '');
+                        if ($gst <= 0 && (float)($pbi['gst_percentage'] ?? 0) > 0) {
+                            $gst = (float)$pbi['gst_percentage'];
+                        }
+                    }
+                }
+            }
+        } catch (Throwable $e) {}
+
+        return ['hsn_code' => $hsn, 'gst_rate' => $gst];
+    }
+
+    /**
+     * Fetch full customer billing / sales log by variant, tag code, or bill id.
+     */
+    private static function fetchCustomerSalesLog(?int $variantId, ?string $tagCode = null, ?int $billId = null): array {
+        $rows = [];
+        try {
+            $sql = "SELECT pbi.id AS bill_item_id, pbi.bill_id, pbi.product_name, pbi.hsn_code,
+                           pbi.quantity, pbi.unit_price, pbi.discount_amount, pbi.tax_amount, pbi.total_amount,
+                           pb.bill_number, pb.bill_date, pb.created_at,
+                           pb.customer_name, pb.company_name, pb.customer_phone, pb.customer_gstin,
+                           pb.payment_method, pb.payment_status, pb.is_direct_bill,
+                           c.name AS concern_name,
+                           u.full_name AS sold_by_name,
+                           GROUP_CONCAT(DISTINCT pbit.tag_code ORDER BY pbit.tag_code SEPARATOR ', ') AS tag_codes
+                    FROM production_bill_items pbi
+                    JOIN production_bills pb ON pb.id = pbi.bill_id
+                    LEFT JOIN production_bill_item_tags pbit ON pbit.bill_item_id = pbi.id
+                    LEFT JOIN concerns c ON c.id = pb.concern_id
+                    LEFT JOIN users u ON u.id = COALESCE(pb.staff_id, pb.created_by)";
+            $params = [];
+            if ($billId !== null && $billId > 0) {
+                $sql .= " WHERE pb.id = ?";
+                $params[] = $billId;
+            } elseif ($variantId !== null && $variantId > 0) {
+                $sql .= " WHERE pbi.variant_id = ?";
+                $params[] = $variantId;
+            } elseif ($tagCode !== null && trim($tagCode) !== '') {
+                $sql .= " JOIN production_bill_item_tags pbit_f ON pbit_f.bill_item_id = pbi.id
+                          WHERE UPPER(TRIM(pbit_f.tag_code)) = ?";
+                $params[] = strtoupper(trim($tagCode));
+            } else {
+                return [];
+            }
+
+            $sql .= " GROUP BY pbi.id
+                      ORDER BY COALESCE(pb.bill_date, DATE(pb.created_at)) DESC, pb.id DESC, pbi.id DESC
+                      LIMIT 100";
+
+            $fetched = Database::fetchAll($sql, $params) ?: [];
+            foreach ($fetched as $r) {
+                $rawDate = $r['bill_date'] ?: $r['created_at'];
+                $rows[] = [
+                    'bill_id' => (int)$r['bill_id'],
+                    'bill_number' => (string)$r['bill_number'],
+                    'bill_date' => $rawDate ? date('Y-m-d', strtotime((string)$rawDate)) : '',
+                    'bill_date_display' => $rawDate ? date('d M Y', strtotime((string)$rawDate)) : '—',
+                    'created_at' => (string)($r['created_at'] ?? ''),
+                    'customer_name' => (string)($r['customer_name'] ?: ($r['company_name'] ?: 'Walk-in Customer')),
+                    'company_name' => (string)($r['company_name'] ?? ''),
+                    'customer_phone' => (string)($r['customer_phone'] ?? ''),
+                    'customer_gstin' => (string)($r['customer_gstin'] ?? ''),
+                    'product_name' => (string)($r['product_name'] ?? ''),
+                    'hsn_code' => function_exists('cleanHsnCode') ? cleanHsnCode($r['hsn_code'] ?? '') : trim((string)($r['hsn_code'] ?? '')),
+                    'quantity' => (int)$r['quantity'],
+                    'unit_price' => (float)$r['unit_price'],
+                    'discount_amount' => (float)$r['discount_amount'],
+                    'tax_amount' => (float)$r['tax_amount'],
+                    'total_amount' => (float)$r['total_amount'],
+                    'payment_method' => (string)($r['payment_method'] ?: 'CASH'),
+                    'payment_status' => (string)($r['payment_status'] ?: 'PAID'),
+                    'bill_type' => !empty($r['is_direct_bill']) ? 'Direct Sale' : 'Production Sale',
+                    'concern_name' => (string)($r['concern_name'] ?? ''),
+                    'sold_by_name' => (string)($r['sold_by_name'] ?? ''),
+                    'tag_codes' => (string)($r['tag_codes'] ?? ''),
+                ];
+            }
+        } catch (Throwable $e) {
+            error_log("QrFinderService::fetchCustomerSalesLog error: " . $e->getMessage());
+        }
+        return $rows;
     }
 }

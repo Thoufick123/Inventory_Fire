@@ -4773,17 +4773,34 @@ class AllmodulesController {
 
             if (!empty($item['variant_id'])) {
                 try {
+                    $cleanHsn = function_exists('cleanHsnCode') ? cleanHsnCode($hsnCode) : '';
                     Database::execute(
                         "UPDATE product_variants
-                         SET purchase_price = ?, mrp = ?, selling_price = ?
+                         SET purchase_price = ?, mrp = ?, selling_price = ?,
+                             hsn_code = CASE WHEN ? <> '' THEN ? ELSE hsn_code END,
+                             gst_rate = CASE WHEN ? <> '' THEN ? ELSE gst_rate END
                          WHERE id = ?",
                         [
                             $unitPrice,
                             $mrp,
                             $sellingPrice,
+                            $cleanHsn,
+                            $cleanHsn,
+                            $cleanHsn,
+                            $gstRate,
                             (int)$item['variant_id']
                         ]
                     );
+                    if ($cleanHsn !== '') {
+                        Database::execute(
+                            "UPDATE products p
+                             JOIN product_variants pv ON pv.product_id = p.id
+                             SET p.hsn_code = ?
+                             WHERE pv.id = ?
+                               AND (p.hsn_code IS NULL OR TRIM(p.hsn_code) = '' OR UPPER(TRIM(p.hsn_code)) IN ('PENDING','N/A','NA','NONE','-','NULL'))",
+                            [$cleanHsn, (int)$item['variant_id']]
+                        );
+                    }
                 } catch (\Throwable $pvEx) {}
             }
 

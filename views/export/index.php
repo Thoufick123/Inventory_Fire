@@ -323,6 +323,9 @@
                         <button type="button" class="btn btn-sm btn-outline-success py-0.5 px-2.5 fw-semibold fs-7" onclick="selectStockLedgerOnly()" title="Select only Stock Ledger for export or live preview">
                             <i class="bi bi-arrow-left-right me-1"></i>Stock Ledger Only
                         </button>
+                        <button type="button" class="btn btn-sm btn-outline-dark py-0.5 px-2.5 fw-semibold fs-7" onclick="selectQrProfitLossOnly()" title="Select only Profit & Loss module for standalone export or live preview">
+                            <i class="bi bi-graph-up-arrow me-1 text-success"></i>Profit &amp; Loss Only
+                        </button>
                         <button type="button" class="btn btn-sm btn-outline-primary py-0.5 px-2.5 fw-semibold fs-7" onclick="selectEnabledConcernModules()" id="btnAutoConcernModules" title="Automatically check only modules authorized for the selected concern(s)">
                             <i class="bi bi-shield-check me-1"></i>Select Concern Modules
                         </button>
@@ -661,9 +664,9 @@ function submitQuickPrint() {
     }, 100);
 }
 
-function selectStockLedgerOnly() {
+function selectSingleExportModule(moduleKey) {
     document.querySelectorAll('.export-mod-cb').forEach(cb => {
-        cb.checked = (cb.value === 'stock_ledger');
+        cb.checked = (cb.value === moduleKey);
     });
     markExportPreviewStale();
     const modSection = document.getElementById('exportModulesSection');
@@ -671,6 +674,14 @@ function selectStockLedgerOnly() {
         modSection.classList.add('ring-highlight-modules');
         setTimeout(() => modSection.classList.remove('ring-highlight-modules'), 1200);
     }
+}
+
+function selectStockLedgerOnly() {
+    selectSingleExportModule('stock_ledger');
+}
+
+function selectQrProfitLossOnly() {
+    selectSingleExportModule('qr_profit_loss');
 }
 
 function submitSingleModuleExport(csvBaseUrl, printBaseUrl, format = 'CSV') {

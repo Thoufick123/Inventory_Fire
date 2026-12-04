@@ -1932,7 +1932,10 @@ CREATE TABLE IF NOT EXISTS `qr_generations` (
   `design_name` varchar(100) DEFAULT NULL,
   `size_name` varchar(100) DEFAULT NULL,
   `mrp` decimal(10,2) DEFAULT 0.00,
+  `purchase_rate` decimal(12,2) DEFAULT NULL,
   `selling_price` decimal(10,2) DEFAULT 0.00,
+  `purchased_date` date DEFAULT NULL,
+  `expiry_date` date DEFAULT NULL,
   `quantity` int(11) NOT NULL DEFAULT 1,
   `qr_prefix` varchar(100) DEFAULT NULL,
   `notes` text DEFAULT NULL,
@@ -1950,7 +1953,8 @@ CREATE TABLE IF NOT EXISTS `qr_generations` (
   KEY `idx_qr_generations_concern_id` (`concern_id`),
   KEY `idx_qrg_source_concern` (`qr_source`,`concern_id`),
   KEY `idx_qrg_source_mapping` (`source_mapping_item_id`),
-  KEY `idx_qrg_stock_status` (`stock_added`)
+  KEY `idx_qrg_stock_status` (`stock_added`),
+  KEY `idx_qrg_expiry_date` (`expiry_date`,`concern_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -2726,7 +2730,10 @@ CREATE TABLE IF NOT EXISTS `third_party_products` (
   `unit` varchar(30) DEFAULT 'PCS',
   `hsn_code` varchar(20) DEFAULT NULL,
   `mrp` decimal(10,2) DEFAULT 0.00,
+  `purchase_rate` decimal(12,2) DEFAULT NULL,
   `selling_price` decimal(10,2) DEFAULT 0.00,
+  `purchased_date` date DEFAULT NULL,
+  `expiry_date` date DEFAULT NULL,
   `purchase_rate` decimal(10,2) DEFAULT 0.00,
   `attributes` text DEFAULT NULL,
   `description` text DEFAULT NULL,

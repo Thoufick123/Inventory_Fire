@@ -1436,3 +1436,17 @@ function switchConcern(int $concernId): bool {
     Session::set('active_concern_id', (int)$concernId);
     return true;
 }
+
+/**
+ * Return the first valid non-placeholder HSN code from candidates, or empty string.
+ */
+function cleanHsnCode(?string ...$candidates): string {
+    foreach ($candidates as $candidate) {
+        $val = strtoupper(trim((string)($candidate ?? '')));
+        if ($val === '' || in_array($val, ['PENDING', 'N/A', 'NA', 'NONE', '-', 'NULL'], true)) {
+            continue;
+        }
+        return $val;
+    }
+    return '';
+}

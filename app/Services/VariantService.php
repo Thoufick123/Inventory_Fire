@@ -551,27 +551,33 @@ class VariantService {
                 $expiryDate = !empty($expRaw) ? (string)$expRaw : null;
             }
 
-            if ($selling > 0 || $mrp > 0 || $mfgDate !== null || $expiryDate !== null) {
+            $cleanIncomingHsn = function_exists('cleanHsnCode') ? cleanHsnCode($attrs['hsn_code'] ?? null) : '';
+            $incomingGst = isset($attrs['gst_rate']) ? (float)$attrs['gst_rate'] : 0.0;
+
+            if ($selling > 0 || $mrp > 0 || $mfgDate !== null || $expiryDate !== null || $cleanIncomingHsn !== '') {
                 Database::execute("
                     UPDATE product_variants 
                     SET mrp = GREATEST(mrp, ?), 
                         selling_price = CASE WHEN ? > 0 THEN ? ELSE selling_price END,
                         purchase_price = CASE WHEN ? > 0 THEN ? ELSE purchase_price END,
                         mfg_date = COALESCE(mfg_date, ?),
-                        expiry_date = COALESCE(expiry_date, ?)
+                        expiry_date = COALESCE(expiry_date, ?),
+                        hsn_code = CASE WHEN ? <> '' AND (hsn_code IS NULL OR TRIM(hsn_code) = '' OR UPPER(TRIM(hsn_code)) IN ('PENDING','N/A','NA','NONE','-','NULL')) THEN ? ELSE hsn_code END,
+                        gst_rate = CASE WHEN COALESCE(gst_rate, 0) = 0 AND ? > 0 THEN ? ELSE gst_rate END
                     WHERE id = ?
-                ", [$mrp, $selling, $selling, $cost, $cost, $mfgDate, $expiryDate, $existing['id']]);
+                ", [$mrp, $selling, $selling, $cost, $cost, $mfgDate, $expiryDate, $cleanIncomingHsn, $cleanIncomingHsn, $incomingGst, $incomingGst, $existing['id']]);
             }
             return ProductVariant::find((int)$existing['id']);
         }
 
         // Otherwise create new variant
+        $cleanNewHsn = function_exists('cleanHsnCode') ? cleanHsnCode($attrs['hsn_code'] ?? null) : '';
         return self::createVariant([
             'product_id'     => $productId,
             'color_id'       => $colorId,
             'design_id'      => $designId,
             'size_id'        => $sizeId,
-            'hsn_code'       => $attrs['hsn_code'] ?? null,
+            'hsn_code'       => $cleanNewHsn !== '' ? $cleanNewHsn : null,
             'gst_rate'       => $attrs['gst_rate'] ?? 5.0,
             'mrp'            => $attrs['mrp'] ?? 0,
             'selling_price'  => $attrs['selling_price'] ?? 0,

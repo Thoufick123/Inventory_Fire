@@ -1904,6 +1904,7 @@ CREATE TABLE IF NOT EXISTS `qr_generations` (
   `design_name` varchar(100) DEFAULT NULL,
   `size_name` varchar(100) DEFAULT NULL,
   `mrp` decimal(10,2) DEFAULT 0.00,
+  `purchase_rate` decimal(12,2) DEFAULT NULL,
   `selling_price` decimal(10,2) DEFAULT 0.00,
   `purchased_date` date DEFAULT NULL,
   `expiry_date` date DEFAULT NULL,
@@ -1924,7 +1925,8 @@ CREATE TABLE IF NOT EXISTS `qr_generations` (
   KEY `idx_qr_generations_concern_id` (`concern_id`),
   KEY `idx_qrg_source_concern` (`qr_source`,`concern_id`),
   KEY `idx_qrg_source_mapping` (`source_mapping_item_id`),
-  KEY `idx_qrg_stock_status` (`stock_added`)
+  KEY `idx_qrg_stock_status` (`stock_added`),
+  KEY `idx_qrg_expiry_date` (`expiry_date`,`concern_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -2711,6 +2713,7 @@ CREATE TABLE IF NOT EXISTS `third_party_products` (
   `unit` varchar(30) DEFAULT 'PCS',
   `hsn_code` varchar(20) DEFAULT NULL,
   `mrp` decimal(10,2) DEFAULT 0.00,
+  `purchase_rate` decimal(12,2) DEFAULT NULL,
   `selling_price` decimal(10,2) DEFAULT 0.00,
   `purchase_rate` decimal(10,2) DEFAULT 0.00,
   `attributes` text DEFAULT NULL,
@@ -3511,5 +3514,9 @@ CREATE TABLE IF NOT EXISTS `production_bill_item_lots` (
   CONSTRAINT `production_bill_item_lots_ibfk_1` FOREIGN KEY (`bill_id`) REFERENCES `production_bills` (`id`) ON DELETE CASCADE,
   CONSTRAINT `production_bill_item_lots_ibfk_2` FOREIGN KEY (`bill_item_id`) REFERENCES `production_bill_items` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Default dynamic expiry reminder window setting (30 days)
+INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`, `setting_group`, `is_public`, `created_at`)
+VALUES ('expiry_reminder_days', '30', 'reminders', 0, NOW());
 
 SET FOREIGN_KEY_CHECKS = 1;
