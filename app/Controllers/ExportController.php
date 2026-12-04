@@ -29,7 +29,7 @@ class ExportController {
         // Active business concerns & scoping (Admin sees all; Staff sees only allocated concerns)
         $isAdminUser = function_exists('isAdmin') && isAdmin();
         $concerns = $this->getScopedConcernsForExport();
-        $showConcernFilter = $isAdminUser || count($concerns) > 1;
+        $showConcernFilter = count($concerns) > 1;
         $modules = $this->filterModulesForCurrentUser($modules);
         $activeConcern = function_exists('currentConcern') ? currentConcern() : null;
 
