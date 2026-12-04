@@ -23,7 +23,12 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
         <?php if ($storeGstin !== ''): ?>
             <div class="text-muted small">GSTIN: <?= htmlspecialchars($storeGstin) ?></div>
         <?php endif; ?>
-        <div class="fw-semibold small mt-1">TAX INVOICE / RETAIL RECEIPT</div>
+        <div class="fw-semibold small mt-1">
+            <?= !empty($bill['is_exchange_bill']) ? 'EXCHANGE TAX INVOICE / POS RECEIPT' : 'TAX INVOICE / RETAIL RECEIPT' ?>
+        </div>
+        <?php if (!empty($bill['source_return_number'])): ?>
+            <div class="text-primary small fw-semibold">Ref Return: <?= htmlspecialchars($bill['source_return_number']) ?></div>
+        <?php endif; ?>
     </div>
 
     <div class="py-2 mb-2" style="border-top: 1px dashed #cbd5e1; border-bottom: 1px dashed #cbd5e1;">
@@ -95,6 +100,12 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
         <div class="d-flex justify-content-between py-1 text-primary">
             <span>Coupon (<?= htmlspecialchars($bill['applied_coupon_code'] ?? '') ?>):</span>
             <span>-<?= formatCurrency((float)$bill['coupon_discount_amount']) ?></span>
+        </div>
+        <?php endif; ?>
+        <?php if ((float)($bill['exchange_credit_amount'] ?? 0) > 0): ?>
+        <div class="d-flex justify-content-between py-1 text-success">
+            <span>Return Credit (<?= htmlspecialchars($bill['source_return_number'] ?? 'Exchange') ?>):</span>
+            <span>-<?= formatCurrency((float)$bill['exchange_credit_amount']) ?></span>
         </div>
         <?php endif; ?>
     </div>

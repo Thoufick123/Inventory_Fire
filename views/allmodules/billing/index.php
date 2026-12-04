@@ -181,6 +181,11 @@
                                         <i class="bi bi-box-arrow-up-right me-1"></i>Direct Bill
                                     </span>
                                 <?php endif; ?>
+                                <?php if (!empty($bill['is_exchange_bill'])): ?>
+                                    <a href="<?= !empty($bill['source_return_id']) ? url('production/returns/view/' . (int)$bill['source_return_id']) : '#' ?>" class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace text-decoration-none" style="font-size: 10px;">
+                                        <i class="bi bi-arrow-left-right me-1"></i>Exchange<?= !empty($bill['source_return_number']) ? ' · ' . htmlspecialchars($bill['source_return_number']) : '' ?>
+                                    </a>
+                                <?php endif; ?>
                             </td>
                             <td><?= htmlspecialchars(date('d M Y', strtotime($bill['bill_date']))) ?></td>
                             <td>
@@ -240,13 +245,13 @@
                                         <button type="button" class="btn btn-outline-success btn-action-icon btn-open-pos-receipt" title="Customer POS Bill Format" data-bill-id="<?= (int)$bill['id'] ?>"><i class="bi bi-receipt"></i></button>
                                         <a class="btn btn-outline-info btn-action-icon" title="View" href="<?= url('production/billing/view/' . (int)$bill['id']) ?>"><i class="bi bi-eye"></i></a>
                                     <?php endif; ?>
-                                    <?php if (hasPermission('production_billing', 'edit') && (int)($bill['linked_batch_count'] ?? 0) === 0): ?>
+                                    <?php if (hasPermission('production_billing', 'edit') && (int)($bill['linked_batch_count'] ?? 0) === 0 && empty($bill['is_exchange_bill'])): ?>
                                         <a class="btn btn-outline-primary btn-action-icon" title="Edit" href="<?= url('production/billing/edit/' . (int)$bill['id']) ?>"><i class="bi bi-pencil"></i></a>
                                     <?php endif; ?>
                                     <?php if (hasPermission('production_billing', 'print')): ?>
                                         <a class="btn btn-outline-success btn-action-icon" title="Print" target="_blank" href="<?= url('production/billing/print/' . (int)$bill['id']) ?>"><i class="bi bi-printer"></i></a>
                                     <?php endif; ?>
-                                    <?php if (hasPermission('production_billing', 'delete') && (int)($bill['linked_batch_count'] ?? 0) === 0): ?>
+                                    <?php if (hasPermission('production_billing', 'delete') && (int)($bill['linked_batch_count'] ?? 0) === 0 && empty($bill['is_exchange_bill'])): ?>
                                         <form class="d-inline" method="POST" action="<?= url('production/billing/delete/' . (int)$bill['id']) ?>" onsubmit="return confirm('Delete this bill? Its billed QR pieces will become available again.')">
                                             <?= CSRF::input() ?>
                                             <button class="btn btn-outline-danger btn-action-icon" title="Delete"><i class="bi bi-trash"></i></button>

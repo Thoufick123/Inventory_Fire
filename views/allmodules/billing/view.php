@@ -11,10 +11,15 @@ $isCompletedMode = !empty($showCompletedModal);
         <?php if (!empty($displayLogo)): ?>
             <img src="<?= htmlspecialchars($displayLogo, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($concernBrand['name'] ?? ($prodUnit['name'] ?? 'Production unit'), ENT_QUOTES, 'UTF-8') ?> logo" class="mb-2" style="max-width:180px;max-height:64px;object-fit:contain;">
         <?php endif; ?>
-        <h4 class="mb-1 fw-bold d-flex align-items-center gap-2">
+        <h4 class="mb-1 fw-bold d-flex align-items-center gap-2 flex-wrap">
             <span><?= htmlspecialchars($bill['bill_number']) ?></span>
             <?php if (!empty($bill['is_direct_bill'])): ?>
                 <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fs-6"><i class="bi bi-box-arrow-up-right me-1"></i>Direct Bill</span>
+            <?php endif; ?>
+            <?php if (!empty($bill['is_exchange_bill'])): ?>
+                <a href="<?= !empty($bill['source_return_id']) ? url('production/returns/view/' . (int)$bill['source_return_id']) : '#' ?>" class="badge bg-primary-subtle text-primary border border-primary-subtle fs-6 text-decoration-none">
+                    <i class="bi bi-arrow-left-right me-1"></i>Exchange Bill<?= !empty($bill['source_return_number']) ? ' (' . htmlspecialchars($bill['source_return_number']) . ')' : '' ?>
+                </a>
             <?php endif; ?>
         </h4>
         <div class="text-muted small">Production bill · <?= htmlspecialchars(date('d M Y', strtotime($bill['bill_date']))) ?> · <?= htmlspecialchars($concernBrand['name'] ?? '') ?></div>
@@ -121,6 +126,12 @@ $isCompletedMode = !empty($showCompletedModal);
                 <div class="d-flex justify-content-between py-1 text-success">
                     <span>Coupon (<?= htmlspecialchars($bill['applied_coupon_code'] ?? '') ?>)</span>
                     <strong>-<?= formatCurrency((float)$bill['coupon_discount_amount']) ?></strong>
+                </div>
+            <?php endif; ?>
+            <?php if ((float)($bill['exchange_credit_amount'] ?? 0) > 0): ?>
+                <div class="d-flex justify-content-between py-1 text-primary">
+                    <span>Exchange Return Credit<?= !empty($bill['source_return_number']) ? ' (' . htmlspecialchars($bill['source_return_number']) . ')' : '' ?></span>
+                    <strong>-<?= formatCurrency((float)$bill['exchange_credit_amount']) ?></strong>
                 </div>
             <?php endif; ?>
             <hr>

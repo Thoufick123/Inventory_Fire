@@ -4,11 +4,51 @@ require_once BASE_PATH . '/app/Services/StockService.php';
 require_once BASE_PATH . '/app/Models/WarehouseDamage.php';
 require_once BASE_PATH . '/app/Models/ProductionUnit.php';
 require_once BASE_PATH . '/app/Services/SettingsService.php';
+require_once BASE_PATH . '/app/Controllers/AllmodulesBillingController.php';
+require_once BASE_PATH . '/app/Controllers/AllmodulesCouponController.php';
 
 class AllmodulesReturnController
 {
+    public static function ensureSchema(): void
+    {
+        static $checked = false;
+        if ($checked) {
+            return;
+        }
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_returns_schema_v2_exchange'])) {
+            $checked = true;
+            return;
+        }
+        $checked = true;
+
+        try {
+            AllmodulesBillingController::ensureSchema();
+            AllmodulesCouponController::ensureSchema();
+
+            Database::ensureColumn('production_returns', 'exchange_bill_id', 'INT(10) UNSIGNED DEFAULT NULL AFTER `bill_number`');
+            Database::ensureColumn('production_returns', 'exchange_bill_number', 'VARCHAR(50) DEFAULT NULL AFTER `exchange_bill_id`');
+            Database::ensureColumn('production_returns', 'replacement_total', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `net_amount`');
+            Database::ensureColumn('production_returns', 'exchange_credit_applied', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `replacement_total`');
+            Database::ensureColumn('production_returns', 'exchange_net_payable', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `exchange_credit_applied`');
+            Database::ensureColumn('production_returns', 'store_credit_generated', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `exchange_net_payable`');
+            Database::ensureColumn('production_returns', 'store_credit_code', 'VARCHAR(40) DEFAULT NULL AFTER `store_credit_generated`');
+
+            $idx = Database::fetchOne("SHOW INDEX FROM production_returns WHERE Key_name = 'idx_prod_returns_exchange_bill'");
+            if (!$idx) {
+                Database::execute("ALTER TABLE production_returns ADD INDEX idx_prod_returns_exchange_bill (exchange_bill_id)");
+            }
+
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                $_SESSION['_allmodules_returns_schema_v2_exchange'] = true;
+            }
+        } catch (\Throwable $e) {
+            error_log('AllmodulesReturnController::ensureSchema note: ' . $e->getMessage());
+        }
+    }
+
     public function index(): void
     {
+        self::ensureSchema();
         $search = trim((string)($_GET['search'] ?? ''));
         $status = trim((string)($_GET['status'] ?? ''));
         $type = trim((string)($_GET['type'] ?? ''));
@@ -28,9 +68,9 @@ class AllmodulesReturnController
         }
 
         if ($search !== '') {
-            $where[] = '(pr.return_number LIKE ? OR pr.bill_number LIKE ? OR pr.customer_name LIKE ? OR pr.customer_phone LIKE ? OR EXISTS (SELECT 1 FROM production_return_items pri WHERE pri.return_id = pr.id AND (pri.tag_code LIKE ? OR pri.product_name LIKE ?)))';
+            $where[] = '(pr.return_number LIKE ? OR pr.bill_number LIKE ? OR pr.exchange_bill_number LIKE ? OR pr.store_credit_code LIKE ? OR pr.customer_name LIKE ? OR pr.customer_phone LIKE ? OR EXISTS (SELECT 1 FROM production_return_items pri WHERE pri.return_id = pr.id AND (pri.tag_code LIKE ? OR pri.product_name LIKE ?)))';
             $wild = '%' . $search . '%';
-            $params = array_merge($params, [$wild, $wild, $wild, $wild, $wild, $wild]);
+            $params = array_merge($params, [$wild, $wild, $wild, $wild, $wild, $wild, $wild, $wild]);
         }
 
         if ($status !== '') {
@@ -54,12 +94,23 @@ class AllmodulesReturnController
         }
 
         $sql = "SELECT pr.*, c_con.name AS concern_name, c_con.code AS concern_code,
+                       eb.id AS linked_exchange_bill_id,
+                       eb.bill_number AS linked_exchange_bill_number,
+                       eb.payment_status AS exchange_payment_status,
+                       eb.payment_method AS exchange_payment_method,
+                       eb.total_amount AS exchange_bill_total,
+                       eb.paid_amount AS exchange_paid_amount,
+                       eb.remaining_amount AS exchange_remaining_amount,
+                       sc.status AS store_credit_status,
+                       sc.redeemed_bill_id AS store_credit_redeemed_bill_id,
                        (SELECT COUNT(*) FROM production_return_items WHERE return_id = pr.id) AS item_count,
                        (SELECT COUNT(*) FROM production_return_items WHERE return_id = pr.id AND action_taken = 'PENDING_INSPECTION') AS pending_triage_count,
                        (SELECT COUNT(*) FROM production_return_items WHERE return_id = pr.id AND action_taken = 'RESTOCKED') AS restocked_count,
                        (SELECT COUNT(*) FROM production_return_items WHERE return_id = pr.id AND action_taken = 'DAMAGED') AS damaged_count
                 FROM production_returns pr
                 LEFT JOIN concerns c_con ON c_con.id = COALESCE(pr.concern_id, 1)
+                LEFT JOIN production_bills eb ON eb.id = pr.exchange_bill_id
+                LEFT JOIN pos_coupons sc ON sc.coupon_code = pr.store_credit_code
                 WHERE " . implode(' AND ', $where) . "
                 ORDER BY pr.id DESC";
 
@@ -121,15 +172,37 @@ class AllmodulesReturnController
 
     public function create(): void
     {
+        self::ensureSchema();
+        $activeConcern = function_exists('currentConcern') ? currentConcern() : null;
+        $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $prodUnit = null;
+        if ($cid !== null) {
+            $prodUnit = Database::fetchOne(
+                "SELECT * FROM production_units WHERE is_active = 1 AND concern_id = ? ORDER BY id ASC LIMIT 1",
+                [$cid]
+            );
+        }
+        if (!$prodUnit) {
+            $prodUnit = ProductionUnit::getActiveFacility();
+        }
+        $canEditPrice = function_exists('hasPermission') ? hasPermission('production_billing', 'price_edit') : true;
+        $defaultStaffId = (int)(Auth::id() ?? 0);
+        $defaultStaffName = (string)(Auth::user()['full_name'] ?? '');
+
         Response::view('allmodules.returns.create', [
-            'pageTitle'    => 'Record Return & Exchange | Production Unit',
-            'activeModule' => 'production',
-            'activeMenu'   => 'prod-returns',
-            'breadcrumb'   => [
+            'pageTitle'        => 'Record Return & Exchange | Production Unit',
+            'activeModule'     => 'production',
+            'activeMenu'       => 'prod-returns',
+            'breadcrumb'       => [
                 ['label' => 'All Modules', 'url' => url('purchases')],
                 ['label' => 'Returns & Exchanges', 'url' => url('allmodules/returns')],
                 ['label' => 'Create Return & Exchange'],
             ],
+            'activeConcern'    => $activeConcern,
+            'prodUnit'         => $prodUnit,
+            'canEditPrice'     => $canEditPrice,
+            'defaultStaffId'   => $defaultStaffId,
+            'defaultStaffName' => $defaultStaffName,
         ]);
     }
 
@@ -445,6 +518,7 @@ class AllmodulesReturnController
      */
     public function store(): void
     {
+        self::ensureSchema();
         $billId = (int)($_POST['bill_id'] ?? 0);
         if ($billId <= 0) {
             Session::setFlash('error', 'Select a valid original production bill.');
@@ -468,11 +542,43 @@ class AllmodulesReturnController
         $selectedItemIds = $_POST['selected_items'] ?? [];
         $tagsData = $_POST['tags'] ?? [];
         $itemsData = $_POST['items'] ?? [];
+        $exchangeItemsRaw = $_POST['exchange_items'] ?? [];
+        $exchangeItems = is_array($exchangeItemsRaw)
+            ? array_values(array_filter($exchangeItemsRaw, static fn($it): bool => is_array($it) && !empty($it['tags'])))
+            : [];
 
         if (empty($selectedTags) && empty($selectedItemIds)) {
             Session::setFlash('error', 'Please select at least one garment piece to return.');
             Response::redirect(url('production/returns/create'));
             return;
+        }
+
+        if ($returnType === 'EXCHANGE' && empty($exchangeItems) && $exchangeNotes === '') {
+            Session::setFlash('error', 'Please scan at least one replacement inventory product or specify exchange notes.');
+            Response::redirect(url('production/returns/create'));
+            return;
+        }
+
+        $selectedTagSet = [];
+        if (is_array($selectedTags)) {
+            foreach ($selectedTags as $st) {
+                $cleanSt = strtoupper(trim((string)$st));
+                if ($cleanSt !== '') {
+                    $selectedTagSet[$cleanSt] = true;
+                }
+            }
+        }
+        if ($returnType === 'EXCHANGE' && !empty($exchangeItems)) {
+            foreach ($exchangeItems as $exIt) {
+                foreach ((array)($exIt['tags'] ?? []) as $exTag) {
+                    $cleanExTag = strtoupper(trim((string)$exTag));
+                    if ($cleanExTag !== '' && isset($selectedTagSet[$cleanExTag])) {
+                        Session::setFlash('error', "Returned piece tag '{$exTag}' cannot be scanned as its own replacement item.");
+                        Response::redirect(url('production/returns/create'));
+                        return;
+                    }
+                }
+            }
         }
 
         Database::beginTransaction();
@@ -568,11 +674,17 @@ class AllmodulesReturnController
 
                     $reason = trim((string)($tagInfo['reason'] ?? ($returnType === 'EXCHANGE' ? 'Size/Product Exchange' : 'Customer Return')));
 
+                    // Original POS selling price (unit_price) is already GST-inclusive; back-calculate taxable & GST reversal
                     $unitPrice = (float)$bi['unit_price'];
                     $gstPct = (float)$bi['gst_percentage'];
-                    $itemTaxable = round($unitPrice, 2);
-                    $itemTax = round($itemTaxable * ($gstPct / 100), 2);
-                    $itemTotal = round($itemTaxable + $itemTax, 2);
+                    $itemTotal = round($unitPrice, 2);
+                    if ($gstPct > 0) {
+                        $itemTaxable = round($itemTotal / (1 + ($gstPct / 100)), 2);
+                        $itemTax = round($itemTotal - $itemTaxable, 2);
+                    } else {
+                        $itemTaxable = $itemTotal;
+                        $itemTax = 0.0;
+                    }
 
                     $totalQty += 1;
                     $subtotal += $itemTaxable;
@@ -628,11 +740,17 @@ class AllmodulesReturnController
 
                     $reason = trim((string)($itemInfo['reason'] ?? ($returnType === 'EXCHANGE' ? 'Size/Product Exchange' : 'Customer Return')));
 
+                    // Original POS selling price (unit_price) is already GST-inclusive; back-calculate taxable & GST reversal
                     $unitPrice = (float)$bi['unit_price'];
                     $gstPct = (float)$bi['gst_percentage'];
-                    $itemTaxable = round($unitPrice * $requestedQty, 2);
-                    $itemTax = round($itemTaxable * ($gstPct / 100), 2);
-                    $itemTotal = round($itemTaxable + $itemTax, 2);
+                    $itemTotal = round($unitPrice * $requestedQty, 2);
+                    if ($gstPct > 0) {
+                        $itemTaxable = round($itemTotal / (1 + ($gstPct / 100)), 2);
+                        $itemTax = round($itemTotal - $itemTaxable, 2);
+                    } else {
+                        $itemTaxable = $itemTotal;
+                        $itemTax = 0.0;
+                    }
 
                     $totalQty += $requestedQty;
                     $subtotal += $itemTaxable;
@@ -667,10 +785,23 @@ class AllmodulesReturnController
                 return;
             }
 
-            // Generate Return Number: PR-RET-YYYY-XXXX (or PR-CRN-YYYY-XXXX)
+            $subtotal = round($subtotal, 2);
+            $gstReversal = round($gstReversal, 2);
+            $netAmount = round($netAmount, 2);
+
+            // Generate Return Number: PR-RET-YYYY-XXXX or PR-EXC-YYYY-XXXX
             $count = (int)(Database::fetchOne("SELECT COUNT(*) AS c FROM production_returns")['c'] ?? 0);
             $prefix = ($returnType === 'EXCHANGE') ? 'PR-EXC-' : 'PR-RET-';
             $returnNumber = $prefix . date('Y') . '-' . str_pad((string)($count + 1), 4, '0', STR_PAD_LEFT);
+            while (Database::fetchOne("SELECT id FROM production_returns WHERE return_number = ?", [$returnNumber])) {
+                $count++;
+                $returnNumber = $prefix . date('Y') . '-' . str_pad((string)($count + 1), 4, '0', STR_PAD_LEFT);
+            }
+
+            $initialRefundMode = ($returnType === 'EXCHANGE') ? 'NONE' : $refundMode;
+            $billConcernId = (int)($bill['concern_id'] ?? 1);
+            $billCustomerName = $bill['customer_name'] ?: ($bill['company_name'] ?? 'B2B Client');
+            $billCustomerPhone = $bill['customer_phone'] ?: ($bill['company_phone'] ?? '');
 
             Database::execute(
                 "INSERT INTO production_returns 
@@ -682,15 +813,15 @@ class AllmodulesReturnController
                     $billId,
                     $bill['bill_number'],
                     $bill['production_unit_id'] ?? null,
-                    $bill['concern_id'] ?? 1,
-                    $bill['customer_name'] ?: ($bill['company_name'] ?? 'B2B Client'),
-                    $bill['customer_phone'] ?: ($bill['company_phone'] ?? ''),
+                    $billConcernId,
+                    $billCustomerName,
+                    $billCustomerPhone,
                     $returnType,
                     $totalQty,
                     $subtotal,
                     $gstReversal,
                     $netAmount,
-                    $refundMode,
+                    $initialRefundMode,
                     $notes,
                     (int)(Auth::id() ?? 0) ?: null,
                 ]
@@ -700,13 +831,13 @@ class AllmodulesReturnController
             foreach ($itemsToInsert as $ins) {
                 Database::execute(
                     "INSERT INTO production_return_items
-                     (return_id, bill_item_id, qc_item_id, variant_id, product_name, hsn_code, tag_code,
+                     (return_id, bill_item_id, qc_item_id, variant_id, product_name, sku, hsn_code, tag_code,
                       quantity, unit_price, gst_percentage, taxable_amount, tax_amount, total_amount,
                       reason, item_condition, action_taken)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         $returnId, $ins['bill_item_id'], $ins['qc_item_id'], $ins['variant_id'],
-                        $ins['product_name'], $ins['hsn_code'], $ins['tag_code'],
+                        $ins['product_name'], $ins['sku'], $ins['hsn_code'], $ins['tag_code'],
                         $ins['quantity'], $ins['unit_price'], $ins['gst_percentage'],
                         $ins['taxable_amount'], $ins['tax_amount'], $ins['total_amount'],
                         $ins['reason'], $ins['item_condition'], $ins['action_taken'],
@@ -714,12 +845,127 @@ class AllmodulesReturnController
                 );
             }
 
+            $exchangeBillResult = null;
+            $storeCreditCode = null;
+            if ($returnType === 'EXCHANGE' && !empty($exchangeItems)) {
+                $exchangeBillDate = trim((string)($_POST['exchange_bill_date'] ?? date('Y-m-d')));
+                $exchangeNotesText = trim((string)($_POST['exchange_bill_notes'] ?? ''));
+                if ($exchangeNotesText === '') {
+                    $exchangeNotesText = "Exchange for Return #{$returnNumber} (Original Bill: {$bill['bill_number']})";
+                }
+
+                $exchangeInput = [
+                    'buyer_type'             => $bill['buyer_type'] ?? 'CUSTOMER',
+                    'company_name'           => $bill['company_name'] ?? '',
+                    'company_address'        => $bill['company_address'] ?? '',
+                    'company_phone'          => $bill['company_phone'] ?? '',
+                    'company_email'          => $bill['company_email'] ?? '',
+                    'company_gstin'          => $bill['company_gstin'] ?? '',
+                    'customer_name'          => $bill['customer_name'] ?? '',
+                    'customer_phone'         => $bill['customer_phone'] ?? '',
+                    'customer_address'       => $bill['customer_address'] ?? '',
+                    'customer_city'          => $bill['customer_city'] ?? '',
+                    'customer_state'         => $bill['customer_state'] ?? '',
+                    'customer_gstin'         => $bill['customer_gstin'] ?? '',
+                    'destination_concern_id' => $bill['destination_concern_id'] ?? null,
+                    'production_unit_id'     => (int)($bill['production_unit_id'] ?? ($_POST['exchange_production_unit_id'] ?? 0)),
+                    'bill_date'              => $exchangeBillDate,
+                    'payment_method'         => $_POST['exchange_payment_method'] ?? 'CASH',
+                    'payment_status'         => $_POST['exchange_payment_status'] ?? 'PAID',
+                    'paid_amount'            => $_POST['exchange_paid_amount'] ?? '0',
+                    'cash_amount'            => $_POST['exchange_cash_amount'] ?? '0',
+                    'upi_amount'             => $_POST['exchange_upi_amount'] ?? '0',
+                    'upi_reference'          => $_POST['exchange_upi_reference'] ?? '',
+                    'cash_given'             => $_POST['exchange_cash_given'] ?? '',
+                    'change_returned'        => $_POST['exchange_change_returned'] ?? '',
+                    'notes'                  => $exchangeNotesText,
+                    'staff_id'               => $_POST['exchange_staff_id'] ?? (Auth::id() ?? 0),
+                    'staff_name'             => $_POST['exchange_staff_name'] ?? '',
+                    'is_direct_bill'         => (int)($bill['is_direct_bill'] ?? 0),
+                    'items'                  => $exchangeItems,
+                ];
+                $exchangeFiles = [
+                    'upi_payment_screenshot' => $_FILES['exchange_upi_payment_screenshot'] ?? null,
+                ];
+                $exchangeMeta = [
+                    'is_exchange_bill'     => 1,
+                    'source_return_id'     => $returnId,
+                    'source_return_number' => $returnNumber,
+                    'return_credit_total'  => $netAmount,
+                    'concern_id'           => $billConcernId,
+                ];
+
+                $billingController = new AllmodulesBillingController();
+                $exchangeBillResult = $billingController->createExchangeBillFromInput($exchangeInput, $exchangeMeta, $exchangeFiles);
+
+                $exchangeBillId = (int)$exchangeBillResult['bill_id'];
+                $exchangeBillNumber = (string)$exchangeBillResult['bill_number'];
+                $replacementTotal = (float)$exchangeBillResult['replacement_total'];
+                $exchangeCreditApplied = (float)$exchangeBillResult['exchange_credit_applied'];
+                $exchangeNetPayable = (float)$exchangeBillResult['exchange_net_payable'];
+                $storeCreditGenerated = (float)$exchangeBillResult['store_credit_generated'];
+                $finalRefundMode = 'NONE';
+
+                // Scenario C: Lower-value replacement -> Generate traceable customer store credit (no automatic cash refund)
+                if ($storeCreditGenerated > 0) {
+                    $finalRefundMode = 'STORE_CREDIT';
+                    $storeCreditCode = 'SC-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
+                    while (Database::fetchOne("SELECT id FROM pos_coupons WHERE coupon_code = ?", [$storeCreditCode])) {
+                        $storeCreditCode = 'SC-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
+                    }
+                    Database::execute(
+                        "INSERT INTO pos_coupons
+                         (concern_id, coupon_code, title, issued_bill_id, source_return_id, customer_phone, customer_name,
+                          discount_type, discount_value, min_redemption_amount, show_near_amount, max_uses, used_count, status, expires_at, created_by)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, 'FIXED', ?, 0.00, 0.00, 1, 0, 'ACTIVE', NULL, ?)",
+                        [
+                            $billConcernId ?: null,
+                            $storeCreditCode,
+                            "Exchange Store Credit ({$returnNumber})",
+                            $exchangeBillId,
+                            $returnId,
+                            $billCustomerPhone !== '' ? $billCustomerPhone : null,
+                            $billCustomerName !== '' ? $billCustomerName : null,
+                            $storeCreditGenerated,
+                            (int)(Auth::id() ?? 0) ?: null,
+                        ]
+                    );
+                }
+
+                Database::execute(
+                    "UPDATE production_returns
+                     SET exchange_bill_id = ?, exchange_bill_number = ?, replacement_total = ?,
+                         exchange_credit_applied = ?, exchange_net_payable = ?,
+                         store_credit_generated = ?, store_credit_code = ?, refund_mode = ?
+                     WHERE id = ?",
+                    [
+                        $exchangeBillId,
+                        $exchangeBillNumber,
+                        $replacementTotal,
+                        $exchangeCreditApplied,
+                        $exchangeNetPayable,
+                        $storeCreditGenerated,
+                        $storeCreditCode,
+                        $finalRefundMode,
+                        $returnId,
+                    ]
+                );
+            }
+
             // NOTE: We DO NOT delete from production_bill_item_tags and DO NOT add to stock here!
-            // Items are held in Staging until the warehouse manager inspects them and decides Add to Stock vs Damage.
+            // Returned items are held in Staging until the warehouse manager inspects them and decides Add to Stock vs Damage.
+            // Replacement items are billed and deducted from stock via AllmodulesBillingController::createExchangeBillFromInput().
 
             Database::commit();
             $flowLabel = ($returnType === 'EXCHANGE') ? 'Product Exchange' : 'Fully Refunded Return';
-            Session::setFlash('success', "{$flowLabel} #{$returnNumber} recorded successfully! {$totalQty} piece(s) held in Return Staging. Please inspect below to Add to Stock or Move to Damage.");
+            $extraMsg = '';
+            if ($exchangeBillResult) {
+                $extraMsg = " Exchange POS Bill #{$exchangeBillResult['bill_number']} created.";
+                if (!empty($storeCreditCode)) {
+                    $extraMsg .= " Customer Store Credit #{$storeCreditCode} (" . formatCurrency((float)$exchangeBillResult['store_credit_generated']) . ") issued.";
+                }
+            }
+            Session::setFlash('success', "{$flowLabel} #{$returnNumber} recorded successfully! {$totalQty} returned piece(s) held in Return Staging.{$extraMsg}");
             Response::redirect(url('production/returns/view/' . $returnId));
         } catch (Throwable $e) {
             Database::rollBack();
@@ -1064,6 +1310,7 @@ class AllmodulesReturnController
 
     public function view(string $id): void
     {
+        self::ensureSchema();
         $returnId = (int)$id;
         $return = Database::fetchOne("SELECT * FROM production_returns WHERE id = ?", [$returnId]);
         if (!$return) {
@@ -1074,6 +1321,12 @@ class AllmodulesReturnController
 
         $items = Database::fetchAll("SELECT * FROM production_return_items WHERE return_id = ? ORDER BY id", [$returnId]);
         $bill = $return['bill_id'] ? Database::fetchOne("SELECT * FROM production_bills WHERE id = ?", [$return['bill_id']]) : null;
+        $billingCtrl = new AllmodulesBillingController();
+        $exchangeBill = !empty($return['exchange_bill_id']) ? $billingCtrl->loadBill((int)$return['exchange_bill_id']) : null;
+        $exchangeBillItems = $exchangeBill ? $billingCtrl->loadBillItems((int)$exchangeBill['id']) : [];
+        $storeCreditCoupon = !empty($return['store_credit_code'])
+            ? Database::fetchOne("SELECT * FROM pos_coupons WHERE coupon_code = ? LIMIT 1", [$return['store_credit_code']])
+            : null;
 
         $pendingCount = 0;
         $restockedCount = 0;
@@ -1089,25 +1342,29 @@ class AllmodulesReturnController
         }
 
         Response::view('allmodules.returns.view', [
-            'pageTitle'      => 'Return ' . $return['return_number'],
-            'activeModule'   => 'production',
-            'activeMenu'     => 'prod-returns',
-            'breadcrumb'     => [
+            'pageTitle'         => 'Return ' . $return['return_number'],
+            'activeModule'      => 'production',
+            'activeMenu'        => 'prod-returns',
+            'breadcrumb'        => [
                 ['label' => 'All Modules', 'url' => url('purchases')],
                 ['label' => 'Returns & Exchanges', 'url' => url('allmodules/returns')],
                 ['label' => $return['return_number']],
             ],
-            'return'         => $return,
-            'items'          => $items,
-            'bill'           => $bill,
-            'pendingCount'   => $pendingCount,
-            'restockedCount' => $restockedCount,
-            'damagedCount'   => $damagedCount,
+            'return'            => $return,
+            'items'             => $items,
+            'bill'              => $bill,
+            'exchangeBill'      => $exchangeBill,
+            'exchangeBillItems' => $exchangeBillItems,
+            'storeCreditCoupon' => $storeCreditCoupon,
+            'pendingCount'      => $pendingCount,
+            'restockedCount'    => $restockedCount,
+            'damagedCount'      => $damagedCount,
         ]);
     }
 
     public function print(string $id): void
     {
+        self::ensureSchema();
         $returnId = (int)$id;
         $return = Database::fetchOne("SELECT * FROM production_returns WHERE id = ?", [$returnId]);
         if (!$return) {
@@ -1118,13 +1375,71 @@ class AllmodulesReturnController
 
         $items = Database::fetchAll("SELECT * FROM production_return_items WHERE return_id = ? ORDER BY id", [$returnId]);
         $bill = $return['bill_id'] ? Database::fetchOne("SELECT * FROM production_bills WHERE id = ?", [$return['bill_id']]) : null;
+        $billingCtrl = new AllmodulesBillingController();
+        $exchangeBill = !empty($return['exchange_bill_id']) ? $billingCtrl->loadBill((int)$return['exchange_bill_id']) : null;
+        $exchangeBillItems = $exchangeBill ? $billingCtrl->loadBillItems((int)$exchangeBill['id']) : [];
+        $storeCreditCoupon = !empty($return['store_credit_code'])
+            ? Database::fetchOne("SELECT * FROM pos_coupons WHERE coupon_code = ? LIMIT 1", [$return['store_credit_code']])
+            : null;
 
         Response::viewOnly('allmodules.returns.print', [
-            'return'        => $return,
-            'items'         => $items,
-            'bill'          => $bill,
-            'sellerCompany' => SettingsService::getGroup('company'),
-            'prodUnit'      => ProductionUnit::getActiveFacility($return['production_unit_id'] ?? null),
+            'return'            => $return,
+            'items'             => $items,
+            'bill'              => $bill,
+            'exchangeBill'      => $exchangeBill,
+            'exchangeBillItems' => $exchangeBillItems,
+            'storeCreditCoupon' => $storeCreditCoupon,
+            'sellerCompany'     => SettingsService::getGroup('company'),
+            'prodUnit'          => ProductionUnit::getActiveFacility($return['production_unit_id'] ?? null),
+        ]);
+    }
+
+    /**
+     * Render linked Exchange POS Receipt HTML for the Returns & Exchanges list modal.
+     */
+    public function posReceipt(string $id): void
+    {
+        self::ensureSchema();
+        $returnId = (int)$id;
+        $return = Database::fetchOne("SELECT * FROM production_returns WHERE id = ?", [$returnId]);
+        if (!$return) {
+            Response::jsonError('Return record not found.', 404);
+            return;
+        }
+        if (function_exists('currentConcernId') && currentConcernId() !== null) {
+            $cid = (int)currentConcernId();
+            if (!empty($return['concern_id']) && (int)$return['concern_id'] !== $cid && !($cid === 1 && $return['concern_id'] === null)) {
+                Response::jsonError('Access denied for this concern.', 403);
+                return;
+            }
+        }
+        $exchangeBillId = (int)($return['exchange_bill_id'] ?? 0);
+        if ($exchangeBillId <= 0) {
+            Response::jsonError('No POS billing invoice is linked to this return record.', 404);
+            return;
+        }
+
+        $billingCtrl = new AllmodulesBillingController();
+        $bill = $billingCtrl->loadBill($exchangeBillId);
+        if (!$bill) {
+            Response::jsonError('Linked exchange POS bill not found.', 404);
+            return;
+        }
+        $billItems = $billingCtrl->loadBillItems($exchangeBillId);
+        $sellerCompany = SettingsService::getGroup('company');
+        $prodUnit = ProductionUnit::getActiveFacility($bill['production_unit_id'] ?? null);
+
+        ob_start();
+        include BASE_PATH . '/views/allmodules/billing/_pos_receipt_body.php';
+        $receiptHtml = ob_get_clean();
+
+        Response::json([
+            'success'     => true,
+            'bill_id'     => (int)$bill['id'],
+            'bill_number' => (string)$bill['bill_number'],
+            'print_url'   => url('production/billing/print/' . (int)$bill['id']),
+            'view_url'    => url('production/billing/view/' . (int)$bill['id']),
+            'html'        => $receiptHtml,
         ]);
     }
 

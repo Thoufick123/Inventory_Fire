@@ -21,10 +21,15 @@
             </div>
             <span class="text-muted small">Generated on <?= date('d M Y, h:i A', strtotime($return['created_at'])) ?></span>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex gap-2 flex-wrap">
             <a href="<?= url('production/returns') ?>" class="btn btn-outline-secondary btn-sm fw-semibold shadow-sm">
                 <i class="bi bi-arrow-left me-1"></i> Back to Returns Log
             </a>
+            <?php if (!empty($exchangeBill)): ?>
+                <a href="<?= url('production/billing/view/' . (int)$exchangeBill['id']) ?>" class="btn btn-success btn-sm fw-semibold shadow-sm">
+                    <i class="bi bi-receipt me-1"></i> Exchange POS Bill (<?= e($exchangeBill['bill_number']) ?>)
+                </a>
+            <?php endif; ?>
             <a href="<?= url('production/returns/print/' . $return['id']) ?>" target="_blank" class="btn btn-primary btn-sm fw-semibold shadow-sm">
                 <i class="bi bi-printer me-1"></i> Print Credit Note
             </a>
@@ -85,6 +90,16 @@
                                 <?php endif; ?>
                             </td>
                         </tr>
+                        <?php if (!empty($exchangeBill)): ?>
+                        <tr>
+                            <td class="text-muted">Exchange POS Bill #:</td>
+                            <td>
+                                <a href="<?= url('production/billing/view/' . (int)$exchangeBill['id']) ?>" class="font-monospace text-success fw-bold text-decoration-none">
+                                    <i class="bi bi-receipt me-1"></i><?= e($exchangeBill['bill_number']) ?> <i class="bi bi-box-arrow-up-right small"></i>
+                                </a>
+                            </td>
+                        </tr>
+                        <?php endif; ?>
                     </table>
                 </div>
             </div>
@@ -110,9 +125,44 @@
                         <span class="fw-semibold text-info"><?= formatCurrency((float)((float)$return['gst_reversal_amount'])) ?></span>
                     </div>
                     <div class="d-flex justify-content-between py-2 border-bottom">
-                        <span class="fw-bold fs-6 text-dark">Net Credit / Refund Amount:</span>
+                        <span class="fw-bold fs-6 text-dark">Net Credit / Return Value:</span>
                         <strong class="text-danger fs-5"><?= formatCurrency((float)((float)$return['net_amount'])) ?></strong>
                     </div>
+                    <?php if (!empty($exchangeBill)): ?>
+                        <div class="d-flex justify-content-between py-1 border-bottom">
+                            <span class="text-muted">Replacement Items Total:</span>
+                            <span class="fw-semibold"><?= formatCurrency((float)($return['replacement_total'] ?? 0)) ?></span>
+                        </div>
+                        <div class="d-flex justify-content-between py-1 border-bottom text-success">
+                            <span>Return Credit Applied:</span>
+                            <span class="fw-semibold">-<?= formatCurrency((float)($return['exchange_credit_applied'] ?? 0)) ?></span>
+                        </div>
+                        <div class="d-flex justify-content-between py-2 border-bottom">
+                            <span class="fw-bold text-dark">Exchange Net Payable:</span>
+                            <strong class="text-primary fs-6">
+                                <?= formatCurrency((float)($return['exchange_net_payable'] ?? 0)) ?>
+                                <span class="badge bg-light text-dark border ms-1"><?= e($exchangeBill['payment_method']) ?> · <?= e($exchangeBill['payment_status']) ?></span>
+                            </strong>
+                        </div>
+                    <?php endif; ?>
+                    <?php if ((float)($return['store_credit_generated'] ?? 0) > 0): ?>
+                        <div class="alert alert-info border-info-subtle py-2 px-3 mt-2 mb-2 small">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span><i class="bi bi-ticket-perforated-fill me-1"></i><strong>Store Credit Issued:</strong></span>
+                                <strong class="font-monospace"><?= formatCurrency((float)$return['store_credit_generated']) ?></strong>
+                            </div>
+                            <?php if (!empty($return['store_credit_code'])): ?>
+                                <div class="mt-1">
+                                    Voucher Code: <span class="badge bg-dark font-monospace"><?= e($return['store_credit_code']) ?></span>
+                                    <?php if (!empty($storeCreditCoupon)): ?>
+                                        <span class="badge <?= ($storeCreditCoupon['status'] ?? '') === 'ACTIVE' ? 'bg-success' : 'bg-secondary' ?> ms-1">
+                                            <?= e($storeCreditCoupon['status']) ?>
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
                     <div class="small text-muted mt-2">
                         Settlement Mode: <strong class="text-dark"><?= e($return['refund_mode']) ?></strong>
                     </div>
@@ -125,6 +175,71 @@
             </div>
         </div>
     </div>
+
+    <?php if (!empty($exchangeBill) && !empty($exchangeBillItems)): ?>
+    <!-- EXCHANGE REPLACEMENT ITEMS & LINKED POS BILL -->
+    <div class="card border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h5 class="fw-bold text-dark mb-0">
+                    <i class="bi bi-bag-check text-success me-2"></i>Exchange Replacement Items &amp; POS Billing
+                </h5>
+                <span class="text-muted small">Billed on <strong><?= e($exchangeBill['bill_number']) ?></strong> (<?= e(date('d M Y', strtotime($exchangeBill['bill_date']))) ?>) &middot; Stock deducted automatically</span>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="<?= url('production/billing/view/' . (int)$exchangeBill['id']) ?>" class="btn btn-outline-primary btn-sm fw-semibold">
+                    <i class="bi bi-eye me-1"></i> View POS Bill
+                </a>
+                <a href="<?= url('production/billing/print/' . (int)$exchangeBill['id']) ?>" target="_blank" class="btn btn-outline-success btn-sm fw-semibold">
+                    <i class="bi bi-printer me-1"></i> Print A4 Invoice
+                </a>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light small text-uppercase">
+                        <tr>
+                            <th style="width: 40px;" class="text-center">#</th>
+                            <th>Replacement Product</th>
+                            <th>HSN</th>
+                            <th class="text-center">QR / Piece Tags</th>
+                            <th class="text-center">Qty</th>
+                            <th class="text-end">Price / Pc</th>
+                            <th class="text-end">GST</th>
+                            <th class="text-end">Line Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($exchangeBillItems as $eIdx => $eItem): ?>
+                            <tr>
+                                <td class="text-center text-muted fw-bold"><?= $eIdx + 1 ?></td>
+                                <td>
+                                    <div class="fw-semibold text-dark"><?= e($eItem['product_name']) ?></div>
+                                    <div class="small text-muted"><?= e(trim(($eItem['size_name'] ?? '') . ' ' . ($eItem['color_name'] ?? ''))) ?></div>
+                                </td>
+                                <td><span class="badge bg-light text-dark border font-monospace"><?= e($eItem['hsn_code'] ?: '6109') ?></span></td>
+                                <td class="text-center">
+                                    <?php if (!empty($eItem['tags'])): ?>
+                                        <?php foreach ($eItem['tags'] as $tg): ?>
+                                            <span class="badge bg-dark font-monospace me-1"><?= e($tg) ?></span>
+                                        <?php endforeach; ?>
+                                    <?php else: ?>
+                                        <span class="text-muted small font-monospace"><?= e($eItem['variant_code'] ?? '-') ?></span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-center fw-bold"><?= (int)$eItem['quantity'] ?></td>
+                                <td class="text-end"><?= formatCurrency((float)$eItem['unit_price']) ?></td>
+                                <td class="text-end text-muted"><?= formatCurrency((float)$eItem['tax_amount']) ?></td>
+                                <td class="text-end fw-bold text-primary"><?= formatCurrency((float)$eItem['total_amount']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
 
     <!-- QUALITY INSPECTION & STOCK TRIAGE STATION -->
     <div class="card border-0 shadow-sm rounded-3 mb-4">

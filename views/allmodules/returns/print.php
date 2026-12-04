@@ -40,6 +40,9 @@ $returnFirmGstin = !empty($concernBrand['gst_number']) ? $concernBrand['gst_numb
             <h2 style="margin:0 0 6px;color:#dc3545">GST CREDIT NOTE</h2>
             <div><strong>Credit Note #:</strong> <?= htmlspecialchars($return['return_number']) ?></div>
             <div><strong>Original Bill #:</strong> <?= htmlspecialchars($return['bill_number'] ?? '-') ?></div>
+            <?php if (!empty($return['exchange_bill_number'])): ?>
+                <div><strong>Exchange POS Bill #:</strong> <?= htmlspecialchars($return['exchange_bill_number']) ?></div>
+            <?php endif; ?>
             <div><strong>Date:</strong> <?= htmlspecialchars(date('d M Y', strtotime($return['created_at']))) ?></div>
         </div>
     </div>
@@ -86,8 +89,45 @@ $returnFirmGstin = !empty($concernBrand['gst_number']) ? $concernBrand['gst_numb
             <tr><td>Taxable Value Reversal</td><td class="right"><?= formatCurrency((float)((float)($return['subtotal'] ?? $return['subtotal_taxable'] ?? 0))) ?></td></tr>
             <tr><td>GST Reversal Amount</td><td class="right"><?= formatCurrency((float)((float)($return['gst_reversal_amount'] ?? $return['total_gst_reversal'] ?? 0))) ?></td></tr>
             <tr class="total"><td>Net Credit Note Amount</td><td class="right"><?= formatCurrency((float)((float)($return['net_amount'] ?? $return['total_credit_amount'] ?? 0))) ?></td></tr>
+            <?php if (!empty($return['exchange_bill_number'])): ?>
+                <tr><td>Replacement Items Total</td><td class="right"><?= formatCurrency((float)($return['replacement_total'] ?? 0)) ?></td></tr>
+                <tr><td>Return Credit Applied</td><td class="right">-<?= formatCurrency((float)($return['exchange_credit_applied'] ?? 0)) ?></td></tr>
+                <tr><td><strong>Exchange Net Payable</strong></td><td class="right"><strong><?= formatCurrency((float)($return['exchange_net_payable'] ?? 0)) ?></strong></td></tr>
+            <?php endif; ?>
+            <?php if ((float)($return['store_credit_generated'] ?? 0) > 0): ?>
+                <tr><td><strong>Store Credit Issued (<?= htmlspecialchars($return['store_credit_code'] ?? '') ?>)</strong></td><td class="right"><strong><?= formatCurrency((float)$return['store_credit_generated']) ?></strong></td></tr>
+            <?php endif; ?>
         </table>
     </div>
+    <?php if (!empty($exchangeBillItems)): ?>
+    <div class="section">
+        <div class="label">Exchange Replacement Items (Bill: <?= htmlspecialchars($return['exchange_bill_number'] ?? '') ?>)</div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Item Description</th>
+                    <th>HSN</th>
+                    <th class="center">Tag(s)</th>
+                    <th class="center">Qty</th>
+                    <th class="right">Price / Pc</th>
+                    <th class="right">Line Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($exchangeBillItems as $exIt): ?>
+                    <tr>
+                        <td><strong><?= htmlspecialchars($exIt['product_name']) ?></strong></td>
+                        <td><?= htmlspecialchars($exIt['hsn_code'] ?? '6109') ?></td>
+                        <td class="center font-monospace"><?= htmlspecialchars(!empty($exIt['tags']) ? implode(', ', $exIt['tags']) : ($exIt['variant_code'] ?? '-')) ?></td>
+                        <td class="center"><?= (int)$exIt['quantity'] ?></td>
+                        <td class="right"><?= formatCurrency((float)$exIt['unit_price']) ?></td>
+                        <td class="right"><?= formatCurrency((float)$exIt['total_amount']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <?php endif; ?>
     <div class="section">
         <strong>Return Type:</strong> <?= htmlspecialchars((string)($return['return_type'] ?? 'SALES_RETURN')) ?> | 
         <strong>Stock Disposition:</strong> <?= htmlspecialchars((string)($return['disposition'] ?? 'RESTOCK')) ?> | 

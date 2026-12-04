@@ -850,6 +850,13 @@ if (file_exists($mappingComplementaryMigration)) {
     $db->exec(file_get_contents($mappingComplementaryMigration));
 }
 
+// Migration 28: Add Return & Exchange + POS Billing integration columns and FKs.
+echo "  Applying 2026_12_18_add_return_exchange_pos_billing.sql...\n";
+$returnExchangePosMigration = BASE_PATH . '/database/migrations/2026_12_18_add_return_exchange_pos_billing.sql';
+if (file_exists($returnExchangePosMigration)) {
+    $db->exec(file_get_contents($returnExchangePosMigration));
+}
+
 // -------------------------------------------------------------
 // STEP 6: SEED PERMISSIONS & BIND TO SUPER ADMIN
 // -------------------------------------------------------------

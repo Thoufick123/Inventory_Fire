@@ -1,5 +1,12 @@
 <?php
 // Production Unit Record Return & Exchange Form
+$canEditPrice = isset($canEditPrice)
+    ? (bool)$canEditPrice
+    : (function_exists('hasPermission') ? hasPermission('production_billing', 'price_edit') : true);
+$defaultUnitId = (int)($prodUnit['id'] ?? 0);
+$defaultStaffId = (int)($defaultStaffId ?? (Auth::id() ?? 0));
+$defaultStaffName = (string)($defaultStaffName ?? (Auth::user()['full_name'] ?? ''));
+$escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 ?>
 <div class="container-fluid py-3">
     <!-- Header -->
@@ -139,10 +146,13 @@
     </div>
 
     <!-- MAIN RETURN FORM (Hidden until bill loaded) -->
-    <form method="POST" action="<?= url('production/returns/store') ?>" id="returnForm" class="d-none">
+    <form method="POST" enctype="multipart/form-data" action="<?= url('production/returns/store') ?>" id="returnForm" class="d-none">
         <?= CSRF::field() ?>
         <input type="hidden" name="bill_id" id="hiddenBillId" value="">
         <input type="hidden" name="return_type" id="hiddenReturnType" value="REFUND">
+        <input type="hidden" name="exchange_production_unit_id" id="exchangeProductionUnitId" value="<?= $defaultUnitId ?>">
+        <input type="hidden" name="exchange_staff_id" value="<?= $defaultStaffId ?>">
+        <input type="hidden" name="exchange_staff_name" value="<?= $escape($defaultStaffName) ?>">
 
         <!-- STEP: SELECT GARMENTS FOR RETURN -->
         <div class="card border-0 shadow-sm rounded-3 mb-4">
@@ -186,6 +196,255 @@
             </div>
         </div>
 
+        <!-- EXCHANGE REPLACEMENT PROMPT (shown in EXCHANGE mode before any return checkbox is ticked) -->
+        <div id="exchangeSelectPrompt" class="alert alert-primary border-primary-subtle d-none align-items-center gap-2 mb-4 shadow-sm">
+            <i class="bi bi-upc-scan fs-4 text-primary"></i>
+            <div>
+                <strong>Select a piece checkbox above</strong> to unlock the <strong>Production Inventory QR Scanner</strong> and <strong>POS Exchange Billing</strong> section.
+            </div>
+        </div>
+
+        <!-- EXCHANGE POS SCANNER + CART + SETTLEMENT (Image 3 + Image 2; shown ONLY when Flow 2 & >=1 item checked) -->
+        <div id="exchangePosSection" class="d-none mb-4">
+            <!-- IMAGE 3: Scan Production Inventory QR Card -->
+            <div class="card border-0 shadow-sm rounded-3 mb-3">
+                <div class="card-header bg-white fw-semibold py-3 d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-upc-scan me-2 text-primary"></i>Scan Production Inventory QR</span>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check-circle me-1"></i>Hardware Scanner Ready</span>
+                </div>
+                <div class="card-body p-3">
+                    <div class="p-3 border rounded-3 bg-light">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <label class="form-label fw-bold mb-0 text-dark" for="exchangeInventorySearch">
+                                <i class="bi bi-qr-code-scan text-success me-1"></i>Scan Finished Goods Barcode / Piece QR Tag
+                            </label>
+                            <span class="small text-muted">Auto-adds on hardware scanner enter</span>
+                        </div>
+                        <div class="input-group input-group-lg">
+                            <span class="input-group-text bg-white text-success border-success-subtle"><i class="bi bi-qr-code fs-4"></i></span>
+                            <input type="text" id="exchangeInventorySearch" class="form-control fw-bold font-monospace border-success-subtle" autocomplete="off" placeholder="Scan finished-goods piece tag (e.g. PRD2611-0001) or Variant ID / Barcode...">
+                            <button class="btn btn-success fw-bold px-4" type="button" id="exchangeScanAddButton"><i class="bi bi-plus-circle me-1"></i>Scan / Add</button>
+                        </div>
+                    </div>
+                    <div id="exchangeSearchResults" class="list-group mt-2"></div>
+                    <div id="exchangeCartMessage" class="small text-muted mt-2">Only unbilled, available finished-goods QR labels that passed QC can be added.</div>
+                </div>
+            </div>
+
+            <!-- Replacement Items Cart Table -->
+            <div class="card border-0 shadow-sm rounded-3 mb-3">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h6 class="fw-bold text-dark mb-0">
+                        <i class="bi bi-bag-plus text-success me-2"></i>Exchange Replacement Items (New POS Bill)
+                    </h6>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1" id="exchangeCartCountBadge">0 replacement piece(s)</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0" id="exchangeBillingCartTable" style="min-width: 1080px;">
+                        <thead class="table-light small text-uppercase">
+                            <tr>
+                                <th style="min-width: 220px;">Product &amp; Details</th>
+                                <th class="text-center" style="min-width: 130px;">Qty</th>
+                                <th class="text-end text-nowrap" style="min-width: 86px;">MRP</th>
+                                <th class="text-end text-nowrap" style="min-width: 88px;">Disc %</th>
+                                <th class="text-end text-nowrap" style="min-width: 108px;">Price / Pc<br><small class="<?= $canEditPrice ? 'text-muted fw-normal' : 'text-warning fw-semibold' ?>"><?= $canEditPrice ? 'incl. tax' : 'Locked' ?></small></th>
+                                <th class="text-center text-nowrap" style="min-width: 90px;">HSN</th>
+                                <th style="min-width: 156px;">GST Details</th>
+                                <th class="text-end text-nowrap" style="min-width: 84px;">Tax</th>
+                                <th class="text-end text-nowrap" style="min-width: 96px;">Total</th>
+                                <th style="width: 44px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="exchangeBillCart">
+                            <tr><td colspan="10" class="text-center text-muted py-4"><i class="bi bi-qr-code-scan fs-2 d-block mb-2 text-secondary"></i>Scan replacement finished-goods QR tags above to calculate exchange billing.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- IMAGE 2: POS Billing Payment & Summary Card -->
+            <div class="card border-0 shadow-sm rounded-3">
+                <div class="card-body p-4">
+                    <div class="row g-4 align-items-start">
+                        <!-- Left Side: Bill Date, Payment Method, Payment Status, Cash Given / Change, Notes -->
+                        <div class="col-lg-7 border-end-lg pe-lg-4">
+                            <div class="row g-3 mb-3">
+                                <div class="col-sm-6">
+                                    <label class="form-label fw-bold text-dark mb-1" for="exchangeBillDate"><i class="bi bi-calendar3 text-primary me-1"></i>Bill date</label>
+                                    <input class="form-control" type="date" name="exchange_bill_date" id="exchangeBillDate" value="<?= date('Y-m-d') ?>">
+                                </div>
+                                <div class="col-sm-6">
+                                    <label class="form-label fw-bold text-dark mb-1" for="exchangePaymentMethod"><i class="bi bi-credit-card text-primary me-1"></i>Payment method</label>
+                                    <select class="form-select fw-semibold" name="exchange_payment_method" id="exchangePaymentMethod">
+                                        <option value="CASH" selected>Cash</option>
+                                        <option value="UPI">UPI</option>
+                                        <option value="CASH_UPI">Cash + UPI</option>
+                                        <option value="CARD">Card</option>
+                                        <option value="NET_BANKING">Net Banking</option>
+                                        <option value="CREDIT">Credit</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Payment Status: Fully Paid or COD -->
+                            <div class="mb-3" id="exchangePaymentStatusGroup">
+                                <label class="form-label fw-bold text-dark mb-1"><i class="bi bi-wallet2 text-primary me-1"></i>Payment Status</label>
+                                <div class="btn-group w-100" role="group" aria-label="Exchange Payment Status">
+                                    <input type="radio" class="btn-check" name="exchange_payment_status" id="exPaymentStatusPaid" value="PAID" checked onchange="onExPaymentStatusChange('PAID')">
+                                    <label class="btn btn-outline-success fw-semibold" for="exPaymentStatusPaid"><i class="bi bi-check-circle-fill me-1"></i>Fully Paid</label>
+
+                                    <input type="radio" class="btn-check" name="exchange_payment_status" id="exPaymentStatusCod" value="COD" onchange="onExPaymentStatusChange('COD')">
+                                    <label class="btn btn-outline-warning text-dark fw-semibold" for="exPaymentStatusCod"><i class="bi bi-truck me-1"></i>COD (Partial / Cash on Delivery)</label>
+                                </div>
+                            </div>
+
+                            <!-- Even Swap / Store Credit Covered Notice -->
+                            <div id="exZeroPayableNotice" class="alert alert-success border-success-subtle py-2 px-3 mb-3 small d-none">
+                                <i class="bi bi-check-circle-fill me-1"></i>
+                                <span id="exZeroPayableNoticeText">Net payable is ₹0.00 — covered completely by Return Credit.</span>
+                            </div>
+
+                            <!-- COD Paid & Remaining -->
+                            <div id="exCodPaymentFields" class="p-3 bg-warning-subtle bg-opacity-50 rounded-3 border border-warning-subtle mb-3 d-none">
+                                <div class="row g-3">
+                                    <div class="col-sm-6">
+                                        <label class="form-label fw-bold text-dark mb-1" for="exPaidAmountInput">
+                                            <i class="bi bi-cash-coin text-success me-1"></i>Paid Amount (₹)
+                                        </label>
+                                        <input type="text" inputmode="decimal" autocomplete="off" name="exchange_paid_amount" id="exPaidAmountInput"
+                                               class="form-control form-control-lg text-end fw-bold font-monospace fs-5 border-warning"
+                                               placeholder="0.00" value="0.00" oninput="updateExCodAmounts()">
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <label class="form-label fw-bold text-dark mb-1" for="exRemainingAmountInput">
+                                            <i class="bi bi-hourglass-split text-danger me-1"></i>Remaining Amount (₹)
+                                        </label>
+                                        <input type="text" inputmode="decimal" id="exRemainingAmountInput"
+                                               class="form-control form-control-lg text-end fw-bold font-monospace text-danger fs-5 bg-white border-2 border-warning"
+                                               readonly value="0.00">
+                                    </div>
+                                    <div class="col-12 mt-1">
+                                        <div id="exCodStatusHelp" class="small text-muted fw-semibold">
+                                            Enter the amount paid now; remaining COD balance is auto-calculated.
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Split Cash + UPI -->
+                            <div id="exSplitPaymentFields" class="row g-2 mb-3 d-none">
+                                <div class="col-6"><label class="form-label small" for="exCashAmount">Cash amount</label><input class="form-control font-monospace text-end" type="text" inputmode="decimal" autocomplete="off" name="exchange_cash_amount" id="exCashAmount" value="0.00" oninput="updateExCashAndChange()"></div>
+                                <div class="col-6"><label class="form-label small" for="exUpiAmount">UPI / GPay amount</label><input class="form-control font-monospace text-end" type="text" inputmode="decimal" autocomplete="off" name="exchange_upi_amount" id="exUpiAmount" value="0.00" oninput="updateExCashAndChange()"></div>
+                                <div class="col-12"><small class="text-muted" id="exSplitBalanceHelp">Cash and UPI / GPay amounts must equal the payable amount.</small></div>
+                            </div>
+
+                            <!-- UPI Reference & Screenshot -->
+                            <div id="exUpiPaymentFields" class="mb-3 p-3 bg-light rounded-3 border d-none">
+                                <div class="row g-3">
+                                    <div class="col-sm-6">
+                                        <label class="form-label small text-muted" for="exUpiReference">UPI / GPay reference</label>
+                                        <input class="form-control font-monospace" name="exchange_upi_reference" id="exUpiReference" maxlength="150" placeholder="e.g. 12-digit UTR number">
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <label class="form-label small text-muted" for="exUpiPaymentScreenshot">GPay payment screenshot <span class="fw-normal">(optional)</span></label>
+                                        <input class="form-control" type="file" name="exchange_upi_payment_screenshot" id="exUpiPaymentScreenshot" accept="image/jpeg,image/png,image/webp,image/avif">
+                                        <small class="text-muted">JPG, PNG, WEBP, or AVIF; max 5 MB.</small>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Cash Given & Change Calculator -->
+                            <div class="p-3 bg-light rounded-3 border" id="exCashCalculatorBox">
+                                <div class="row g-3">
+                                    <div class="col-sm-6">
+                                        <label class="form-label fw-bold text-dark mb-1" for="exCashGivenInput">
+                                            <i class="bi bi-cash-stack text-success me-1"></i>Cash Given by Customer (₹) <span class="text-danger" id="exCashRequiredStar">*</span>
+                                        </label>
+                                        <input type="text" inputmode="decimal" autocomplete="off" name="exchange_cash_given" id="exCashGivenInput"
+                                               class="form-control form-control-lg text-end fw-bold font-monospace fs-5 border-success-subtle"
+                                               placeholder="0.00" value="" oninput="updateExCashAndChange()">
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <label class="form-label fw-bold text-dark mb-1" for="exChangeToReturnInput">
+                                            <i class="bi bi-arrow-return-left text-primary me-1"></i>Change to Return (₹)
+                                        </label>
+                                        <input type="text" inputmode="decimal" name="exchange_change_returned" id="exChangeToReturnInput"
+                                               class="form-control form-control-lg text-end fw-bold font-monospace text-success fs-5 bg-white border-2"
+                                               readonly value="0.00">
+                                    </div>
+                                    <div class="col-12 mt-1">
+                                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                            <div id="exChangeStatusHelp" class="small text-muted">
+                                                Any cash above the payable amount is calculated as change to return.
+                                            </div>
+                                            <div class="d-flex gap-1">
+                                                <button type="button" class="btn btn-xs btn-outline-success px-2 py-1 shadow-xs fw-semibold" onclick="setExQuickCash('EXACT')">Exact Total</button>
+                                                <button type="button" class="btn btn-xs btn-outline-secondary px-2 py-1 shadow-xs font-monospace" onclick="setExQuickCash(500)">₹500</button>
+                                                <button type="button" class="btn btn-xs btn-outline-secondary px-2 py-1 shadow-xs font-monospace" onclick="setExQuickCash(1000)">₹1000</button>
+                                                <button type="button" class="btn btn-xs btn-outline-secondary px-2 py-1 shadow-xs font-monospace" onclick="setExQuickCash(2000)">₹2000</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Notes / Terms / Reference -->
+                            <div class="mt-3">
+                                <label class="form-label fw-semibold text-dark mb-1" for="exBillNotes">Notes / Terms / Reference</label>
+                                <textarea name="exchange_bill_notes" id="exBillNotes" class="form-control" rows="2" placeholder="Customer order notes, PO reference, delivery instructions..."></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Right Side: Financial & Exchange Credit Summary -->
+                        <div class="col-lg-5 ps-lg-3">
+                            <div class="d-flex justify-content-between py-1 text-muted small">
+                                <span>Gross / MRP</span>
+                                <strong id="exGrossTotal" class="text-dark font-monospace">₹0.00</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-1 text-muted small">
+                                <span>Discount</span>
+                                <strong id="exDiscountTotal" class="text-success font-monospace">₹0.00</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-1 text-muted small">
+                                <span>Taxable Base</span>
+                                <strong id="exSubtotal" class="text-dark font-monospace">₹0.00</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-1 text-muted small">
+                                <span>Total GST (Incl.)</span>
+                                <strong id="exTaxTotal" class="text-info font-monospace">₹0.00</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-1 text-muted small">
+                                <span>Replacement Items Total</span>
+                                <strong id="exReplacementTotal" class="text-dark font-monospace">₹0.00</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-1 text-success small">
+                                <span><i class="bi bi-arrow-return-left me-1"></i>Less: Return Credit</span>
+                                <strong id="exReturnCreditTotal" class="text-success font-monospace">-₹0.00</strong>
+                            </div>
+                            <hr class="my-2">
+                            <div class="d-flex justify-content-between align-items-center py-2">
+                                <span class="fw-bold fs-5 text-dark" id="exTotalLabel">Total</span>
+                                <strong id="exGrandTotal" class="text-primary fs-3 font-monospace">₹0.00</strong>
+                            </div>
+                            <div id="exScenarioBadge" class="small mb-2"></div>
+                            <div id="exStoreCreditBanner" class="alert alert-info border-info-subtle py-2 px-3 small d-none mb-3">
+                                <i class="bi bi-ticket-perforated-fill me-1"></i>
+                                <strong>Customer Store Credit Generated:</strong> <span id="exStoreCreditAmount" class="fw-bold">₹0.00</span>
+                                <div class="text-muted mt-1" style="font-size: 11px;">No automatic cash refund; a traceable store-credit code will be issued for future POS billing.</div>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center gap-2 mt-3 flex-wrap">
+                                <a class="btn btn-outline-secondary px-3 py-2 fw-semibold" href="<?= url('production/returns') ?>">Cancel</a>
+                                <button type="submit" class="btn btn-primary btn-lg px-4 py-2 fw-bold shadow-sm" id="btnSubmitExchangeBill">
+                                    <i class="bi bi-check2-circle me-1"></i>Create Bill &amp; Record Exchange
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- STAGING & SETTLEMENT SETTINGS -->
         <div class="card border-0 shadow-sm rounded-3 mb-4">
             <div class="card-header bg-white py-3">
@@ -220,10 +479,10 @@
 
                     <!-- Flow 2 Fields: Return Product Options (Exchange) -->
                     <div class="col-md-6 d-none" id="fieldExchangeNotesContainer">
-                        <label class="form-label fw-bold text-dark mb-1">Exchange Specification / Requested Replacement *</label>
+                        <label class="form-label fw-bold text-dark mb-1">Exchange Specification / Notes <span class="text-muted fw-normal small">(optional when replacement QR scanned)</span></label>
                         <input type="text" name="exchange_notes" class="form-control" id="inputExchangeNotes" 
                                placeholder="e.g. Size M swap requested, or color Navy Blue replacement...">
-                        <small class="text-muted">Specify the replacement item or size wanted by the customer.</small>
+                        <small class="text-muted">Optional details saved on the exchange record.</small>
                     </div>
 
                     <div class="col-md-6">
@@ -233,7 +492,7 @@
                     </div>
                 </div>
             </div>
-            <div class="card-footer bg-light p-3 d-flex justify-content-between align-items-center">
+            <div class="card-footer bg-light p-3 d-flex justify-content-between align-items-center" id="returnFormFooter">
                 <a href="<?= url('production/returns') ?>" class="btn btn-outline-secondary px-3">Cancel</a>
                 <button type="submit" class="btn btn-danger px-4 py-2 fw-semibold shadow-sm" id="btnSubmitReturn">
                     <i class="bi bi-box-arrow-in-down-left me-1"></i> Record Return &amp; Send to Staging
@@ -241,6 +500,37 @@
             </div>
         </div>
     </form>
+</div>
+
+<!-- Complementary Product Charge Choice Modal for Exchange Scan -->
+<div class="modal fade" id="exComplementaryChoiceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header border-0 bg-info-subtle py-3 px-4 d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-info text-dark fw-bold px-2.5 py-1"><i class="bi bi-gift-fill me-1"></i>Complementary Product</span>
+                    <h6 class="mb-0 fw-bold text-dark">Choose Billing Option</h6>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4 text-center">
+                <h5 class="fw-bold text-dark mb-1" id="exCompModalProductName">Complementary Item</h5>
+                <div class="small text-muted mb-3" id="exCompModalProductMeta"></div>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <button type="button" class="btn btn-info w-100 py-2.5 fw-bold rounded-3 shadow-sm" id="exBtnCompChoiceFree">
+                            <i class="bi bi-gift-fill me-1"></i> Free (&#8377;0.00)
+                        </button>
+                    </div>
+                    <div class="col-6">
+                        <button type="button" class="btn btn-primary w-100 py-2.5 fw-bold rounded-3 shadow-sm" id="exBtnCompChoicePay">
+                            <i class="bi bi-cash-coin me-1"></i> Pay (<span id="exCompModalPayBtnAmt">&#8377;0.00</span>)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <style>
@@ -343,6 +633,7 @@ function selectFlow(flow) {
         btnSubmit.className = 'btn btn-danger px-4 py-2 fw-semibold shadow-sm';
         btnSubmit.innerHTML = '<i class="bi bi-box-arrow-in-down-left me-1"></i> Record Return & Send to Staging';
     }
+    syncExchangeSectionVisibility();
 }
 
 function handleUniversalScan() {
@@ -573,6 +864,13 @@ function handleUniversalScan() {
             });
 
             document.getElementById('returnForm').classList.remove('d-none');
+            const exUnitEl = document.getElementById('exchangeProductionUnitId');
+            if (exUnitEl && b.production_unit_id) {
+                exUnitEl.value = b.production_unit_id;
+            }
+            if (typeof resetExchangeCart === 'function') {
+                resetExchangeCart();
+            }
             calcReturnTotals();
 
             if (targetRowToHighlight) {
@@ -596,6 +894,34 @@ function showScanAlert(msg, type) {
     statusEl.innerHTML = `<span class="${colorClass} fw-semibold"><i class="bi ${icon} me-1"></i> ${msg}</span>`;
 }
 
+let currentReturnSelectedCount = 0;
+let currentReturnCreditTotal = 0.0;
+let exLastNetPayable = 0.0;
+let exLastReplacementTotal = 0.0;
+const exCanEditPrice = <?= $canEditPrice ? 'true' : 'false' ?>;
+const exchangeCart = new Map();
+
+function syncExchangeSectionVisibility() {
+    const isExchange = currentFlow === 'EXCHANGE';
+    const hasBill = !!currentLoadedBill;
+    const hasChecked = currentReturnSelectedCount > 0;
+    const promptEl = document.getElementById('exchangeSelectPrompt');
+    const posSecEl = document.getElementById('exchangePosSection');
+    const formFooter = document.getElementById('returnFormFooter');
+
+    if (promptEl) {
+        const showPrompt = isExchange && hasBill && !hasChecked;
+        promptEl.classList.toggle('d-none', !showPrompt);
+        promptEl.classList.toggle('d-flex', showPrompt);
+    }
+    if (posSecEl) {
+        posSecEl.classList.toggle('d-none', !(isExchange && hasBill && hasChecked));
+    }
+    if (formFooter) {
+        formFooter.classList.toggle('d-none', isExchange && hasBill && hasChecked && exchangeCart.size > 0);
+    }
+}
+
 function calcReturnTotals() {
     let totalPcs = 0;
     let totalAmount = 0.0;
@@ -613,9 +939,12 @@ function calcReturnTotals() {
         totalAmount += qty * parseFloat(cb.dataset.price || 0);
     });
 
+    currentReturnSelectedCount = totalPcs;
+    currentReturnCreditTotal = Math.round(totalAmount * 100) / 100;
+
     const badge = document.getElementById('returnSelectedBadge');
     if (badge) {
-        badge.textContent = `${totalPcs} piece(s) selected (${formatCurrency(totalAmount)})`;
+        badge.textContent = `${totalPcs} piece(s) selected (${formatCurrency(currentReturnCreditTotal)})`;
         badge.className = totalPcs > 0 ? 'badge bg-success px-3 py-2 fs-6 shadow-sm' : 'badge bg-secondary px-3 py-2 fs-6 shadow-sm';
     }
 
@@ -623,9 +952,716 @@ function calcReturnTotals() {
     if (btnSubmit && !btnSubmit.dataset.blocked) {
         btnSubmit.disabled = (totalPcs === 0);
     }
+
+    syncExchangeSectionVisibility();
+    updateExchangeTotals();
+}
+
+function exSanitizeNumeric(rawValue, allowDecimal = true) {
+    let cleaned = String(rawValue ?? '').replace(allowDecimal ? /[^0-9.]/g : /[^0-9]/g, '');
+    if (!allowDecimal) return cleaned;
+    const dotIndex = cleaned.indexOf('.');
+    if (dotIndex !== -1) {
+        cleaned = cleaned.slice(0, dotIndex + 1) + cleaned.slice(dotIndex + 1).replace(/\./g, '');
+    }
+    return cleaned;
+}
+
+function resetExchangeCart() {
+    exchangeCart.clear();
+    renderExchangeCart();
+}
+
+function exGetSelectedPaymentStatus() {
+    const codRadio = document.getElementById('exPaymentStatusCod');
+    return (codRadio && codRadio.checked) ? 'COD' : 'PAID';
+}
+
+function exGetEffectivePayableTarget(total) {
+    if (total <= 0) return 0;
+    if (exGetSelectedPaymentStatus() === 'COD') {
+        const paidEl = document.getElementById('exPaidAmountInput');
+        const paidVal = parseFloat(exSanitizeNumeric(paidEl?.value || '0', true)) || 0;
+        return Math.max(0, Math.min(total, paidVal));
+    }
+    return total;
+}
+
+function onExPaymentStatusChange(status) {
+    const codFields = document.getElementById('exCodPaymentFields');
+    const paidInput = document.getElementById('exPaidAmountInput');
+    const isCod = status === 'COD' && exLastNetPayable > 0;
+    if (codFields) codFields.classList.toggle('d-none', !isCod);
+    if (isCod && paidInput && paidInput.value.trim() === '') {
+        paidInput.value = '0.00';
+    }
+    updateExCodAmounts(exLastNetPayable);
+    updateExCashAndChange(exLastNetPayable);
+}
+
+function updateExPaymentFields() {
+    const pm = document.getElementById('exchangePaymentMethod')?.value || 'CASH';
+    const hasPayable = exLastNetPayable > 0;
+    const usesUpi = hasPayable && ['UPI', 'CASH_UPI'].includes(pm);
+    const usesSplit = hasPayable && pm === 'CASH_UPI';
+
+    const splitEl = document.getElementById('exSplitPaymentFields');
+    const upiEl = document.getElementById('exUpiPaymentFields');
+    const upiRef = document.getElementById('exUpiReference');
+    const cashAmt = document.getElementById('exCashAmount');
+    const upiAmt = document.getElementById('exUpiAmount');
+    const statusGrp = document.getElementById('exchangePaymentStatusGroup');
+    const cashBox = document.getElementById('exCashCalculatorBox');
+    const zeroNotice = document.getElementById('exZeroPayableNotice');
+    const zeroNoticeTxt = document.getElementById('exZeroPayableNoticeText');
+
+    if (splitEl) splitEl.classList.toggle('d-none', !usesSplit);
+    if (upiEl) upiEl.classList.toggle('d-none', !usesUpi);
+    if (cashAmt) cashAmt.required = usesSplit;
+    if (upiAmt) upiAmt.required = usesSplit;
+    if (upiRef) upiRef.required = usesUpi;
+
+    if (statusGrp) statusGrp.classList.toggle('d-none', !hasPayable && exchangeCart.size > 0);
+    if (cashBox) cashBox.classList.toggle('d-none', !hasPayable && exchangeCart.size > 0);
+    if (zeroNotice && zeroNoticeTxt) {
+        const showZero = !hasPayable && exchangeCart.size > 0;
+        zeroNotice.classList.toggle('d-none', !showZero);
+        if (showZero) {
+            const storeCredit = Math.max(0, Math.round((currentReturnCreditTotal - exLastReplacementTotal) * 100) / 100);
+            zeroNoticeTxt.textContent = storeCredit > 0
+                ? `Net payable is ₹0.00. Remaining ${formatCurrency(storeCredit)} will be recorded as traceable Customer Store Credit.`
+                : 'Net payable is ₹0.00 (Equal-Value Exchange). No payment is required.';
+        }
+    }
+}
+
+function updateExCodAmounts(total) {
+    if (total !== undefined) exLastNetPayable = total;
+    else total = exLastNetPayable;
+
+    const paidInput = document.getElementById('exPaidAmountInput');
+    const remainingInput = document.getElementById('exRemainingAmountInput');
+    const codStatusHelp = document.getElementById('exCodStatusHelp');
+    const codFields = document.getElementById('exCodPaymentFields');
+    if (!paidInput || !remainingInput) return;
+
+    const isCod = exGetSelectedPaymentStatus() === 'COD' && total > 0;
+    if (codFields) codFields.classList.toggle('d-none', !isCod);
+    if (!isCod) {
+        remainingInput.value = '0.00';
+        return;
+    }
+
+    const sanitizedPaid = exSanitizeNumeric(paidInput.value, true);
+    if (paidInput.value !== sanitizedPaid) paidInput.value = sanitizedPaid;
+    const paid = parseFloat(sanitizedPaid) || 0;
+    const remaining = total - paid;
+
+    if (paid > total + 0.009) {
+        remainingInput.value = '0.00';
+        remainingInput.className = 'form-control form-control-lg text-end fw-bold font-monospace text-danger fs-5 bg-white border-2 border-danger';
+        if (codStatusHelp) codStatusHelp.innerHTML = `<span class="text-danger fw-bold">Paid amount cannot exceed payable balance (${formatCurrency(total)}).</span>`;
+    } else {
+        const clampedRem = Math.max(0, remaining);
+        remainingInput.value = clampedRem.toFixed(2);
+        remainingInput.className = clampedRem > 0
+            ? 'form-control form-control-lg text-end fw-bold font-monospace text-danger fs-5 bg-white border-2 border-warning'
+            : 'form-control form-control-lg text-end fw-bold font-monospace text-success fs-5 bg-white border-2 border-success';
+        if (codStatusHelp) {
+            codStatusHelp.innerHTML = clampedRem > 0
+                ? `<span class="text-dark">Remaining COD balance to collect: <strong class="text-danger">${formatCurrency(clampedRem)}</strong></span>`
+                : `<span class="text-success fw-bold">Full payable amount covered.</span>`;
+        }
+    }
+    updateExCashAndChange(total);
+}
+
+function updateExCashAndChange(total) {
+    if (total !== undefined) exLastNetPayable = total;
+    else total = exLastNetPayable;
+
+    const cashGivenInput = document.getElementById('exCashGivenInput');
+    const changeInput = document.getElementById('exChangeToReturnInput');
+    const helpEl = document.getElementById('exChangeStatusHelp');
+    if (!cashGivenInput || !changeInput) return;
+
+    const pm = document.getElementById('exchangePaymentMethod')?.value || 'CASH';
+    const sanitized = exSanitizeNumeric(cashGivenInput.value, true);
+    if (cashGivenInput.value !== sanitized) cashGivenInput.value = sanitized;
+
+    const raw = sanitized.trim();
+    if (raw === '' || raw === '.') {
+        changeInput.value = '0.00';
+        changeInput.className = 'form-control form-control-lg text-end fw-bold font-monospace fs-5 bg-white border-2';
+        if (helpEl) helpEl.textContent = 'Any cash above the payable amount is calculated as change to return.';
+        return;
+    }
+
+    const cashGiven = parseFloat(raw) || 0;
+    const target = pm === 'CASH_UPI'
+        ? (parseFloat(exSanitizeNumeric(document.getElementById('exCashAmount')?.value || '0', true)) || 0)
+        : exGetEffectivePayableTarget(total);
+    const change = cashGiven - target;
+
+    if (change >= 0) {
+        changeInput.value = change.toFixed(2);
+        changeInput.className = 'form-control form-control-lg text-end fw-bold font-monospace text-success fs-5 bg-white border-2 border-success';
+        if (helpEl) {
+            helpEl.innerHTML = change > 0
+                ? `<span class="text-success fw-bold">Return ${formatCurrency(change)} change to customer</span>`
+                : `<span class="text-success fw-bold">Exact amount received</span>`;
+        }
+    } else {
+        changeInput.value = '0.00';
+        changeInput.className = 'form-control form-control-lg text-end fw-bold font-monospace text-danger fs-5 bg-white border-2 border-danger';
+        if (helpEl) {
+            helpEl.innerHTML = `<span class="text-danger fw-bold">${formatCurrency(Math.abs(change))} remaining to collect</span>`;
+        }
+    }
+}
+
+function setExQuickCash(amount) {
+    const cashGivenInput = document.getElementById('exCashGivenInput');
+    if (!cashGivenInput) return;
+    cashGivenInput.value = amount === 'EXACT' ? exLastNetPayable.toFixed(2) : Number(amount).toFixed(2);
+    updateExCashAndChange(exLastNetPayable);
+}
+
+function exBaseGroupKey(item) {
+    return (item.qc_item_id && item.qc_item_id > 0) ? `qc_${item.qc_item_id}` : `var_${item.variant_id || 0}`;
+}
+
+function exGroupKey(item) {
+    const compMode = item.complementary_charge_mode ? `__COMP_${item.complementary_charge_mode}` : '';
+    return `${exBaseGroupKey(item)}${compMode}`;
+}
+
+function exAssignedTags(excludeKey = '') {
+    const list = [];
+    exchangeCart.forEach((entry, key) => {
+        if (key !== excludeKey) list.push(...(entry.tags || []));
+    });
+    return list;
+}
+
+function exPoolTags(item) {
+    const baseKey = exBaseGroupKey(item);
+    const seen = new Set();
+    const pool = [];
+    const add = (t) => {
+        const clean = String(t || '').trim();
+        const upper = clean.toUpperCase();
+        if (clean && !seen.has(upper)) {
+            seen.add(upper);
+            pool.push(clean);
+        }
+    };
+    (item.available_tags || []).forEach(add);
+    exchangeCart.forEach(entry => {
+        if (exBaseGroupKey(entry) === baseKey) {
+            (entry.available_tags || []).forEach(add);
+            (entry.tags || []).forEach(add);
+        }
+    });
+    return pool;
+}
+
+function exSelectableTags(item, excludeKey = '') {
+    const assigned = new Set(exAssignedTags(excludeKey).map(t => String(t).toUpperCase()));
+    const returnedTags = new Set(
+        Array.from(document.querySelectorAll('input[name="selected_tags[]"]:checked')).map(cb => String(cb.value || '').toUpperCase())
+    );
+    return exPoolTags(item).filter(t => {
+        const u = String(t).toUpperCase();
+        return !assigned.has(u) && !returnedTags.has(u);
+    });
+}
+
+function exResolveVariantCode(item) {
+    const rawCode = String(item.variant_code || '').trim().toUpperCase();
+    if (rawCode !== '') return rawCode;
+    const vId = parseInt(item.variant_id || 0, 10);
+    return vId > 0 ? ('V' + String(vId).padStart(4, '0')) : '';
+}
+
+function exResolveDiscountPct(item) {
+    const mrpVal = Number(item.mrp || 0);
+    const unitVal = Number(item.unit_price || 0);
+    if (mrpVal > 0 && unitVal >= 0 && unitVal < mrpVal) {
+        return Math.min(100, Math.max(0, 100 - (unitVal / mrpVal) * 100));
+    }
+    return 0;
+}
+
+function updateExchangeTotals() {
+    let gross = 0.0;
+    let discount = 0.0;
+    let subtotal = 0.0;
+    let taxes = 0.0;
+    let replacementTotal = 0.0;
+    let totalPieces = 0;
+
+    const cartBody = document.getElementById('exchangeBillCart');
+    exchangeCart.forEach((item, key) => {
+        const qty = Array.isArray(item.tags) ? item.tags.length : 0;
+        totalPieces += qty;
+        const price = Number(item.unit_price || 0);
+        const mrp = Number(item.mrp || 0);
+        const lineGross = mrp * qty;
+        const netLine = price * qty;
+        const gstRate = Number(item.gst_percentage || 0);
+        const taxable = gstRate > 0 ? (netLine / (1 + gstRate / 100)) : netLine;
+        const lineTax = netLine - taxable;
+
+        gross += lineGross;
+        discount += Math.max(0, lineGross - netLine);
+        subtotal += taxable;
+        taxes += lineTax;
+        replacementTotal += netLine;
+
+        if (cartBody) {
+            const totalCell = cartBody.querySelector(`[data-ex-total-for="${key}"]`);
+            const taxCell = cartBody.querySelector(`[data-ex-tax-for="${key}"]`);
+            if (totalCell) totalCell.textContent = formatCurrency(netLine);
+            if (taxCell) taxCell.textContent = formatCurrency(lineTax);
+        }
+    });
+
+    replacementTotal = Math.round(replacementTotal * 100) / 100;
+    const creditApplied = Math.round(Math.min(currentReturnCreditTotal, replacementTotal) * 100) / 100;
+    const netPayable = Math.round(Math.max(0, replacementTotal - creditApplied) * 100) / 100;
+    const storeCredit = Math.round(Math.max(0, currentReturnCreditTotal - replacementTotal) * 100) / 100;
+
+    exLastReplacementTotal = replacementTotal;
+    exLastNetPayable = netPayable;
+
+    const countBadge = document.getElementById('exchangeCartCountBadge');
+    if (countBadge) countBadge.textContent = `${totalPieces} replacement piece(s)`;
+
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setTxt('exGrossTotal', formatCurrency(gross));
+    setTxt('exDiscountTotal', formatCurrency(discount));
+    setTxt('exSubtotal', formatCurrency(subtotal));
+    setTxt('exTaxTotal', formatCurrency(taxes));
+    setTxt('exReplacementTotal', formatCurrency(replacementTotal));
+    setTxt('exReturnCreditTotal', '-' + formatCurrency(creditApplied));
+    setTxt('exGrandTotal', formatCurrency(netPayable));
+
+    const totalLabel = document.getElementById('exTotalLabel');
+    const scenarioBadge = document.getElementById('exScenarioBadge');
+    const scBanner = document.getElementById('exStoreCreditBanner');
+    const scAmt = document.getElementById('exStoreCreditAmount');
+    const submitBtn = document.getElementById('btnSubmitExchangeBill');
+
+    if (exchangeCart.size === 0) {
+        if (totalLabel) totalLabel.textContent = 'Total';
+        if (scenarioBadge) scenarioBadge.innerHTML = '';
+        if (scBanner) scBanner.classList.add('d-none');
+        if (submitBtn) submitBtn.disabled = true;
+    } else {
+        if (submitBtn) submitBtn.disabled = false;
+        if (netPayable > 0) {
+            if (totalLabel) totalLabel.textContent = 'Net Payable';
+            if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Customer pays difference: ${formatCurrency(netPayable)}</span>`;
+            if (scBanner) scBanner.classList.add('d-none');
+        } else if (storeCredit > 0) {
+            if (totalLabel) totalLabel.textContent = 'Net Payable';
+            if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Lower-value replacement &middot; Store Credit issued</span>`;
+            if (scBanner) scBanner.classList.remove('d-none');
+            if (scAmt) scAmt.textContent = formatCurrency(storeCredit);
+        } else {
+            if (totalLabel) totalLabel.textContent = 'Net Payable';
+            if (scenarioBadge) scenarioBadge.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle">Equal-value exchange &middot; No payment required</span>`;
+            if (scBanner) scBanner.classList.add('d-none');
+        }
+    }
+
+    updateExPaymentFields();
+    updateExCodAmounts(netPayable);
+    updateExCashAndChange(netPayable);
+    syncExchangeSectionVisibility();
+}
+
+function renderExchangeCart() {
+    const cartBody = document.getElementById('exchangeBillCart');
+    if (!cartBody) return;
+    cartBody.innerHTML = '';
+
+    if (!exchangeCart.size) {
+        cartBody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4"><i class="bi bi-qr-code-scan fs-2 d-block mb-2 text-secondary"></i>Scan replacement finished-goods QR tags above to calculate exchange billing.</td></tr>';
+        updateExchangeTotals();
+        return;
+    }
+
+    let idx = 0;
+    exchangeCart.forEach((item, key) => {
+        const row = cartBody.insertRow();
+        row.dataset.exKey = key;
+        const qty = Math.max(1, Array.isArray(item.tags) ? item.tags.length : 1);
+        const remainingStock = exSelectableTags(item, key).length - qty;
+        const availToAdd = exSelectableTags(item).length;
+
+        // 1. Product
+        const productCell = row.insertCell();
+        productCell.innerHTML = `<strong class="text-dark d-block">${item.product_name}</strong>`;
+        const badges = document.createElement('div');
+        badges.className = 'd-flex flex-wrap gap-1 my-1';
+        const vCode = exResolveVariantCode(item);
+        if (vCode) badges.innerHTML += `<span class="badge bg-primary-subtle text-primary border font-monospace">Variant: ${vCode}</span>`;
+        if (item.tags[0]) badges.innerHTML += `<span class="badge bg-dark text-white font-monospace">QR: ${item.tags[0]}</span>`;
+        productCell.append(badges);
+
+        const meta = document.createElement('div');
+        meta.className = 'small text-muted';
+        meta.textContent = [item.sku, item.size_name ? `Size: ${item.size_name}` : '', item.color_name ? `Color: ${item.color_name}` : ''].filter(Boolean).join(' · ');
+        productCell.append(meta);
+
+        const addHidden = (name, val) => {
+            const inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = name;
+            inp.value = val;
+            productCell.append(inp);
+        };
+        addHidden(`exchange_items[${idx}][qc_item_id]`, item.qc_item_id || 0);
+        addHidden(`exchange_items[${idx}][variant_id]`, item.variant_id || 0);
+        addHidden(`exchange_items[${idx}][quantity]`, String(qty));
+        addHidden(`exchange_items[${idx}][selected_qr_generation_id]`, item.selected_qr_generation_id || '');
+        (item.tags || []).forEach(tag => addHidden(`exchange_items[${idx}][tags][]`, tag));
+
+        // 2. Qty
+        const qtyCell = row.insertCell();
+        qtyCell.className = 'text-center';
+        const qtyGrp = document.createElement('div');
+        qtyGrp.className = 'input-group input-group-sm mx-auto flex-nowrap';
+        qtyGrp.style.width = '114px';
+
+        const minusBtn = document.createElement('button');
+        minusBtn.type = 'button';
+        minusBtn.className = 'btn btn-outline-secondary';
+        minusBtn.innerHTML = '<i class="bi bi-dash"></i>';
+        minusBtn.onclick = () => {
+            if (item.tags.length > 1) {
+                item.tags.pop();
+                renderExchangeCart();
+            }
+        };
+
+        const qtyInp = document.createElement('input');
+        qtyInp.type = 'text';
+        qtyInp.readOnly = true;
+        qtyInp.value = String(qty);
+        qtyInp.className = 'form-control form-control-sm text-center fw-bold font-monospace bg-light';
+
+        const plusBtn = document.createElement('button');
+        plusBtn.type = 'button';
+        plusBtn.className = 'btn btn-outline-secondary';
+        plusBtn.innerHTML = '<i class="bi bi-plus"></i>';
+        plusBtn.onclick = () => {
+            const nextPool = exSelectableTags(item);
+            if (!nextPool.length) {
+                alert(`All available piece(s) in stock for ${item.product_name} are already added.`);
+                return;
+            }
+            item.tags.push(nextPool[0]);
+            renderExchangeCart();
+        };
+
+        qtyGrp.append(minusBtn, qtyInp, plusBtn);
+        qtyCell.append(qtyGrp);
+        const stockHint = document.createElement('div');
+        stockHint.className = 'small text-muted mt-1';
+        stockHint.innerHTML = `Stock: <strong class="text-dark">${Math.max(0, availToAdd)}</strong> pcs`;
+        qtyCell.append(stockHint);
+
+        // 3. MRP
+        const mrpCell = row.insertCell();
+        mrpCell.className = 'text-end fw-semibold text-muted font-monospace text-nowrap';
+        mrpCell.textContent = formatCurrency(Number(item.mrp || 0));
+
+        const isComp = Number(item.is_complementary || 0) === 1;
+        if (isComp) item.unit_price = 0;
+
+        // 4. Disc %
+        const discCell = row.insertCell();
+        const discInp = document.createElement('input');
+        discInp.type = 'text';
+        discInp.inputMode = 'decimal';
+        discInp.className = 'form-control form-control-sm text-end font-monospace';
+        item.discount_percentage = isComp ? 100 : exResolveDiscountPct(item);
+        discInp.value = item.discount_percentage.toFixed(2);
+        discInp.name = `exchange_items[${idx}][discount_percentage]`;
+
+        // 5. Price / Pc
+        const priceCell = row.insertCell();
+        const priceInp = document.createElement('input');
+        priceInp.type = 'text';
+        priceInp.inputMode = 'decimal';
+        priceInp.className = 'form-control form-control-sm text-end font-monospace fw-semibold';
+        priceInp.value = isComp ? '0.00' : Number(item.unit_price || 0).toFixed(2);
+        priceInp.name = `exchange_items[${idx}][unit_price]`;
+
+        if (isComp || !exCanEditPrice) {
+            discInp.readOnly = true;
+            discInp.classList.add('bg-light', 'text-muted');
+            priceInp.readOnly = true;
+            priceInp.classList.add('bg-light', 'text-muted');
+        } else {
+            discInp.addEventListener('input', () => {
+                discInp.value = exSanitizeNumeric(discInp.value, true);
+                const d = Math.min(100, Math.max(0, parseFloat(discInp.value) || 0));
+                item.discount_percentage = d;
+                item.unit_price = Number(item.mrp || 0) * (1 - d / 100);
+                priceInp.value = item.unit_price.toFixed(2);
+                updateExchangeTotals();
+            });
+            priceInp.addEventListener('input', () => {
+                priceInp.value = exSanitizeNumeric(priceInp.value, true);
+                const p = Math.max(0, parseFloat(priceInp.value) || 0);
+                item.unit_price = p;
+                item.discount_percentage = Number(item.mrp || 0) > 0 ? Math.max(0, 100 - (p / item.mrp) * 100) : 0;
+                discInp.value = item.discount_percentage.toFixed(2);
+                updateExchangeTotals();
+            });
+        }
+        discCell.append(discInp);
+        priceCell.append(priceInp);
+        if (isComp) {
+            addHidden(`exchange_items[${idx}][is_complementary]`, '1');
+            addHidden(`exchange_items[${idx}][complementary_charge_mode]`, 'FREE');
+            priceCell.insertAdjacentHTML('beforeend', '<div class="small text-info-emphasis fw-semibold text-end mt-1">Complementary (Free)</div>');
+        } else if (item.complementary_charge_mode === 'PAY') {
+            addHidden(`exchange_items[${idx}][complementary_charge_mode]`, 'PAY');
+        }
+
+        // 6. HSN
+        const hsnCell = row.insertCell();
+        const hsnInp = document.createElement('input');
+        hsnInp.type = 'text';
+        hsnInp.maxLength = 10;
+        hsnInp.required = true;
+        hsnInp.className = 'form-control form-control-sm text-center font-monospace';
+        hsnInp.name = `exchange_items[${idx}][hsn_code]`;
+        hsnInp.value = item.hsn_code || '6109';
+        hsnInp.oninput = () => { hsnInp.value = exSanitizeNumeric(hsnInp.value, false); item.hsn_code = hsnInp.value; };
+        hsnCell.append(hsnInp);
+
+        // 7. GST
+        const gstCell = row.insertCell();
+        const gstWrap = document.createElement('div');
+        gstWrap.className = 'd-flex flex-column gap-1';
+        const gstSel = document.createElement('select');
+        gstSel.className = 'form-select form-select-sm py-1';
+        gstSel.name = `exchange_items[${idx}][gst_type]`;
+        gstSel.innerHTML = '<option value="BOTH">CGST + SGST</option><option value="IGST">IGST only</option><option value="EXEMPTED">Exempted (0%)</option>';
+        gstSel.value = item.gst_type || 'BOTH';
+
+        const gstGrp = document.createElement('div');
+        gstGrp.className = 'input-group input-group-sm';
+        const gstInp = document.createElement('input');
+        gstInp.type = 'text';
+        gstInp.className = 'form-control form-control-sm text-end font-monospace';
+        gstInp.name = `exchange_items[${idx}][gst_percentage]`;
+        gstInp.value = Number(item.gst_percentage || 0).toFixed(2);
+        gstGrp.append(gstInp);
+        gstGrp.insertAdjacentHTML('beforeend', '<span class="input-group-text py-0 px-2 small">%</span>');
+
+        gstSel.onchange = () => {
+            item.gst_type = gstSel.value;
+            if (gstSel.value === 'EXEMPTED') { gstInp.value = '0.00'; item.gst_percentage = 0; }
+            else if (Number(gstInp.value || 0) === 0) { gstInp.value = '5.00'; item.gst_percentage = 5; }
+            updateExchangeTotals();
+        };
+        gstInp.oninput = () => {
+            gstInp.value = exSanitizeNumeric(gstInp.value, true);
+            item.gst_percentage = Math.min(100, Math.max(0, parseFloat(gstInp.value) || 0));
+            updateExchangeTotals();
+        };
+        gstWrap.append(gstSel, gstGrp);
+        gstCell.append(gstWrap);
+
+        // 8. Tax
+        const netLine = Number(item.unit_price || 0) * qty;
+        const gstPct = Number(item.gst_percentage || 0);
+        const lineTax = gstPct > 0 ? (netLine - (netLine / (1 + gstPct / 100))) : 0;
+        const taxCell = row.insertCell();
+        taxCell.className = 'text-end font-monospace text-muted text-nowrap';
+        taxCell.dataset.exTaxFor = key;
+        taxCell.textContent = formatCurrency(lineTax);
+
+        // 9. Line Total
+        const totCell = row.insertCell();
+        totCell.className = 'text-end fw-bold font-monospace text-primary text-nowrap';
+        totCell.dataset.exTotalFor = key;
+        totCell.textContent = formatCurrency(netLine);
+
+        // 10. Remove
+        const remCell = row.insertCell();
+        const remBtn = document.createElement('button');
+        remBtn.type = 'button';
+        remBtn.className = 'btn btn-outline-danger btn-sm';
+        remBtn.innerHTML = '<i class="bi bi-trash"></i>';
+        remBtn.onclick = () => { exchangeCart.delete(key); renderExchangeCart(); };
+        remCell.append(remBtn);
+
+        idx++;
+    });
+
+    updateExchangeTotals();
+}
+
+function exAddResult(item, selectedTag) {
+    const availableTags = Array.isArray(item.available_tags) ? item.available_tags : [];
+    const pool = exPoolTags({ ...item, available_tags: availableTags });
+    let unassigned = exSelectableTags({ ...item, available_tags: pool });
+
+    if (!unassigned.length && Number(item.variant_id || 0) > 0 && Number(item.available_stock || 0) > 0) {
+        const fallbackTag = item.variant_code || ('V' + String(item.variant_id).padStart(4, '0'));
+        const alreadyCount = Array.from(exchangeCart.values())
+            .filter(e => Number(e.variant_id || 0) === Number(item.variant_id || 0))
+            .reduce((acc, e) => acc + (Array.isArray(e.tags) ? e.tags.length : 0), 0);
+        if (alreadyCount < Number(item.available_stock || 0)) unassigned = [fallbackTag];
+    }
+
+    if (!unassigned.length) {
+        alert(`No available piece(s) or unused QR tags remain in stock for ${item.product_name}.`);
+        return;
+    }
+
+    if (Number(item.is_complementary || 0) === 1 && !item.complementary_choice_resolved) {
+        const modalEl = document.getElementById('exComplementaryChoiceModal');
+        const paidAmt = Math.max(0, Number(item.paid_unit_price || item.mrp || 0));
+        if (modalEl && typeof bootstrap !== 'undefined') {
+            document.getElementById('exCompModalProductName').textContent = item.product_name || 'Complementary Item';
+            document.getElementById('exCompModalProductMeta').textContent = [item.variant_code || '', item.size_name || '', item.color_name || ''].filter(Boolean).join(' • ');
+            document.getElementById('exCompModalPayBtnAmt').textContent = formatCurrency(paidAmt);
+            const m = bootstrap.Modal.getOrCreateInstance(modalEl);
+            const choose = (mode) => {
+                m.hide();
+                const isPay = mode === 'PAY';
+                exAddResult({
+                    ...item,
+                    is_complementary: isPay ? 0 : 1,
+                    complementary_charge_mode: mode,
+                    complementary_choice_resolved: true,
+                    unit_price: isPay ? paidAmt : 0,
+                }, selectedTag);
+            };
+            document.getElementById('exBtnCompChoiceFree').onclick = () => choose('FREE');
+            document.getElementById('exBtnCompChoicePay').onclick = () => choose('PAY');
+            m.show();
+            return;
+        }
+    }
+
+    let chosenTag = unassigned[0];
+    if (selectedTag) {
+        const uSel = String(selectedTag).toUpperCase();
+        const found = unassigned.find(t => String(t).toUpperCase() === uSel);
+        if (found) chosenTag = found;
+    }
+
+    const key = exGroupKey(item);
+    const existing = exchangeCart.get(key);
+    if (existing) {
+        existing.available_tags = [...pool];
+        existing.tags.push(chosenTag);
+    } else {
+        exchangeCart.set(key, {
+            ...item,
+            gst_type: item.gst_type || 'BOTH',
+            available_tags: [...pool],
+            tags: [chosenTag],
+            selected_qr_generation_id: item.selected_qr_generation_id || (Array.isArray(item.available_lots) && item.available_lots[0]?.qr_generation_id ? item.available_lots[0].qr_generation_id : null),
+        });
+    }
+    renderExchangeCart();
+}
+
+function handleExchangeScanAdd(query) {
+    const inputEl = document.getElementById('exchangeInventorySearch');
+    const resultBox = document.getElementById('exchangeSearchResults');
+    const msgEl = document.getElementById('exchangeCartMessage');
+    const needle = (query || '').trim();
+    if (!needle) return;
+
+    const returnedTags = new Set(
+        Array.from(document.querySelectorAll('input[name="selected_tags[]"]:checked')).map(cb => String(cb.value || '').toUpperCase())
+    );
+    if (returnedTags.has(needle.toUpperCase())) {
+        if (msgEl) msgEl.innerHTML = `<span class="text-danger fw-semibold"><i class="bi bi-x-circle me-1"></i>Piece tag ${needle} is being returned and cannot be added as replacement.</span>`;
+        inputEl.value = '';
+        inputEl.focus();
+        return;
+    }
+
+    inputEl.disabled = true;
+    const unitId = document.getElementById('exchangeProductionUnitId')?.value || 0;
+    fetch(`<?= url('api/allmodules/billing/search') ?>?q=${encodeURIComponent(needle)}&production_unit_id=${encodeURIComponent(unitId)}`, {
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+    })
+    .then(async res => {
+        const data = await res.json();
+        inputEl.disabled = false;
+        inputEl.focus();
+        if (!res.ok || !data || !data.data || !data.data.items || !data.data.items.length) {
+            const errMsg = (data && data.data && data.data.message) || (data && data.message) || `No available finished-goods inventory matching "${needle}".`;
+            if (msgEl) msgEl.innerHTML = `<span class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle me-1"></i>${errMsg}</span>`;
+            return;
+        }
+        if (msgEl) msgEl.innerHTML = '<span class="text-success fw-semibold"><i class="bi bi-check-circle me-1"></i>Replacement item added from available inventory.</span>';
+        const items = data.data.items;
+        if (items.length === 1) {
+            const single = items[0];
+            exAddResult(single, single.matched_tag || (single.available_tags && single.available_tags[0]) || needle);
+            inputEl.value = '';
+            if (resultBox) resultBox.innerHTML = '';
+        } else if (resultBox) {
+            resultBox.innerHTML = '';
+            items.forEach(it => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'list-group-item list-group-item-action p-2';
+                btn.innerHTML = `<div class="d-flex justify-content-between align-items-center"><div><strong>${it.product_name}</strong> ${it.variant_code ? `<span class="badge bg-dark ms-1">${it.variant_code}</span>` : ''} <span class="small text-muted ms-2">${it.size_name || ''} ${it.color_name ? '· ' + it.color_name : ''}</span></div><span class="badge bg-primary">${formatCurrency(Number(it.unit_price || 0))}</span></div>`;
+                btn.onclick = () => {
+                    exAddResult(it, it.matched_tag || null);
+                    inputEl.value = '';
+                    resultBox.innerHTML = '';
+                    inputEl.focus();
+                };
+                resultBox.append(btn);
+            });
+        }
+    })
+    .catch(() => {
+        inputEl.disabled = false;
+        inputEl.focus();
+    });
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    const exScanInp = document.getElementById('exchangeInventorySearch');
+    const exScanBtn = document.getElementById('exchangeScanAddButton');
+    const exPayMethod = document.getElementById('exchangePaymentMethod');
+
+    if (exScanInp) {
+        exScanInp.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                handleExchangeScanAdd(exScanInp.value);
+            }
+        });
+    }
+    if (exScanBtn && exScanInp) {
+        exScanBtn.addEventListener('click', () => handleExchangeScanAdd(exScanInp.value));
+    }
+    if (exPayMethod) {
+        exPayMethod.addEventListener('change', () => {
+            updateExPaymentFields();
+            updateExCashAndChange(exLastNetPayable);
+        });
+    }
+
     const returnForm = document.getElementById('returnForm');
     if (returnForm) {
         returnForm.addEventListener('submit', function(e) {
@@ -639,11 +1675,52 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (currentFlow === 'EXCHANGE') {
                 const exNotes = document.getElementById('inputExchangeNotes').value.trim();
-                if (!exNotes) {
+                if (exchangeCart.size === 0 && !exNotes) {
                     e.preventDefault();
-                    alert('Please specify the exchange / replacement product requirement.');
-                    document.getElementById('inputExchangeNotes').focus();
+                    alert('Please scan at least one replacement inventory item or enter exchange notes.');
+                    document.getElementById('exchangeInventorySearch')?.focus();
                     return false;
+                }
+                if (exchangeCart.size > 0 && exLastNetPayable > 0) {
+                    const pm = document.getElementById('exchangePaymentMethod')?.value || 'CASH';
+                    const pStatus = exGetSelectedPaymentStatus();
+                    if (pm === 'CASH' && pStatus === 'PAID') {
+                        const cashGivenVal = (document.getElementById('exCashGivenInput')?.value || '').trim();
+                        const cashGivenNum = parseFloat(cashGivenVal);
+                        if (!cashGivenVal || !Number.isFinite(cashGivenNum) || cashGivenNum + 0.01 < exLastNetPayable) {
+                            e.preventDefault();
+                            alert(`Please enter Cash Given by Customer (at least ${formatCurrency(exLastNetPayable)}).`);
+                            document.getElementById('exCashGivenInput')?.focus();
+                            return false;
+                        }
+                    }
+                    if (['UPI', 'CASH_UPI'].includes(pm) && exGetEffectivePayableTarget(exLastNetPayable) > 0) {
+                        const upiRef = (document.getElementById('exUpiReference')?.value || '').trim();
+                        if (!upiRef) {
+                            e.preventDefault();
+                            alert('Please enter the UPI reference for the exchange balance payment.');
+                            document.getElementById('exUpiReference')?.focus();
+                            return false;
+                        }
+                    }
+                    if (pm === 'CASH_UPI') {
+                        const c = parseFloat(document.getElementById('exCashAmount')?.value || '0') || 0;
+                        const u = parseFloat(document.getElementById('exUpiAmount')?.value || '0') || 0;
+                        const target = exGetEffectivePayableTarget(exLastNetPayable);
+                        if (Math.abs((c + u) - target) > 0.01) {
+                            e.preventDefault();
+                            alert(`Cash and UPI amounts must equal ${formatCurrency(target)}.`);
+                            return false;
+                        }
+                    }
+                    if (pStatus === 'COD') {
+                        const paidAmt = parseFloat(document.getElementById('exPaidAmountInput')?.value || '0') || 0;
+                        if (paidAmt > exLastNetPayable + 0.01) {
+                            e.preventDefault();
+                            alert('COD Paid Amount cannot exceed the net payable amount.');
+                            return false;
+                        }
+                    }
                 }
             }
         });

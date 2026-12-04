@@ -381,7 +381,8 @@ class Router {
         $this->post('allmodules/billing/update/{id}', 'AllmodulesBillingController', 'updateBill', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'edit']]);
         $this->post('allmodules/billing/delete/{id}', 'AllmodulesBillingController', 'deleteBill', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'delete']]);
         $this->get('allmodules/billing/print/{id}', 'AllmodulesBillingController', 'printBill', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);
-        $this->get('api/allmodules/billing/search', 'AllmodulesBillingController', 'searchInventory', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);
+        $billingSearchPerms = [['production_billing', 'view'], ['production_billing', 'create'], ['production_billing', 'edit'], ['production_returns', 'create']];
+        $this->get('api/allmodules/billing/search', 'AllmodulesBillingController', 'searchInventory', ['AuthMiddleware', ['PermissionMiddleware', $billingSearchPerms]]);
         $this->get('api/allmodules/billing/coupon-lookup', 'AllmodulesBillingController', 'lookupCoupon', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);
 
         // Production / POS Coupons (Full CRUD with Staff Restrictions)
@@ -405,6 +406,7 @@ class Router {
         $this->post('allmodules/returns/bulk-triage', 'AllmodulesReturnController', 'bulkTriage', ['AuthMiddleware', ['PermissionMiddleware', 'production_returns', 'create']]);
         $this->get('allmodules/returns/view/{id}', 'AllmodulesReturnController', 'view', ['AuthMiddleware', ['PermissionMiddleware', 'production_returns', 'view']]);
         $this->get('allmodules/returns/print/{id}', 'AllmodulesReturnController', 'print', ['AuthMiddleware', ['PermissionMiddleware', 'production_returns', 'view']]);
+        $this->get('allmodules/returns/pos-receipt/{id}', 'AllmodulesReturnController', 'posReceipt', ['AuthMiddleware', ['PermissionMiddleware', 'production_returns', 'view']]);
 
         // Inter-Module Stock Requirements & Requisitions Flow
         $this->get('allmodules/stock-requests', 'AllmodulesStockRequestController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'view']]);

@@ -6,13 +6,13 @@ require_once BASE_PATH . '/app/Services/CloudinaryService.php';
 
 class AllmodulesBillingController
 {
-    private static function ensureSchema(): void
+    public static function ensureSchema(): void
     {
         static $checked = false;
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v8_lot_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v9_exchange_checked'])) {
             $checked = true;
             return;
         }
@@ -20,6 +20,9 @@ class AllmodulesBillingController
 
         try {
             Database::ensureColumn('production_bills', 'is_direct_bill', 'TINYINT(1) NOT NULL DEFAULT 0');
+            Database::ensureColumn('production_bills', 'is_exchange_bill', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_direct_bill`');
+            Database::ensureColumn('production_bills', 'source_return_id', 'INT(10) UNSIGNED DEFAULT NULL AFTER `bill_number`');
+            Database::ensureColumn('production_bills', 'source_return_number', 'VARCHAR(50) DEFAULT NULL AFTER `source_return_id`');
             Database::ensureColumn('production_bills', 'upi_payment_screenshot_url', 'VARCHAR(500) DEFAULT NULL');
             Database::ensureColumn('production_bills', 'cash_given', 'DECIMAL(12,2) DEFAULT 0.00');
             Database::ensureColumn('production_bills', 'change_returned', 'DECIMAL(12,2) DEFAULT 0.00');
@@ -30,6 +33,7 @@ class AllmodulesBillingController
             Database::ensureColumn('production_bills', 'applied_coupon_id', 'INT(10) UNSIGNED DEFAULT NULL');
             Database::ensureColumn('production_bills', 'applied_coupon_code', 'VARCHAR(40) DEFAULT NULL');
             Database::ensureColumn('production_bills', 'coupon_discount_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00');
+            Database::ensureColumn('production_bills', 'exchange_credit_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `coupon_discount_amount`');
             Database::ensureColumn('production_bills', 'coupon_apply_mode', "VARCHAR(20) NOT NULL DEFAULT 'DIRECT'");
 
             $statusCol = Database::fetchOne("SHOW COLUMNS FROM production_bills LIKE 'payment_status'");
@@ -62,6 +66,7 @@ class AllmodulesBillingController
             );
 
             Database::ensureColumn('pos_coupons', 'title', 'VARCHAR(150) DEFAULT NULL AFTER `coupon_code`');
+            Database::ensureColumn('pos_coupons', 'source_return_id', 'INT(10) UNSIGNED DEFAULT NULL AFTER `issued_bill_id`');
             Database::ensureColumn('pos_coupons', 'show_near_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `min_redemption_amount`');
             Database::ensureColumn('pos_coupons', 'max_uses', 'INT(11) NOT NULL DEFAULT 0 AFTER `show_near_amount`');
             Database::ensureColumn('pos_coupons', 'used_count', 'INT(11) NOT NULL DEFAULT 0 AFTER `max_uses`');
@@ -69,6 +74,10 @@ class AllmodulesBillingController
             $idx = Database::fetchOne("SHOW INDEX FROM production_bills WHERE Key_name = 'idx_production_bills_direct'");
             if (!$idx) {
                 Database::execute("ALTER TABLE production_bills ADD INDEX idx_production_bills_direct (is_direct_bill)");
+            }
+            $srcRetIdx = Database::fetchOne("SHOW INDEX FROM production_bills WHERE Key_name = 'idx_prod_bills_source_return'");
+            if (!$srcRetIdx) {
+                Database::execute("ALTER TABLE production_bills ADD INDEX idx_prod_bills_source_return (source_return_id)");
             }
 
             // Scope QR tag uniqueness per concern so inwarded items can be billed by the receiving concern
@@ -92,7 +101,7 @@ class AllmodulesBillingController
             }
 
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_billing_schema_v8_lot_checked'] = true;
+                $_SESSION['_allmodules_billing_schema_v9_exchange_checked'] = true;
             }
         } catch (\Throwable $e) {}
     }
@@ -238,6 +247,10 @@ class AllmodulesBillingController
         $bill = $this->findBill((int)$id);
         if (!$bill) {
             Response::redirect('production/billing', 'error', 'Bill not found.');
+            return;
+        }
+        if (!empty($bill['is_exchange_bill']) || !empty($bill['source_return_id'])) {
+            Response::redirect('production/billing', 'error', 'Exchange POS bills linked to a Return & Exchange record cannot be edited directly.');
             return;
         }
         $linkedBatchCount = (int)(Database::fetchOne("SELECT COUNT(*) AS total FROM production_batches WHERE production_bill_id = ?", [(int)$bill['id']])['total'] ?? 0);
@@ -581,7 +594,11 @@ class AllmodulesBillingController
 
     public function searchInventory(): void
     {
-        if (!hasPermission('production_billing', 'create') && !hasPermission('production_billing', 'edit')) {
+        if (
+            !hasPermission('production_billing', 'create')
+            && !hasPermission('production_billing', 'edit')
+            && !hasPermission('production_returns', 'create')
+        ) {
             Response::error(403, 'You do not have permission to search Production Billing inventory.');
             return;
         }
@@ -1400,8 +1417,13 @@ class AllmodulesBillingController
     public function updateBill(string $id): void
     {
         $billId = (int)$id;
-        if (!$this->findBill($billId)) {
+        $existing = $this->findBill($billId);
+        if (!$existing) {
             Response::redirect('production/billing', 'error', 'Bill not found.');
+            return;
+        }
+        if (!empty($existing['is_exchange_bill']) || !empty($existing['source_return_id'])) {
+            Response::redirect('production/billing', 'error', 'Exchange POS bills linked to a Return & Exchange record cannot be edited directly.');
             return;
         }
         $linkedBatchCount = (int)(Database::fetchOne("SELECT COUNT(*) AS total FROM production_batches WHERE production_bill_id = ?", [$billId])['total'] ?? 0);
@@ -1415,13 +1437,21 @@ class AllmodulesBillingController
     public function deleteBill(string $id): void
     {
         $billId = (int)$id;
+        $billRow = $this->findBill($billId);
+        if (!$billRow) {
+            Response::redirect('production/billing', 'error', 'Bill not found.');
+            return;
+        }
+        if (!empty($billRow['is_exchange_bill']) || !empty($billRow['source_return_id'])) {
+            Response::redirect('production/billing', 'error', 'This bill cannot be deleted because it is linked to a Return & Exchange record.');
+            return;
+        }
         $linkedBatches = (int)(Database::fetchOne("SELECT COUNT(*) AS total FROM production_batches WHERE production_bill_id = ?", [$billId])['total'] ?? 0);
         if ($linkedBatches > 0) {
             Response::redirect('production/billing', 'error', 'This bill cannot be deleted because it has linked batch or outward records.');
             return;
         }
         try {
-            $billRow = $this->findBill($billId);
             $pUnitId = (int)($billRow['production_unit_id'] ?? 0);
             $this->restoreBillStock($billId, $pUnitId, 'PRODUCTION_BILL_DELETE_RESTORE', "Restored stock on delete of Bill #{$billId}");
             if (!empty($billRow['applied_coupon_id'])) {
@@ -1753,14 +1783,14 @@ class AllmodulesBillingController
             : null;
     }
 
-    private function loadBill(int $id): ?array
+    public function loadBill(int $id): ?array
     {
         return $id > 0
             ? Database::fetchOne("SELECT * FROM production_bills WHERE id = ?", [$id])
             : null;
     }
 
-    private function loadBillItems(int $billId): array
+    public function loadBillItems(int $billId): array
     {
         $items = Database::fetchAll(
             "SELECT pbi.*,
@@ -2354,26 +2384,71 @@ class AllmodulesBillingController
         return $available;
     }
 
+    /**
+     * Create a linked Exchange POS Bill using the standard POS billing pipeline.
+     * Must be called inside or alongside an active transaction; throws on validation/DB failure.
+     */
+    public function createExchangeBillFromInput(array $input, array $exchangeMeta, array $files = []): array
+    {
+        return $this->executeBillPersistence(null, $input, $files, $exchangeMeta);
+    }
+
     private function persistBill(?int $billId): void
+    {
+        $isNewBill = $billId === null;
+        try {
+            $result = $this->executeBillPersistence($billId, $_POST, $_FILES, []);
+            $savedBillId = (int)$result['bill_id'];
+            $moveToOutward = !empty($_POST['move_to_outward']) && strtoupper(trim((string)($_POST['buyer_type'] ?? 'COMPANY'))) === 'COMPANY';
+            if ($moveToOutward) {
+                Response::redirect('production/outward?bill_id=' . $savedBillId, 'success', 'Company bill saved. Fill vehicle details to complete outward dispatch.');
+                return;
+            }
+            Response::redirect('production/billing/view/' . $savedBillId . ($isNewBill ? '?completed=1' : ''), 'success', $isNewBill ? 'Production bill created.' : 'Production bill saved.');
+        } catch (\DomainException $e) {
+            Response::redirect((!$isNewBill && $billId) ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', $e->getMessage());
+        } catch (Throwable $e) {
+            error_log('ProductionBillingController::persistBill failed: ' . $e->getMessage());
+            if (str_contains($e->getMessage(), 'uniq_production_bill_tag')) {
+                $message = 'A QR code was just billed in another transaction. Refresh inventory and try again.';
+            } elseif (str_contains($e->getMessage(), 'Insufficient stock.')) {
+                $message = 'Available stock changed while this bill was being saved. Refresh inventory and reduce the quantity before trying again.';
+            } else {
+                $message = 'Unable to save the production bill. Please verify the details and try again.';
+            }
+            Response::redirect((!$isNewBill && $billId) ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', $message);
+        }
+    }
+
+    /**
+     * Core POS bill persistence shared by direct POS Billing and Return/Exchange POS Billing.
+     */
+    private function executeBillPersistence(?int $billId, array $input, array $files = [], array $exchangeMeta = []): array
     {
         self::ensureSchema();
         $isNewBill = $billId === null;
-        $companyName = trim((string)($_POST['company_name'] ?? ''));
-        $companyAddress = trim((string)($_POST['company_address'] ?? ''));
-        $companyPhone = trim((string)($_POST['company_phone'] ?? ''));
-        $companyEmail = trim((string)($_POST['company_email'] ?? ''));
-        $companyGstin = trim((string)($_POST['company_gstin'] ?? ''));
-        $customerName = trim((string)($_POST['customer_name'] ?? ''));
-        $customerPhone = preg_replace('/\s+/', '', (string)($_POST['customer_phone'] ?? ''));
-        $customerAddress = trim((string)($_POST['customer_address'] ?? ''));
-        $customerCity = trim((string)($_POST['customer_city'] ?? ''));
-        $customerState = trim((string)($_POST['customer_state'] ?? ''));
-        $customerGstin = trim((string)($_POST['customer_gstin'] ?? ''));
-        $buyerType = strtoupper(trim((string)($_POST['buyer_type'] ?? 'COMPANY')));
-        $billDate = trim((string)($_POST['bill_date'] ?? date('Y-m-d')));
-        $paymentMethod = strtoupper(trim((string)($_POST['payment_method'] ?? 'CASH')));
-        $productionUnitId = (int)($_POST['production_unit_id'] ?? 0);
-        $submittedItems = $_POST['items'] ?? [];
+        $isExchangeBill = !empty($exchangeMeta['is_exchange_bill']) ? 1 : 0;
+        $sourceReturnId = !empty($exchangeMeta['source_return_id']) ? (int)$exchangeMeta['source_return_id'] : null;
+        $sourceReturnNumber = !empty($exchangeMeta['source_return_number']) ? trim((string)$exchangeMeta['source_return_number']) : null;
+        $returnCreditTotal = $isExchangeBill ? max(0.0, round((float)($exchangeMeta['return_credit_total'] ?? 0), 2)) : 0.0;
+        $overrideConcernId = !empty($exchangeMeta['concern_id']) ? (int)$exchangeMeta['concern_id'] : 0;
+
+        $companyName = trim((string)($input['company_name'] ?? ''));
+        $companyAddress = trim((string)($input['company_address'] ?? ''));
+        $companyPhone = trim((string)($input['company_phone'] ?? ''));
+        $companyEmail = trim((string)($input['company_email'] ?? ''));
+        $companyGstin = trim((string)($input['company_gstin'] ?? ''));
+        $customerName = trim((string)($input['customer_name'] ?? ''));
+        $customerPhone = preg_replace('/\s+/', '', (string)($input['customer_phone'] ?? ''));
+        $customerAddress = trim((string)($input['customer_address'] ?? ''));
+        $customerCity = trim((string)($input['customer_city'] ?? ''));
+        $customerState = trim((string)($input['customer_state'] ?? ''));
+        $customerGstin = trim((string)($input['customer_gstin'] ?? ''));
+        $buyerType = strtoupper(trim((string)($input['buyer_type'] ?? 'COMPANY')));
+        $billDate = trim((string)($input['bill_date'] ?? date('Y-m-d')));
+        $paymentMethod = strtoupper(trim((string)($input['payment_method'] ?? 'CASH')));
+        $productionUnitId = (int)($input['production_unit_id'] ?? 0);
+        $submittedItems = $input['items'] ?? [];
 
         $scopedUnitId = function_exists('currentProductionUnitId') ? currentProductionUnitId() : null;
         if ($scopedUnitId !== null) {
@@ -2383,7 +2458,7 @@ class AllmodulesBillingController
             ? Database::fetchOne("SELECT id, is_active FROM production_units WHERE id = ?", [$productionUnitId])
             : null;
         if (!$productionUnit || (int)$productionUnit['is_active'] !== 1) {
-            $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+            $cid = $overrideConcernId > 0 ? $overrideConcernId : (function_exists('currentConcernId') ? currentConcernId() : null);
             if ($cid) {
                 $productionUnit = Database::fetchOne("SELECT id, is_active FROM production_units WHERE concern_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1", [$cid]);
             }
@@ -2395,20 +2470,17 @@ class AllmodulesBillingController
             }
         }
         if (!$productionUnit || (int)$productionUnit['is_active'] !== 1) {
-            Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Select an active production unit for this bill.');
-            return;
+            throw new \DomainException('Select an active production unit for this bill.');
         }
 
         if (!in_array($buyerType, ['COMPANY', 'CUSTOMER'], true)) {
-            Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Select whether this bill is for a company or customer.');
-            return;
+            throw new \DomainException('Select whether this bill is for a company or customer.');
         }
         if (($buyerType === 'COMPANY' && $companyName === '') || ($buyerType === 'CUSTOMER' && ($customerName === '' || $customerPhone === ''))) {
             $requiredMessage = $buyerType === 'COMPANY'
                 ? 'Company name is required.'
                 : 'Customer name and phone are required.';
-            Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', $requiredMessage);
-            return;
+            throw new \DomainException($requiredMessage);
         }
         $validPhone = static fn(string $phone): bool => $phone === '' || (bool)preg_match('/^\+?[0-9][0-9 ()-]{6,19}$/', $phone);
         $validGstin = static fn(string $gstin): bool => $gstin === '' || (bool)preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/', strtoupper($gstin));
@@ -2425,8 +2497,7 @@ class AllmodulesBillingController
                 strlen($customerCity) > 100 || strlen($customerState) > 100
             ))
         ) {
-            Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Check the company or customer contact details, phone, email, and GSTIN.');
-            return;
+            throw new \DomainException('Check the company or customer contact details, phone, email, and GSTIN.');
         }
         $companyGstin = strtoupper($companyGstin);
         $customerGstin = strtoupper($customerGstin);
@@ -2446,43 +2517,32 @@ class AllmodulesBillingController
         }
         $dateParts = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $billDate, $dateMatch) ? $dateMatch : null;
         if (!$dateParts || !checkdate((int)$dateParts[2], (int)$dateParts[3], (int)$dateParts[1])) {
-            Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'The bill date is invalid.');
-            return;
+            throw new \DomainException('The bill date is invalid.');
         }
         if (!in_array($paymentMethod, ['CASH', 'UPI', 'CASH_UPI', 'CARD', 'NET_BANKING', 'CREDIT'], true)) {
-            Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Select a valid payment method.');
-            return;
+            throw new \DomainException('Select a valid payment method.');
         }
-        $upiReference = trim((string)($_POST['upi_reference'] ?? ''));
-        if (in_array($paymentMethod, ['UPI', 'CASH_UPI'], true) && $upiReference === '') {
-            Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Enter the UPI reference for this payment.');
-            return;
-        }
+        $upiReference = trim((string)($input['upi_reference'] ?? ''));
         if (strlen($upiReference) > 150) {
-            Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'UPI reference must be 150 characters or fewer.');
-            return;
+            throw new \DomainException('UPI reference must be 150 characters or fewer.');
         }
-        $paymentScreenshotFile = $_FILES['upi_payment_screenshot'] ?? null;
+        $paymentScreenshotFile = $files['upi_payment_screenshot'] ?? null;
         $hasPaymentScreenshot = is_array($paymentScreenshotFile)
             && ($paymentScreenshotFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
         if ($hasPaymentScreenshot) {
             if (!in_array($paymentMethod, ['UPI', 'CASH_UPI'], true)) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'A GPay screenshot can only be attached to a UPI payment.');
-                return;
+                throw new \DomainException('A GPay screenshot can only be attached to a UPI payment.');
             }
             if (($paymentScreenshotFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'The GPay screenshot could not be uploaded. Please try again.');
-                return;
+                throw new \DomainException('The GPay screenshot could not be uploaded. Please try again.');
             }
             if (empty($paymentScreenshotFile['tmp_name']) || (int)($paymentScreenshotFile['size'] ?? 0) > 5 * 1024 * 1024) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Choose a valid GPay screenshot under 5 MB.');
-                return;
+                throw new \DomainException('Choose a valid GPay screenshot under 5 MB.');
             }
             $fileInfo = new finfo(FILEINFO_MIME_TYPE);
             $screenshotMime = $fileInfo->file($paymentScreenshotFile['tmp_name']);
             if (!in_array($screenshotMime, ['image/jpeg', 'image/png', 'image/webp', 'image/avif'], true)) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'The GPay proof must be a JPG, PNG, WEBP, or AVIF image.');
-                return;
+                throw new \DomainException('The GPay proof must be a JPG, PNG, WEBP, or AVIF image.');
             }
         }
 
@@ -2560,8 +2620,7 @@ class AllmodulesBillingController
                 }
                 $requestedVariantQty = ($variantRequestedQuantities[$variantId] ?? 0) + $lineQty;
                 if (!$varRow || $availableVariantQty < $requestedVariantQty) {
-                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Insufficient available stock for variant ' . ($varRow['variant_code'] ?? "ID $variantId") . '. Available: ' . $availableVariantQty);
-                    return;
+                    throw new \DomainException('Insufficient available stock for variant ' . ($varRow['variant_code'] ?? "ID $variantId") . '. Available: ' . $availableVariantQty);
                 }
                 $variantRequestedQuantities[$variantId] = $requestedVariantQty;
                 $isComp = (!empty($varRow['is_complementary']) || !empty($varRow['prod_is_comp']));
@@ -2587,8 +2646,7 @@ class AllmodulesBillingController
                 $availableTagMap = array_fill_keys(array_map('strtoupper', $tags), true);
             } else {
                 if (!isset($inventory[$qcItemId])) {
-                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'One or more selected items are no longer available.');
-                    return;
+                    throw new \DomainException('One or more selected items are no longer available.');
                 }
                 $stock = $inventory[$qcItemId];
                 $availableTagMap = array_fill_keys(array_map('strtoupper', $stock['available_tags']), true);
@@ -2609,7 +2667,7 @@ class AllmodulesBillingController
             }
 
             // Check against Outward & Dispatch to warehouse (skip batches/QRs received by the active concern itself)
-            $activeCidPersist = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+            $activeCidPersist = $overrideConcernId > 0 ? $overrideConcernId : (function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0);
             $outwardCheckRows = Database::fetchAll(
                 "SELECT po.outward_number, w.name as warehouse_name, w.concern_id as dest_concern_id, pb.status as batch_status, pbi.piece_tags
                  FROM production_batch_items pbi
@@ -2645,20 +2703,15 @@ class AllmodulesBillingController
                 $normalized = strtoupper($tag);
                 if (isset($damagedLookup[$normalized])) {
                     $d = $damagedLookup[$normalized];
-                    Session::flash('error', "Cannot bill QR item '{$tag}'! It has been quarantined in Damages (Damage #{$d['damage_number']} — {$d['damage_reason']}).");
-                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create');
-                    return;
+                    throw new \DomainException("Cannot bill QR item '{$tag}'! It has been quarantined in Damages (Damage #{$d['damage_number']} — {$d['damage_reason']}).");
                 }
                 if (isset($outwardLookup[$normalized])) {
                     $o = $outwardLookup[$normalized];
-                    Session::flash('error', "Cannot bill QR item '{$tag}'! It has already been outwarded to warehouse ({$o['warehouse_name']} under Outward #{$o['outward_number']}).");
-                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create');
-                    return;
+                    throw new \DomainException("Cannot bill QR item '{$tag}'! It has already been outwarded to warehouse ({$o['warehouse_name']} under Outward #{$o['outward_number']}).");
                 }
                 $isBareVariantFallback = ((int)($stock['qc_item_id'] ?? 0) === 0 && preg_match('/^V0*[1-9]\d*$/i', $normalized));
                 if (!isset($availableTagMap[$normalized]) || (!$isBareVariantFallback && isset($usedTags[$normalized]))) {
-                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'A scanned QR code is unavailable or duplicated. Please scan the item again.');
-                    return;
+                    throw new \DomainException('A scanned QR code is unavailable or duplicated. Please scan the item again.');
                 }
                 if (!$isBareVariantFallback) {
                     $usedTags[$normalized] = true;
@@ -2669,8 +2722,7 @@ class AllmodulesBillingController
             if (array_key_exists('discount_percentage', $submitted) && trim((string)$submitted['discount_percentage']) !== '') {
                 $submittedDiscount = filter_var($submitted['discount_percentage'], FILTER_VALIDATE_FLOAT);
                 if ($submittedDiscount === false || $submittedDiscount < 0 || $submittedDiscount > 100) {
-                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Enter a valid numeric discount percentage between 0 and 100.');
-                    return;
+                    throw new \DomainException('Enter a valid numeric discount percentage between 0 and 100.');
                 }
             }
             $rawHsnCode = trim((string)($submitted['hsn_code'] ?? ''));
@@ -2712,12 +2764,10 @@ class AllmodulesBillingController
                 }
             }
             if ($unitPrice === false || $unitPrice < 0) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Enter a valid non-negative item price.');
-                return;
+                throw new \DomainException('Enter a valid non-negative item price.');
             }
             if (!preg_match('/^(?:[0-9]{4}|[0-9]{6}|[0-9]{8})$/', $hsnCode)) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'The HSN code must contain 4, 6, or 8 digits.');
-                return;
+                throw new \DomainException('The HSN code must contain 4, 6, or 8 digits.');
             }
             if (
                 !in_array($gstType, $validGstTypes, true) ||
@@ -2727,8 +2777,7 @@ class AllmodulesBillingController
                 min($sgstRate, $cgstRate, $igstRate) < 0 ||
                 ($taxInputType === 'PERCENT' && ($sgstRate + $cgstRate + $igstRate) > 100)
             ) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'A GST rate or tax type is invalid.');
-                return;
+                throw new \DomainException('A GST rate or tax type is invalid.');
             }
 
             if ($gstType === 'EXEMPTED') {
@@ -2806,8 +2855,7 @@ class AllmodulesBillingController
             ];
         }
         if (!$itemPayload) {
-            Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Scan at least one available Production Inventory QR item.');
-            return;
+            throw new \DomainException('Scan at least one available Production Inventory QR item.');
         }
 
         $totals = [
@@ -2883,8 +2931,8 @@ class AllmodulesBillingController
         unset($amount);
 
         // Coupon validation & discount application
-        $appliedCouponCode = strtoupper(trim((string)($_POST['applied_coupon_code'] ?? '')));
-        $couponApplyMode = strtoupper(trim((string)($_POST['coupon_apply_mode'] ?? 'DIRECT')));
+        $appliedCouponCode = strtoupper(trim((string)($input['applied_coupon_code'] ?? '')));
+        $couponApplyMode = strtoupper(trim((string)($input['coupon_apply_mode'] ?? 'DIRECT')));
         if (!in_array($couponApplyMode, ['DIRECT', 'PRODUCT_BUY'], true)) {
             $couponApplyMode = 'DIRECT';
         }
@@ -2896,23 +2944,19 @@ class AllmodulesBillingController
                 [$appliedCouponCode]
             );
             if (!$couponRow) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', "Coupon '{$appliedCouponCode}' was not found.");
-                return;
+                throw new \DomainException("Coupon '{$appliedCouponCode}' was not found.");
             }
             $isSameBillRedeem = ($billId !== null && (int)($couponRow['redeemed_bill_id'] ?? 0) === $billId);
             if ($couponRow['status'] !== 'ACTIVE' && !$isSameBillRedeem) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', "Coupon '{$appliedCouponCode}' is {$couponRow['status']} and cannot be applied.");
-                return;
+                throw new \DomainException("Coupon '{$appliedCouponCode}' is {$couponRow['status']} and cannot be applied.");
             }
             $cMaxUses = (int)($couponRow['max_uses'] ?? 0);
             $cUsedCount = (int)($couponRow['used_count'] ?? 0);
             if (!$isSameBillRedeem && $cMaxUses > 0 && $cUsedCount >= $cMaxUses) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', "Coupon '{$appliedCouponCode}' has reached its maximum usage limit.");
-                return;
+                throw new \DomainException("Coupon '{$appliedCouponCode}' has reached its maximum usage limit.");
             }
             if (!empty($couponRow['expires_at']) && $couponRow['expires_at'] < date('Y-m-d')) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', "Coupon '{$appliedCouponCode}' has expired.");
-                return;
+                throw new \DomainException("Coupon '{$appliedCouponCode}' has expired.");
             }
             $cVal = (float)($couponRow['discount_value'] ?? 0);
             $cType = strtoupper((string)$couponRow['discount_type']);
@@ -2929,20 +2973,17 @@ class AllmodulesBillingController
                     }
                 }
                 if ($extraProductAmount <= 0) {
-                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', "Product Buy coupon '{$appliedCouponCode}' requires scanning or selecting a New Product (Use Coupon).");
-                    return;
+                    throw new \DomainException("Product Buy coupon '{$appliedCouponCode}' requires scanning or selecting a New Product (Use Coupon).");
                 }
                 if ($minRedeem > 0 && $totals['total_amount'] < $minRedeem) {
-                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Bill total must reach ₹' . number_format($minRedeem, 2) . ' to apply this coupon.');
-                    return;
+                    throw new \DomainException('Bill total must reach ₹' . number_format($minRedeem, 2) . ' to apply this coupon.');
                 }
                 $couponDiscountAmount = $cType === 'PERCENT'
                     ? round($extraProductAmount * ($cVal / 100), 2)
                     : round(min($extraProductAmount, $cVal), 2);
             } else {
                 if ($requiredTotal > 0 && $totals['total_amount'] < $requiredTotal) {
-                    Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Bill total must reach ₹' . number_format($requiredTotal, 2) . ' to apply this coupon.');
-                    return;
+                    throw new \DomainException('Bill total must reach ₹' . number_format($requiredTotal, 2) . ' to apply this coupon.');
                 }
                 $couponDiscountAmount = $cType === 'PERCENT'
                     ? round($totals['total_amount'] * ($cVal / 100), 2)
@@ -2954,95 +2995,110 @@ class AllmodulesBillingController
             $totals['total_amount'] = round(max(0.0, $totals['total_amount'] - $couponDiscountAmount), 2);
         }
 
-        if ($totals['total_amount'] <= 0) {
-            Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Cannot create a POS bill with ₹0.00 total amount. Please add at least one chargeable item.');
-            return;
+        // Apply Exchange Return Credit (GST-inclusive original POS selling price)
+        $replacementTotal = $totals['total_amount'];
+        $exchangeCreditApplied = 0.0;
+        $storeCreditGenerated = 0.0;
+        if ($isExchangeBill) {
+            if ($replacementTotal <= 0) {
+                throw new \DomainException('Replacement items must have a positive value for an exchange bill.');
+            }
+            $exchangeCreditApplied = round(min($returnCreditTotal, $replacementTotal), 2);
+            $storeCreditGenerated = round(max(0.0, $returnCreditTotal - $replacementTotal), 2);
+            $totals['total_amount'] = round(max(0.0, $replacementTotal - $exchangeCreditApplied), 2);
+        } elseif ($totals['total_amount'] <= 0) {
+            throw new \DomainException('Cannot create a POS bill with ₹0.00 total amount. Please add at least one chargeable item.');
         }
 
-        $requestedPaymentStatus = strtoupper(trim((string)($_POST['payment_status'] ?? 'PAID')));
+        $netBillTotal = (float)$totals['total_amount'];
+        $requestedPaymentStatus = strtoupper(trim((string)($input['payment_status'] ?? 'PAID')));
         if (!in_array($requestedPaymentStatus, ['PAID', 'COD'], true)) {
             $requestedPaymentStatus = 'PAID';
         }
 
-        if ($requestedPaymentStatus === 'COD') {
+        if ($netBillTotal <= 0.0 && $isExchangeBill) {
+            $paymentStatus = 'PAID';
+            $paidAmount = 0.0;
+            $remainingAmount = 0.0;
+            $upiReference = '';
+        } elseif ($requestedPaymentStatus === 'COD') {
             $paymentStatus = 'COD';
-            $rawPaidAmount = trim((string)($_POST['paid_amount'] ?? '0'));
+            $rawPaidAmount = trim((string)($input['paid_amount'] ?? '0'));
             $parsedPaidAmount = filter_var($rawPaidAmount === '' ? '0' : $rawPaidAmount, FILTER_VALIDATE_FLOAT);
             if ($parsedPaidAmount === false || $parsedPaidAmount < 0) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Enter a valid non-negative COD paid amount.');
-                return;
+                throw new \DomainException('Enter a valid non-negative COD paid amount.');
             }
-            if ((float)$parsedPaidAmount > $totals['total_amount'] + 0.01) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'COD paid amount cannot exceed the bill total.');
-                return;
+            if ((float)$parsedPaidAmount > $netBillTotal + 0.01) {
+                throw new \DomainException('COD paid amount cannot exceed the bill total.');
             }
-            $paidAmount = min($totals['total_amount'], round((float)$parsedPaidAmount, 2));
-            $remainingAmount = round(max(0.0, $totals['total_amount'] - $paidAmount), 2);
+            $paidAmount = min($netBillTotal, round((float)$parsedPaidAmount, 2));
+            $remainingAmount = round(max(0.0, $netBillTotal - $paidAmount), 2);
         } elseif ($paymentMethod === 'CREDIT') {
             $paymentStatus = 'PENDING';
             $paidAmount = 0.0;
-            $remainingAmount = $totals['total_amount'];
+            $remainingAmount = $netBillTotal;
         } else {
             $paymentStatus = 'PAID';
-            $paidAmount = $totals['total_amount'];
+            $paidAmount = $netBillTotal;
             $remainingAmount = 0.0;
         }
 
-        $effectivePayableTarget = $paymentStatus === 'COD' ? $paidAmount : $totals['total_amount'];
+        $effectivePayableTarget = $paymentStatus === 'COD' ? $paidAmount : $netBillTotal;
+
+        if ($effectivePayableTarget > 0 && in_array($paymentMethod, ['UPI', 'CASH_UPI'], true) && $upiReference === '') {
+            throw new \DomainException('Enter the UPI reference for this payment.');
+        }
 
         $cashAmount = 0.0;
         $upiAmount = 0.0;
-        if ($paymentMethod === 'CASH') {
+        if ($effectivePayableTarget <= 0) {
+            $cashAmount = 0.0;
+            $upiAmount = 0.0;
+        } elseif ($paymentMethod === 'CASH') {
             $cashAmount = $effectivePayableTarget;
         } elseif ($paymentMethod === 'UPI') {
             $upiAmount = $effectivePayableTarget;
         } elseif ($paymentMethod === 'CASH_UPI') {
-            $cashInput = filter_var($_POST['cash_amount'] ?? null, FILTER_VALIDATE_FLOAT);
-            $upiInput = filter_var($_POST['upi_amount'] ?? null, FILTER_VALIDATE_FLOAT);
+            $cashInput = filter_var($input['cash_amount'] ?? null, FILTER_VALIDATE_FLOAT);
+            $upiInput = filter_var($input['upi_amount'] ?? null, FILTER_VALIDATE_FLOAT);
             if ($cashInput === false || $upiInput === false || $cashInput < 0 || $upiInput < 0) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Enter valid non-negative cash and UPI amounts.');
-                return;
+                throw new \DomainException('Enter valid non-negative cash and UPI amounts.');
             }
             $cashAmount = round((float)$cashInput, 2);
             $upiAmount = round((float)$upiInput, 2);
             if (abs(($cashAmount + $upiAmount) - $effectivePayableTarget) > 0.01) {
                 $targetLabel = $paymentStatus === 'COD' ? 'the COD paid amount' : 'the bill total';
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', "Cash and UPI amounts must add up to {$targetLabel}.");
-                return;
+                throw new \DomainException("Cash and UPI amounts must add up to {$targetLabel}.");
             }
         }
 
-        $staffId = (int)($_POST['staff_id'] ?? (Auth::id() ?? 0));
-        $staffName = trim((string)($_POST['staff_name'] ?? ''));
+        $staffId = (int)($input['staff_id'] ?? (Auth::id() ?? 0));
+        $staffName = trim((string)($input['staff_name'] ?? ''));
         if ($staffId > 0 && empty($staffName)) {
             $u = Database::fetchOne("SELECT full_name FROM users WHERE id = ?", [$staffId]);
             $staffName = $u['full_name'] ?? '';
         }
-        $rawCashGiven = trim((string)($_POST['cash_given'] ?? ''));
-        $rawChangeReturned = trim((string)($_POST['change_returned'] ?? ''));
-        if ($paymentMethod === 'CASH' && $paymentStatus === 'PAID' && ($totalAmount ?? 0) > 0 && $rawCashGiven === '') {
-            Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Please enter the Cash Given by Customer amount.');
-            return;
+        $rawCashGiven = trim((string)($input['cash_given'] ?? ''));
+        $rawChangeReturned = trim((string)($input['change_returned'] ?? ''));
+        if ($paymentMethod === 'CASH' && $paymentStatus === 'PAID' && $netBillTotal > 0 && $rawCashGiven === '') {
+            throw new \DomainException('Please enter the Cash Given by Customer amount.');
         }
-        if ($rawCashGiven !== '') {
+        if ($rawCashGiven !== '' && $effectivePayableTarget > 0) {
             $parsedCashGiven = filter_var($rawCashGiven, FILTER_VALIDATE_FLOAT);
             if ($parsedCashGiven === false || $parsedCashGiven < 0) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Cash given by customer must be a valid non-negative number.');
-                return;
+                throw new \DomainException('Cash given by customer must be a valid non-negative number.');
             }
             $cashGiven = round((float)$parsedCashGiven, 2);
-            if ($paymentMethod === 'CASH' && $paymentStatus === 'PAID' && ($totalAmount ?? 0) > 0 && ($cashGiven + 0.01) < $totalAmount) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Cash Given by Customer cannot be less than the total bill amount.');
-                return;
+            if ($paymentMethod === 'CASH' && $paymentStatus === 'PAID' && $netBillTotal > 0 && ($cashGiven + 0.01) < $netBillTotal) {
+                throw new \DomainException('Cash Given by Customer cannot be less than the total bill amount.');
             }
         } else {
             $cashGiven = 0.0;
         }
-        if ($rawChangeReturned !== '') {
+        if ($rawChangeReturned !== '' && $effectivePayableTarget > 0) {
             $parsedChangeReturned = filter_var($rawChangeReturned, FILTER_VALIDATE_FLOAT);
             if ($parsedChangeReturned === false || $parsedChangeReturned < 0) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'Change to return must be a valid non-negative number.');
-                return;
+                throw new \DomainException('Change to return must be a valid non-negative number.');
             }
             $changeReturned = round((float)$parsedChangeReturned, 2);
         } else {
@@ -3052,23 +3108,22 @@ class AllmodulesBillingController
         $existingBill = $billId !== null
             ? Database::fetchOne("SELECT upi_payment_screenshot_url FROM production_bills WHERE id = ?", [$billId])
             : null;
-        $upiPaymentScreenshotUrl = in_array($paymentMethod, ['UPI', 'CASH_UPI'], true)
+        $upiPaymentScreenshotUrl = ($effectivePayableTarget > 0 && in_array($paymentMethod, ['UPI', 'CASH_UPI'], true))
             ? ($existingBill['upi_payment_screenshot_url'] ?? null)
             : null;
-        if ($hasPaymentScreenshot) {
+        if ($hasPaymentScreenshot && $effectivePayableTarget > 0) {
             $upiPaymentScreenshotUrl = CloudinaryService::upload(
                 $paymentScreenshotFile,
                 'grm_inventory/production/billing/payment_proofs',
                 'image'
             );
             if (!$upiPaymentScreenshotUrl) {
-                Response::redirect($billId ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', 'The GPay screenshot could not be saved. Please try again.');
-                return;
+                throw new \DomainException('The GPay screenshot could not be saved. Please try again.');
             }
         }
 
-        $isDirectBill = !empty($_POST['is_direct_bill']) ? 1 : 0;
-        $destinationConcernId = ($buyerType === 'COMPANY' && !empty($_POST['destination_concern_id'])) ? (int)$_POST['destination_concern_id'] : null;
+        $isDirectBill = !empty($input['is_direct_bill']) ? 1 : 0;
+        $destinationConcernId = ($buyerType === 'COMPANY' && !empty($input['destination_concern_id'])) ? (int)$input['destination_concern_id'] : null;
         Database::ensureColumn('production_bills', 'destination_concern_id', 'INT NULL DEFAULT NULL');
         $header = [
             $productionUnitId,
@@ -3087,6 +3142,7 @@ class AllmodulesBillingController
             $billDate,
             $paymentMethod,
             $isDirectBill,
+            $isExchangeBill,
             $paymentStatus,
             $paidAmount,
             $remainingAmount,
@@ -3103,7 +3159,7 @@ class AllmodulesBillingController
             $totals['igst_amount'],
             $totals['tax_amount'],
             $totals['total_amount'],
-            trim((string)($_POST['notes'] ?? '')),
+            trim((string)($input['notes'] ?? '')),
             $cashGiven,
             $changeReturned,
             $staffId > 0 ? $staffId : null,
@@ -3111,6 +3167,7 @@ class AllmodulesBillingController
             $appliedCouponId,
             $appliedCouponCode !== '' ? $appliedCouponCode : null,
             $couponDiscountAmount,
+            $exchangeCreditApplied,
             $couponApplyMode,
         ];
 
@@ -3121,25 +3178,27 @@ class AllmodulesBillingController
 
         Database::beginTransaction();
         try {
+            $activeConcernId = $overrideConcernId > 0 ? $overrideConcernId : resolveSubmittedConcernId();
+            $billNumber = '';
             if ($billId === null) {
-                $activeConcernId = resolveSubmittedConcernId();
                 $activeConcern = concernById($activeConcernId) ?: currentConcern();
                 $invPrefix = !empty($activeConcern['invoice_prefix']) ? rtrim($activeConcern['invoice_prefix'], '-') . '-' : 'PB-';
                 $billNumber = $invPrefix . date('Y') . '-' . date('mdHis') . '-' . random_int(10, 99);
                 Database::execute(
                     "INSERT INTO production_bills
-                     (concern_id, destination_concern_id, bill_number, production_unit_id, buyer_type, company_name, company_address, company_phone, company_email, company_gstin,
+                     (concern_id, destination_concern_id, bill_number, source_return_id, source_return_number, production_unit_id, buyer_type, company_name, company_address, company_phone, company_email, company_gstin,
                       customer_name, customer_phone, customer_address, customer_city, customer_state, customer_gstin,
-                      bill_date, payment_method, is_direct_bill, payment_status, paid_amount, remaining_amount, tax_type, cash_amount, upi_amount, upi_reference,
+                      bill_date, payment_method, is_direct_bill, is_exchange_bill, payment_status, paid_amount, remaining_amount, tax_type, cash_amount, upi_amount, upi_reference,
                       upi_payment_screenshot_url,
                       gross_amount, discount_amount, subtotal, cgst_amount, sgst_amount, igst_amount, tax_amount,
-                      total_amount, notes, cash_given, change_returned, staff_id, staff_name, applied_coupon_id, applied_coupon_code, coupon_discount_amount, coupon_apply_mode, created_by)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    array_merge([$activeConcernId, $destinationConcernId, $billNumber], $header, [(int)(Auth::id() ?? 0) ?: null])
+                      total_amount, notes, cash_given, change_returned, staff_id, staff_name, applied_coupon_id, applied_coupon_code, coupon_discount_amount, exchange_credit_amount, coupon_apply_mode, created_by)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    array_merge([$activeConcernId, $destinationConcernId, $billNumber, $sourceReturnId, $sourceReturnNumber], $header, [(int)(Auth::id() ?? 0) ?: null])
                 );
                 $billId = (int)Database::lastInsertId();
             } else {
-                $prevCouponRow = Database::fetchOne("SELECT applied_coupon_id FROM production_bills WHERE id = ?", [$billId]);
+                $prevCouponRow = Database::fetchOne("SELECT bill_number, applied_coupon_id FROM production_bills WHERE id = ?", [$billId]);
+                $billNumber = (string)($prevCouponRow['bill_number'] ?? ('BILL-' . $billId));
                 $prevCouponId = (int)($prevCouponRow['applied_coupon_id'] ?? 0);
                 if ($prevCouponId > 0 && $prevCouponId !== (int)$appliedCouponId) {
                     Database::execute(
@@ -3150,13 +3209,13 @@ class AllmodulesBillingController
                 Database::execute(
                     "UPDATE production_bills SET destination_concern_id = ?, production_unit_id = ?, buyer_type = ?, company_name = ?, company_address = ?, company_phone = ?, company_email = ?,
                      company_gstin = ?, customer_name = ?, customer_phone = ?, customer_address = ?, customer_city = ?,
-                     customer_state = ?, customer_gstin = ?, bill_date = ?, payment_method = ?, is_direct_bill = ?, payment_status = ?,
+                     customer_state = ?, customer_gstin = ?, bill_date = ?, payment_method = ?, is_direct_bill = ?, is_exchange_bill = ?, payment_status = ?,
                      paid_amount = ?, remaining_amount = ?,
                      tax_type = ?, cash_amount = ?, upi_amount = ?, upi_reference = ?, upi_payment_screenshot_url = ?,
                      gross_amount = ?, discount_amount = ?,
                      subtotal = ?, cgst_amount = ?, sgst_amount = ?, igst_amount = ?, tax_amount = ?, total_amount = ?, notes = ?,
                      cash_given = ?, change_returned = ?, staff_id = ?, staff_name = ?,
-                     applied_coupon_id = ?, applied_coupon_code = ?, coupon_discount_amount = ?, coupon_apply_mode = ?
+                     applied_coupon_id = ?, applied_coupon_code = ?, coupon_discount_amount = ?, exchange_credit_amount = ?, coupon_apply_mode = ?
                      WHERE id = ?",
                     array_merge([$destinationConcernId], $header, [$billId])
                 );
@@ -3192,7 +3251,7 @@ class AllmodulesBillingController
                     ]
                 );
                 $billItemId = (int)Database::lastInsertId();
-                $billTagCid = (int)(resolveSubmittedConcernId() ?: (currentConcernId() ?: 1));
+                $billTagCid = (int)($activeConcernId ?: (currentConcernId() ?: 1));
                 foreach ($item['tags'] as $tag) {
                     if (preg_match('/^V0*[1-9]\d*$/i', trim((string)$tag))) {
                         continue;
@@ -3408,23 +3467,21 @@ class AllmodulesBillingController
             }
 
             Database::commit();
-            $moveToOutward = !empty($_POST['move_to_outward']) && $buyerType === 'COMPANY';
-            if ($moveToOutward) {
-                Response::redirect('production/outward?bill_id=' . $billId, 'success', 'Company bill saved. Fill vehicle details to complete outward dispatch.');
-                return;
-            }
-            Response::redirect('production/billing/view/' . $billId . ($isNewBill ? '?completed=1' : ''), 'success', $isNewBill ? 'Production bill created.' : 'Production bill saved.');
+
+            return [
+                'bill_id'                 => $billId,
+                'bill_number'             => $billNumber,
+                'replacement_total'       => $replacementTotal,
+                'exchange_credit_applied' => $exchangeCreditApplied,
+                'exchange_net_payable'    => $netBillTotal,
+                'store_credit_generated'  => $storeCreditGenerated,
+                'paid_amount'             => $paidAmount,
+                'remaining_amount'        => $remainingAmount,
+                'payment_status'          => $paymentStatus,
+            ];
         } catch (Throwable $e) {
             Database::rollback();
-            error_log('ProductionBillingController::persistBill failed: ' . $e->getMessage());
-            if (str_contains($e->getMessage(), 'uniq_production_bill_tag')) {
-                $message = 'A QR code was just billed in another transaction. Refresh inventory and try again.';
-            } elseif (str_contains($e->getMessage(), 'Insufficient stock.')) {
-                $message = 'Available stock changed while this bill was being saved. Refresh inventory and reduce the quantity before trying again.';
-            } else {
-                $message = 'Unable to save the production bill. Please verify the details and try again.';
-            }
-            Response::redirect((!$isNewBill && $billId) ? 'production/billing/edit/' . $billId : 'production/billing/create', 'error', $message);
+            throw $e;
         }
     }
 }

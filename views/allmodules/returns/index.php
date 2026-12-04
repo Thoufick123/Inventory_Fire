@@ -169,7 +169,7 @@
                                 <th class="text-end">Net Refund</th>
                                 <th>Date</th>
                                 <th>Concern</th>
-                                <th class="text-end" style="min-width: 120px;">Actions</th>
+                                <th style="min-width: 150px;" class="text-end">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="returnsTableBody">
@@ -200,6 +200,20 @@
                                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
                                                 <i class="bi bi-arrow-left-right me-1"></i> Product Exchange
                                             </span>
+                                            <?php if (!empty($r['exchange_bill_number'])): ?>
+                                                <div class="small mt-1 font-monospace">
+                                                    <a href="<?= url('production/billing/view/' . (int)$r['exchange_bill_id']) ?>" class="text-success text-decoration-none fw-semibold" title="Open Exchange POS Bill">
+                                                        <i class="bi bi-receipt me-1"></i><?= e($r['exchange_bill_number']) ?>
+                                                    </a>
+                                                </div>
+                                            <?php endif; ?>
+                                            <?php if (!empty($r['store_credit_code']) && (float)($r['store_credit_generated'] ?? 0) > 0): ?>
+                                                <div class="small mt-1">
+                                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle font-monospace" title="Customer Store Credit Code">
+                                                        <i class="bi bi-ticket-perforated me-1"></i><?= e($r['store_credit_code']) ?> (<?= formatCurrency((float)$r['store_credit_generated']) ?>)
+                                                    </span>
+                                                </div>
+                                            <?php endif; ?>
                                         <?php else: ?>
                                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
                                                 <i class="bi bi-cash-coin me-1"></i> Fully Refunded
@@ -223,7 +237,7 @@
                                     <td class="text-end fw-bold text-danger"><?= formatCurrency((float)((float)$r['net_amount'])) ?></td>
                                     <td class="small text-muted"><?= date('d M Y', strtotime($r['created_at'])) ?></td>
                                     <td><?= renderConcernBadge($r) ?></td>
-                                    <td class="text-end">
+                                    <td class="text-end text-nowrap">
                                         <div class="d-flex justify-content-end gap-1">
                                             <?php if ($r['status'] === 'PENDING_INSPECTION'): ?>
                                                 <a href="<?= url('production/returns/view/' . $r['id']) ?>" class="btn btn-sm btn-primary fw-semibold px-2" title="Inspect and Triage Items">
@@ -237,6 +251,15 @@
                                             <a href="<?= url('production/returns/print/' . $r['id']) ?>" target="_blank" class="btn btn-sm btn-outline-secondary" title="Print Credit Note">
                                                 <i class="bi bi-printer"></i>
                                             </a>
+                                            <?php if (!empty($r['exchange_bill_id'])): ?>
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-success btn-open-return-pos-receipt"
+                                                        data-return-id="<?= (int)$r['id'] ?>"
+                                                        data-bill-id="<?= (int)$r['exchange_bill_id'] ?>"
+                                                        title="POS Billing Receipt (<?= e($r['exchange_bill_number'] ?? '') ?>)">
+                                                    <i class="bi bi-receipt"></i> POS Billing
+                                                </button>
+                                            <?php endif; ?>
                                         </div>
                                     </td>
                                 </tr>
@@ -288,4 +311,91 @@ function filterReturnsLive(query) {
         });
     }
 }
+
+document.addEventListener('DOMContentLoaded', function () {
+    const modalEl = document.getElementById('returnPosReceiptModal');
+    const bodyEl = document.getElementById('returnPosReceiptModalBody');
+    const a4LinkEl = document.getElementById('returnPosReceiptA4Link');
+    const viewBillEl = document.getElementById('returnPosViewBillLink');
+    const printBtnEl = document.getElementById('btnPrintReturnPosThermal');
+    let activeReceiptBillNo = '';
+
+    document.addEventListener('click', function (e) {
+        const btn = e.target.closest('.btn-open-return-pos-receipt');
+        if (!btn || !modalEl || !bodyEl) return;
+        const returnId = btn.getAttribute('data-return-id');
+        const billId = btn.getAttribute('data-bill-id');
+        if (!returnId) return;
+
+        bodyEl.innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Loading POS billing receipt...</div>';
+        if (a4LinkEl && billId) a4LinkEl.href = '<?= url('production/billing/print/') ?>' + encodeURIComponent(billId);
+        if (viewBillEl && billId) viewBillEl.href = '<?= url('production/billing/view/') ?>' + encodeURIComponent(billId);
+
+        if (typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        fetch('<?= url('allmodules/returns/pos-receipt/') ?>' + encodeURIComponent(returnId), {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (!data || !data.success || !data.html) {
+                bodyEl.innerHTML = `<div class="alert alert-danger mb-0">${(data && data.message) || 'Unable to load POS billing receipt.'}</div>`;
+                return;
+            }
+            activeReceiptBillNo = data.bill_number || ('BILL-' + billId);
+            if (a4LinkEl && data.print_url) a4LinkEl.href = data.print_url;
+            if (viewBillEl && data.view_url) viewBillEl.href = data.view_url;
+            bodyEl.innerHTML = data.html;
+        })
+        .catch(() => {
+            bodyEl.innerHTML = '<div class="alert alert-danger mb-0">Network error while loading POS receipt.</div>';
+        });
+    });
+
+    if (printBtnEl) {
+        printBtnEl.addEventListener('click', function () {
+            const contentEl = bodyEl ? bodyEl.querySelector('#posThermalReceiptContent') : null;
+            if (!contentEl) return;
+            const win = window.open('', '_blank', 'width=380,height=650');
+            if (!win) return;
+            win.document.write(
+                '<!DOCTYPE html><html><head><meta charset="utf-8"><title>POS Receipt - ' + activeReceiptBillNo + '</title>' +
+                '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">' +
+                '<style>@page { size: 80mm auto; margin: 4mm; } body { width: 76mm; margin: 0 auto; padding: 6px; font-family: ui-monospace, monospace; }</style>' +
+                '</head><body>' + contentEl.innerHTML +
+                '<script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };<\/script></body></html>'
+            );
+            win.document.close();
+        });
+    }
+});
 </script>
+
+<!-- Exchange POS Billing Receipt Modal -->
+<div class="modal fade" id="returnPosReceiptModal" tabindex="-1" aria-labelledby="returnPosReceiptModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header border-0 pb-0 pt-3 px-4 d-flex align-items-center justify-content-between">
+                <span class="badge bg-success px-3 py-2 rounded-pill fw-semibold" id="returnPosReceiptModalLabel">
+                    <i class="bi bi-receipt me-1"></i>EXCHANGE POS BILLING
+                </span>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body px-4 pt-3 pb-2" id="returnPosReceiptModalBody"></div>
+            <div class="modal-footer border-0 pt-2 pb-3 px-4 d-flex justify-content-center align-items-center gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-secondary rounded-pill px-3 text-nowrap" data-bs-dismiss="modal">Close</button>
+                <a href="#" class="btn btn-outline-dark rounded-pill px-3 text-nowrap" id="returnPosViewBillLink">
+                    <i class="bi bi-eye me-1"></i>View Bill
+                </a>
+                <a href="#" target="_blank" class="btn btn-outline-primary rounded-pill px-3 text-nowrap" id="returnPosReceiptA4Link">
+                    <i class="bi bi-file-earmark-text me-1"></i>A4 Format
+                </a>
+                <button type="button" class="btn btn-primary rounded-pill px-3 fw-semibold text-nowrap" id="btnPrintReturnPosThermal">
+                    <i class="bi bi-printer me-1"></i>POS Format
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

@@ -423,6 +423,12 @@ $totalAmount = (float)($bill['total_amount'] ?? 0);
                         <span>-<?= formatCurrency($couponDiscount) ?></span>
                     </div>
                 <?php endif; ?>
+                <?php if ((float)($bill['exchange_credit_amount'] ?? 0) > 0): ?>
+                    <div class="sum-line" style="color:#16a34a;">
+                        <span>Return Credit (<?= htmlspecialchars($bill['source_return_number'] ?? 'Exchange') ?>)</span>
+                        <span>-<?= formatCurrency((float)$bill['exchange_credit_amount']) ?></span>
+                    </div>
+                <?php endif; ?>
                 <div class="sum-total">
                     <span>NET AMOUNT</span>
                     <span><?= formatCurrency($totalAmount) ?></span>
