@@ -199,7 +199,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
             </div>
             <div class="d-flex align-items-center gap-2">
                 <a href="<?= url('production/inventory') ?>" class="btn btn-outline-primary px-3 fw-semibold">
-                    <i class="bi bi-arrow-left me-1"></i>Back
+                    <i class="bi bi-arrow-left me-1"></i>Back to Inventory
                 </a>
                 <button type="button" class="btn btn-primary px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#priceChangeLogsModal">
                     <i class="bi bi-clock-history me-1"></i>Price Change Log
