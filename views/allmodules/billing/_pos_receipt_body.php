@@ -10,21 +10,74 @@ $isCust = ($bill['buyer_type'] ?? 'COMPANY') === 'CUSTOMER';
 $receiptPartyName = $isCust ? ($bill['customer_name'] ?? 'Walk-in Customer') : ($bill['company_name'] ?? 'Company');
 $receiptPartyPhone = $isCust ? ($bill['customer_phone'] ?? '') : ($bill['company_phone'] ?? '');
 $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (' . strtoupper((string)($bill['payment_status'] ?? 'PAID')) . ')';
+
+$posCfg = class_exists('SettingsService')
+    ? SettingsService::getPosReceiptConfig()
+    : [
+        'paper_width'     => '80mm',
+        'content_width'   => '76mm',
+        'preview_max_px'  => 340,
+        'font_family_css' => 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+        'font_size'       => 12.5,
+        'font_weight'     => 500,
+        'effective_weight'=> 500,
+        'line_height'     => 1.35,
+        'force_bold'      => false,
+        'show_logo'       => true,
+        'show_gstin'      => true,
+        'show_hsn'        => true,
+        'show_variant_id' => true,
+        'header_text'     => 'TAX INVOICE / RETAIL RECEIPT',
+        'footer_text'     => 'Thank you for shopping with us!',
+    ];
+$posInkColor = !empty($posCfg['force_bold']) ? '#000000' : '#1e293b';
+$posMutedColor = !empty($posCfg['force_bold']) ? '#111827' : '#64748b';
 ?>
-<div id="posThermalReceiptContent" style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12.5px; color: #1e293b;">
+<style>
+#posThermalReceiptContent {
+    font-family: <?= $posCfg['font_family_css'] ?>;
+    font-size: <?= (float)$posCfg['font_size'] ?>px;
+    font-weight: <?= (int)$posCfg['effective_weight'] ?>;
+    line-height: <?= (float)$posCfg['line_height'] ?>;
+    color: <?= $posInkColor ?>;
+    max-width: <?= (int)$posCfg['preview_max_px'] ?>px;
+    margin: 0 auto;
+}
+#posThermalReceiptContent .text-muted {
+    color: <?= $posMutedColor ?> !important;
+    <?php if (!empty($posCfg['force_bold'])): ?>
+    font-weight: <?= (int)$posCfg['effective_weight'] ?> !important;
+    <?php endif; ?>
+}
+#posThermalReceiptContent table {
+    font-size: 0.94em;
+    color: inherit;
+}
+#posThermalReceiptContent .pos-sub-meta {
+    font-size: 0.86em;
+}
+</style>
+<div id="posThermalReceiptContent"
+     data-pos-paper-width="<?= htmlspecialchars((string)$posCfg['paper_width'], ENT_QUOTES, 'UTF-8') ?>"
+     data-pos-content-width="<?= htmlspecialchars((string)$posCfg['content_width'], ENT_QUOTES, 'UTF-8') ?>"
+     data-pos-font-family="<?= htmlspecialchars((string)$posCfg['font_family_css'], ENT_QUOTES, 'UTF-8') ?>"
+     data-pos-font-size="<?= htmlspecialchars((string)$posCfg['font_size'], ENT_QUOTES, 'UTF-8') ?>"
+     data-pos-font-weight="<?= (int)$posCfg['effective_weight'] ?>"
+     data-pos-line-height="<?= htmlspecialchars((string)$posCfg['line_height'], ENT_QUOTES, 'UTF-8') ?>"
+     data-pos-force-bold="<?= !empty($posCfg['force_bold']) ? '1' : '0' ?>">
     <div class="text-center mb-3">
-        <?php if (!empty($displayLogo)): ?>
+        <?php if (!empty($posCfg['show_logo']) && !empty($displayLogo)): ?>
             <img src="<?= htmlspecialchars($displayLogo, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($storeName, ENT_QUOTES, 'UTF-8') ?>" class="mb-2" style="max-height: 52px; max-width: 140px; object-fit: contain; border-radius: 6px;">
         <?php endif; ?>
-        <div class="fw-bold fs-6 text-dark"><?= htmlspecialchars($storeName) ?></div>
+        <div class="fw-bold text-dark" style="font-size: 1.15em;"><?= htmlspecialchars($storeName) ?></div>
         <?php if ($storeAddress !== ''): ?>
-            <div class="text-muted small"><?= htmlspecialchars($storeAddress) ?></div>
+            <div class="text-muted pos-sub-meta"><?= htmlspecialchars($storeAddress) ?></div>
         <?php endif; ?>
-        <?php if ($storeGstin !== ''): ?>
-            <div class="text-muted small">GSTIN: <?= htmlspecialchars($storeGstin) ?></div>
+        <?php if (!empty($posCfg['show_gstin']) && $storeGstin !== ''): ?>
+            <div class="text-muted pos-sub-meta">GSTIN: <?= htmlspecialchars($storeGstin) ?></div>
         <?php endif; ?>
-        <div class="fw-semibold small mt-1">
-            <?= !empty($bill['is_exchange_bill']) ? 'EXCHANGE TAX INVOICE / POS RECEIPT' : 'TAX INVOICE / RETAIL RECEIPT' ?>
+        <div class="fw-semibold mt-1" style="font-size: 0.92em;">
+            <?= !empty($bill['is_exchange_bill']) ? 'EXCHANGE ' . htmlspecialchars((string)($posCfg['header_text'] ?: 'TAX INVOICE / POS RECEIPT')) : htmlspecialchars((string)($posCfg['header_text'] ?: 'TAX INVOICE / RETAIL RECEIPT')) ?>
         </div>
         <?php if (!empty($bill['source_return_number'])): ?>
             <div class="text-primary small fw-semibold">Ref Return: <?= htmlspecialchars($bill['source_return_number']) ?></div>
@@ -78,13 +131,15 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
                         <?php if (!empty($rMeta)): ?>
                             <div class="text-muted" style="font-size: 10.5px;"><?= htmlspecialchars(implode(' · ', $rMeta)) ?></div>
                         <?php endif; ?>
-                        <?php if (!empty($rItem['tag_code'])): ?>
-                            <div class="text-muted" style="font-size: 10.5px;">Tag: <?= htmlspecialchars($rItem['tag_code']) ?></div>
-                        <?php elseif (!empty($rItem['variant_code'])): ?>
-                            <div class="text-muted" style="font-size: 10.5px;">Variant ID: <?= htmlspecialchars($rItem['variant_code']) ?></div>
+                        <?php if (!empty($posCfg['show_variant_id'])): ?>
+                            <?php if (!empty($rItem['tag_code'])): ?>
+                                <div class="text-muted pos-sub-meta">Tag: <?= htmlspecialchars($rItem['tag_code']) ?></div>
+                            <?php elseif (!empty($rItem['variant_code'])): ?>
+                                <div class="text-muted pos-sub-meta">Variant ID: <?= htmlspecialchars($rItem['variant_code']) ?></div>
+                            <?php endif; ?>
                         <?php endif; ?>
-                        <?php if (!empty($rItem['hsn_code'])): ?>
-                            <div class="text-muted" style="font-size: 10.5px;">HSN: <?= htmlspecialchars($rItem['hsn_code']) ?></div>
+                        <?php if (!empty($posCfg['show_hsn']) && !empty($rItem['hsn_code'])): ?>
+                            <div class="text-muted pos-sub-meta">HSN: <?= htmlspecialchars($rItem['hsn_code']) ?></div>
                         <?php endif; ?>
                     </td>
                     <td class="text-center py-1 align-middle"><?= (int)($rItem['quantity'] ?? 1) ?></td>
@@ -122,11 +177,13 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
                 <td class="ps-0 py-1">
                     <div class="fw-semibold text-dark"><?= htmlspecialchars($item['product_name']) ?></div>
                     <?php if (!empty($item['size_name'])): ?>
-                        <div class="text-muted" style="font-size: 11px;">Size: <?= htmlspecialchars($item['size_name']) ?></div>
+                        <div class="text-muted pos-sub-meta">Size: <?= htmlspecialchars($item['size_name']) ?></div>
                     <?php endif; ?>
-                    <div class="text-muted" style="font-size: 11px;">HSN Code: <?= htmlspecialchars(!empty($item['hsn_code']) ? (string)$item['hsn_code'] : '—') ?></div>
-                    <?php if ($variantDisplay !== ''): ?>
-                        <div class="text-muted" style="font-size: 11px;">Variant ID: <?= htmlspecialchars($variantDisplay) ?></div>
+                    <?php if (!empty($posCfg['show_hsn'])): ?>
+                        <div class="text-muted pos-sub-meta">HSN Code: <?= htmlspecialchars(!empty($item['hsn_code']) ? (string)$item['hsn_code'] : '—') ?></div>
+                    <?php endif; ?>
+                    <?php if (!empty($posCfg['show_variant_id']) && $variantDisplay !== ''): ?>
+                        <div class="text-muted pos-sub-meta">Variant ID: <?= htmlspecialchars($variantDisplay) ?></div>
                     <?php endif; ?>
                 </td>
                 <td class="text-center py-1 align-middle"><?= (int)$item['quantity'] ?></td>
@@ -185,12 +242,14 @@ $receiptPayLabel = strtoupper((string)($bill['payment_method'] ?? 'CASH')) . ' (
         <?php endif; ?>
     </div>
 
-    <div class="d-flex justify-content-between py-2 fw-bold fs-6 text-dark" style="border-bottom: 1px dashed #cbd5e1;">
+    <div class="d-flex justify-content-between py-2 fw-bold text-dark" style="font-size: 1.08em; border-bottom: 1px dashed #cbd5e1;">
         <span>NET AMOUNT:</span>
         <span><?= formatCurrency((float)$bill['total_amount']) ?></span>
     </div>
 
-    <div class="text-center text-muted small pt-2 pb-1">
-        <div>Thank you for shopping with us!</div>
+    <?php if (trim((string)($posCfg['footer_text'] ?? '')) !== ''): ?>
+    <div class="text-center text-muted pos-sub-meta pt-2 pb-1">
+        <div><?= htmlspecialchars((string)$posCfg['footer_text']) ?></div>
     </div>
+    <?php endif; ?>
 </div>

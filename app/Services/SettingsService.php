@@ -155,6 +155,18 @@ class SettingsService {
                 'default_warehouse_id'  => '1',
                 'expiry_reminder_days'  => '30',
                 'audit_stock_movement' => 'true',
+                'pos_paper_width'       => '80mm',
+                'pos_font_family'       => 'monospace',
+                'pos_font_size'         => '12.5',
+                'pos_font_weight'       => '500',
+                'pos_line_height'       => '1.35',
+                'pos_force_bold'        => 'false',
+                'pos_show_logo'         => 'true',
+                'pos_show_gstin'        => 'true',
+                'pos_show_hsn'          => 'true',
+                'pos_show_variant_id'   => 'true',
+                'pos_receipt_header'    => 'TAX INVOICE / RETAIL RECEIPT',
+                'pos_receipt_footer'    => 'Thank you for shopping with us!',
             ],
             'coupons' => [
                 'pos_coupon_enabled'                => 'true',
@@ -423,6 +435,110 @@ class SettingsService {
             'sidebar_text'  => $sidebarText,
             'navbar_bg'     => $navbarBg,
             'page_bg'       => $pageBg,
+        ];
+    }
+
+    /**
+     * Normalize POS thermal receipt settings for storage and rendering.
+     */
+    public static function sanitizePosReceiptInput(array $input): array {
+        $defaults = self::getDefaults()['inventory'];
+
+        $paperWidth = trim((string)($input['pos_paper_width'] ?? $defaults['pos_paper_width']));
+        if (!in_array($paperWidth, ['58mm', '80mm'], true)) {
+            $paperWidth = '80mm';
+        }
+
+        $fontFamily = strtolower(trim((string)($input['pos_font_family'] ?? $defaults['pos_font_family'])));
+        if (!in_array($fontFamily, ['monospace', 'sans', 'serif'], true)) {
+            $fontFamily = 'monospace';
+        }
+
+        $rawSize = is_numeric($input['pos_font_size'] ?? null) ? (float)$input['pos_font_size'] : 12.5;
+        $fontSize = round(max(8.0, min(24.0, $rawSize)), 1);
+
+        $fontWeight = trim((string)($input['pos_font_weight'] ?? $defaults['pos_font_weight']));
+        if (!in_array($fontWeight, ['400', '500', '600', '700', '800'], true)) {
+            $fontWeight = '500';
+        }
+
+        $rawLineHeight = is_numeric($input['pos_line_height'] ?? null) ? (float)$input['pos_line_height'] : 1.35;
+        $lineHeight = round(max(1.0, min(2.2, $rawLineHeight)), 2);
+
+        $toBoolStr = static function ($val, string $fallback = 'false'): string {
+            if (is_bool($val)) return $val ? 'true' : 'false';
+            $str = strtolower(trim((string)$val));
+            if ($str === 'true' || $str === '1' || $str === 'on') return 'true';
+            if ($str === 'false' || $str === '0' || $str === 'off') return 'false';
+            return $fallback;
+        };
+
+        $headerText = trim((string)($input['pos_receipt_header'] ?? $defaults['pos_receipt_header']));
+        if ($headerText === '') {
+            $headerText = $defaults['pos_receipt_header'];
+        }
+        $headerText = mb_substr($headerText, 0, 120);
+
+        $footerText = trim((string)($input['pos_receipt_footer'] ?? $defaults['pos_receipt_footer']));
+        $footerText = mb_substr($footerText, 0, 180);
+
+        return [
+            'pos_paper_width'     => $paperWidth,
+            'pos_font_family'     => $fontFamily,
+            'pos_font_size'       => (string)$fontSize,
+            'pos_font_weight'     => $fontWeight,
+            'pos_line_height'     => (string)$lineHeight,
+            'pos_force_bold'      => $toBoolStr($input['pos_force_bold'] ?? 'false', 'false'),
+            'pos_show_logo'       => $toBoolStr($input['pos_show_logo'] ?? 'true', 'true'),
+            'pos_show_gstin'      => $toBoolStr($input['pos_show_gstin'] ?? 'true', 'true'),
+            'pos_show_hsn'        => $toBoolStr($input['pos_show_hsn'] ?? 'true', 'true'),
+            'pos_show_variant_id' => $toBoolStr($input['pos_show_variant_id'] ?? 'true', 'true'),
+            'pos_receipt_header'  => $headerText,
+            'pos_receipt_footer'  => $footerText,
+        ];
+    }
+
+    /**
+     * Get resolved POS thermal receipt configuration for templates & print scripts.
+     */
+    public static function getPosReceiptConfig(): array {
+        $defaults = self::getDefaults()['inventory'];
+        $raw = [];
+        foreach ([
+            'pos_paper_width', 'pos_font_family', 'pos_font_size', 'pos_font_weight',
+            'pos_line_height', 'pos_force_bold', 'pos_show_logo', 'pos_show_gstin',
+            'pos_show_hsn', 'pos_show_variant_id', 'pos_receipt_header', 'pos_receipt_footer'
+        ] as $key) {
+            $raw[$key] = self::get($key, $defaults[$key]);
+        }
+        $clean = self::sanitizePosReceiptInput($raw);
+
+        $familyCssMap = [
+            'monospace' => 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+            'sans'      => 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif',
+            'serif'     => 'Georgia, Cambria, "Times New Roman", Times, serif',
+        ];
+        $forceBold = ($clean['pos_force_bold'] === 'true');
+        $baseWeight = (int)$clean['pos_font_weight'];
+        $effectiveWeight = $forceBold ? max(700, $baseWeight) : $baseWeight;
+
+        return [
+            'paper_width'     => $clean['pos_paper_width'],
+            'content_width'   => $clean['pos_paper_width'] === '58mm' ? '54mm' : '76mm',
+            'preview_max_px'  => $clean['pos_paper_width'] === '58mm' ? 270 : 340,
+            'font_family'     => $clean['pos_font_family'],
+            'font_family_css' => $familyCssMap[$clean['pos_font_family']] ?? $familyCssMap['monospace'],
+            'font_size'       => (float)$clean['pos_font_size'],
+            'font_weight'     => $baseWeight,
+            'effective_weight'=> $effectiveWeight,
+            'line_height'     => (float)$clean['pos_line_height'],
+            'force_bold'      => $forceBold,
+            'show_logo'       => $clean['pos_show_logo'] === 'true',
+            'show_gstin'      => $clean['pos_show_gstin'] === 'true',
+            'show_hsn'        => $clean['pos_show_hsn'] === 'true',
+            'show_variant_id' => $clean['pos_show_variant_id'] === 'true',
+            'header_text'     => $clean['pos_receipt_header'],
+            'footer_text'     => $clean['pos_receipt_footer'],
         ];
     }
 }

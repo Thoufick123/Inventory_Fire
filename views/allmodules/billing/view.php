@@ -311,16 +311,7 @@ document.addEventListener('DOMContentLoaded', function () {
         printPosBtn.addEventListener('click', function () {
             const contentEl = document.getElementById('posThermalReceiptContent');
             if (!contentEl) return;
-            const win = window.open('', '_blank', 'width=380,height=650');
-            if (!win) return;
-            win.document.write(
-                '<!DOCTYPE html><html><head><meta charset="utf-8"><title>POS Receipt - <?= htmlspecialchars($bill['bill_number'], ENT_QUOTES, 'UTF-8') ?></title>' +
-                '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">' +
-                '<style>@page { size: 80mm auto; margin: 4mm; } body { width: 76mm; margin: 0 auto; padding: 6px; font-family: ui-monospace, monospace; }</style>' +
-                '</head><body>' + contentEl.innerHTML +
-                '<script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };<\/script></body></html>'
-            );
-            win.document.close();
+            window.printPosThermalReceipt(contentEl, <?= json_encode((string)$bill['bill_number']) ?>);
         });
     }
 });

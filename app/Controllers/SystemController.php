@@ -170,6 +170,8 @@ class SystemController {
                 $remDays = (int)$settingsData['expiry_reminder_days'];
                 $settingsData['expiry_reminder_days'] = (string)max(1, min(365, $remDays > 0 ? $remDays : 30));
             }
+            $posClean = SettingsService::sanitizePosReceiptInput($settingsData);
+            $settingsData = array_merge($settingsData, $posClean);
         }
         if ($group === 'backup') {
             $freq = strtolower(trim((string)($settingsData['auto_backup_frequency'] ?? 'monthly')));

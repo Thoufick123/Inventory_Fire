@@ -721,4 +721,44 @@ window.initClientPagination = function(options) {
     };
 })();
 
+/**
+ * Shared POS Thermal Receipt Print Helper
+ * Reads dynamic thermal print configuration saved in System Settings.
+ */
+window.printPosThermalReceipt = function(contentEl, billNo) {
+    if (!contentEl) return;
+    const ds = contentEl.dataset || {};
+    const paperWidth = ds.posPaperWidth || '80mm';
+    const contentWidth = ds.posContentWidth || (paperWidth === '58mm' ? '54mm' : '76mm');
+    const fontFamily = ds.posFontFamily || 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+    const fontSize = ds.posFontSize || '12.5';
+    const fontWeight = ds.posFontWeight || '500';
+    const lineHeight = ds.posLineHeight || '1.35';
+    const forceBold = ds.posForceBold === '1' || ds.posForceBold === 'true';
+    const inkColor = forceBold ? '#000000' : '#1e293b';
+
+    const win = window.open('', '_blank', 'width=420,height=680');
+    if (!win) return;
+
+    const boldCss = forceBold
+        ? 'body, body * { color: #000000 !important; font-weight: ' + fontWeight + ' !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .fw-bold, strong, th { font-weight: 800 !important; }'
+        : 'body { font-weight: ' + fontWeight + '; color: ' + inkColor + '; } .text-muted { color: #475569 !important; }';
+
+    const safeTitle = String(billNo || 'Receipt').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    win.document.write(
+        '<!DOCTYPE html><html><head><meta charset="utf-8"><title>POS Receipt - ' + safeTitle + '</title>' +
+        '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">' +
+        '<style>' +
+            '@page { size: ' + paperWidth + ' auto; margin: 3mm; }' +
+            'body { width: ' + contentWidth + '; margin: 0 auto; padding: 6px; font-family: ' + fontFamily + '; font-size: ' + fontSize + 'px; line-height: ' + lineHeight + '; color: ' + inkColor + '; }' +
+            '#posThermalReceiptContent { font-family: ' + fontFamily + ' !important; font-size: ' + fontSize + 'px !important; font-weight: ' + fontWeight + ' !important; line-height: ' + lineHeight + ' !important; max-width: 100% !important; color: ' + inkColor + ' !important; }' +
+            'table, td, th { color: inherit !important; font-size: 0.95em; }' +
+            boldCss +
+        '</style>' +
+        '</head><body>' + contentEl.innerHTML +
+        '<script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };<\/script></body></html>'
+    );
+    win.document.close();
+};
+
 
