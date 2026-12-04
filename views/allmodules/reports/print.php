@@ -1460,8 +1460,14 @@ $isStandaloneQrPL = (count($selectedModules ?? []) === 1 && ($selectedModules[0]
     <?php if (in_array('qr_profit_loss', $selectedModules, true) && !empty($data['qr_profit_loss'])): ?>
         <?php
             $plSum = $data['qr_profit_loss_summary'] ?? [];
-            $netExpPL = (float)($plSum['total_expected_profit_loss'] ?? 0);
-            $netRealPL = (float)($plSum['total_realized_profit_loss'] ?? 0);
+            $grossExpPL = (float)($plSum['total_expected_profit_loss'] ?? 0);
+            $grossRealPL = (float)($plSum['total_realized_profit_loss'] ?? 0);
+            $plExpTotal = (float)($plSum['total_expenses'] ?? 0);
+            $plExpPaid = (float)($plSum['expenses_paid'] ?? 0);
+            $plExpPending = (float)($plSum['expenses_pending'] ?? 0);
+            $plExpCount = (int)($plSum['expenses_count'] ?? 0);
+            $netExpPL = (float)($plSum['net_expected_profit_after_expenses'] ?? ($grossExpPL - $plExpTotal));
+            $netRealPL = (float)($plSum['net_realized_profit_after_expenses'] ?? ($grossRealPL - $plExpTotal));
         ?>
         <div class="section">
             <div class="section-header">
@@ -1479,15 +1485,15 @@ $isStandaloneQrPL = (count($selectedModules ?? []) === 1 && ($selectedModules[0]
                     <div class="kpi-val text-primary"><?= formatCurrency((float)($plSum['total_expected_selling_value'] ?? 0)) ?></div>
                     <div class="kpi-sub">Overall Margin: <strong><?= number_format((float)($plSum['overall_margin_pct'] ?? 0), 2) ?>%</strong></div>
                 </div>
-                <div class="kpi-card <?= $netExpPL >= 0 ? 'profit-pos' : 'profit-neg' ?>">
-                    <div class="kpi-label <?= $netExpPL >= 0 ? 'text-success' : 'text-danger' ?>">Expected Profit / Loss</div>
-                    <div class="kpi-val <?= $netExpPL >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($netExpPL < 0 ? '-' : '') . formatCurrency(abs($netExpPL)) ?></div>
-                    <div class="kpi-sub"><?= (int)($plSum['profit_batches_count'] ?? 0) ?> Profit · <?= (int)($plSum['loss_batches_count'] ?? 0) ?> Loss</div>
+                <div class="kpi-card <?= $grossExpPL >= 0 ? 'profit-pos' : 'profit-neg' ?>">
+                    <div class="kpi-label <?= $grossExpPL >= 0 ? 'text-success' : 'text-danger' ?>">Gross Expected Profit / Loss</div>
+                    <div class="kpi-val <?= $grossExpPL >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($grossExpPL < 0 ? '-' : '') . formatCurrency(abs($grossExpPL)) ?></div>
+                    <div class="kpi-sub"><?= (int)($plSum['profit_batches_count'] ?? 0) ?> Profit · <?= (int)($plSum['loss_batches_count'] ?? 0) ?> Loss · Gross Realized: <?= ($grossRealPL < 0 ? '-' : '') . formatCurrency(abs($grossRealPL)) ?></div>
                 </div>
                 <div class="kpi-card <?= $netRealPL >= 0 ? 'profit-pos' : 'profit-neg' ?>">
-                    <div class="kpi-label <?= $netRealPL >= 0 ? 'text-success' : 'text-danger' ?>">Realized Profit / Loss (Sold)</div>
+                    <div class="kpi-label <?= $netRealPL >= 0 ? 'text-success' : 'text-danger' ?>">Final Net Profit (After Expenses)</div>
                     <div class="kpi-val <?= $netRealPL >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($netRealPL < 0 ? '-' : '') . formatCurrency(abs($netRealPL)) ?></div>
-                    <div class="kpi-sub"><?= number_format((float)($plSum['total_sold_qty'] ?? 0), 0) ?> sold pcs · Rev: <?= formatCurrency((float)($plSum['total_realized_revenue'] ?? 0)) ?></div>
+                    <div class="kpi-sub">Expenses: <?= formatCurrency($plExpTotal) ?> (<?= $plExpCount ?>) · Sold: <?= number_format((float)($plSum['total_sold_qty'] ?? 0), 0) ?> pcs</div>
                 </div>
             </div>
             <div class="table-scroll-wrap">
@@ -1553,7 +1559,7 @@ $isStandaloneQrPL = (count($selectedModules ?? []) === 1 && ($selectedModules[0]
                         <?php endforeach; ?>
                         <?php if (!empty($plSum)): ?>
                             <tr style="background: #f1f5f9; font-weight: 800;">
-                                <td colspan="4">TOTAL (<?= (int)($plSum['total_batches'] ?? 0) ?> Batches)</td>
+                                <td colspan="4">TOTAL GROSS (<?= (int)($plSum['total_batches'] ?? 0) ?> Batches)</td>
                                 <td class="center"><?= number_format((float)($plSum['total_generated_qty'] ?? 0), 0) ?> / <?= number_format((float)($plSum['total_sold_qty'] ?? 0), 0) ?></td>
                                 <td class="right">-</td>
                                 <td class="right">-</td>
@@ -1561,14 +1567,58 @@ $isStandaloneQrPL = (count($selectedModules ?? []) === 1 && ($selectedModules[0]
                                 <td class="right"><?= number_format((float)($plSum['overall_margin_pct'] ?? 0), 2) ?>%</td>
                                 <td class="right"><?= formatCurrency((float)($plSum['total_purchase_cost'] ?? 0)) ?></td>
                                 <td class="right"><?= formatCurrency((float)($plSum['total_expected_selling_value'] ?? 0)) ?></td>
-                                <td class="right <?= $netExpPL >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($netExpPL < 0 ? '-' : '') . formatCurrency(abs($netExpPL)) ?></td>
-                                <td class="right <?= $netRealPL >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($netRealPL < 0 ? '-' : '') . formatCurrency(abs($netRealPL)) ?></td>
-                                <td><span class="badge <?= $netExpPL >= 0 ? 'badge-success' : 'badge-danger' ?>"><?= $netExpPL >= 0 ? 'NET PROFIT' : 'NET LOSS' ?></span></td>
+                                <td class="right <?= $grossExpPL >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($grossExpPL < 0 ? '-' : '') . formatCurrency(abs($grossExpPL)) ?></td>
+                                <td class="right <?= $grossRealPL >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($grossRealPL < 0 ? '-' : '') . formatCurrency(abs($grossRealPL)) ?></td>
+                                <td><span class="badge <?= $grossExpPL >= 0 ? 'badge-success' : 'badge-danger' ?>"><?= $grossExpPL >= 0 ? 'GROSS PROFIT' : 'GROSS LOSS' ?></span></td>
+                            </tr>
+                            <tr style="background: #fff7ed; font-weight: 700;">
+                                <td colspan="11" style="color:#9a3412;">
+                                    LESS: OPERATING EXPENSES (<?= $plExpCount ?> entries · Paid: <?= formatCurrency($plExpPaid) ?> | Pending: <?= formatCurrency($plExpPending) ?>)
+                                </td>
+                                <td class="right text-danger">-<?= formatCurrency($plExpTotal) ?></td>
+                                <td class="right text-danger">-<?= formatCurrency($plExpTotal) ?></td>
+                                <td><span class="badge badge-danger">EXPENSES</span></td>
+                            </tr>
+                            <tr style="background: <?= $netRealPL >= 0 ? '#ecfdf5' : '#fef2f2' ?>; font-weight: 900; border-top: 2px solid #0f172a;">
+                                <td colspan="11" style="color: <?= $netRealPL >= 0 ? '#15803d' : '#b91c1c' ?>; font-size: 11px;">
+                                    FINAL NET PROFIT / LOSS (AFTER REDUCING EXPENSES)
+                                </td>
+                                <td class="right <?= $netExpPL >= 0 ? 'text-success' : 'text-danger' ?>" style="font-size: 11px;">
+                                    <?= ($netExpPL < 0 ? '-' : '') . formatCurrency(abs($netExpPL)) ?>
+                                </td>
+                                <td class="right <?= $netRealPL >= 0 ? 'text-success' : 'text-danger' ?>" style="font-size: 11px;">
+                                    <?= ($netRealPL < 0 ? '-' : '') . formatCurrency(abs($netRealPL)) ?>
+                                </td>
+                                <td>
+                                    <span class="badge <?= $netRealPL >= 0 ? 'badge-success' : 'badge-danger' ?>">
+                                        <?= $netRealPL >= 0 ? 'NET PROFIT' : 'NET LOSS' ?>
+                                    </span>
+                                </td>
                             </tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
             </div>
+            <?php if (!empty($plSum)): ?>
+                <div style="margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #2563eb; border-radius: 6px; padding: 10px 14px;">
+                        <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px;">Final Net Expected Profit / Loss (Projected All Stock)</div>
+                        <div style="font-size: 11.5px; color: #334155;">
+                            Gross Expected Profit: <strong><?= ($grossExpPL < 0 ? '-' : '') . formatCurrency(abs($grossExpPL)) ?></strong>
+                            &minus; Expenses: <strong class="text-danger"><?= formatCurrency($plExpTotal) ?></strong>
+                            = <strong class="<?= $netExpPL >= 0 ? 'text-success' : 'text-danger' ?>" style="font-size: 14px;"><?= ($netExpPL < 0 ? '-' : '') . formatCurrency(abs($netExpPL)) ?></strong>
+                        </div>
+                    </div>
+                    <div style="background: <?= $netRealPL >= 0 ? '#ecfdf5' : '#fef2f2' ?>; border: 1px solid <?= $netRealPL >= 0 ? '#86efac' : '#fecaca' ?>; border-left: 4px solid <?= $netRealPL >= 0 ? '#16a34a' : '#dc2626' ?>; border-radius: 6px; padding: 10px 14px;">
+                        <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: <?= $netRealPL >= 0 ? '#15803d' : '#b91c1c' ?>; margin-bottom: 4px;">Final Net Realized Profit / Loss (Actual Sold &minus; Expenses)</div>
+                        <div style="font-size: 11.5px; color: #1e293b;">
+                            Gross Realized Profit: <strong><?= ($grossRealPL < 0 ? '-' : '') . formatCurrency(abs($grossRealPL)) ?></strong>
+                            &minus; Expenses: <strong class="text-danger"><?= formatCurrency($plExpTotal) ?></strong>
+                            = <strong class="<?= $netRealPL >= 0 ? 'text-success' : 'text-danger' ?>" style="font-size: 14px;"><?= ($netRealPL < 0 ? '-' : '') . formatCurrency(abs($netRealPL)) ?> (<?= $netRealPL >= 0 ? 'NET PROFIT' : 'NET LOSS' ?>)</strong>
+                        </div>
+                    </div>
+                </div>
+            <?php endif; ?>
         </div>
     <?php endif; ?>
 
