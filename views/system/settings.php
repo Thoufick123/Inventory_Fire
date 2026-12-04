@@ -1092,6 +1092,46 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                     </select>
                                                 </div>
 
+                                                <div class="col-sm-5 d-flex align-items-center">
+                                                    <div class="form-check form-switch mt-sm-3">
+                                                        <input type="hidden" name="settings[pos_show_coupon]" value="false">
+                                                        <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_coupon]" value="true" id="posShowCouponInput" <?= $posCfg['show_coupon'] ? 'checked' : '' ?>>
+                                                        <label class="form-check-label small fw-semibold" for="posShowCouponInput">Show Coupons</label>
+                                                    </div>
+                                                </div>
+                                                <div class="col-sm-7">
+                                                    <label class="form-label fw-semibold small mb-1">
+                                                        <i class="bi bi-ticket-perforated text-primary me-1"></i>Coupon Placement (Row / Column)
+                                                    </label>
+                                                    <select name="settings[pos_coupon_position]" id="posCouponPositionInput" class="form-select form-select-sm js-pos-live-input">
+                                                        <option value="totals_row" <?= $posCfg['coupon_position'] === 'totals_row' ? 'selected' : '' ?>>Totals Summary Row (Full Width)</option>
+                                                        <option value="totals_col" <?= $posCfg['coupon_position'] === 'totals_col' ? 'selected' : '' ?>>Totals Dual-Column Grid (Side Column)</option>
+                                                        <option value="header_col" <?= $posCfg['coupon_position'] === 'header_col' ? 'selected' : '' ?>>Header Info Column (Invoice Side)</option>
+                                                        <option value="table_footer" <?= $posCfg['coupon_position'] === 'table_footer' ? 'selected' : '' ?>>Items Table Footer Row</option>
+                                                        <option value="below_net" <?= $posCfg['coupon_position'] === 'below_net' ? 'selected' : '' ?>>Below Net Amount Row</option>
+                                                    </select>
+                                                </div>
+
+                                                <div class="col-sm-5 d-flex align-items-center">
+                                                    <div class="form-check form-switch mt-sm-3">
+                                                        <input type="hidden" name="settings[pos_show_discount]" value="false">
+                                                        <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_discount]" value="true" id="posShowDiscountInput" <?= $posCfg['show_discount'] ? 'checked' : '' ?>>
+                                                        <label class="form-check-label small fw-semibold" for="posShowDiscountInput">Show Discount Values</label>
+                                                    </div>
+                                                </div>
+                                                <div class="col-sm-7">
+                                                    <label class="form-label fw-semibold small mb-1">
+                                                        <i class="bi bi-percent text-primary me-1"></i>Discount Placement (Row / Column)
+                                                    </label>
+                                                    <select name="settings[pos_discount_position]" id="posDiscountPositionInput" class="form-select form-select-sm js-pos-live-input">
+                                                        <option value="totals_row" <?= $posCfg['discount_position'] === 'totals_row' ? 'selected' : '' ?>>Totals Summary Row (Above Subtotal)</option>
+                                                        <option value="item_col" <?= $posCfg['discount_position'] === 'item_col' ? 'selected' : '' ?>>Items Table Column (DISC Column)</option>
+                                                        <option value="item_row" <?= $posCfg['discount_position'] === 'item_row' ? 'selected' : '' ?>>Under Each Item Row + Totals Row</option>
+                                                        <option value="header_col" <?= $posCfg['discount_position'] === 'header_col' ? 'selected' : '' ?>>Header Info Column (Customer Side)</option>
+                                                        <option value="below_net" <?= $posCfg['discount_position'] === 'below_net' ? 'selected' : '' ?>>Below Net Amount Row</option>
+                                                    </select>
+                                                </div>
+
                                                 <div class="col-sm-6">
                                                     <label class="form-label fw-semibold small">Receipt Title / Header Label</label>
                                                     <input type="text"
@@ -1149,42 +1189,52 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                             <div>
                                                                 <div><strong>Customer:</strong> Walk-in</div>
                                                                 <div>Payment: CASH (PAID)</div>
+                                                                <div class="pos-preview-disc-slot fw-semibold <?= ($posCfg['show_discount'] && $posCfg['discount_position'] === 'header_col') ? '' : 'd-none' ?>" data-disc-pos="header_col">Discount: -₹60.00</div>
                                                             </div>
                                                             <div class="text-end">
                                                                 <div><strong>Inv:</strong> #PB-2026-0142</div>
                                                                 <div>Date: <?= date('d M Y') ?></div>
                                                                 <div class="pos-preview-qty-slot fw-semibold <?= ($posCfg['show_total_qty'] && $posCfg['total_qty_position'] === 'customer_row') ? '' : 'd-none' ?>" data-qty-pos="customer_row">Total Qty: 2 pcs</div>
+                                                                <div class="pos-preview-coupon-slot fw-semibold <?= ($posCfg['show_coupon'] && $posCfg['coupon_position'] === 'header_col') ? '' : 'd-none' ?>" data-coupon-pos="header_col">Coupon: SAVE10 (-₹100)</div>
                                                             </div>
                                                         </div>
                                                     </div>
 
-                                                    <table class="table table-sm table-borderless mb-1" style="font-size: 0.92em; color: inherit; table-layout: fixed; width: 100%;">
+                                                    <?php $prevShowDiscCol = $posCfg['show_discount'] && $posCfg['discount_position'] === 'item_col'; ?>
+                                                    <table id="posSettingsLiveItemsTable" class="table table-sm table-borderless mb-1" style="font-size: 0.92em; color: inherit; table-layout: fixed; width: 100%;">
                                                         <thead class="pos-preview-divider" style="border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
                                                             <tr>
-                                                                <th class="ps-0 py-1" style="width: 42%;">Item</th>
-                                                                <th class="text-center py-1" style="width: 13%;">Qty</th>
-                                                                <th class="text-end py-1" style="width: 22%;">MRP</th>
-                                                                <th class="pe-0 text-end py-1" style="width: 23%;">Amt</th>
+                                                                <th class="ps-0 py-1" style="width: <?= $prevShowDiscCol ? '33%' : '38%' ?>; padding-right: 2px;">Item</th>
+                                                                <th class="text-center py-1" style="width: <?= $prevShowDiscCol ? '10%' : '11%' ?>; padding: 4px 2px; white-space: nowrap;">Qty</th>
+                                                                <th class="text-end py-1" style="width: <?= $prevShowDiscCol ? '19%' : '25%' ?>; padding: 4px 2px; white-space: nowrap;">MRP</th>
+                                                                <th class="text-end py-1 pos-preview-disc-col <?= $prevShowDiscCol ? '' : 'd-none' ?>" style="width: 17%; padding: 4px 2px; white-space: nowrap;">Disc</th>
+                                                                <th class="pe-0 text-end py-1" style="width: <?= $prevShowDiscCol ? '21%' : '26%' ?>; padding-left: 2px; white-space: nowrap;">Amt</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody class="pos-preview-divider" style="border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
                                                             <tr>
-                                                                <td class="ps-0 py-1" style="word-break: break-word;">
+                                                                <td class="ps-0 py-1" style="word-break: break-word; padding-right: 2px;">
                                                                     <div class="fw-semibold">Cotton Polo T-Shirt</div>
                                                                     <div class="text-muted" style="font-size: 0.85em;">Size: L</div>
                                                                     <div class="text-muted pos-preview-hsn <?= $posCfg['show_hsn'] ? '' : 'd-none' ?>" style="font-size: 0.85em;">HSN Code: 6105</div>
                                                                     <div class="text-muted pos-preview-variant <?= $posCfg['show_variant_id'] ? '' : 'd-none' ?>" style="font-size: 0.85em;">Variant ID: V0012</div>
+                                                                    <div class="text-muted pos-preview-disc-slot <?= ($posCfg['show_discount'] && $posCfg['discount_position'] === 'item_row') ? '' : 'd-none' ?>" data-disc-pos="item_row" style="font-size: 0.85em;">Disc: -₹60.00 (5%)</div>
                                                                 </td>
-                                                                <td class="text-center py-1 align-middle">2</td>
-                                                                <td class="text-end py-1 align-middle">1,200.00</td>
-                                                                <td class="pe-0 text-end py-1 align-middle">1,140.00</td>
+                                                                <td class="text-center py-1 align-middle" style="padding: 4px 2px; white-space: nowrap;">2</td>
+                                                                <td class="text-end py-1 align-middle" style="padding: 4px 2px; white-space: nowrap;">1,200.00</td>
+                                                                <td class="text-end py-1 align-middle pos-preview-disc-col <?= $prevShowDiscCol ? '' : 'd-none' ?>" style="padding: 4px 2px; white-space: nowrap;">-60.00</td>
+                                                                <td class="pe-0 text-end py-1 align-middle" style="padding-left: 2px; white-space: nowrap;">1,140.00</td>
                                                             </tr>
                                                         </tbody>
-                                                        <tfoot class="pos-preview-qty-slot pos-preview-divider <?= ($posCfg['show_total_qty'] && $posCfg['total_qty_position'] === 'table_footer') ? '' : 'd-none' ?>" data-qty-pos="table_footer" style="border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
-                                                            <tr class="fw-bold">
+                                                        <tfoot class="pos-preview-divider" style="border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
+                                                            <tr class="fw-bold pos-preview-qty-slot <?= ($posCfg['show_total_qty'] && $posCfg['total_qty_position'] === 'table_footer') ? '' : 'd-none' ?>" data-qty-pos="table_footer">
                                                                 <td class="ps-0 py-1">Total Qty</td>
-                                                                <td class="text-center py-1">2</td>
-                                                                <td colspan="2" class="pe-0 text-end py-1 text-muted" style="font-size: 0.85em;">2 pcs</td>
+                                                                <td class="text-center py-1" style="padding: 4px 2px; white-space: nowrap;">2</td>
+                                                                <td colspan="<?= $prevShowDiscCol ? 3 : 2 ?>" class="pos-preview-tfoot-span pe-0 text-end py-1 text-muted" style="font-size: 0.85em; white-space: nowrap;">2 pcs</td>
+                                                            </tr>
+                                                            <tr class="fw-semibold pos-preview-coupon-slot <?= ($posCfg['show_coupon'] && $posCfg['coupon_position'] === 'table_footer') ? '' : 'd-none' ?>" data-coupon-pos="table_footer">
+                                                                <td colspan="<?= $prevShowDiscCol ? 3 : 2 ?>" class="ps-0 py-1">Coupon (SAVE10)</td>
+                                                                <td colspan="<?= $prevShowDiscCol ? 2 : 2 ?>" class="pe-0 text-end py-1" style="white-space: nowrap;">-₹100.00</td>
                                                             </tr>
                                                         </tfoot>
                                                     </table>
@@ -1193,20 +1243,36 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                         <div class="d-flex justify-content-between fw-semibold pos-preview-qty-slot <?= ($posCfg['show_total_qty'] && $posCfg['total_qty_position'] === 'above_subtotal') ? '' : 'd-none' ?>" data-qty-pos="above_subtotal">
                                                             <span>Total Qty:</span><span>2 pcs</span>
                                                         </div>
-                                                        <div class="d-flex justify-content-between">
-                                                            <span>Taxable Subtotal:</span><span>1,085.71</span>
+                                                        <div class="d-flex justify-content-between pos-preview-disc-slot <?= ($posCfg['show_discount'] && in_array($posCfg['discount_position'], ['totals_row', 'item_row'], true)) ? '' : 'd-none' ?>" data-disc-pos="totals_row item_row">
+                                                            <span>Discount:</span><span>-₹60.00</span>
                                                         </div>
                                                         <div class="d-flex justify-content-between">
-                                                            <span>GST (5%):</span><span>54.29</span>
+                                                            <span>Taxable Subtotal:</span><span>990.48</span>
+                                                        </div>
+                                                        <div class="d-flex justify-content-between">
+                                                            <span>GST (5%):</span><span>49.52</span>
+                                                        </div>
+                                                        <div class="d-flex justify-content-between pos-preview-coupon-slot <?= ($posCfg['show_coupon'] && $posCfg['coupon_position'] === 'totals_row') ? '' : 'd-none' ?>" data-coupon-pos="totals_row">
+                                                            <span>Coupon (SAVE10):</span><span>-₹100.00</span>
+                                                        </div>
+                                                        <div class="row g-1 pt-1 pos-preview-coupon-slot <?= ($posCfg['show_coupon'] && $posCfg['coupon_position'] === 'totals_col') ? '' : 'd-none' ?>" data-coupon-pos="totals_col">
+                                                            <div class="col-6"><span class="text-muted">Coupon:</span> <strong>SAVE10</strong></div>
+                                                            <div class="col-6 text-end fw-semibold">-₹100.00</div>
                                                         </div>
                                                     </div>
 
                                                     <div class="d-flex justify-content-between py-2 fw-bold pos-preview-divider" style="font-size: 1.08em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
-                                                        <span>NET AMOUNT:</span><span>₹1,140.00</span>
+                                                        <span>NET AMOUNT:</span><span>₹1,040.00</span>
                                                     </div>
 
                                                     <div class="d-flex justify-content-between py-1 fw-semibold pos-preview-qty-slot pos-preview-divider <?= ($posCfg['show_total_qty'] && $posCfg['total_qty_position'] === 'below_net') ? '' : 'd-none' ?>" data-qty-pos="below_net" style="font-size: 0.92em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
                                                         <span>Total Qty:</span><span>2 pcs</span>
+                                                    </div>
+                                                    <div class="d-flex justify-content-between py-1 fw-semibold pos-preview-disc-slot pos-preview-divider <?= ($posCfg['show_discount'] && $posCfg['discount_position'] === 'below_net') ? '' : 'd-none' ?>" data-disc-pos="below_net" style="font-size: 0.92em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
+                                                        <span>Total Discount:</span><span>-₹60.00</span>
+                                                    </div>
+                                                    <div class="d-flex justify-content-between py-1 fw-semibold pos-preview-coupon-slot pos-preview-divider <?= ($posCfg['show_coupon'] && $posCfg['coupon_position'] === 'below_net') ? '' : 'd-none' ?>" data-coupon-pos="below_net" style="font-size: 0.92em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
+                                                        <span>Coupon (SAVE10):</span><span>-₹100.00</span>
                                                     </div>
 
                                                     <div id="posPreviewFooterLabel" class="text-center pt-2" style="font-size: 0.85em;">
@@ -1505,14 +1571,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const showVariant = !!document.getElementById('posShowVariantInput')?.checked;
         const showTotalQty = !!document.getElementById('posShowTotalQtyInput')?.checked;
         const totalQtyPos = document.getElementById('posTotalQtyPositionInput')?.value || 'above_subtotal';
+        const showCoupon = !!document.getElementById('posShowCouponInput')?.checked;
+        const couponPos = document.getElementById('posCouponPositionInput')?.value || 'totals_row';
+        const showDiscount = !!document.getElementById('posShowDiscountInput')?.checked;
+        const discountPos = document.getElementById('posDiscountPositionInput')?.value || 'totals_row';
         const headerText = (document.getElementById('posReceiptHeaderInput')?.value || '').trim() || 'TAX INVOICE / RETAIL RECEIPT';
         const footerText = (document.getElementById('posReceiptFooterInput')?.value || '').trim();
 
         const effectiveWeight = forceBold ? Math.max(700, baseWeight) : baseWeight;
-        const basePaperPx = paperWidth === '58mm' ? 300 : 390;
+        const discColExtra = (showDiscount && discountPos === 'item_col') ? 55 : 0;
+        const basePaperPx = (paperWidth === '58mm' ? 300 : 390) + discColExtra;
         const extraSizePx = Math.max(0, fontSize - 12.5) * 14;
         const extraPadPx = Math.max(0, (marginLeft + marginRight) - 4) * 3.78;
-        const maxPx = Math.min(560, Math.max(basePaperPx, Math.round(basePaperPx + extraSizePx + extraPadPx)));
+        const maxPx = Math.min(590, Math.max(basePaperPx, Math.round(basePaperPx + extraSizePx + extraPadPx)));
         const contentWidth = paperWidth === '58mm' ? '54mm' : '76mm';
 
         posPaperEl.style.maxWidth = maxPx + 'px';
@@ -1564,6 +1635,36 @@ document.addEventListener('DOMContentLoaded', () => {
         const qtyPosInput = document.getElementById('posTotalQtyPositionInput');
         if (qtyPosInput) qtyPosInput.disabled = !showTotalQty;
 
+        posPaperEl.querySelectorAll('.pos-preview-coupon-slot').forEach(el => {
+            const match = showCoupon && (el.getAttribute('data-coupon-pos') === couponPos);
+            el.classList.toggle('d-none', !match);
+        });
+        const couponPosInput = document.getElementById('posCouponPositionInput');
+        if (couponPosInput) couponPosInput.disabled = !showCoupon;
+
+        const isDiscCol = showDiscount && discountPos === 'item_col';
+        posPaperEl.querySelectorAll('.pos-preview-disc-col').forEach(el => el.classList.toggle('d-none', !isDiscCol));
+        posPaperEl.querySelectorAll('.pos-preview-disc-slot').forEach(el => {
+            const targets = (el.getAttribute('data-disc-pos') || '').split(/\s+/).filter(Boolean);
+            const match = showDiscount && targets.includes(discountPos);
+            el.classList.toggle('d-none', !match);
+        });
+        const discPosInput = document.getElementById('posDiscountPositionInput');
+        if (discPosInput) discPosInput.disabled = !showDiscount;
+
+        const prevTbl = document.getElementById('posSettingsLiveItemsTable');
+        if (prevTbl) {
+            const ths = prevTbl.querySelectorAll('thead th');
+            if (ths.length >= 5) {
+                ths[0].style.width = isDiscCol ? '33%' : '38%';
+                ths[1].style.width = isDiscCol ? '10%' : '11%';
+                ths[2].style.width = isDiscCol ? '19%' : '25%';
+                ths[4].style.width = isDiscCol ? '21%' : '26%';
+            }
+            const tfootSpan = prevTbl.querySelector('.pos-preview-tfoot-span');
+            if (tfootSpan) tfootSpan.setAttribute('colspan', isDiscCol ? '3' : '2');
+        }
+
         const hdrEl = document.getElementById('posPreviewHeaderLabel');
         if (hdrEl) hdrEl.textContent = headerText;
 
@@ -1614,6 +1715,10 @@ document.addEventListener('DOMContentLoaded', () => {
         setChk('posShowVariantInput', true);
         setChk('posShowTotalQtyInput', true);
         setVal('posTotalQtyPositionInput', 'above_subtotal');
+        setChk('posShowCouponInput', true);
+        setVal('posCouponPositionInput', 'totals_row');
+        setChk('posShowDiscountInput', true);
+        setVal('posDiscountPositionInput', 'totals_row');
         setVal('posReceiptHeaderInput', 'TAX INVOICE / RETAIL RECEIPT');
         setVal('posReceiptFooterInput', 'Thank you for shopping with us!');
         syncPosReceiptPreview();

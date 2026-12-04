@@ -777,7 +777,8 @@ window.printPosThermalReceipt = function(contentEl, billNo) {
             'body { width: ' + contentWidth + '; margin: 0 auto; padding-top: 4px; padding-bottom: 6px; padding-left: ' + padLeft + 'mm; padding-right: ' + padRight + 'mm; margin-left: ' + negLeft + 'mm; margin-right: ' + negRight + 'mm; font-family: ' + fontFamily + '; font-size: ' + fontSize + 'px; line-height: ' + lineHeight + '; color: ' + inkColor + '; box-sizing: border-box; }' +
             '#posThermalReceiptContent, .pos-receipt-inner { font-family: ' + fontFamily + ' !important; font-size: ' + fontSize + 'px !important; font-weight: ' + fontWeight + ' !important; line-height: ' + lineHeight + ' !important; max-width: 100% !important; color: ' + inkColor + ' !important; padding: 0 !important; margin: 0 !important; }' +
             'table, table.pos-items-table { width: 100%; table-layout: fixed; font-size: 0.94em; color: inherit !important; }' +
-            'td, th { color: inherit !important; word-break: break-word; overflow-wrap: anywhere; }' +
+            'td, th { color: inherit !important; word-break: break-word; overflow-wrap: anywhere; padding: 3px 2px !important; }' +
+            'table.pos-items-table th.pos-num-col, table.pos-items-table td.pos-num-col { white-space: nowrap !important; }' +
             '[style*="dashed"] { border-color: ' + borderColor + ' !important; }' +
             boldCss +
         '</style>' +
