@@ -68,20 +68,23 @@ input[type=number] {
                         <input type="text" name="name" id="stitchingName" class="form-control text-uppercase fw-bold" value="<?= e($batch['name']) ?>" required>
                     </div>
 
-                    <!-- Batch Number & Status -->
+                    <!-- Batch Number, Stitching Date & Status -->
                     <div class="row g-3 mb-3">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label fw-semibold text-muted">Batch Number</label>
                             <input type="text" class="form-control bg-light fw-bold" value="<?= e($batch['batch_number'] ?: ('STCH-' . $batch['id'])) ?>" readonly>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Stitching Date</label>
+                            <input type="date" name="stitching_date" id="stitchingDate" class="form-control" value="<?= e(!empty($batch['stitching_date']) ? date('Y-m-d', strtotime($batch['stitching_date'])) : date('Y-m-d')) ?>">
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label required fw-semibold">Status</label>
                             <select name="status" id="stitchingStatusSelect" class="form-select" required onchange="toggleStitchingQrSetup()">
                                 <option value="PENDING" <?= $batch['status'] === 'PENDING' ? 'selected' : '' ?>>Pending</option>
                                 <option value="IN_PROGRESS" <?= $batch['status'] === 'IN_PROGRESS' ? 'selected' : '' ?>>In Progress</option>
                                 <option value="COMPLETED" <?= $batch['status'] === 'COMPLETED' ? 'selected' : '' ?>>Completed</option>
                             </select>
-                            <div class="form-text small text-muted"><i class="bi bi-info-circle me-1"></i>Completed status generates Piece QR Codes &amp; Garment Labels.</div>
                         </div>
                     </div>
 

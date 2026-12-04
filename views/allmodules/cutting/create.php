@@ -405,8 +405,8 @@ function addCuttingRollRow(rollData = null) {
     }
 
     attrsHtml = `
-        <div class="p-2.5 bg-white rounded border mt-2 roll-attributes-summary-box" style="${attrBadges ? '' : 'display: none;'}">
-            <div class="small fw-semibold text-primary mb-1.5 d-flex align-items-center justify-content-between">
+        <div class="p-3 bg-white rounded border mt-3 roll-attributes-summary-box" style="${attrBadges ? '' : 'display: none;'}">
+            <div class="small fw-semibold text-primary mb-2 d-flex align-items-center justify-content-between gap-2">
                 <span><i class="bi bi-sliders text-primary me-1"></i>Program Attributes &amp; Specifications</span>
                 <span class="badge bg-info-subtle text-info border" style="font-size: 10px;">Configured in Program</span>
             </div>
@@ -434,16 +434,16 @@ function addCuttingRollRow(rollData = null) {
             </div>
             <div class="col-6">
                 <label class="form-label small text-muted mb-1">Weight (kg)</label>
-                <div class="input-group input-group-sm">
-                    <input type="number" step="0.01" min="0" name="rolls[${idx}][roll_weight]" class="form-control text-end cutting-roll-weight bg-white border-info fw-bold" value="${weight}" readonly style="cursor: not-allowed;" oninput="calculateRollTotals()">
-                    <span class="input-group-text bg-white border-info text-muted">kg</span>
+                <div class="input-group">
+                    <input type="number" step="0.01" min="0" name="rolls[${idx}][roll_weight]" class="form-control text-end cutting-roll-weight bg-white fw-bold" value="${weight}" readonly style="cursor: not-allowed;" oninput="calculateRollTotals()">
+                    <span class="input-group-text bg-white text-muted">kg</span>
                 </div>
             </div>
             <div class="col-6">
                 <label class="form-label small text-muted mb-1">Price (₹)</label>
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-white border-info text-muted">₹</span>
-                    <input type="number" step="0.01" min="0" name="rolls[${idx}][roll_price]" class="form-control text-end cutting-roll-price bg-white border-info fw-bold text-primary" value="${price}" readonly style="cursor: not-allowed;" oninput="calculateRollTotals()">
+                <div class="input-group">
+                    <span class="input-group-text bg-white text-muted">₹</span>
+                    <input type="number" step="0.01" min="0" name="rolls[${idx}][roll_price]" class="form-control text-end cutting-roll-price bg-white fw-bold text-primary" value="${price}" readonly style="cursor: not-allowed;" oninput="calculateRollTotals()">
                 </div>
             </div>
         </div>
@@ -698,8 +698,8 @@ function renderRollWastageRows() {
                 </div>
                 <div class="col-6 col-md-7">
                     <small class="text-danger fw-semibold d-block" style="font-size: 11px;">Wastage Weight (kg)</small>
-                    <div class="input-group input-group-sm">
-                        <input type="number" step="0.01" min="0" max="${weight}" name="rolls[${idx}][wastage_weight]" id="roll_wastage_input_${idx}" data-row-id="${row.id}" data-rate="${rate}" data-weight="${weight}" class="form-control text-end border-danger roll-wastage-input fw-bold text-danger" value="${savedVal}" oninput="calculateMetrics()" placeholder="0.00">
+                    <div class="input-group">
+                        <input type="text" inputmode="decimal" name="rolls[${idx}][wastage_weight]" id="roll_wastage_input_${idx}" data-row-id="${row.id}" data-rate="${rate}" data-weight="${weight}" class="form-control text-end border-danger roll-wastage-input fw-bold text-danger" value="${savedVal}" oninput="let v=this.value.replace(/[^0-9.]/g,'');let d=v.indexOf('.');if(d!==-1){v=v.slice(0,d+1)+v.slice(d+1).replace(/\./g,'').slice(0,2);}if(this.value!==v)this.value=v; calculateMetrics()" placeholder="0.00">
                         <span class="input-group-text bg-danger-subtle text-danger">kg</span>
                     </div>
                 </div>
@@ -1372,7 +1372,7 @@ function appendVariantRow(sizeName, colorName, variantId, sku, plannedQty, rollI
             ${sku ? `<small class="text-muted"><code>${escapeHtml(sku)}</code></small>` : ''}
         </td>
         <td>
-            <input type="number" name="items[${variantCounter}][planned_qty]" class="form-control form-control-sm planned-qty-input fw-bold border-primary text-primary" min="0" value="${plannedQty > 0 ? plannedQty : 0}" oninput="calculateMetrics()">
+            <input type="text" inputmode="numeric" pattern="[0-9]*" name="items[${variantCounter}][planned_qty]" class="form-control form-control-sm planned-qty-input fw-bold border-primary text-primary" value="${plannedQty > 0 ? plannedQty : 0}" oninput="this.value = this.value.replace(/[^0-9]/g, ''); calculateMetrics()">
             <input type="hidden" name="items[${variantCounter}][cut_qty]" class="cut-qty-input" value="${plannedQty > 0 ? plannedQty : 0}">
             <input type="hidden" name="items[${variantCounter}][rejected_qty]" class="rej-qty-input" value="0">
         </td>

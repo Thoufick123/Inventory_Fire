@@ -813,6 +813,10 @@ function renderStickersToModal(itemsToPrint) {
                             <div class="fw-bolder text-truncate text-uppercase" style="font-size: 13px; color: #881337;">${escapeHtml(item.product_name || 'PRODUCT')}</div>
                             <div class="fw-semibold text-dark text-truncate mb-1" style="font-size: 11px;">${escapeHtml(item.program_number || 'SUPPLY')}</div>
                             <div class="fw-semibold text-dark mb-1" style="font-size: 12px;">${escapeHtml(item.size_name || 'Std')} / ${escapeHtml(item.color_name || 'Std')}</div>
+                            <?php $supplyDateCaption = function_exists('formatQrStickerDateLine') ? formatQrStickerDateLine($batch['batch_created_at'] ?? ($firstItem['purchased_date'] ?? ($firstItem['created_at'] ?? date('Y-m-d'))), null) : ''; ?>
+                            <?php if ($supplyDateCaption !== ''): ?>
+                                <div class="fw-semibold text-secondary mb-0.5" style="font-size: 10.5px;"><?= e($supplyDateCaption) ?></div>
+                            <?php endif; ?>
                             ${mrpVal > discVal ? `<div class="text-muted text-decoration-line-through mb-0.5" style="font-size: 11.5px;">MRP: ${formatCurrency(mrpVal)}</div>` : ''}
                             <div class="fw-bold" style="font-size: 13px; color: #15803d;">Disc: ${formatCurrency(discVal)}</div>
                         </div>

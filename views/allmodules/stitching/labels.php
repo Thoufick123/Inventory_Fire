@@ -8,7 +8,7 @@ $defaultSubSub = trim((string)($batch['sub_subcategory_name'] ?? ''));
 $isPrinted = !empty($gen['labels_printed_at']);
 $printCount = (int)($gen['labels_print_count'] ?? 0);
 $stitchDateCaption = function_exists('formatQrStickerDateLine')
-    ? formatQrStickerDateLine($gen['purchased_date'] ?? null, null)
+    ? formatQrStickerDateLine(!empty($batch['stitching_date']) ? $batch['stitching_date'] : ($gen['purchased_date'] ?? null), null)
     : '';
 
 // Map stitching batch item sub-subcategories per variant_id or Size|Color
@@ -138,11 +138,6 @@ $totalVariants = count($variantCards);
         <a href="<?= url('production/stitching') ?>" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i> Back to Stitching
         </a>
-        <?php if (hasPermission('stitching', 'create') || hasPermission('stitching', 'edit')): ?>
-            <a href="<?= url('production/stitching/qr/' . (int)$batch['id']) ?>" class="btn btn-outline-warning text-dark fw-semibold">
-                <i class="bi bi-pencil-square me-1"></i> Edit QR Config
-            </a>
-        <?php endif; ?>
         <button type="button" class="btn btn-outline-primary fw-semibold px-3" id="btnOpenStitchingPrintConfig" data-bs-toggle="modal" data-bs-target="#modalTscPrinterConfig">
             <i class="bi bi-sliders me-1"></i> Print Config
         </button>
