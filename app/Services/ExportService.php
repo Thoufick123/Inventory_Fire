@@ -777,21 +777,33 @@ class ExportService
                     $csParams([$startDateTime, $endDateTime])
                 ) ?: [];
 
+                $plExpStat = self::fetchPeriodExpenseTotals($startDateOnly, $endDateOnly, $cWhere, $sWhere, $csParams);
+                $plExpensesTotal = (float)$plExpStat['total_cost'];
+                $plExpensesPaid = (float)$plExpStat['paid_amount'];
+                $plExpensesPending = (float)$plExpStat['pending_amount'];
+                $plExpensesCount = (int)$plExpStat['count'];
+
                 $plSummary = [
-                    'total_batches'                => 0,
-                    'total_generated_qty'          => 0.0,
-                    'total_sold_qty'               => 0.0,
-                    'total_available_qty'          => 0.0,
-                    'total_purchase_cost'          => 0.0,
-                    'total_expected_selling_value' => 0.0,
-                    'total_expected_profit_loss'   => 0.0,
-                    'overall_margin_pct'           => 0.0,
-                    'total_realized_revenue'       => 0.0,
-                    'total_realized_cost'          => 0.0,
-                    'total_realized_profit_loss'   => 0.0,
-                    'profit_batches_count'         => 0,
-                    'loss_batches_count'           => 0,
-                    'breakeven_batches_count'      => 0,
+                    'total_batches'                      => 0,
+                    'total_generated_qty'                => 0.0,
+                    'total_sold_qty'                     => 0.0,
+                    'total_available_qty'                => 0.0,
+                    'total_purchase_cost'                => 0.0,
+                    'total_expected_selling_value'       => 0.0,
+                    'total_expected_profit_loss'         => 0.0,
+                    'overall_margin_pct'                 => 0.0,
+                    'total_realized_revenue'             => 0.0,
+                    'total_realized_cost'                => 0.0,
+                    'total_realized_profit_loss'         => 0.0,
+                    'total_expenses'                     => $plExpensesTotal,
+                    'expenses_paid'                      => $plExpensesPaid,
+                    'expenses_pending'                   => $plExpensesPending,
+                    'expenses_count'                     => $plExpensesCount,
+                    'net_expected_profit_after_expenses' => 0.0,
+                    'net_realized_profit_after_expenses' => 0.0,
+                    'profit_batches_count'               => 0,
+                    'loss_batches_count'                 => 0,
+                    'breakeven_batches_count'            => 0,
                 ];
 
                 foreach ($plRows as &$pr) {
@@ -854,6 +866,8 @@ class ExportService
                 $plSummary['overall_margin_pct'] = $plSummary['total_expected_selling_value'] > 0
                     ? round(($plSummary['total_expected_profit_loss'] / $plSummary['total_expected_selling_value']) * 100, 2)
                     : 0.0;
+                $plSummary['net_expected_profit_after_expenses'] = round($plSummary['total_expected_profit_loss'] - $plExpensesTotal, 2);
+                $plSummary['net_realized_profit_after_expenses'] = round($plSummary['total_realized_profit_loss'] - $plExpensesTotal, 2);
 
                 $data['qr_profit_loss'] = $plRows;
                 $data['qr_profit_loss_summary'] = $plSummary;
@@ -1135,18 +1149,11 @@ class ExportService
         $purchasesCount = (int)($purStat['count'] ?? 0);
 
         // Expenditures: Factory Operating & Machinery Expenses
-        $expStat = Database::fetchOne(
-            "SELECT COUNT(*) AS count,
-                    COALESCE(SUM(total_cost), 0) AS total_cost,
-                    COALESCE(SUM(paid_amount), 0) AS paid_amount
-             FROM production_expenses
-             WHERE expense_date >= ? AND expense_date <= ?" . $cWhere('concern_id') . $sWhere('created_by'),
-            $csParams([$startDateOnly, $endDateOnly])
-        );
-        $expensesCost    = (float)($expStat['total_cost'] ?? 0);
-        $expensesPaid    = (float)($expStat['paid_amount'] ?? 0);
-        $expensesPending = max(0.00, $expensesCost - $expensesPaid);
-        $expensesCount   = (int)($expStat['count'] ?? 0);
+        $expStat = self::fetchPeriodExpenseTotals($startDateOnly, $endDateOnly, $cWhere, $sWhere, $csParams);
+        $expensesCost    = (float)$expStat['total_cost'];
+        $expensesPaid    = (float)$expStat['paid_amount'];
+        $expensesPending = (float)$expStat['pending_amount'];
+        $expensesCount   = (int)$expStat['count'];
 
         // Expenditures: Customer Returns Reversal / Refunds
         $retStat = Database::fetchOne(
@@ -2011,6 +2018,9 @@ class ExportService
                     'Sold Qty: ' . number_format((float)($plSum['total_sold_qty'] ?? 0), 0, '.', ''),
                     'Realized Revenue: ' . number_format((float)($plSum['total_realized_revenue'] ?? 0), 2, '.', ''),
                     'Realized Profit/Loss: ' . number_format((float)($plSum['total_realized_profit_loss'] ?? 0), 2, '.', ''),
+                    'Less Expenses (' . (int)($plSum['expenses_count'] ?? 0) . '): ' . number_format((float)($plSum['total_expenses'] ?? 0), 2, '.', ''),
+                    'Final Net Expected P/L: ' . number_format((float)($plSum['net_expected_profit_after_expenses'] ?? 0), 2, '.', ''),
+                    'Final Net Realized P/L: ' . number_format((float)($plSum['net_realized_profit_after_expenses'] ?? 0), 2, '.', ''),
                 ]);
             }
             fputcsv($out, [
@@ -2059,8 +2069,11 @@ class ExportService
                 ]);
             }
             if (!empty($plSum)) {
+                $expTotalCsv = (float)($plSum['total_expenses'] ?? 0);
+                $netExpAfterCsv = (float)($plSum['net_expected_profit_after_expenses'] ?? (($plSum['total_expected_profit_loss'] ?? 0) - $expTotalCsv));
+                $netRealAfterCsv = (float)($plSum['net_realized_profit_after_expenses'] ?? (($plSum['total_realized_profit_loss'] ?? 0) - $expTotalCsv));
                 fputcsv($out, [
-                    'TOTAL', '', '', '', '', '', '', '', '', '', '',
+                    'TOTAL (GROSS)', '', '', '', '', '', '', '', '', '', '',
                     number_format((float)($plSum['total_generated_qty'] ?? 0), 0, '.', ''),
                     number_format((float)($plSum['total_sold_qty'] ?? 0), 0, '.', ''),
                     number_format((float)($plSum['total_available_qty'] ?? 0), 0, '.', ''),
@@ -2074,7 +2087,36 @@ class ExportService
                     number_format((float)($plSum['total_realized_cost'] ?? 0), 2, '.', ''),
                     number_format((float)($plSum['total_realized_profit_loss'] ?? 0), 2, '.', ''),
                     '',
-                    ($plSum['total_expected_profit_loss'] ?? 0) >= 0 ? 'NET PROFIT' : 'NET LOSS',
+                    ($plSum['total_expected_profit_loss'] ?? 0) >= 0 ? 'GROSS PROFIT' : 'GROSS LOSS',
+                    ''
+                ]);
+                fputcsv($out, [
+                    'LESS: EXPENSES (' . (int)($plSum['expenses_count'] ?? 0) . ' entries)', '', '', '', '', '', '', '', '', '', '',
+                    '', '', '', '-', '-', '-', '-', '-', '-',
+                    '', '',
+                    number_format(-$expTotalCsv, 2, '.', ''),
+                    '', '',
+                    number_format(-$expTotalCsv, 2, '.', ''),
+                    'Paid: ' . number_format((float)($plSum['expenses_paid'] ?? 0), 2, '.', '') . ' | Pending: ' . number_format((float)($plSum['expenses_pending'] ?? 0), 2, '.', ''),
+                    'EXPENSE',
+                    ''
+                ]);
+                fputcsv($out, [
+                    'NET PROFIT / LOSS (AFTER EXPENSES)', '', '', '', '', '', '', '', '', '', '',
+                    number_format((float)($plSum['total_generated_qty'] ?? 0), 0, '.', ''),
+                    number_format((float)($plSum['total_sold_qty'] ?? 0), 0, '.', ''),
+                    number_format((float)($plSum['total_available_qty'] ?? 0), 0, '.', ''),
+                    '-', '-', '-', '-',
+                    number_format((float)($plSum['overall_margin_pct'] ?? 0), 2, '.', '') . '%',
+                    '-',
+                    number_format((float)($plSum['total_purchase_cost'] ?? 0), 2, '.', ''),
+                    number_format((float)($plSum['total_expected_selling_value'] ?? 0), 2, '.', ''),
+                    number_format($netExpAfterCsv, 2, '.', ''),
+                    number_format((float)($plSum['total_realized_revenue'] ?? 0), 2, '.', ''),
+                    number_format((float)($plSum['total_realized_cost'] ?? 0), 2, '.', ''),
+                    number_format($netRealAfterCsv, 2, '.', ''),
+                    '',
+                    $netRealAfterCsv >= 0 ? 'NET PROFIT' : 'NET LOSS',
                     ''
                 ]);
             }
@@ -2361,5 +2403,37 @@ class ExportService
             }
         }
         return $counts;
+    }
+
+    /**
+     * Fetch period expense totals from production_expenses using active concern and staff filters.
+     */
+    private static function fetchPeriodExpenseTotals(
+        string $startDateOnly,
+        string $endDateOnly,
+        callable $cWhere,
+        callable $sWhere,
+        callable $csParams
+    ): array {
+        try {
+            $row = Database::fetchOne(
+                "SELECT COUNT(*) AS count,
+                        COALESCE(SUM(total_cost), 0) AS total_cost,
+                        COALESCE(SUM(paid_amount), 0) AS paid_amount
+                 FROM production_expenses
+                 WHERE expense_date >= ? AND expense_date <= ?" . $cWhere('concern_id') . $sWhere('created_by'),
+                $csParams([$startDateOnly, $endDateOnly])
+            );
+            $totalCost = round((float)($row['total_cost'] ?? 0), 2);
+            $paidAmt = round((float)($row['paid_amount'] ?? 0), 2);
+            return [
+                'count'          => (int)($row['count'] ?? 0),
+                'total_cost'     => $totalCost,
+                'paid_amount'    => $paidAmt,
+                'pending_amount' => max(0.0, round($totalCost - $paidAmt, 2)),
+            ];
+        } catch (\Throwable $e) {
+            return ['count' => 0, 'total_cost' => 0.0, 'paid_amount' => 0.0, 'pending_amount' => 0.0];
+        }
     }
 }
