@@ -10,6 +10,7 @@ require_once BASE_PATH . '/app/Helpers/Session.php';
 require_once BASE_PATH . '/app/Helpers/Response.php';
 require_once BASE_PATH . '/app/Helpers/CSRF.php';
 require_once BASE_PATH . '/app/Services/CashFlowService.php';
+require_once BASE_PATH . '/app/Services/SettingsService.php';
 
 class CashFlowController {
 
@@ -133,6 +134,30 @@ class CashFlowController {
             $params
         );
 
+        // Fetch Concerns list for Dynamic Export filter
+        $exportConcerns = [];
+        try {
+            $isAdminUser = function_exists('isAdmin') && isAdmin();
+            if ($isAdminUser) {
+                $exportConcerns = Database::fetchAll("SELECT id, code, name FROM concerns WHERE is_active = 1 ORDER BY is_default DESC, name ASC") ?: [];
+            } else {
+                $uid = (int)(Session::get('user_id') ?? 0);
+                if ($uid > 0) {
+                    $exportConcerns = Database::fetchAll(
+                        "SELECT DISTINCT c.id, c.code, c.name
+                         FROM concerns c
+                         LEFT JOIN user_concerns uc ON uc.concern_id = c.id
+                         LEFT JOIN users u ON u.id = ?
+                         WHERE c.is_active = 1 AND (uc.user_id = ? OR u.concern_id = c.id)
+                         ORDER BY c.is_default DESC, c.name ASC",
+                        [$uid, $uid]
+                    ) ?: [];
+                }
+            }
+        } catch (\Throwable $e) {
+            $exportConcerns = [];
+        }
+
         Response::view('allmodules.cash_flow.index', [
             'pageTitle' => 'Cash Management',
             'activeModule' => 'production',
@@ -142,6 +167,8 @@ class CashFlowController {
                 ['label' => 'Cash Management'],
             ],
             'concernName' => $concernName,
+            'currentCid' => $cid,
+            'exportConcerns' => $exportConcerns,
             'activeShift' => $activeShift,
             'lastClosedShift' => $lastClosedShift,
             'todayCashInflow' => $todayCashInflow,
@@ -358,5 +385,70 @@ class CashFlowController {
         }
         fclose($out);
         exit;
+    }
+
+    /**
+     * Dynamic Cash Management Export (Excel .xls or Printable PDF report).
+     * Includes Petty Cash Opening, Purchase & Transaction Counts, Separated Expense Details,
+     * Direct Payments / Direct Bills, Bank Deposits & Ledger, and Closing Tally Report.
+     */
+    public function exportDynamic(): void {
+        if (!hasPermission('cash_flow', 'view') && !hasPermission('shop_cash', 'view')) {
+            Response::error(403, 'Access denied: You do not have permission to export Cash Management reports.');
+            return;
+        }
+
+        CashFlowService::ensureSchema();
+
+        $activeCid = currentConcernId();
+        $isAdminUser = function_exists('isAdmin') && isAdmin();
+        $requestedCid = isset($_GET['concern_id']) && $_GET['concern_id'] !== '' ? (int)$_GET['concern_id'] : null;
+
+        if ($isAdminUser) {
+            $concernId = $requestedCid !== null ? ($requestedCid > 0 ? $requestedCid : null) : ($activeCid > 0 ? $activeCid : null);
+        } elseif ($activeCid > 0) {
+            $concernId = $activeCid;
+        } else {
+            $concernId = $requestedCid;
+        }
+
+        $sectionsSubmitted = !empty($_GET['sections_submitted']);
+        $options = [
+            'start_date'              => (string)($_GET['start_date'] ?? date('Y-m-d')),
+            'end_date'                => (string)($_GET['end_date'] ?? ($_GET['start_date'] ?? date('Y-m-d'))),
+            'concern_id'              => $concernId,
+            'shift_id'                => isset($_GET['shift_id']) && (int)$_GET['shift_id'] > 0 ? (int)$_GET['shift_id'] : null,
+            'include_petty_open'      => $sectionsSubmitted ? !empty($_GET['include_petty_open']) : true,
+            'include_purchase_counts' => $sectionsSubmitted ? !empty($_GET['include_purchase_counts']) : true,
+            'include_expenses'        => $sectionsSubmitted ? !empty($_GET['include_expenses']) : true,
+            'include_direct_payments' => $sectionsSubmitted ? !empty($_GET['include_direct_payments']) : true,
+            'include_ledger_bank'     => $sectionsSubmitted ? !empty($_GET['include_ledger_bank']) : true,
+            'include_tally'           => $sectionsSubmitted ? !empty($_GET['include_tally']) : true,
+        ];
+
+        $report = CashFlowService::buildDynamicExportReport($options);
+        $company = class_exists('SettingsService') ? SettingsService::getGroup('company') : [];
+        $format = strtolower(trim((string)($_GET['format'] ?? 'pdf')));
+
+        if ($format === 'excel' || $format === 'xls') {
+            while (ob_get_level() > 0) {
+                @ob_end_clean();
+            }
+            $fileDate = $report['meta']['start_date'] . '_to_' . $report['meta']['end_date'];
+            $filename = 'cash_management_report_' . $fileDate . '_' . date('His') . '.xls';
+            header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+            echo "\xEF\xBB\xBF";
+            include BASE_PATH . '/views/allmodules/cash_flow/export_excel.php';
+            exit;
+        }
+
+        Response::viewOnly('allmodules.cash_flow.export_pdf', [
+            'report'    => $report,
+            'company'   => $company,
+            'autoPrint' => !empty($_GET['autoprint']),
+        ]);
     }
 }

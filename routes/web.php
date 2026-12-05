@@ -293,6 +293,8 @@ class Router {
         $this->post('allmodules/cash-flow/bank-drop', 'CashFlowController', 'bankDrop', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'create']]);
         $this->post('allmodules/cash-flow/close-shift', 'CashFlowController', 'closeShift', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'delete']]);
         $this->get('allmodules/cash-flow/export-csv', 'CashFlowController', 'exportCsv', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'view']]);
+        $this->get('allmodules/cash-flow/export', 'CashFlowController', 'exportDynamic', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'view']]);
+        $this->get('shop/cash-flow/export', 'CashFlowController', 'exportDynamic', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'view']]);
         $this->get('allmodules/purchases/mapping/bill/{id}', 'AllmodulesController', 'thirdPartyMappingBill', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchase_mapping', 'edit']]);
         $this->get('allmodules/purchases/mapping/bill/{id}/view', 'AllmodulesController', 'viewThirdPartyMappingBillReadOnly', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchase_mapping', 'view']]);
         $this->post('allmodules/purchases/mapping/bill/variant/{id}/generate-qr', 'AllmodulesController', 'generateThirdPartyBillVariantQr', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchase_mapping', 'edit']]);
