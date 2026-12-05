@@ -175,9 +175,18 @@ class SettingsService {
                 'pos_total_qty_position' => 'above_subtotal',
                 'pos_show_coupon'        => 'true',
                 'pos_coupon_position'    => 'totals_row',
-                'pos_show_discount'      => 'true',
-                'pos_discount_position'  => 'totals_row',
-                'pos_receipt_header'     => 'TAX INVOICE / RETAIL RECEIPT',
+                'pos_show_discount'          => 'true',
+                'pos_discount_position'      => 'totals_row',
+                'pos_show_selling_price'     => 'true',
+                'pos_selling_price_position' => 'item_col',
+                'pos_show_gst'               => 'true',
+                'pos_gst_position'           => 'totals_row',
+                'pos_show_tax_added_amount'  => 'true',
+                'pos_tax_added_position'     => 'totals_row',
+                'pos_coupon_font_size'       => '11',
+                'pos_exchange_font_size'     => '11',
+                'pos_remaining_font_size'    => '11',
+                'pos_receipt_header'         => 'TAX INVOICE / RETAIL RECEIPT',
                 'pos_receipt_footer'  => 'Thank you for shopping with us!',
             ],
             'coupons' => [
@@ -496,20 +505,26 @@ class SettingsService {
             return $fallback;
         };
 
-        $qtyPosition = strtolower(trim((string)($input['pos_total_qty_position'] ?? $defaults['pos_total_qty_position'])));
-        if (!in_array($qtyPosition, ['above_subtotal', 'below_net', 'table_footer', 'customer_row'], true)) {
-            $qtyPosition = 'above_subtotal';
-        }
+        $clampFloat = static function ($val, float $defaultVal, float $min, float $max, int $precision = 1): float {
+            $num = is_numeric($val) ? (float)$val : $defaultVal;
+            return round(max($min, min($max, $num)), $precision);
+        };
+        $sanitizePlacement = static function (string $key, array $allowed, string $fallback) use ($input, $defaults): string {
+            $val = strtolower(trim((string)($input[$key] ?? $defaults[$key] ?? $fallback)));
+            return in_array($val, $allowed, true) ? $val : $fallback;
+        };
 
-        $couponPosition = strtolower(trim((string)($input['pos_coupon_position'] ?? $defaults['pos_coupon_position'])));
-        if (!in_array($couponPosition, ['totals_row', 'totals_col', 'header_col', 'table_footer', 'below_net'], true)) {
-            $couponPosition = 'totals_row';
-        }
+        $qtyPosition = $sanitizePlacement('pos_total_qty_position', ['above_subtotal', 'below_net', 'table_footer', 'customer_row'], 'above_subtotal');
+        $couponPosition = $sanitizePlacement('pos_coupon_position', ['totals_row', 'totals_col', 'header_col', 'table_footer', 'below_net'], 'totals_row');
+        $discountPosition = $sanitizePlacement('pos_discount_position', ['totals_row', 'item_col', 'item_row', 'header_col', 'below_net'], 'totals_row');
+        $fieldPositions = ['totals_row', 'totals_col', 'item_col', 'item_row', 'header_col', 'table_footer', 'below_net'];
+        $sellingPricePosition = $sanitizePlacement('pos_selling_price_position', $fieldPositions, 'item_col');
+        $gstPosition = $sanitizePlacement('pos_gst_position', $fieldPositions, 'totals_row');
+        $taxAddedPosition = $sanitizePlacement('pos_tax_added_position', $fieldPositions, 'totals_row');
 
-        $discountPosition = strtolower(trim((string)($input['pos_discount_position'] ?? $defaults['pos_discount_position'])));
-        if (!in_array($discountPosition, ['totals_row', 'item_col', 'item_row', 'header_col', 'below_net'], true)) {
-            $discountPosition = 'totals_row';
-        }
+        $couponFontSize = $clampFloat($input['pos_coupon_font_size'] ?? null, (float)$defaults['pos_coupon_font_size'], 7.0, 22.0, 1);
+        $exchangeFontSize = $clampFloat($input['pos_exchange_font_size'] ?? null, (float)$defaults['pos_exchange_font_size'], 7.0, 22.0, 1);
+        $remainingFontSize = $clampFloat($input['pos_remaining_font_size'] ?? null, (float)$defaults['pos_remaining_font_size'], 7.0, 22.0, 1);
 
         $headerText = trim((string)($input['pos_receipt_header'] ?? $defaults['pos_receipt_header']));
         if ($headerText === '') {
@@ -521,27 +536,36 @@ class SettingsService {
         $footerText = mb_substr($footerText, 0, 180);
 
         return [
-            'pos_paper_width'     => $paperWidth,
-            'pos_font_family'     => $fontFamily,
-            'pos_font_size'       => (string)$fontSize,
-            'pos_font_weight'     => $fontWeight,
-            'pos_font_darkness'   => $fontDarkness,
-            'pos_line_height'     => (string)$lineHeight,
-            'pos_margin_left'     => (string)$marginLeft,
-            'pos_margin_right'    => (string)$marginRight,
-            'pos_force_bold'      => $toBoolStr($input['pos_force_bold'] ?? 'false', 'false'),
-            'pos_show_logo'          => $toBoolStr($input['pos_show_logo'] ?? 'true', 'true'),
-            'pos_show_gstin'         => $toBoolStr($input['pos_show_gstin'] ?? 'true', 'true'),
-            'pos_show_hsn'           => $toBoolStr($input['pos_show_hsn'] ?? 'true', 'true'),
-            'pos_show_variant_id'    => $toBoolStr($input['pos_show_variant_id'] ?? 'true', 'true'),
-            'pos_show_total_qty'     => $toBoolStr($input['pos_show_total_qty'] ?? 'true', 'true'),
-            'pos_total_qty_position' => $qtyPosition,
-            'pos_show_coupon'        => $toBoolStr($input['pos_show_coupon'] ?? 'true', 'true'),
-            'pos_coupon_position'    => $couponPosition,
-            'pos_show_discount'      => $toBoolStr($input['pos_show_discount'] ?? 'true', 'true'),
-            'pos_discount_position'  => $discountPosition,
-            'pos_receipt_header'     => $headerText,
-            'pos_receipt_footer'  => $footerText,
+            'pos_paper_width'            => $paperWidth,
+            'pos_font_family'            => $fontFamily,
+            'pos_font_size'              => (string)$fontSize,
+            'pos_font_weight'            => $fontWeight,
+            'pos_font_darkness'          => $fontDarkness,
+            'pos_line_height'            => (string)$lineHeight,
+            'pos_margin_left'            => (string)$marginLeft,
+            'pos_margin_right'           => (string)$marginRight,
+            'pos_force_bold'             => $toBoolStr($input['pos_force_bold'] ?? 'false', 'false'),
+            'pos_show_logo'              => $toBoolStr($input['pos_show_logo'] ?? 'true', 'true'),
+            'pos_show_gstin'             => $toBoolStr($input['pos_show_gstin'] ?? 'true', 'true'),
+            'pos_show_hsn'               => $toBoolStr($input['pos_show_hsn'] ?? 'true', 'true'),
+            'pos_show_variant_id'        => $toBoolStr($input['pos_show_variant_id'] ?? 'true', 'true'),
+            'pos_show_total_qty'         => $toBoolStr($input['pos_show_total_qty'] ?? 'true', 'true'),
+            'pos_total_qty_position'     => $qtyPosition,
+            'pos_show_coupon'            => $toBoolStr($input['pos_show_coupon'] ?? 'true', 'true'),
+            'pos_coupon_position'        => $couponPosition,
+            'pos_show_discount'          => $toBoolStr($input['pos_show_discount'] ?? 'true', 'true'),
+            'pos_discount_position'      => $discountPosition,
+            'pos_show_selling_price'     => $toBoolStr($input['pos_show_selling_price'] ?? 'true', 'true'),
+            'pos_selling_price_position' => $sellingPricePosition,
+            'pos_show_gst'               => $toBoolStr($input['pos_show_gst'] ?? 'true', 'true'),
+            'pos_gst_position'           => $gstPosition,
+            'pos_show_tax_added_amount'  => $toBoolStr($input['pos_show_tax_added_amount'] ?? 'true', 'true'),
+            'pos_tax_added_position'     => $taxAddedPosition,
+            'pos_coupon_font_size'       => (string)$couponFontSize,
+            'pos_exchange_font_size'     => (string)$exchangeFontSize,
+            'pos_remaining_font_size'    => (string)$remainingFontSize,
+            'pos_receipt_header'         => $headerText,
+            'pos_receipt_footer'         => $footerText,
         ];
     }
 
@@ -582,44 +606,60 @@ class SettingsService {
         $marginLeftVal = (float)$clean['pos_margin_left'];
         $marginRightVal = (float)$clean['pos_margin_right'];
         $showDiscount = ($clean['pos_show_discount'] === 'true');
-        $discColExtra = ($showDiscount && $clean['pos_discount_position'] === 'item_col') ? 55 : 0;
-        $basePaperPx = ($clean['pos_paper_width'] === '58mm' ? 300 : 390) + $discColExtra;
+        $showSellingPrice = ($clean['pos_show_selling_price'] === 'true');
+        $showGst = ($clean['pos_show_gst'] === 'true');
+        $showTaxAdded = ($clean['pos_show_tax_added_amount'] === 'true');
+        $extraColsCount = ($showDiscount && $clean['pos_discount_position'] === 'item_col' ? 1 : 0)
+            + ($showSellingPrice && $clean['pos_selling_price_position'] === 'item_col' ? 1 : 0)
+            + ($showGst && $clean['pos_gst_position'] === 'item_col' ? 1 : 0)
+            + ($showTaxAdded && $clean['pos_tax_added_position'] === 'item_col' ? 1 : 0);
+        $colExtraPx = $extraColsCount * 52;
+        $basePaperPx = ($clean['pos_paper_width'] === '58mm' ? 300 : 390) + $colExtraPx;
         $extraSizePx = max(0.0, $fontSizeVal - 12.5) * 14.0;
         $extraPadPx = max(0.0, ($marginLeftVal + $marginRightVal) - 4.0) * 3.78;
-        $previewMaxPx = (int)min(590, max($basePaperPx, round($basePaperPx + $extraSizePx + $extraPadPx)));
-        $popupMaxPx = (int)min(680, max(440, $previewMaxPx + 90));
+        $previewMaxPx = (int)min(720, max($basePaperPx, round($basePaperPx + $extraSizePx + $extraPadPx)));
+        $popupMaxPx = (int)min(800, max(440, $previewMaxPx + 90));
 
         return [
-            'paper_width'        => $clean['pos_paper_width'],
-            'content_width'      => $clean['pos_paper_width'] === '58mm' ? '54mm' : '76mm',
-            'preview_max_px'     => $previewMaxPx,
-            'popup_max_px'       => $popupMaxPx,
-            'font_family'        => $clean['pos_font_family'],
-            'font_family_css'    => $familyCssMap[$clean['pos_font_family']] ?? $familyCssMap['monospace'],
-            'font_size'          => $fontSizeVal,
-            'font_weight'        => $baseWeight,
-            'effective_weight'   => $effectiveWeight,
-            'font_darkness'      => $clean['pos_font_darkness'],
-            'ink_color'          => $darkSpec['ink'],
-            'muted_color'        => $darkSpec['muted'],
-            'border_color'       => $darkSpec['border'],
-            'text_stroke'        => $darkSpec['stroke'],
-            'line_height'        => (float)$clean['pos_line_height'],
-            'margin_left'        => $marginLeftVal,
-            'margin_right'       => $marginRightVal,
-            'force_bold'         => $forceBold,
-            'show_logo'          => $clean['pos_show_logo'] === 'true',
-            'show_gstin'         => $clean['pos_show_gstin'] === 'true',
-            'show_hsn'           => $clean['pos_show_hsn'] === 'true',
-            'show_variant_id'    => $clean['pos_show_variant_id'] === 'true',
-            'show_total_qty'     => $clean['pos_show_total_qty'] === 'true',
-            'total_qty_position' => $clean['pos_total_qty_position'],
-            'show_coupon'        => $clean['pos_show_coupon'] === 'true',
-            'coupon_position'    => $clean['pos_coupon_position'],
-            'show_discount'      => $showDiscount,
-            'discount_position'  => $clean['pos_discount_position'],
-            'header_text'        => $clean['pos_receipt_header'],
-            'footer_text'        => $clean['pos_receipt_footer'],
+            'paper_width'            => $clean['pos_paper_width'],
+            'content_width'          => $clean['pos_paper_width'] === '58mm' ? '54mm' : '76mm',
+            'preview_max_px'         => $previewMaxPx,
+            'popup_max_px'           => $popupMaxPx,
+            'font_family'            => $clean['pos_font_family'],
+            'font_family_css'        => $familyCssMap[$clean['pos_font_family']] ?? $familyCssMap['monospace'],
+            'font_size'              => $fontSizeVal,
+            'font_weight'            => $baseWeight,
+            'effective_weight'       => $effectiveWeight,
+            'font_darkness'          => $clean['pos_font_darkness'],
+            'ink_color'              => $darkSpec['ink'],
+            'muted_color'            => $darkSpec['muted'],
+            'border_color'           => $darkSpec['border'],
+            'text_stroke'            => $darkSpec['stroke'],
+            'line_height'            => (float)$clean['pos_line_height'],
+            'margin_left'            => $marginLeftVal,
+            'margin_right'           => $marginRightVal,
+            'force_bold'             => $forceBold,
+            'show_logo'              => $clean['pos_show_logo'] === 'true',
+            'show_gstin'             => $clean['pos_show_gstin'] === 'true',
+            'show_hsn'               => $clean['pos_show_hsn'] === 'true',
+            'show_variant_id'        => $clean['pos_show_variant_id'] === 'true',
+            'show_total_qty'         => $clean['pos_show_total_qty'] === 'true',
+            'total_qty_position'     => $clean['pos_total_qty_position'],
+            'show_coupon'            => $clean['pos_show_coupon'] === 'true',
+            'coupon_position'        => $clean['pos_coupon_position'],
+            'show_discount'          => $showDiscount,
+            'discount_position'      => $clean['pos_discount_position'],
+            'show_selling_price'     => $showSellingPrice,
+            'selling_price_position' => $clean['pos_selling_price_position'],
+            'show_gst'               => $showGst,
+            'gst_position'           => $clean['pos_gst_position'],
+            'show_tax_added_amount'  => $showTaxAdded,
+            'tax_added_position'     => $clean['pos_tax_added_position'],
+            'coupon_font_size'       => (float)$clean['pos_coupon_font_size'],
+            'exchange_font_size'     => (float)$clean['pos_exchange_font_size'],
+            'remaining_font_size'    => (float)$clean['pos_remaining_font_size'],
+            'header_text'            => $clean['pos_receipt_header'],
+            'footer_text'            => $clean['pos_receipt_footer'],
         ];
     }
 }

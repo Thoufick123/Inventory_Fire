@@ -759,6 +759,9 @@ window.printPosThermalReceipt = function(contentEl, billNo) {
     const mutedColor = ds.posMutedColor || (forceBold ? '#000000' : '#374151');
     const borderColor = ds.posBorderColor || '#94a3b8';
     const textStroke = ds.posTextStroke && ds.posTextStroke !== '0px' ? ('-webkit-text-stroke: ' + ds.posTextStroke + ' ' + inkColor + ';') : '';
+    const couponFontSize = ds.posCouponFontSize || '11';
+    const exchangeFontSize = ds.posExchangeFontSize || '11';
+    const remainingFontSize = ds.posRemainingFontSize || '11';
 
     const win = window.open('', '_blank', 'width=440,height=700');
     if (!win) return;
@@ -766,6 +769,12 @@ window.printPosThermalReceipt = function(contentEl, billNo) {
     const boldCss = forceBold
         ? 'body, body * { color: ' + inkColor + ' !important; font-weight: ' + fontWeight + ' !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; ' + textStroke + ' } .fw-bold, strong, th { font-weight: 800 !important; }'
         : 'body, body * { color: ' + inkColor + '; font-weight: ' + fontWeight + '; -webkit-print-color-adjust: exact; print-color-adjust: exact; ' + textStroke + ' } .text-muted { color: ' + mutedColor + ' !important; } .fw-bold, strong, th { font-weight: ' + Math.max(700, parseInt(fontWeight, 10) || 500) + ' !important; }';
+
+    const dynamicFieldCss =
+        '.pos-coupon-text, .pos-coupon-text *, .pos-preview-coupon-text, .pos-preview-coupon-text * { font-size: ' + couponFontSize + 'px !important; }' +
+        '.pos-exchange-text, .pos-exchange-text *, .pos-preview-exchange-text, .pos-preview-exchange-text * { font-size: ' + exchangeFontSize + 'px !important; }' +
+        '.pos-remaining-text, .pos-remaining-text *, .pos-preview-remaining-text, .pos-preview-remaining-text * { font-size: ' + remainingFontSize + 'px !important; }' +
+        '.pos-net-amount-highlight { font-size: 1.22em !important; font-weight: 800 !important; background-color: #f1f5f9 !important; border-top: 2px solid ' + inkColor + ' !important; border-bottom: 2px solid ' + inkColor + ' !important; padding: 6px 6px !important; margin: 4px 0 !important; color: ' + inkColor + ' !important; border-radius: 3px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }';
 
     const safeTitle = String(billNo || 'Receipt').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     win.document.write(
@@ -781,6 +790,7 @@ window.printPosThermalReceipt = function(contentEl, billNo) {
             'table.pos-items-table th.pos-num-col, table.pos-items-table td.pos-num-col { white-space: nowrap !important; }' +
             '[style*="dashed"] { border-color: ' + borderColor + ' !important; }' +
             boldCss +
+            dynamicFieldCss +
         '</style>' +
         '</head><body>' + contentEl.innerHTML +
         '<script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };<\/script></body></html>'
