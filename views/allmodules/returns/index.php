@@ -10,11 +10,13 @@
             </h4>
             <span class="text-muted small">Manage returned goods, quality staging queue, inventory restock, and damage module routing</span>
         </div>
+        <?php if (hasPermission('production_returns', 'create')): ?>
         <div class="d-flex gap-2">
             <a href="<?= url('production/returns/create') ?>" class="btn btn-danger btn-sm fw-semibold shadow-sm px-3">
                 <i class="bi bi-plus-circle me-1"></i> Record Return / Exchange
             </a>
         </div>
+        <?php endif; ?>
     </div>
 
     <!-- KPI Summary Analytics Cards -->
@@ -149,9 +151,11 @@
                     </div>
                     <div class="fw-bold fs-6">No Return or Exchange Records Found</div>
                     <p class="small mb-3">When customers return items, you can scan pieces and stage them for quality triage.</p>
+                    <?php if (hasPermission('production_returns', 'create')): ?>
                     <a href="<?= url('production/returns/create') ?>" class="btn btn-sm btn-danger px-3 shadow-sm">
                         <i class="bi bi-plus-circle me-1"></i> Record Return / Exchange
                     </a>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="table-responsive">

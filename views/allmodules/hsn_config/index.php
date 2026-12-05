@@ -12,6 +12,7 @@
             <small class="text-muted">Manage Production HSN Codes &amp; GST Percentages</small>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            <?php if (hasPermission('production_hsn', 'create')): ?>
             <form method="POST" action="<?= url('allmodules/hsn-config/seed-master') ?>" class="d-inline">
                 <?= CSRF::field() ?>
                 <button type="submit" class="btn btn-outline-success">
@@ -24,6 +25,7 @@
             <a href="<?= url('production/hsn-config/create') ?>" class="btn btn-primary">
                 <i class="bi bi-plus-lg me-1"></i> Add HSN
             </a>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -68,10 +70,13 @@
                                    class="btn btn-sm btn-outline-info me-1" title="View">
                                     <i class="bi bi-eye"></i>
                                 </a>
+                                <?php if (hasPermission('production_hsn', 'edit')): ?>
                                 <a href="<?= url('production/hsn-config/edit/' . $item['id']) ?>"
                                    class="btn btn-sm btn-outline-primary me-1" title="Edit">
                                     <i class="bi bi-pencil"></i>
                                 </a>
+                                <?php endif; ?>
+                                <?php if (hasPermission('production_hsn', 'delete')): ?>
                                 <form method="POST"
                                       action="<?= url('production/hsn-config/delete/' . $item['id']) ?>"
                                       class="d-inline"
@@ -81,6 +86,7 @@
                                         <i class="bi bi-trash"></i>
                                     </button>
                                 </form>
+                                <?php endif; ?>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -91,9 +97,11 @@
             <div class="text-center py-5">
                 <i class="bi bi-inbox fs-1 text-muted"></i>
                 <p class="text-muted mt-3 mb-1">No HSN codes configured yet.</p>
+                <?php if (hasPermission('production_hsn', 'create')): ?>
                 <a href="<?= url('production/hsn-config/create') ?>" class="btn btn-primary btn-sm mt-2">
                     <i class="bi bi-plus-lg me-1"></i> Add First HSN Code
                 </a>
+                <?php endif; ?>
             </div>
             <?php endif; ?>
         </div>

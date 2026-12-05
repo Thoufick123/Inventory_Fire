@@ -33,23 +33,25 @@ $formatDenomBadges = static function (array $map) use ($denomSpecs): string {
             <a href="<?= url('production/cash-flow/export-csv') ?>" class="btn btn-outline-secondary btn-sm">
                 <i class="bi bi-download me-1"></i>Export report
             </a>
-            <?php if (!empty($activeShift)): ?>
-                <button type="button" class="btn btn-outline-danger btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCloseShift">
-                    <i class="bi bi-lock me-1"></i>Close Shift / End Day
-                </button>
-                <button type="button" class="btn btn-warning btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalRecordExpense">
-                    <i class="bi bi-dash-circle me-1"></i>Record Expense
-                </button>
-                <button type="button" class="btn btn-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCashTopUp">
-                    <i class="bi bi-plus-circle me-1"></i>Cash Top-Up
-                </button>
-                <button type="button" class="btn btn-info text-white btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalBankDrop">
-                    <i class="bi bi-bank me-1"></i>Bank Deposit
-                </button>
-            <?php else: ?>
-                <button type="button" class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#modalOpenShift">
-                    <i class="bi bi-play-circle me-1"></i>Start Shift / Open Till
-                </button>
+            <?php if (hasPermission('cash_flow', 'create') || hasPermission('cash_flow', 'edit')): ?>
+                <?php if (!empty($activeShift)): ?>
+                    <button type="button" class="btn btn-outline-danger btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCloseShift">
+                        <i class="bi bi-lock me-1"></i>Close Shift / End Day
+                    </button>
+                    <button type="button" class="btn btn-warning btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalRecordExpense">
+                        <i class="bi bi-dash-circle me-1"></i>Record Expense
+                    </button>
+                    <button type="button" class="btn btn-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCashTopUp">
+                        <i class="bi bi-plus-circle me-1"></i>Cash Top-Up
+                    </button>
+                    <button type="button" class="btn btn-info text-white btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalBankDrop">
+                        <i class="bi bi-bank me-1"></i>Bank Deposit
+                    </button>
+                <?php else: ?>
+                    <button type="button" class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#modalOpenShift">
+                        <i class="bi bi-play-circle me-1"></i>Start Shift / Open Till
+                    </button>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
     </div>
@@ -153,9 +155,11 @@ $formatDenomBadges = static function (array $map) use ($denomSpecs): string {
                     </div>
                 </div>
             </div>
+            <?php if (hasPermission('cash_flow', 'create') || hasPermission('cash_flow', 'edit')): ?>
             <button type="button" class="btn btn-outline-danger btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCloseShift">
                 <i class="bi bi-lock me-1"></i>Close &amp; Reconcile Shift
             </button>
+            <?php endif; ?>
         </div>
 
         <!-- Formula Balance Row -->

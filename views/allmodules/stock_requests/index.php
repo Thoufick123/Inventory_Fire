@@ -11,11 +11,13 @@ $isSentTab = ($activeTab === 'sent');
                 <i class="bi bi-arrow-left-right text-primary me-2"></i>Stock Request &amp; Inter-Module Requests
             </h4>
         </div>
+        <?php if (hasPermission('production_stock_requests', 'create')): ?>
         <div class="d-flex gap-2">
             <a href="<?= url('production/stock-requests/create') ?>" class="btn btn-primary btn-sm fw-semibold shadow-sm px-3">
                 <i class="bi bi-plus-circle me-1"></i> New Stock Requirement
             </a>
         </div>
+        <?php endif; ?>
     </div>
 
     <!-- Dual Tab Selector: Requests Sent (Outgoing) vs Requests Received (Incoming) -->
@@ -297,7 +299,7 @@ $isSentTab = ($activeTab === 'sent');
                                             : 'Your concern currently has no stock requisitions from other facilities waiting to be fulfilled.' 
                                         ?>
                                     </div>
-                                    <?php if ($isSentTab): ?>
+                                    <?php if ($isSentTab && hasPermission('production_stock_requests', 'create')): ?>
                                         <a href="<?= url('production/stock-requests/create') ?>" class="btn btn-sm btn-primary mt-3 fw-semibold">
                                             <i class="bi bi-plus-circle me-1"></i> Create First Requirement
                                         </a>

@@ -35,7 +35,7 @@ class Role {
      */
     public const DEPT_MODULE_MAP = [
         'PRODUCTION' => [
-            'production', 'sellers', 'production_purchases', 'production_purchase_mapping', 'cash_flow', 'damages', 'catalog', 'variants', 'purchased_stock', 'programs', 'cutting', 'wastage',
+            'production', 'sellers', 'production_purchases', 'production_purchase_mapping', 'cash_flow', 'damages', 'catalog', 'variants', 'programs', 'cutting', 'wastage',
             'stitching', 'qc', 'inventory', 'production_expenses',
             'production_billing', 'production_returns', 'batches', 'outward', 'production_stock_requests',
             'production_hsn', 'reminders', 'qr_finder', 'reports'
@@ -369,10 +369,6 @@ class Role {
             ['variants', 'edit', 'Edit Product Variants', 'variants.edit', null],
             ['variants', 'delete', 'Delete Product Variants', 'variants.delete', null],
 
-            ['purchased_stock', 'view', 'View Purchased Stock & QR Batches', 'purchased_stock.view', null],
-            ['purchased_stock', 'edit', 'Edit Purchased Stock Details & QR Prices', 'purchased_stock.edit', null],
-            ['purchased_stock', 'delete', 'Delete Purchased Stock Batches & Reverse Stock', 'purchased_stock.delete', null],
-
             ['programs', 'view', 'View Cutting Programs & Work Orders', 'programs.view', null],
             ['programs', 'create', 'Create Cutting Programs & Size Breakdowns', 'programs.create', null],
             ['programs', 'edit', 'Edit Programs & Work Order Releases', 'programs.edit', null],
@@ -700,45 +696,9 @@ class Role {
                                 );
                             }
                         }
-                        if ($mod === 'purchased_stock') {
-                            $hasUserConcernPerms = (bool)Database::fetchOne("SHOW TABLES LIKE 'user_concern_permissions'");
-                            $legacyMatchSql = $act === 'edit'
-                                ? "((legacy_p.module IN ('catalog', 'production_purchases') AND legacy_p.action = 'edit') OR (legacy_p.module = 'qr_generation' AND legacy_p.action IN ('create', 'edit')))"
-                                : "(legacy_p.module IN ('catalog', 'production_purchases', 'qr_generation') AND legacy_p.action = ?)";
-                            $legacyParams = $act === 'edit' ? [$newId] : [$newId, $act];
-
-                            Database::execute(
-                                "INSERT IGNORE INTO role_permissions (role_id, permission_id)
-                                 SELECT DISTINCT legacy_rp.role_id, ?
-                                 FROM role_permissions legacy_rp
-                                 JOIN permissions legacy_p ON legacy_p.id = legacy_rp.permission_id
-                                 WHERE {$legacyMatchSql}",
-                                $legacyParams
-                            );
-                            if (Database::fetchOne("SHOW TABLES LIKE 'user_permissions'")) {
-                                Database::execute(
-                                    "INSERT IGNORE INTO user_permissions (user_id, permission_id)
-                                     SELECT DISTINCT legacy_up.user_id, ?
-                                     FROM user_permissions legacy_up
-                                     JOIN permissions legacy_p ON legacy_p.id = legacy_up.permission_id
-                                     WHERE {$legacyMatchSql}",
-                                    $legacyParams
-                                );
-                            }
-                            if ($hasUserConcernPerms) {
-                                Database::execute(
-                                    "INSERT IGNORE INTO user_concern_permissions (user_id, concern_id, permission_id)
-                                     SELECT DISTINCT legacy_ucp.user_id, legacy_ucp.concern_id, ?
-                                     FROM user_concern_permissions legacy_ucp
-                                     JOIN permissions legacy_p ON legacy_p.id = legacy_ucp.permission_id
-                                     WHERE {$legacyMatchSql}",
-                                    $legacyParams
-                                );
-                            }
-                        }
                     }
                 } else {
-                    if (in_array($mod, ['production_purchase_mapping', 'wastage', 'purchased_stock'], true)) {
+                    if (in_array($mod, ['production_purchase_mapping', 'wastage'], true)) {
                         Database::execute(
                             "UPDATE permissions SET description = ? WHERE id = ? AND description != ?",
                             [$desc, (int)$row['id'], $desc]
@@ -788,17 +748,6 @@ class Role {
                     Database::execute("DELETE FROM user_concern_permissions WHERE permission_id = ?", [$legacySwId]);
                 }
             }
-            Database::execute("
-                INSERT IGNORE INTO role_permissions (role_id, permission_id)
-                SELECT r.id, p.id
-                FROM roles r
-                CROSS JOIN permissions p
-                    WHERE (r.slug IN ('super-admin', 'super_admin', 'admin') OR r.id IN (1, 2))
-                  AND (
-                      p.module IN ('cash_flow', 'production_hsn', 'purchased_stock', 'wastage', 'reminders', 'qr_finder')
-                      OR (p.module = 'production_billing' AND p.action = 'price_edit')
-                  )
-            ");
         } catch (\Throwable $e) {
             // Silently ignore if database is temporarily unavailable during boot
         }
@@ -858,7 +807,6 @@ class Role {
                     'damages'                   => ['name' => 'Damages', 'icon' => 'bi-exclamation-octagon', 'desc' => 'Defective fabric, floor damages, damage outward, and scrap recovery logs', 'department' => 'PRODUCTION'],
                     'catalog'                   => ['name' => 'Catalog', 'icon' => 'bi-journal-bookmark', 'desc' => 'Design catalogs, style codes, and Bill of Materials (BOM)', 'department' => 'PRODUCTION'],
                     'variants'                  => ['name' => 'Product Variants', 'icon' => 'bi-tags', 'desc' => 'Manage sellable variants and collision-safe Variant IDs', 'department' => 'PRODUCTION'],
-                    'purchased_stock'           => ['name' => 'Purchased Stock', 'icon' => 'bi-boxes', 'desc' => 'View, edit, and manage stocked fabric rolls, raw materials, and third-party batches', 'department' => 'PRODUCTION'],
                     'programs'                  => ['name' => 'Programs', 'icon' => 'bi-calendar-check', 'desc' => 'Cutting programs, size breakdowns, and work order releases', 'department' => 'PRODUCTION'],
                     'cutting'                   => ['name' => 'Cutting', 'icon' => 'bi-scissors', 'desc' => 'Roll laying, table cuts, cut piece counts, cutting outward, and bundle creation', 'department' => 'PRODUCTION'],
                     'wastage'                   => ['name' => 'Wastage Selling', 'icon' => 'bi-recycle', 'desc' => 'Cutting & stitching scrap wastage selling, weights, and buyer invoices', 'department' => 'PRODUCTION'],
