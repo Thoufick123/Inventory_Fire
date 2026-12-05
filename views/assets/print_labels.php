@@ -49,8 +49,8 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             body { margin:0; padding:0; background:#fff; }
             .batch-workspace { display:block; }
             .no-print { display:none!important; }
-            .sticker-sheet { gap:3mm; margin:0; padding:0; width:auto; border:0; border-radius:0; page-break-after:always; break-after:page; }
-            .sticker-sheet:last-child { page-break-after:auto; break-after:auto; }
+            .sticker-sheet { gap:3mm; margin:0; padding:0; width:auto; border:0; border-radius:0; }
+            .sticker-sheet:not(:last-child) { page-break-after:always; break-after:page; }
             .asset-sticker { margin:0; border:0; border-radius:0; }
         }
     </style>
@@ -158,7 +158,19 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
         (async()=>{ for(let i=0;i<labels.length;i+=perSheet) { const ok=await window.TscWebUsb.printDirect(labels.slice(i,i+perSheet),cfg); if(ok===false) break; } })();
     }
     function printStickersBrowser() {
-        const c=readStickerInputs(); const rows=Math.min(c.printRows,Math.max(1,Math.ceil(assetQrItems.length/c.printColumns))); const pageWidth=c.printColumns*c.widthMm+(c.printColumns-1)*3; const pageHeight=rows*c.heightMm+(rows-1)*3; const style=document.getElementById('dynamicStickerPage')||document.createElement('style'); style.id='dynamicStickerPage'; style.textContent='@page{size:'+pageWidth+'mm '+pageHeight+'mm;margin:0}.sticker-sheet{width:'+pageWidth+'mm;grid-template-columns:repeat('+c.printColumns+','+c.widthMm+'mm)}'; document.head.appendChild(style); window.print();
+        const c=readStickerInputs();
+        const rows=Math.min(c.printRows,Math.max(1,Math.ceil(assetQrItems.length/c.printColumns)));
+        const pageWidth=c.printColumns*c.widthMm+(c.printColumns-1)*3;
+        const basePageHeight=rows*c.heightMm+(rows-1)*3;
+        const maxYShift=Math.max(0,c.leftColumnYShiftMm,c.rightColumnYShiftMm);
+        const minYShift=Math.min(0,c.leftColumnYShiftMm,c.rightColumnYShiftMm);
+        const pageHeight=basePageHeight+maxYShift-minYShift;
+        const topCompensation=-minYShift;
+        const style=document.getElementById('dynamicStickerPage')||document.createElement('style');
+        style.id='dynamicStickerPage';
+        style.textContent='@page{size:'+pageWidth+'mm '+pageHeight+'mm;margin:0}.sticker-sheet{width:'+pageWidth+'mm;padding-top:'+topCompensation+'mm;grid-template-columns:repeat('+c.printColumns+','+c.widthMm+'mm)}';
+        document.head.appendChild(style);
+        window.print();
     }
     document.addEventListener('DOMContentLoaded',applyStickerConfig);
     </script>
