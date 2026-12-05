@@ -75,6 +75,11 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             <label class="small flex-fill">QR size<input id="assetQrSize" class="form-control form-control-sm" type="number" min="2" max="8" value="4"></label>
         </div>
         <button type="button" class="btn btn-sm btn-outline-primary mt-2 align-self-start" onclick="saveAssetLabelConfig()">Save sticker settings</button>
+        <div class="btn-group btn-group-sm mt-2 align-self-start" role="group" aria-label="Sticker print actions">
+            <button type="button" class="btn btn-primary" onclick="printAssetLabelDirect()"><i class="bi bi-printer me-1"></i>Print sticker</button>
+            <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Browser print</button>
+            <button type="button" class="btn btn-outline-secondary" onclick="window.close()">Close</button>
+        </div>
     </div>
     <div class="card border border-light-subtle shadow-sm asset-label-card" id="assetLabelCard">
         <div class="card-body p-2 d-flex flex-column justify-content-center">
