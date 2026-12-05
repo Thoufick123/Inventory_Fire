@@ -71,6 +71,8 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             <label class="col-6 small">Print columns<input id="printColumns" class="form-control form-control-sm" type="number" min="1" max="4" value="2"></label>
             <label class="col-6 small">Left column X shift (mm)<input id="leftColumnShift" class="form-control form-control-sm" type="number" min="-10" max="10" step="0.5" value="0"></label>
             <label class="col-6 small">Right column X shift (mm)<input id="rightColumnShift" class="form-control form-control-sm" type="number" min="-10" max="10" step="0.5" value="0"></label>
+            <label class="col-6 small">Left column Y shift (mm)<input id="leftColumnYShift" class="form-control form-control-sm" type="number" min="-10" max="10" step="0.5" value="0"></label>
+            <label class="col-6 small">Right column Y shift (mm)<input id="rightColumnYShift" class="form-control form-control-sm" type="number" min="-10" max="10" step="0.5" value="0"></label>
         </div>
         <div class="d-flex gap-2 mt-3">
             <button type="button" class="btn btn-sm btn-outline-primary" onclick="saveStickerConfig()">Save settings</button>
@@ -100,7 +102,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
     const ASSET_LABEL_CONFIG_KEY = <?= json_encode($assetLabelConfigKey) ?>;
     const assetQrItems = <?= json_encode($qrItems, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
     function getStickerConfig() {
-        const defaults = { widthMm:62, heightMm:50, qrSize:5, qrLeftMm:1.5, qrTopMm:9, textLeftMm:23, textTopMm:9, printRows:4, printColumns:2, leftColumnShiftMm:0, rightColumnShiftMm:0 };
+        const defaults = { widthMm:62, heightMm:50, qrSize:5, qrLeftMm:1.5, qrTopMm:9, textLeftMm:23, textTopMm:9, printRows:4, printColumns:2, leftColumnShiftMm:0, rightColumnShiftMm:0, leftColumnYShiftMm:0, rightColumnYShiftMm:0 };
         try { return Object.assign(defaults, JSON.parse(localStorage.getItem(ASSET_LABEL_CONFIG_KEY) || '{}')); }
         catch (e) { return defaults; }
     }
@@ -108,8 +110,8 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
         const cfg = getStickerConfig();
         const rows=Math.max(1,Math.min(20,Number(cfg.printRows)||4));
         const columns=Math.max(1,Math.min(4,Number(cfg.printColumns)||2));
-        ['labelWidth','labelHeight','qrSize','qrLeft','qrTop','textLeft','textTop','printRows','printColumns','leftColumnShift','rightColumnShift'].forEach((id,i) => {
-            const input=document.getElementById(id); if(input) input.value=[cfg.widthMm,cfg.heightMm,cfg.qrSize,cfg.qrLeftMm,cfg.qrTopMm,cfg.textLeftMm,cfg.textTopMm,rows,columns,cfg.leftColumnShiftMm||0,cfg.rightColumnShiftMm||0][i];
+        ['labelWidth','labelHeight','qrSize','qrLeft','qrTop','textLeft','textTop','printRows','printColumns','leftColumnShift','rightColumnShift','leftColumnYShift','rightColumnYShift'].forEach((id,i) => {
+            const input=document.getElementById(id); if(input) input.value=[cfg.widthMm,cfg.heightMm,cfg.qrSize,cfg.qrLeftMm,cfg.qrTopMm,cfg.textLeftMm,cfg.textTopMm,rows,columns,cfg.leftColumnShiftMm||0,cfg.rightColumnShiftMm||0,cfg.leftColumnYShiftMm||0,cfg.rightColumnYShiftMm||0][i];
         });
         const list=document.getElementById('stickerList');
         const stickers=Array.from(list.querySelectorAll('.asset-sticker'));
@@ -130,7 +132,8 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             card.style.width=cfg.widthMm+'mm'; card.style.height=cfg.heightMm+'mm'; card.style.margin='0';
             const column=index%columns;
             const columnShift=column===0?(Number(cfg.leftColumnShiftMm)||0):(Number(cfg.rightColumnShiftMm)||0);
-            card.style.transform='translateX('+columnShift+'mm)';
+            const columnYShift=column===0?(Number(cfg.leftColumnYShiftMm)||0):(Number(cfg.rightColumnYShiftMm)||0);
+            card.style.transform='translate('+columnShift+'mm,'+columnYShift+'mm)';
             const qr=card.querySelector('.sticker-qr'); qr.style.left=cfg.qrLeftMm+'mm'; qr.style.top=cfg.qrTopMm+'mm';
             const qrBox=card.querySelector('.sticker-qr-box'); qrBox.style.width=Math.min(cfg.heightMm-10,cfg.qrSize*3.5)+'mm';
             const details=card.querySelector('.sticker-details'); details.style.left=cfg.textLeftMm+'mm'; details.style.top=cfg.textTopMm+'mm';
@@ -141,12 +144,12 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
     }
     function readStickerInputs() {
         const val=(id,fallback)=>Number(document.getElementById(id).value)||fallback;
-        return {widthMm:Math.max(25,Math.min(100,val('labelWidth',62))),heightMm:Math.max(18,Math.min(80,val('labelHeight',50))),qrSize:Math.max(2,Math.min(8,val('qrSize',5))),qrLeftMm:Math.max(0,Number(document.getElementById('qrLeft').value)||0),qrTopMm:Math.max(0,Number(document.getElementById('qrTop').value)||0),textLeftMm:Math.max(5,Number(document.getElementById('textLeft').value)||5),textTopMm:Math.max(0,Number(document.getElementById('textTop').value)||0),printRows:Math.max(1,Math.min(20,Math.floor(val('printRows',4)))),printColumns:Math.max(1,Math.min(4,Math.floor(val('printColumns',2)))),leftColumnShiftMm:Math.max(-10,Math.min(10,Number(document.getElementById('leftColumnShift').value)||0)),rightColumnShiftMm:Math.max(-10,Math.min(10,Number(document.getElementById('rightColumnShift').value)||0))};
+        return {widthMm:Math.max(25,Math.min(100,val('labelWidth',62))),heightMm:Math.max(18,Math.min(80,val('labelHeight',50))),qrSize:Math.max(2,Math.min(8,val('qrSize',5))),qrLeftMm:Math.max(0,Number(document.getElementById('qrLeft').value)||0),qrTopMm:Math.max(0,Number(document.getElementById('qrTop').value)||0),textLeftMm:Math.max(5,Number(document.getElementById('textLeft').value)||5),textTopMm:Math.max(0,Number(document.getElementById('textTop').value)||0),printRows:Math.max(1,Math.min(20,Math.floor(val('printRows',4)))),printColumns:Math.max(1,Math.min(4,Math.floor(val('printColumns',2)))),leftColumnShiftMm:Math.max(-10,Math.min(10,Number(document.getElementById('leftColumnShift').value)||0)),rightColumnShiftMm:Math.max(-10,Math.min(10,Number(document.getElementById('rightColumnShift').value)||0)),leftColumnYShiftMm:Math.max(-10,Math.min(10,Number(document.getElementById('leftColumnYShift').value)||0)),rightColumnYShiftMm:Math.max(-10,Math.min(10,Number(document.getElementById('rightColumnYShift').value)||0))};
     }
     function saveStickerConfig() { localStorage.setItem(ASSET_LABEL_CONFIG_KEY,JSON.stringify(readStickerInputs())); applyStickerConfig(); }
     function buildAssetTsplConfig() {
         const c=readStickerInputs();
-        return {widthMm:c.widthMm,heightMm:c.heightMm,columns:c.printColumns,gapMm:3,col2Shift:Math.round((c.rightColumnShiftMm-c.leftColumnShiftMm)*8),qrX:Math.round((c.qrLeftMm+c.leftColumnShiftMm)*8),qrY:Math.round(c.qrTopMm*8),qrSize:c.qrSize,subX:Math.round((c.qrLeftMm+c.leftColumnShiftMm)*8),subY:Math.round((c.qrTopMm+c.qrSize*1.5+1)*8),textX:Math.round((c.textLeftMm+c.leftColumnShiftMm)*8),fontSize:'1',headerY:8,titleY:Math.round(c.textTopMm*8),varY:Math.round((c.textTopMm+4)*8),dateY:-1,mrpY:-1,spY:Math.round((c.textTopMm+11)*8)};
+        return {widthMm:c.widthMm,heightMm:c.heightMm,columns:c.printColumns,gapMm:3,col2Shift:Math.round((c.rightColumnShiftMm-c.leftColumnShiftMm)*8),col2YShift:Math.round((c.rightColumnYShiftMm-c.leftColumnYShiftMm)*8),qrX:Math.round((c.qrLeftMm+c.leftColumnShiftMm)*8),qrY:Math.round((c.qrTopMm+c.leftColumnYShiftMm)*8),qrSize:c.qrSize,subX:Math.round((c.qrLeftMm+c.leftColumnShiftMm)*8),subY:Math.round((c.qrTopMm+c.qrSize*1.5+1+c.leftColumnYShiftMm)*8),textX:Math.round((c.textLeftMm+c.leftColumnShiftMm)*8),fontSize:'1',headerY:Math.round(8+c.leftColumnYShiftMm*8),titleY:Math.round((c.textTopMm+c.leftColumnYShiftMm)*8),varY:Math.round((c.textTopMm+4+c.leftColumnYShiftMm)*8),dateY:-1,mrpY:-1,spY:Math.round((c.textTopMm+11+c.leftColumnYShiftMm)*8)};
     }
     function printAssetStickersDirect() {
         if(!window.TscWebUsb){ alert('Direct printer is unavailable. Use Browser print.'); return; }
