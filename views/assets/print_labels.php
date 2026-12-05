@@ -68,7 +68,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             <label class="col-6 small">Details left (mm)<input id="textLeft" class="form-control form-control-sm" type="number" min="5" max="90" step="0.5" value="23"></label>
             <label class="col-6 small">Details top (mm)<input id="textTop" class="form-control form-control-sm" type="number" min="0" max="70" step="0.5" value="9"></label>
             <label class="col-6 small">Print rows<input id="printRows" class="form-control form-control-sm" type="number" min="1" max="20" value="4"></label>
-            <label class="col-6 small">Print columns<input id="printColumns" class="form-control form-control-sm" type="number" min="1" max="4" value="2"></label>
+            <label class="col-6 small">QRs per row<input id="printColumns" class="form-control form-control-sm" type="number" min="1" max="4" value="2" aria-describedby="qrsPerRowHelp"><span id="qrsPerRowHelp" class="form-text">Remaining stickers continue on the next row.</span></label>
             <label class="col-6 small">Left column X shift (mm)<input id="leftColumnShift" class="form-control form-control-sm" type="number" min="-10" max="10" step="0.5" value="0"></label>
             <label class="col-6 small">Right column X shift (mm)<input id="rightColumnShift" class="form-control form-control-sm" type="number" min="-10" max="10" step="0.5" value="0"></label>
             <label class="col-6 small">Left column Y shift (mm)<input id="leftColumnYShift" class="form-control form-control-sm" type="number" min="-10" max="10" step="0.5" value="0"></label>
