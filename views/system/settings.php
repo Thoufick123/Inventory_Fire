@@ -2035,9 +2035,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cgstPctInputEl) cgstPctInputEl.disabled = !(showGst && showCgst);
         if (sgstPctInputEl) sgstPctInputEl.disabled = !(showGst && showSgst);
 
-        posPaperEl.querySelectorAll('.pos-preview-cgst-row').forEach(el => el.classList.toggle('d-none', !(showGst && showCgst)));
+        const toggleTaxSplitRow = (selector, enabled) => {
+            posPaperEl.querySelectorAll(selector).forEach(el => {
+                const slotEl = el.closest('.pos-preview-gst-slot[data-gst-pos]');
+                const targets = slotEl ? (slotEl.getAttribute('data-gst-pos') || '').split(/\s+/).filter(Boolean) : [];
+                const posMatch = targets.length === 0 || targets.includes(gstPos);
+                el.classList.toggle('d-none', !(showGst && enabled && posMatch));
+            });
+        };
+        toggleTaxSplitRow('.pos-preview-cgst-row', showCgst);
         posPaperEl.querySelectorAll('.pos-preview-cgst-pct').forEach(el => el.classList.toggle('d-none', !(showGst && showCgst && showCgstPct)));
-        posPaperEl.querySelectorAll('.pos-preview-sgst-row').forEach(el => el.classList.toggle('d-none', !(showGst && showSgst)));
+        toggleTaxSplitRow('.pos-preview-sgst-row', showSgst);
         posPaperEl.querySelectorAll('.pos-preview-sgst-pct').forEach(el => el.classList.toggle('d-none', !(showGst && showSgst && showSgstPct)));
 
         const anyTaxPctShown = (showCgst && showCgstPct) || (showSgst && showSgstPct);
