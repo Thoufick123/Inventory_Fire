@@ -31,8 +31,11 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             color: #0f172a;
             padding: 28px 16px;
         }
-        .asset-label-settings { width: min(100%, 58mm); margin: 0 auto 12px; }
+        .asset-print-workspace { display:grid; grid-template-columns:minmax(0,1fr) 310px; gap:24px; max-width:1100px; margin:0 auto; align-items:start; }
+        .asset-label-settings { grid-column:2; grid-row:1; width:100%; margin:0; }
         .asset-label-card {
+            grid-column:1;
+            grid-row:1;
             width: 58mm;
             min-height: 32mm;
             margin: 0 auto;
@@ -40,6 +43,11 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             overflow: hidden;
             background: #fff;
             box-sizing: border-box;
+        }
+        @media (max-width: 700px) {
+            .asset-print-workspace { grid-template-columns:1fr; gap:14px; }
+            .asset-label-settings { grid-column:1; grid-row:1; }
+            .asset-label-card { grid-column:1; grid-row:2; }
         }
         .asset-label-card .card-body { position: relative; padding: 0 !important; }
         .asset-label-content { position: absolute; inset: 0; }
@@ -54,6 +62,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             .no-print { display: none !important; }
             @page { margin: 0; }
             body { background: #fff; padding: 0; margin: 0; }
+            .asset-print-workspace { display:block; margin:0; }
             .asset-label-card {
                 width: var(--asset-label-width, 58mm) !important;
                 height: var(--asset-label-height, 32mm) !important;
@@ -68,6 +77,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
     </style>
 </head>
 <body>
+    <main class="asset-print-workspace">
     <div class="asset-label-settings card shadow-sm no-print p-3">
         <div class="fw-semibold small mb-2">Asset sticker QR settings</div>
         <div class="d-flex gap-2 align-items-end">
@@ -120,6 +130,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
                     </div>
         </div>
     </div>
+    </main>
 
     <script src="<?= asset('js/qrcode.min.js') ?>"></script>
     <script>

@@ -29,7 +29,9 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
     <link rel="stylesheet" href="<?= asset('css/bootstrap-icons.min.css') ?>">
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#f8fafc; color:#0f172a; padding:20px; }
-        .settings { width:min(100%, 90mm); margin:0 auto 16px; }
+        .batch-workspace { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:24px; max-width:1200px; margin:0 auto; align-items:start; }
+        .settings { grid-column:2; grid-row:1; width:100%; margin:0; position:sticky; top:16px; }
+        .sticker-list { grid-column:1; grid-row:1; }
         .asset-sticker { position:relative; box-sizing:border-box; width:62mm; height:50mm; margin:0 auto 12px; overflow:hidden; background:#fff; border:1px solid #d5dbe3; border-radius:2mm; }
         .sticker-company { position:absolute; top:1.5mm; left:2mm; right:2mm; text-align:center; font-size:7pt; font-weight:bold; border-bottom:1px solid #cbd5e1; padding-bottom:1mm; }
         .sticker-qr { position:absolute; text-align:center; }
@@ -40,9 +42,11 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
         .sticker-details div { margin-bottom:1mm; }
         .sticker-brand { color:#881337; font-weight:bold; }
         .sticker-cost { color:#15803d; font-weight:bold; }
+        @media(max-width:760px) { .batch-workspace { grid-template-columns:1fr; gap:14px; } .settings { grid-column:1; grid-row:1; position:static; } .sticker-list { grid-column:1; grid-row:2; } }
         @media print {
             @page { margin:0; }
             body { margin:0; padding:0; background:#fff; }
+            .batch-workspace { display:block; }
             .no-print { display:none!important; }
             .asset-sticker { margin:0; border:0; border-radius:0; page-break-after:always; break-after:page; }
             .asset-sticker:last-of-type { page-break-after:auto; break-after:auto; }
@@ -50,6 +54,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
     </style>
 </head>
 <body>
+    <main class="batch-workspace">
     <section class="settings card shadow-sm p-3 no-print">
         <div class="fw-semibold mb-2">Selected asset QR stickers <span class="badge bg-primary"><?= count($qrItems) ?></span></div>
         <div class="row g-2">
@@ -68,6 +73,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
         </div>
     </section>
 
+    <div class="sticker-list">
     <?php foreach ($qrItems as $index => $item): ?>
     <article class="asset-sticker" data-qr="<?= e($item['code']) ?>">
         <div class="sticker-company"><?= e($item['company']) ?></div>
@@ -80,6 +86,8 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
         </div>
     </article>
     <?php endforeach; ?>
+    </div>
+    </main>
 
     <script src="<?= asset('js/qrcode.min.js') ?>"></script>
     <script>
