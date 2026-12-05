@@ -31,25 +31,41 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
             padding: 28px 16px;
         }
         .asset-label-card {
-            max-width: 390px;
+            width: 58mm;
+            min-height: 32mm;
             margin: 0 auto;
-            border-radius: 12px;
+            border-radius: 2mm;
             overflow: hidden;
             background: #fff;
         }
+        .asset-label-content { display: grid; grid-template-columns: 30% minmax(0, 1fr); gap: 2mm; align-items: center; }
+        .asset-label-qr { min-width: 0; text-align: center; }
+        .asset-label-qr #qrcode { width: 100% !important; height: auto !important; aspect-ratio: 1; padding: 1mm !important; border: 0 !important; }
+        .asset-label-qr #qrcode canvas, .asset-label-qr #qrcode img { width: 100% !important; height: 100% !important; image-rendering: pixelated; }
+        .asset-label-code { font: bold 7pt monospace; overflow-wrap: anywhere; line-height: 1.1; margin-top: 1mm; }
+        .asset-label-details { min-width: 0; font-size: 7.5pt; line-height: 1.18; overflow-wrap: anywhere; }
+        .asset-label-details > div { margin-bottom: 1mm; }
         @media print {
             .no-print { display: none !important; }
+            .asset-label-card > .card-header { display: none !important; }
+            @page { margin: 0; }
             body { background: #fff; padding: 0; margin: 0; }
             .asset-label-card {
+                width: var(--asset-label-width, 58mm) !important;
+                height: var(--asset-label-height, 32mm) !important;
+                min-height: 0 !important;
                 box-shadow: none !important;
-                border: 1px solid #cbd5e1 !important;
+                border: 0 !important;
+                border-radius: 0 !important;
                 margin: 0;
             }
+            .asset-label-card .card-body { padding: 2mm !important; }
+            .asset-label-company { font-size: 7pt !important; margin-bottom: 1mm !important; }
         }
     </style>
 </head>
 <body>
-    <div class="card border border-light-subtle shadow-sm asset-label-card">
+    <div class="card border border-light-subtle shadow-sm asset-label-card" id="assetLabelCard">
         <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center gap-2">
             <span class="small fw-bold text-secondary">Asset #1 of 1</span>
             <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-1 fw-bold">
@@ -58,28 +74,28 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
         </div>
         <div class="card-body p-3 d-flex flex-column justify-content-between">
             <div>
-                <div class="text-center fw-bold text-secondary text-uppercase text-truncate mb-2 pb-1 border-bottom" style="font-size: 11.5px; letter-spacing: 0.5px;">
+                <div class="asset-label-company text-center fw-bold text-secondary text-uppercase text-truncate mb-2 pb-1 border-bottom" style="font-size: 11.5px; letter-spacing: 0.5px;">
                     <?= e($companyTitle) ?>
                 </div>
-                <div class="d-flex justify-content-center align-items-center gap-3 py-1">
-                    <div class="d-flex flex-column align-items-center flex-shrink-0">
-                        <div id="qrcode" class="p-1 bg-white border rounded" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
-                        <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 11.5px; letter-spacing: 0.4px;"><?= e($qrCodeVal) ?></div>
+                <div class="asset-label-content py-1">
+                    <div class="asset-label-qr">
+                        <div id="qrcode" class="bg-white" style="display: flex; align-items: center; justify-content: center;"></div>
+                        <div class="asset-label-code text-dark"><?= e($qrCodeVal) ?></div>
                     </div>
-                    <div class="min-w-0 text-start">
+                    <div class="asset-label-details text-start">
                         <?php if ($brandTitle !== ''): ?>
-                            <div class="fw-bolder text-truncate text-uppercase" style="font-size: 13.5px; letter-spacing: 0.3px; color: #881337;">
+                            <div class="fw-bolder text-uppercase" style="letter-spacing: 0.2px; color: #881337;">
                                 <?= e($brandTitle) ?>
                             </div>
                         <?php endif; ?>
-                        <div class="fw-semibold text-dark text-truncate mb-1" style="font-size: 12px;">
+                        <div class="fw-semibold text-dark">
                             <?= e($assetTitle) ?>
                         </div>
-                        <div class="fw-semibold text-dark mb-1 text-truncate" style="font-size: 12px;">
+                        <div class="fw-semibold text-dark">
                             <?= e($locLine) ?>
                         </div>
                         <?php if ($costVal > 0): ?>
-                            <div class="fw-bold" style="font-size: 13.5px; color: #15803d;">
+                            <div class="fw-bold" style="color: #15803d;">
                                 Cost: <?= formatCurrency($costVal) ?>
                             </div>
                         <?php endif; ?>
@@ -117,13 +133,20 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
             alert('The direct label printer is unavailable. Use Browser to print this sticker.');
             return;
         }
-        window.TscWebUsb.printDirect([{
+        var printer = window.TscWebUsb;
+        var config = printer.getSavedConfig ? printer.getSavedConfig() : {};
+        config = Object.assign({}, config, { columns: 1 });
+        printer.printDirect([{
             code: <?= json_encode((string)($qrCodeVal ?? '')) ?>,
             subtitle: <?= json_encode((string)($qrCodeVal ?? '')) ?>,
+            concern: <?= json_encode((string)($companyTitle ?? '')) ?>,
+            brand: <?= json_encode((string)($brandTitle ?? '')) ?>,
             productName: <?= json_encode((string)($assetTitle ?? 'ASSET')) ?>,
             attributes: <?= json_encode((string)($locLine ?? '')) ?>,
             sellingPrice: <?= json_encode(($costVal ?? 0) > 0 ? ('Rs.' . number_format((float)$costVal, 0)) : '') ?>
-        }]).catch(function(error) {
+        }], config).then(function(ok) {
+            if (ok === false) return;
+        }).catch(function(error) {
             alert((error && error.message) ? error.message : 'Could not print to the label printer.');
         });
     }
@@ -139,13 +162,24 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
         }
     }
     document.addEventListener('DOMContentLoaded', function() {
+        var card = document.getElementById('assetLabelCard');
+        var cfg = window.TscWebUsb && window.TscWebUsb.getSavedConfig ? window.TscWebUsb.getSavedConfig() : {};
+        if (card) {
+            var widthMm = Math.max(25, Number(cfg.widthMm) || 58);
+            var heightMm = Math.max(18, Number(cfg.heightMm) || 32);
+            card.style.setProperty('--asset-label-width', widthMm + 'mm');
+            card.style.setProperty('--asset-label-height', heightMm + 'mm');
+            card.style.width = widthMm + 'mm';
+            card.style.height = heightMm + 'mm';
+        }
         var qrBox = document.getElementById('qrcode');
         if (qrBox && typeof QRCode !== 'undefined') {
             qrBox.innerHTML = '';
+            var qrSize = Math.max(48, Math.min(140, Math.round((Number(cfg.qrSize) || 3) * 22)));
             new QRCode(qrBox, {
                 text: "<?= addslashes($qrCodeVal) ?>",
-                width: 76,
-                height: 76,
+                width: qrSize,
+                height: qrSize,
                 colorDark: "#111827",
                 colorLight: "#ffffff",
                 correctLevel: QRCode.CorrectLevel.M
@@ -156,6 +190,6 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
         }
     });
     </script>
-    <script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../..') . '/public/js/tsc-qz-print.js'); ?></script>
+    <script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../..') . '/public/js/tsc-webusb-print.js'); ?></script>
 </body>
 </html>
