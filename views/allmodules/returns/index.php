@@ -261,7 +261,7 @@
                                                         data-return-id="<?= (int)$r['id'] ?>"
                                                         data-bill-id="<?= (int)$r['exchange_bill_id'] ?>"
                                                         title="POS Billing Receipt (<?= e($r['exchange_bill_number'] ?? '') ?>)">
-                                                    <i class="bi bi-receipt"></i> POS Billing
+                                                    <i class="bi bi-receipt"></i>
                                                 </button>
                                             <?php endif; ?>
                                         </div>
