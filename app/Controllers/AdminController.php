@@ -531,7 +531,6 @@ class AdminController {
                 'damages'                    => ['production/damages', null],
                 'catalog'                    => ['production/catalog', 'production/catalog/create'],
                 'variants'                   => ['production/variants', 'production/variants/create'],
-                'purchased_stock'            => ['allmodules/purchased-stock', null],
                 'qr_generation'              => ['production/qr-generations', 'production/qr-generations/create'],
                 'programs'                   => ['production/programs', 'production/programs/create'],
                 'cutting'                    => ['production/cutting', 'production/cutting/create'],
