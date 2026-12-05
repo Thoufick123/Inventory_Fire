@@ -41,12 +41,14 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             background: #fff;
             box-sizing: border-box;
         }
-        .asset-label-content { display: grid; grid-template-columns: 30% minmax(0, 1fr); gap: 2mm; align-items: center; }
-        .asset-label-qr { min-width: 0; text-align: center; }
+        .asset-label-card .card-body { position: relative; padding: 0 !important; }
+        .asset-label-content { position: absolute; inset: 0; }
+        .asset-label-company { position: absolute; top: 1.5mm; left: 2mm; right: 2mm; z-index: 1; }
+        .asset-label-qr { position: absolute; min-width: 0; text-align: center; }
         .asset-label-qr #qrcode { max-width: 100%; height: auto !important; aspect-ratio: 1; padding: 1mm !important; border: 0 !important; }
         .asset-label-qr #qrcode canvas, .asset-label-qr #qrcode img { width: 100% !important; height: 100% !important; image-rendering: pixelated; }
         .asset-label-code { font: bold 7pt monospace; overflow-wrap: anywhere; line-height: 1.1; margin-top: 1mm; }
-        .asset-label-details { min-width: 0; font-size: 7.5pt; line-height: 1.18; overflow-wrap: anywhere; }
+        .asset-label-details { position: absolute; min-width: 0; font-size: 7.5pt; line-height: 1.18; overflow-wrap: anywhere; }
         .asset-label-details > div { margin-bottom: 1mm; }
         @media print {
             .no-print { display: none !important; }
@@ -61,8 +63,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
                 border-radius: 0 !important;
                 margin: 0;
             }
-            .asset-label-card .card-body { padding: 2mm !important; }
-            .asset-label-company { font-size: 7pt !important; margin-bottom: 1mm !important; }
+            .asset-label-company { font-size: 7pt !important; }
         }
     </style>
 </head>
@@ -74,6 +75,14 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             <label class="small flex-fill">Height (mm)<input id="assetLabelHeight" class="form-control form-control-sm" type="number" min="18" max="80" value="32"></label>
             <label class="small flex-fill">QR size<input id="assetQrSize" class="form-control form-control-sm" type="number" min="2" max="8" value="4"></label>
         </div>
+        <div class="d-flex gap-2 align-items-end mt-2">
+            <label class="small flex-fill">QR left (mm)<input id="assetQrLeft" class="form-control form-control-sm" type="number" min="0" max="50" step="0.5" value="1.5"></label>
+            <label class="small flex-fill">QR top (mm)<input id="assetQrTop" class="form-control form-control-sm" type="number" min="0" max="50" step="0.5" value="9"></label>
+        </div>
+        <div class="d-flex gap-2 align-items-end mt-2">
+            <label class="small flex-fill">Details left (mm)<input id="assetTextLeft" class="form-control form-control-sm" type="number" min="5" max="90" step="0.5" value="23"></label>
+            <label class="small flex-fill">Details top (mm)<input id="assetTextTop" class="form-control form-control-sm" type="number" min="0" max="70" step="0.5" value="9"></label>
+        </div>
         <button type="button" class="btn btn-sm btn-outline-primary mt-2 align-self-start" onclick="saveAssetLabelConfig()">Save sticker settings</button>
         <div class="btn-group btn-group-sm mt-2 align-self-start" role="group" aria-label="Sticker print actions">
             <button type="button" class="btn btn-primary" onclick="printAssetLabelDirect()"><i class="bi bi-printer me-1"></i>Print sticker</button>
@@ -82,9 +91,8 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
         </div>
     </div>
     <div class="card border border-light-subtle shadow-sm asset-label-card" id="assetLabelCard">
-        <div class="card-body p-2 d-flex flex-column justify-content-center">
-            <div>
-                <div class="asset-label-company text-center fw-bold text-secondary text-uppercase text-truncate mb-2 pb-1 border-bottom" style="font-size: 11.5px; letter-spacing: 0.5px;">
+        <div class="card-body">
+                <div class="asset-label-company text-center fw-bold text-secondary text-uppercase text-truncate pb-1 border-bottom" style="font-size: 11.5px; letter-spacing: 0.5px;">
                     <?= e($companyTitle) ?>
                 </div>
                 <div class="asset-label-content py-1">
@@ -110,24 +118,6 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
                             </div>
                         <?php endif; ?>
                     </div>
-                </div>
-            </div>
-            <div class="d-flex align-items-center justify-content-between gap-2 pt-2 mt-2 border-top no-print">
-                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="window.close()">
-                    Close
-                </button>
-                <div class="btn-group btn-group-sm">
-                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyAssetQr('<?= e(addslashes($qrCodeVal)) ?>', this)" title="Copy Asset QR Code">
-                        <i class="bi bi-clipboard"></i>
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="window.print()" title="Print using browser">
-                        <i class="bi bi-printer"></i> Browser
-                    </button>
-                    <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="printAssetLabelDirect()" title="Print Label on TSC printer">
-                        <i class="bi bi-printer"></i>
-                    </button>
-                </div>
-            </div>
         </div>
     </div>
 
@@ -140,7 +130,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
     <script>
     var ASSET_LABEL_CONFIG_KEY = <?= json_encode($assetLabelConfigKey) ?>;
     function getAssetLabelConfig() {
-        var defaults = { widthMm: 58, heightMm: 32, qrSize: 4 };
+        var defaults = { widthMm: 62, heightMm: 50, qrSize: 5, qrLeftMm: 1.5, qrTopMm: 9, textLeftMm: 23, textTopMm: 9 };
         try { return Object.assign(defaults, JSON.parse(localStorage.getItem(ASSET_LABEL_CONFIG_KEY) || '{}')); }
         catch (e) { return defaults; }
     }
@@ -148,7 +138,11 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
         var cfg = {
             widthMm: Math.max(25, Math.min(100, Number(document.getElementById('assetLabelWidth').value) || 58)),
             heightMm: Math.max(18, Math.min(80, Number(document.getElementById('assetLabelHeight').value) || 32)),
-            qrSize: Math.max(2, Math.min(8, Number(document.getElementById('assetQrSize').value) || 4))
+            qrSize: Math.max(2, Math.min(8, Number(document.getElementById('assetQrSize').value) || 5)),
+            qrLeftMm: Math.max(0, Number(document.getElementById('assetQrLeft').value) || 0),
+            qrTopMm: Math.max(0, Number(document.getElementById('assetQrTop').value) || 0),
+            textLeftMm: Math.max(5, Number(document.getElementById('assetTextLeft').value) || 5),
+            textTopMm: Math.max(0, Number(document.getElementById('assetTextTop').value) || 0)
         };
         localStorage.setItem(ASSET_LABEL_CONFIG_KEY, JSON.stringify(cfg));
         applyAssetLabelConfig();
@@ -164,11 +158,15 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             card.style.width = cfg.widthMm + 'mm';
             card.style.height = cfg.heightMm + 'mm';
         }
-        ['assetLabelWidth','assetLabelHeight','assetQrSize'].forEach(function(id, i) {
+        ['assetLabelWidth','assetLabelHeight','assetQrSize','assetQrLeft','assetQrTop','assetTextLeft','assetTextTop'].forEach(function(id, i) {
             var input = document.getElementById(id);
-            if (input && document.activeElement !== input) input.value = [cfg.widthMm, cfg.heightMm, cfg.qrSize][i];
+            if (input && document.activeElement !== input) input.value = [cfg.widthMm, cfg.heightMm, cfg.qrSize,cfg.qrLeftMm,cfg.qrTopMm,cfg.textLeftMm,cfg.textTopMm][i];
         });
         var qrBox = document.getElementById('qrcode');
+        var qrWrap = document.querySelector('.asset-label-qr');
+        var details = document.querySelector('.asset-label-details');
+        if (qrWrap) { qrWrap.style.left = cfg.qrLeftMm + 'mm'; qrWrap.style.top = cfg.qrTopMm + 'mm'; }
+        if (details) { details.style.left = cfg.textLeftMm + 'mm'; details.style.top = cfg.textTopMm + 'mm'; details.style.right = '2mm'; }
         if (qrBox && typeof QRCode !== 'undefined') {
             qrBox.innerHTML = '';
             var qrPx = Math.round(Math.min(cfg.heightMm * 2.3, cfg.widthMm * 0.34) * 3.78);
@@ -190,10 +188,10 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
         var assetCfg = getAssetLabelConfig();
         var config = {
             widthMm: assetCfg.widthMm, heightMm: assetCfg.heightMm, columns: 1, gapMm: 0,
-            qrX: 12, qrY: 34, qrSize: assetCfg.qrSize, subX: 12,
-            subY: 34 + assetCfg.qrSize * 12 + 8,
-            textX: Math.round(assetCfg.widthMm * 8 * 0.38), fontSize: '1',
-            headerY: 8, titleY: 34, varY: 62, dateY: -1, mrpY: -1, spY: 92
+            qrX: Math.round(assetCfg.qrLeftMm * 8), qrY: Math.round(assetCfg.qrTopMm * 8), qrSize: assetCfg.qrSize, subX: Math.round(assetCfg.qrLeftMm * 8),
+            subY: Math.round((assetCfg.qrTopMm + assetCfg.qrSize * 1.5 + 1) * 8),
+            textX: Math.round(assetCfg.textLeftMm * 8), fontSize: '1',
+            headerY: 8, titleY: Math.round(assetCfg.textTopMm * 8), varY: Math.round((assetCfg.textTopMm + 4) * 8), dateY: -1, mrpY: -1, spY: Math.round((assetCfg.textTopMm + 11) * 8)
         };
         printer.printDirect([{
             code: <?= json_encode((string)($qrCodeVal ?? '')) ?>,
