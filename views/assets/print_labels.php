@@ -115,11 +115,12 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
         const perSheet=rows*columns;
         for(let offset=0;offset<stickers.length;offset+=perSheet) {
             const sheet=document.createElement('div'); sheet.className='sticker-sheet';
+            const labelsInSheet=Math.min(perSheet,stickers.length-offset);
+            const rowsInSheet=Math.ceil(labelsInSheet/columns);
             sheet.style.gridTemplateColumns='repeat('+columns+','+cfg.widthMm+'mm)';
-            sheet.style.gridTemplateRows='repeat('+rows+','+cfg.heightMm+'mm)';
+            sheet.style.gridTemplateRows='repeat('+rowsInSheet+','+cfg.heightMm+'mm)';
             sheet.style.gap='3mm';
-            sheet.style.setProperty('--sheet-width',(columns*cfg.widthMm+(columns-1)*3)+'mm');
-            sheet.style.setProperty('--sheet-height',(rows*cfg.heightMm+(rows-1)*3)+'mm');
+            sheet.dataset.rows=String(rowsInSheet);
             stickers.slice(offset,offset+perSheet).forEach(card=>sheet.appendChild(card));
             list.appendChild(sheet);
         }
@@ -149,7 +150,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
         (async()=>{ for(let i=0;i<labels.length;i+=perSheet) { const ok=await window.TscWebUsb.printDirect(labels.slice(i,i+perSheet),cfg); if(ok===false) break; } })();
     }
     function printStickersBrowser() {
-        const c=readStickerInputs(); const pageWidth=c.printColumns*c.widthMm+(c.printColumns-1)*3; const pageHeight=c.printRows*c.heightMm+(c.printRows-1)*3; const style=document.getElementById('dynamicStickerPage')||document.createElement('style'); style.id='dynamicStickerPage'; style.textContent='@page{size:'+pageWidth+'mm '+pageHeight+'mm;margin:0}.sticker-sheet{width:'+pageWidth+'mm;height:'+pageHeight+'mm;grid-template-columns:repeat('+c.printColumns+','+c.widthMm+'mm);grid-template-rows:repeat('+c.printRows+','+c.heightMm+'mm)}'; document.head.appendChild(style); window.print();
+        const c=readStickerInputs(); const rows=Math.min(c.printRows,Math.max(1,Math.ceil(assetQrItems.length/c.printColumns))); const pageWidth=c.printColumns*c.widthMm+(c.printColumns-1)*3; const pageHeight=rows*c.heightMm+(rows-1)*3; const style=document.getElementById('dynamicStickerPage')||document.createElement('style'); style.id='dynamicStickerPage'; style.textContent='@page{size:'+pageWidth+'mm '+pageHeight+'mm;margin:0}.sticker-sheet{width:'+pageWidth+'mm;grid-template-columns:repeat('+c.printColumns+','+c.widthMm+'mm)}'; document.head.appendChild(style); window.print();
     }
     document.addEventListener('DOMContentLoaded',applyStickerConfig);
     </script>
