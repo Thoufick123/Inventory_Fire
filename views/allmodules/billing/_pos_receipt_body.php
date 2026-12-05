@@ -57,6 +57,15 @@ $totalReceiptQty = 0;
 $sumItemDiscount = 0.0;
 $sumItemSellingTotal = 0.0;
 $distinctGstRates = [];
+$distinctCgstRates = [];
+$distinctSgstRates = [];
+$distinctIgstRates = [];
+$sumItemCgst = 0.0;
+$sumItemSgst = 0.0;
+$sumItemIgst = 0.0;
+$fmtGstPct = static function (float $val): string {
+    return rtrim(rtrim(number_format(round($val, 2), 2), '0'), '.') . '%';
+};
 foreach ($billItems as $qItem) {
     $qQty = (int)($qItem['quantity'] ?? 0);
     $totalReceiptQty += $qQty;
@@ -64,9 +73,18 @@ foreach ($billItems as $qItem) {
     $qUnitSell = (float)($qItem['unit_price'] ?? 0);
     $qLineTotal = (float)($qItem['total_amount'] ?? ((float)($qItem['taxable_amount'] ?? 0) + (float)($qItem['tax_amount'] ?? 0)));
     $sumItemSellingTotal += ($qUnitSell > 0 && $qQty > 0) ? round($qUnitSell * $qQty, 2) : $qLineTotal;
-    $qRate = round((float)($qItem['gst_percentage'] ?? ((float)($qItem['cgst_rate'] ?? 0) + (float)($qItem['sgst_rate'] ?? 0) + (float)($qItem['igst_rate'] ?? 0))), 2);
-    if ($qRate > 0) {
-        $distinctGstRates[(string)$qRate] = rtrim(rtrim(number_format($qRate, 2), '0'), '.') . '%';
+    $sumItemCgst += (float)($qItem['cgst_amount'] ?? 0);
+    $sumItemSgst += (float)($qItem['sgst_amount'] ?? 0);
+    $sumItemIgst += (float)($qItem['igst_amount'] ?? 0);
+    if (($qItem['tax_input_type'] ?? 'PERCENT') === 'PERCENT') {
+        $qCgstR = round((float)($qItem['cgst_rate'] ?? 0), 2);
+        $qSgstR = round((float)($qItem['sgst_rate'] ?? 0), 2);
+        $qIgstR = round((float)($qItem['igst_rate'] ?? 0), 2);
+        $qRate = round((float)($qItem['gst_percentage'] ?? ($qCgstR + $qSgstR + $qIgstR)), 2);
+        if ($qRate > 0) $distinctGstRates[(string)$qRate] = $fmtGstPct($qRate);
+        if ($qCgstR > 0) $distinctCgstRates[(string)$qCgstR] = $fmtGstPct($qCgstR);
+        if ($qSgstR > 0) $distinctSgstRates[(string)$qSgstR] = $fmtGstPct($qSgstR);
+        if ($qIgstR > 0) $distinctIgstRates[(string)$qIgstR] = $fmtGstPct($qIgstR);
     }
 }
 $totalQtyLabel = $totalReceiptQty . ' ' . ($totalReceiptQty === 1 ? 'pc' : 'pcs');
@@ -104,8 +122,26 @@ $billTaxableSubtotal = round((float)($bill['subtotal'] ?? 0), 2);
 $billTaxTotal = round((float)($bill['tax_amount'] ?? 0), 2);
 $billTaxAddedTotal = round($billTaxableSubtotal + $billTaxTotal, 2);
 $billSellingTotal = round($sumItemSellingTotal > 0 ? $sumItemSellingTotal : $billTaxAddedTotal, 2);
+$billCgstTotal = round((float)($bill['cgst_amount'] ?? 0) > 0 ? (float)$bill['cgst_amount'] : $sumItemCgst, 2);
+$billSgstTotal = round((float)($bill['sgst_amount'] ?? 0) > 0 ? (float)$bill['sgst_amount'] : $sumItemSgst, 2);
+$billIgstTotal = round((float)($bill['igst_amount'] ?? 0) > 0 ? (float)$bill['igst_amount'] : $sumItemIgst, 2);
+if ($billCgstTotal <= 0 && $billSgstTotal <= 0 && $billIgstTotal <= 0 && $billTaxTotal > 0) {
+    if (($bill['tax_type'] ?? 'CGST_SGST') === 'IGST') {
+        $billIgstTotal = $billTaxTotal;
+    } else {
+        $billCgstTotal = round($billTaxTotal / 2, 2);
+        $billSgstTotal = round($billTaxTotal - $billCgstTotal, 2);
+    }
+}
 $billGstRateSuffix = count($distinctGstRates) === 1 ? (' (' . reset($distinctGstRates) . ')') : '';
-$billGstLabel = 'GST' . $billGstRateSuffix;
+$billCgstLabel = 'CGST' . (count($distinctCgstRates) === 1 ? (' (' . reset($distinctCgstRates) . ')') : '');
+$billSgstLabel = 'SGST' . (count($distinctSgstRates) === 1 ? (' (' . reset($distinctSgstRates) . ')') : '');
+$billIgstLabel = 'IGST' . (count($distinctIgstRates) === 1 ? (' (' . reset($distinctIgstRates) . ')') : '');
+$billGstLabel = 'Total GST' . $billGstRateSuffix;
+$gstSplitItems = [];
+if ($billCgstTotal > 0) $gstSplitItems[] = [$billCgstLabel, $billCgstTotal];
+if ($billSgstTotal > 0) $gstSplitItems[] = [$billSgstLabel, $billSgstTotal];
+if ($billIgstTotal > 0) $gstSplitItems[] = [$billIgstLabel, $billIgstTotal];
 
 $couponCode = trim((string)($bill['applied_coupon_code'] ?? ''));
 $couponDiscAmt = round((float)($bill['coupon_discount_amount'] ?? 0), 2);
@@ -366,7 +402,12 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
                 }
                 $rowTaxAmt = round((float)($item['tax_amount'] ?? 0), 2);
                 $rowGstPct = round((float)($item['gst_percentage'] ?? ((float)($item['cgst_rate'] ?? 0) + (float)($item['sgst_rate'] ?? 0) + (float)($item['igst_rate'] ?? 0))), 2);
-                $rowGstPctLabel = $rowGstPct > 0 ? (rtrim(rtrim(number_format($rowGstPct, 2), '0'), '.') . '%') : '0%';
+                if (($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT') {
+                    $rowGstPctLabel = $fmtGstPct($rowGstPct);
+                } else {
+                    $fixedPerPc = round((float)($item['cgst_rate'] ?? 0) + (float)($item['sgst_rate'] ?? 0) + (float)($item['igst_rate'] ?? 0), 2);
+                    $rowGstPctLabel = formatCurrency($fixedPerPc) . '/pc';
+                }
                 $rowTaxAddedAmt = round((float)($item['total_amount'] ?? ($rowAmt + $rowTaxAmt)), 2);
 
                 $variantDisplay = trim((string)($item['display_variant_id'] ?? ($item['variant_code'] ?? '')));
@@ -393,8 +434,8 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
                     <?php if ($showSellingPrice && $sellingPricePosition === 'item_row'): ?>
                         <div class="text-muted pos-sub-meta">Sell: <?= formatCurrency($rowUnitSell) ?>/pc (<?= formatCurrency($rowLineSell) ?>)</div>
                     <?php endif; ?>
-                    <?php if ($showGst && $gstPosition === 'item_row'): ?>
-                        <div class="text-muted pos-sub-meta">GST (<?= htmlspecialchars($rowGstPctLabel) ?>): <?= formatCurrency($rowTaxAmt) ?></div>
+                    <?php if ($showGst && !$showGstCol): ?>
+                        <div class="text-muted pos-sub-meta">GST: <?= htmlspecialchars($rowGstPctLabel) ?><?= $gstPosition === 'item_row' ? ' (' . formatCurrency($rowTaxAmt) . ')' : '' ?></div>
                     <?php endif; ?>
                     <?php if ($showTaxAdded && $taxAddedPosition === 'item_row'): ?>
                         <div class="text-muted pos-sub-meta">Tax Added Amt: <?= formatCurrency($rowTaxAddedAmt) ?></div>
@@ -409,7 +450,7 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
                 <td class="text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowUnitSell) ?></td>
                 <?php endif; ?>
                 <?php if ($showGstCol): ?>
-                <td class="text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowTaxAmt) ?><div class="text-muted" style="font-size: 0.78em;"><?= htmlspecialchars($rowGstPctLabel) ?></div></td>
+                <td class="text-end py-1 align-middle pos-num-col"><div><?= htmlspecialchars($rowGstPctLabel) ?></div><div class="text-muted" style="font-size: 0.78em;"><?= formatCurrency($rowTaxAmt) ?></div></td>
                 <?php endif; ?>
                 <?php if ($showTaxAddedCol): ?>
                 <td class="text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowTaxAddedAmt) ?></td>
@@ -441,6 +482,12 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
             </tr>
             <?php endif; ?>
             <?php if ($showGst && $gstPosition === 'table_footer'): ?>
+            <?php foreach ($gstSplitItems as [$gLbl, $gVal]): ?>
+            <tr class="text-muted pos-sub-meta">
+                <td colspan="<?= $tfootLabelSpan ?>" class="ps-0 py-0"><?= htmlspecialchars($gLbl) ?></td>
+                <td colspan="2" class="pe-0 text-end py-0 pos-num-col"><?= formatCurrency($gVal) ?></td>
+            </tr>
+            <?php endforeach; ?>
             <tr>
                 <td colspan="<?= $tfootLabelSpan ?>" class="ps-0 py-1"><?= htmlspecialchars($billGstLabel) ?></td>
                 <td colspan="2" class="pe-0 text-end py-1 pos-num-col"><?= formatCurrency($billTaxTotal) ?></td>
@@ -490,12 +537,25 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
             <span>Taxable Subtotal:</span>
             <span><?= formatCurrency($billTaxableSubtotal) ?></span>
         </div>
-        <?php if ($showGst && in_array($gstPosition, ['totals_row', 'item_row'], true)): ?>
-        <div class="d-flex justify-content-between py-1">
-            <span><?= htmlspecialchars($billGstLabel) ?>:</span>
-            <span><?= formatCurrency($billTaxTotal) ?></span>
+        <?php
+        $renderGstLines = static function (string $rowClass = 'd-flex justify-content-between py-1', string $rowStyle = '') use ($gstSplitItems, $billGstLabel, $billTaxTotal): void {
+            $styleAttr = $rowStyle !== '' ? (' style="' . $rowStyle . '"') : '';
+            foreach ($gstSplitItems as [$gLbl, $gVal]) {
+                echo '<div class="' . $rowClass . ' text-muted pos-sub-meta"' . $styleAttr . '><span>' . htmlspecialchars($gLbl) . ':</span><span>' . formatCurrency($gVal) . '</span></div>';
+            }
+            echo '<div class="' . $rowClass . '"' . $styleAttr . '><span>' . htmlspecialchars($billGstLabel) . ':</span><span>' . formatCurrency($billTaxTotal) . '</span></div>';
+        };
+        if ($showGst && in_array($gstPosition, ['totals_row', 'item_row', 'item_col'], true)):
+            $renderGstLines();
+        elseif ($showGst && $gstPosition === 'totals_col'):
+        ?>
+        <?php if (!empty($gstSplitItems)): ?>
+        <div class="row g-1 py-1 text-muted pos-sub-meta">
+            <?php foreach ($gstSplitItems as [$gLbl, $gVal]): ?>
+            <div class="col-6 d-flex justify-content-between"><span><?= htmlspecialchars($gLbl) ?>:</span><span><?= formatCurrency($gVal) ?></span></div>
+            <?php endforeach; ?>
         </div>
-        <?php elseif ($showGst && $gstPosition === 'totals_col'): ?>
+        <?php endif; ?>
         <div class="row g-1 py-1">
             <div class="col-6"><span class="text-muted"><?= htmlspecialchars($billGstLabel) ?>:</span></div>
             <div class="col-6 text-end"><?= formatCurrency($billTaxTotal) ?></div>
@@ -586,12 +646,9 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
         <span><?= formatCurrency($billSellingTotal) ?></span>
     </div>
     <?php endif; ?>
-    <?php if ($showGst && $gstPosition === 'below_net'): ?>
-    <div class="d-flex justify-content-between py-1 pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
-        <span><?= htmlspecialchars($billGstLabel) ?>:</span>
-        <span><?= formatCurrency($billTaxTotal) ?></span>
-    </div>
-    <?php endif; ?>
+    <?php if ($showGst && $gstPosition === 'below_net'):
+        $renderGstLines('d-flex justify-content-between py-1 pos-divider', 'border-bottom: 1px dashed #cbd5e1;');
+    endif; ?>
     <?php if ($showTaxAdded && $taxAddedPosition === 'below_net'): ?>
     <div class="d-flex justify-content-between py-1 pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
         <span>Tax Added Amount:</span>

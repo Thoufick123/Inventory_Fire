@@ -422,6 +422,15 @@ INSERT INTO `settings` (`setting_key`, `setting_value`, `setting_group`, `is_pub
 ('pos_coupon_position', 'totals_row', 'pos_terminal', 0, NOW()),
 ('pos_show_discount', 'true', 'pos_terminal', 0, NOW()),
 ('pos_discount_position', 'totals_row', 'pos_terminal', 0, NOW()),
+('pos_show_selling_price', 'true', 'pos_terminal', 0, NOW()),
+('pos_selling_price_position', 'item_col', 'pos_terminal', 0, NOW()),
+('pos_show_gst', 'true', 'pos_terminal', 0, NOW()),
+('pos_gst_position', 'totals_row', 'pos_terminal', 0, NOW()),
+('pos_show_tax_added_amount', 'true', 'pos_terminal', 0, NOW()),
+('pos_tax_added_position', 'totals_row', 'pos_terminal', 0, NOW()),
+('pos_coupon_font_size', '11', 'pos_terminal', 0, NOW()),
+('pos_exchange_font_size', '11', 'pos_terminal', 0, NOW()),
+('pos_remaining_font_size', '11', 'pos_terminal', 0, NOW()),
 ('pos_receipt_header', 'TAX INVOICE / RETAIL RECEIPT', 'pos_terminal', 0, NOW()),
 ('pos_receipt_footer', 'Thank you for shopping with us!', 'pos_terminal', 0, NOW());
 

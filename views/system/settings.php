@@ -1350,14 +1350,15 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                                     <div class="text-muted pos-preview-variant <?= $posCfg['show_variant_id'] ? '' : 'd-none' ?>" style="font-size: 0.85em;">Variant ID: V0012</div>
                                                                     <div class="text-muted pos-preview-disc-slot <?= ($posCfg['show_discount'] && $posCfg['discount_position'] === 'item_row') ? '' : 'd-none' ?>" data-disc-pos="item_row" style="font-size: 0.85em;">Disc: -₹60.00 (5%)</div>
                                                                     <div class="text-muted pos-preview-sell-slot <?= ($posCfg['show_selling_price'] && $posCfg['selling_price_position'] === 'item_row') ? '' : 'd-none' ?>" data-sell-pos="item_row" style="font-size: 0.85em;">Sell: ₹570.00/pc (₹1,140.00)</div>
-                                                                    <div class="text-muted pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'item_row') ? '' : 'd-none' ?>" data-gst-pos="item_row" style="font-size: 0.85em;">GST (5%): ₹54.29</div>
+                                                                    <div class="text-muted pos-preview-gst-slot <?= ($posCfg['show_gst'] && !in_array($posCfg['gst_position'], ['item_col', 'item_row'], true)) ? '' : 'd-none' ?>" data-gst-pos="totals_row totals_col header_col table_footer below_net" style="font-size: 0.85em;">GST: 5%</div>
+                                                                    <div class="text-muted pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'item_row') ? '' : 'd-none' ?>" data-gst-pos="item_row" style="font-size: 0.85em;">GST: 5% (₹54.29)</div>
                                                                     <div class="text-muted pos-preview-tax-added-slot <?= ($posCfg['show_tax_added_amount'] && $posCfg['tax_added_position'] === 'item_row') ? '' : 'd-none' ?>" data-tax-added-pos="item_row" style="font-size: 0.85em;">Tax Added Amt: ₹1,140.00</div>
                                                                 </td>
                                                                 <td class="text-center py-1 align-middle" style="padding: 4px 2px; white-space: nowrap;">2</td>
                                                                 <td class="text-end py-1 align-middle" style="padding: 4px 2px; white-space: nowrap;">1,200.00</td>
                                                                 <td class="text-end py-1 align-middle pos-preview-disc-col <?= $prevShowDiscCol ? '' : 'd-none' ?>" style="padding: 4px 2px; white-space: nowrap;">-60.00</td>
                                                                 <td class="text-end py-1 align-middle pos-preview-sell-col <?= $prevShowSellCol ? '' : 'd-none' ?>" style="padding: 4px 2px; white-space: nowrap;">570.00</td>
-                                                                <td class="text-end py-1 align-middle pos-preview-gst-col <?= $prevShowGstCol ? '' : 'd-none' ?>" style="padding: 4px 2px; white-space: nowrap;">54.29<div class="text-muted" style="font-size: 0.78em;">5%</div></td>
+                                                                <td class="text-end py-1 align-middle pos-preview-gst-col <?= $prevShowGstCol ? '' : 'd-none' ?>" style="padding: 4px 2px; white-space: nowrap;"><div>5%</div><div class="text-muted" style="font-size: 0.78em;">54.29</div></td>
                                                                 <td class="text-end py-1 align-middle pos-preview-tax-added-col <?= $prevShowTaxAddedCol ? '' : 'd-none' ?>" style="padding: 4px 2px; white-space: nowrap;">1,140.00</td>
                                                                 <td class="pe-0 text-end py-1 align-middle" style="padding-left: 2px; white-space: nowrap;">1,085.71</td>
                                                             </tr>
@@ -1372,8 +1373,16 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                                 <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-1">Selling Price Total</td>
                                                                 <td colspan="2" class="pe-0 text-end py-1" style="white-space: nowrap;">₹1,140.00</td>
                                                             </tr>
+                                                            <tr class="text-muted pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'table_footer') ? '' : 'd-none' ?>" data-gst-pos="table_footer" style="font-size: 0.85em;">
+                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-0">CGST (2.5%)</td>
+                                                                <td colspan="2" class="pe-0 text-end py-0" style="white-space: nowrap;">₹27.15</td>
+                                                            </tr>
+                                                            <tr class="text-muted pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'table_footer') ? '' : 'd-none' ?>" data-gst-pos="table_footer" style="font-size: 0.85em;">
+                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-0">SGST (2.5%)</td>
+                                                                <td colspan="2" class="pe-0 text-end py-0" style="white-space: nowrap;">₹27.14</td>
+                                                            </tr>
                                                             <tr class="pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'table_footer') ? '' : 'd-none' ?>" data-gst-pos="table_footer">
-                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-1">GST (5%)</td>
+                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-1">Total GST (5%)</td>
                                                                 <td colspan="2" class="pe-0 text-end py-1" style="white-space: nowrap;">₹54.29</td>
                                                             </tr>
                                                             <tr class="pos-preview-tax-added-slot <?= ($posCfg['show_tax_added_amount'] && $posCfg['tax_added_position'] === 'table_footer') ? '' : 'd-none' ?>" data-tax-added-pos="table_footer">
@@ -1404,12 +1413,26 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                         <div class="d-flex justify-content-between">
                                                             <span>Taxable Subtotal:</span><span>1,085.71</span>
                                                         </div>
-                                                        <div class="d-flex justify-content-between pos-preview-gst-slot <?= ($posCfg['show_gst'] && in_array($posCfg['gst_position'], ['totals_row', 'item_row'], true)) ? '' : 'd-none' ?>" data-gst-pos="totals_row item_row">
-                                                            <span>GST (5%):</span><span>54.29</span>
+                                                        <div class="pos-preview-gst-slot <?= ($posCfg['show_gst'] && in_array($posCfg['gst_position'], ['totals_row', 'item_row', 'item_col'], true)) ? '' : 'd-none' ?>" data-gst-pos="totals_row item_row item_col">
+                                                            <div class="d-flex justify-content-between text-muted" style="font-size: 0.88em;">
+                                                                <span>CGST (2.5%):</span><span>27.15</span>
+                                                            </div>
+                                                            <div class="d-flex justify-content-between text-muted" style="font-size: 0.88em;">
+                                                                <span>SGST (2.5%):</span><span>27.14</span>
+                                                            </div>
+                                                            <div class="d-flex justify-content-between">
+                                                                <span>Total GST (5%):</span><span>54.29</span>
+                                                            </div>
                                                         </div>
-                                                        <div class="row g-1 py-1 pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'totals_col') ? '' : 'd-none' ?>" data-gst-pos="totals_col">
-                                                            <div class="col-6"><span class="text-muted">GST (5%):</span></div>
-                                                            <div class="col-6 text-end">54.29</div>
+                                                        <div class="pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'totals_col') ? '' : 'd-none' ?>" data-gst-pos="totals_col">
+                                                            <div class="row g-1 text-muted" style="font-size: 0.88em;">
+                                                                <div class="col-6 d-flex justify-content-between"><span>CGST (2.5%):</span><span>27.15</span></div>
+                                                                <div class="col-6 d-flex justify-content-between"><span>SGST (2.5%):</span><span>27.14</span></div>
+                                                            </div>
+                                                            <div class="row g-1 py-1">
+                                                                <div class="col-6"><span class="text-muted">Total GST (5%):</span></div>
+                                                                <div class="col-6 text-end">54.29</div>
+                                                            </div>
                                                         </div>
                                                         <div class="d-flex justify-content-between pos-preview-tax-added-slot <?= ($posCfg['show_tax_added_amount'] && in_array($posCfg['tax_added_position'], ['totals_row', 'item_row'], true)) ? '' : 'd-none' ?>" data-tax-added-pos="totals_row item_row">
                                                             <span>Tax Added Amount:</span><span>1,140.00</span>
@@ -1452,8 +1475,10 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                     <div class="d-flex justify-content-between py-1 pos-preview-sell-slot pos-preview-divider <?= ($posCfg['show_selling_price'] && $posCfg['selling_price_position'] === 'below_net') ? '' : 'd-none' ?>" data-sell-pos="below_net" style="font-size: 0.92em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
                                                         <span>Selling Price Total:</span><span>₹1,140.00</span>
                                                     </div>
-                                                    <div class="d-flex justify-content-between py-1 pos-preview-gst-slot pos-preview-divider <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'below_net') ? '' : 'd-none' ?>" data-gst-pos="below_net" style="font-size: 0.92em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
-                                                        <span>GST (5%):</span><span>₹54.29</span>
+                                                    <div class="pos-preview-gst-slot pos-preview-divider <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'below_net') ? '' : 'd-none' ?>" data-gst-pos="below_net" style="font-size: 0.92em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
+                                                        <div class="d-flex justify-content-between text-muted" style="font-size: 0.88em;"><span>CGST (2.5%):</span><span>₹27.15</span></div>
+                                                        <div class="d-flex justify-content-between text-muted" style="font-size: 0.88em;"><span>SGST (2.5%):</span><span>₹27.14</span></div>
+                                                        <div class="d-flex justify-content-between py-1"><span>Total GST (5%):</span><span>₹54.29</span></div>
                                                     </div>
                                                     <div class="d-flex justify-content-between py-1 pos-preview-tax-added-slot pos-preview-divider <?= ($posCfg['show_tax_added_amount'] && $posCfg['tax_added_position'] === 'below_net') ? '' : 'd-none' ?>" data-tax-added-pos="below_net" style="font-size: 0.92em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
                                                         <span>Tax Added Amount:</span><span>₹1,140.00</span>
