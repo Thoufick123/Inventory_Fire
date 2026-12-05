@@ -94,7 +94,10 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
                     <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyAssetQr('<?= e(addslashes($qrCodeVal)) ?>', this)" title="Copy Asset QR Code">
                         <i class="bi bi-clipboard"></i>
                     </button>
-                    <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="printAssetLabelDirect()" title="Print Label">
+                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="window.print()" title="Print using browser">
+                        <i class="bi bi-printer"></i> Browser
+                    </button>
+                    <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="printAssetLabelDirect()" title="Print Label on TSC printer">
                         <i class="bi bi-printer"></i>
                     </button>
                 </div>
@@ -110,13 +113,19 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
     </script>
     <script>
     function printAssetLabelDirect() {
+        if (!window.TscWebUsb || typeof window.TscWebUsb.printDirect !== 'function') {
+            alert('The direct label printer is unavailable. Use Browser to print this sticker.');
+            return;
+        }
         window.TscWebUsb.printDirect([{
             code: <?= json_encode((string)($qrCodeVal ?? '')) ?>,
             subtitle: <?= json_encode((string)($qrCodeVal ?? '')) ?>,
             productName: <?= json_encode((string)($assetTitle ?? 'ASSET')) ?>,
             attributes: <?= json_encode((string)($locLine ?? '')) ?>,
             sellingPrice: <?= json_encode(($costVal ?? 0) > 0 ? ('Rs.' . number_format((float)$costVal, 0)) : '') ?>
-        }]);
+        }]).catch(function(error) {
+            alert((error && error.message) ? error.message : 'Could not print to the label printer.');
+        });
     }
     function copyAssetQr(code, btn) {
         if (navigator.clipboard && navigator.clipboard.writeText) {
