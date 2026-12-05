@@ -4,7 +4,7 @@
  * Renders styled spreadsheet tables matching Cash Management Dynamic Export:
  * 1. Petty Cash Opening & Shift Registers
  * 2. Purchase & Transaction Counts (with Purchase & Payment Mode breakdowns)
- * 3. Separate Expense Details (Petty Cash Expenses + Production Operating Expenses)
+ * 3. Petty Cash Expense Details
  * 4. Direct Payments & Direct Bills
  * 5. Bank Deposits & Cash Flow Ledger
  * 6. Final Tally & Reconciliation Report (Always Last)
@@ -17,12 +17,11 @@ $topups    = $report['float_topups'] ?? [];
 $counts    = $report['count_rows'] ?? [];
 $purchases = $report['purchase_rows'] ?? [];
 $billByPm  = $report['billing_summary']['by_payment_method'] ?? [];
-$pettyExps = $report['petty_expenses'] ?? [];
+$pettyExps = $report['petty_manual_expenses'] ?? ($report['petty_expenses'] ?? []);
 $pettyManualExps = $report['petty_manual_expenses'] ?? $pettyExps;
-$prodExps  = $report['production_expenses'] ?? [];
-$prodTot   = $report['prod_expense_totals'] ?? [];
+
+
 $dirBills  = $report['direct_bills'] ?? [];
-$dirOps    = $report['direct_operating_payments'] ?? [];
 $bankDeps  = $report['bank_deposits'] ?? [];
 $ledger    = $report['ledger'] ?? [];
 $ledgerTot = $report['ledger_totals'] ?? [];
@@ -175,7 +174,7 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
         <th class="r">Total Value (INR)</th>
         <th>Breakdown / Notes</th>
     </tr>
-    <?php foreach ($counts as $cr): ?>
+    <?php foreach ($counts as $cr): if (stripos((string)($cr['metric'] ?? ''), 'Production & Operating Expenses') !== false) continue; ?>
         <tr>
             <td><?= $esc($cr['category']) ?></td>
             <td><strong><?= $esc($cr['metric']) ?></strong></td>
@@ -288,53 +287,7 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
     <?php endif; ?>
 </table>
 
-<table>
-    <tr><td colspan="12" class="sec-hdr">3B. SEPARATE EXPENSE DETAILS — PRODUCTION &amp; OPERATING EXPENSES</td></tr>
-    <tr class="tbl-hdr">
-        <th>Expense #</th>
-        <th>Date</th>
-        <th>Category</th>
-        <th>Item / Expense Title</th>
-        <th>Vendor / Company</th>
-        <th>Invoice #</th>
-        <th>Pay Mode &amp; Ref</th>
-        <th class="c">Status</th>
-        <th class="r">Total Cost (INR)</th>
-        <th class="r">Paid Amount (INR)</th>
-        <th class="r">Pending (INR)</th>
-        <th>Notes / Unit</th>
-    </tr>
-    <?php if (empty($prodExps)): ?>
-        <tr><td colspan="12" class="c">No production / operating expenses found in selected period.</td></tr>
-    <?php else:
-        foreach ($prodExps as $pe):
-            $vendor = trim(($pe['vendor_company'] ?: $pe['vendor_name'] ?: '—'));
-            $payInfo = trim(($pe['payment_method'] ?? 'CASH') . (!empty($pe['payment_reference']) ? ' / ' . $pe['payment_reference'] : ''));
-    ?>
-        <tr>
-            <td class="txt"><?= $esc($pe['expense_number']) ?></td>
-            <td class="txt"><?= $esc(!empty($pe['created_at']) ? $dt($pe['created_at']) : $dte($pe['expense_date'] ?? null)) ?></td>
-            <td><?= $esc($pe['category'] ?? '—') ?></td>
-            <td><?= $esc($pe['item_name'] ?? '—') ?> (<?= $esc(rtrim(rtrim(number_format((float)($pe['quantity'] ?? 1), 2, '.', ''), '0'), '.')) ?> <?= $esc($pe['unit_type'] ?? 'PCS') ?>)</td>
-            <td><?= $esc($vendor) ?></td>
-            <td class="txt"><?= $esc($pe['invoice_number'] ?: '—') ?></td>
-            <td class="txt"><?= $esc($payInfo) ?></td>
-            <td class="c"><?= $esc($pe['payment_status'] ?? 'PAID') ?></td>
-            <td class="r"><?= $num((float)($pe['total_cost'] ?? 0)) ?></td>
-            <td class="r"><?= $num((float)($pe['paid_amount'] ?? 0)) ?></td>
-            <td class="r"><?= $num((float)($pe['pending_amount'] ?? 0)) ?></td>
-            <td><?= $esc(trim(($pe['notes'] ?: '') . (!empty($pe['production_unit']) ? ' [' . $pe['production_unit'] . ']' : ''))) ?></td>
-        </tr>
-    <?php endforeach; ?>
-        <tr class="tot-row">
-            <td colspan="8">Total Operating Expenses (<?= (int)($prodTot['count'] ?? 0) ?> Vouchers | Cash Paid: INR <?= $num((float)($prodTot['cash_paid'] ?? 0)) ?> | Digital Paid: INR <?= $num((float)($prodTot['digital_paid'] ?? 0)) ?>)</td>
-            <td class="r"><?= $num((float)($prodTot['total_cost'] ?? 0)) ?></td>
-            <td class="r pos"><?= $num((float)($prodTot['paid_amount'] ?? 0)) ?></td>
-            <td class="r neg"><?= $num((float)($prodTot['pending_amount'] ?? 0)) ?></td>
-            <td></td>
-        </tr>
-    <?php endif; ?>
-</table>
+
 <?php endif; ?>
 
 <?php if (!empty($sec['direct_payments'])): ?>
@@ -391,7 +344,7 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
 </table>
 
 <table>
-    <tr><td colspan="8" class="sub-hdr">4B. DIRECT PAYMENTS — DIRECT EXPENSE &amp; VENDOR SETTLEMENTS (OUTFLOW)</td></tr>
+    <tr><td colspan="8" class="sub-hdr">4B. PETTY CASH PAYMENT OUTFLOWS</td></tr>
     <tr class="tbl-hdr">
         <th>Voucher #</th>
         <th>Date</th>
@@ -402,26 +355,10 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
         <th class="r">Paid Directly (INR)</th>
         <th>Concern / Staff</th>
     </tr>
-    <?php if (empty($dirOps) && empty($pettyManualExps)): ?>
-        <tr><td colspan="8" class="c">No direct payment outflows recorded in selected period.</td></tr>
+    <?php if (empty($pettyManualExps)): ?>
+        <tr><td colspan="8" class="c">No petty cash outflows recorded in selected period.</td></tr>
     <?php else:
         $dirOutSum = 0.0;
-        foreach ($dirOps as $dp):
-            $paid = (float)($dp['paid_amount'] ?? 0); $dirOutSum += $paid;
-            $vendor = trim(($dp['vendor_company'] ?: $dp['vendor_name'] ?: 'Vendor'));
-            $refStr = trim(($dp['payment_reference'] ?: '') . (!empty($dp['invoice_number']) ? ' Inv:' . $dp['invoice_number'] : ''));
-    ?>
-        <tr>
-            <td class="txt"><?= $esc($dp['expense_number']) ?></td>
-            <td class="txt"><?= $esc(!empty($dp['created_at']) ? $dt($dp['created_at']) : $dte($dp['expense_date'] ?? null)) ?></td>
-            <td><?= $esc($vendor) ?></td>
-            <td><?= $esc(($dp['category'] ?? '') . ' — ' . ($dp['item_name'] ?? '')) ?></td>
-            <td><?= $esc($dp['payment_method'] ?? 'CASH') ?></td>
-            <td class="txt"><?= $esc($refStr ?: '—') ?></td>
-            <td class="r neg"><?= $num($paid) ?></td>
-            <td><?= $esc(($dp['concern_code'] ?? 'MAIN') . ' / ' . ($dp['user_name'] ?? 'Staff')) ?></td>
-        </tr>
-    <?php endforeach;
         foreach ($pettyManualExps as $peTx):
             $pa = (float)($peTx['amount'] ?? 0); $dirOutSum += $pa;
     ?>
@@ -437,7 +374,7 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
         </tr>
     <?php endforeach; ?>
         <tr class="tot-row">
-            <td colspan="6">Total Direct Payment Outflows (Operating Paid + Petty Cash Expenses)</td>
+            <td colspan="6">Total Petty Cash Payment Outflows</td>
             <td class="r neg"><?= $num($dirOutSum) ?></td>
             <td></td>
         </tr>
@@ -546,7 +483,7 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
     <tr>
         <td><strong>(-) Petty Cash Drawer Expenses</strong></td>
         <td>Petty cash paid directly from register (<?= (int)($ledgerTot['petty_expense_count'] ?? 0) ?> entries)</td>
-        <td class="r neg">-<?= $num((float)($tally['petty_expenses_total'] ?? 0)) ?></td>
+        <td class="r neg">-<?= $num((float)($tally['petty_expenses_manual_only'] ?? 0)) ?></td>
     </tr>
     <tr>
         <td><strong>(-) Cash Refunds (Outflow)</strong></td>
@@ -582,11 +519,6 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
         <td><strong>Direct Bills / Direct Payments Collected</strong></td>
         <td><?= (int)($tally['direct_bills_count'] ?? 0) ?> Direct Bills (Cash: <?= $num((float)($tally['direct_bills_cash'] ?? 0)) ?> | Digital: <?= $num((float)($tally['direct_bills_digital'] ?? 0)) ?> | Pending: <?= $num((float)($tally['direct_bills_pending'] ?? 0)) ?>)</td>
         <td class="r pos"><?= $num((float)($tally['direct_bills_paid'] ?? 0)) ?></td>
-    </tr>
-    <tr>
-        <td><strong>Production / Operating Expenses (Separate)</strong></td>
-        <td><?= (int)($prodTot['count'] ?? 0) ?> Vouchers (Paid Cash: <?= $num((float)($tally['production_expenses_cash_paid'] ?? 0)) ?> | Paid Digital: <?= $num((float)($tally['production_expenses_digital_paid'] ?? 0)) ?> | Pending: <?= $num((float)($tally['production_expenses_pending'] ?? 0)) ?>)</td>
-        <td class="r neg"><?= $num((float)($tally['production_expenses_total'] ?? 0)) ?></td>
     </tr>
     <tr>
         <td><strong>Total Procurement Purchases (POs)</strong></td>

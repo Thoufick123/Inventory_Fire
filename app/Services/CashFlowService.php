@@ -1109,6 +1109,24 @@ class CashFlowService {
             }
         }
 
+        // Exports show only petty cash transactions; keep synced production outflows
+        // in the ledger calculations above so drawer reconciliation remains accurate.
+        $exportLedger = array_values(array_filter($ledger, static function (array $tx) use ($prodExpNumberSet): bool {
+            $refKey = strtoupper(trim((string)($tx['reference_number'] ?? '')));
+            return strtoupper((string)($tx['transaction_type'] ?? '')) !== 'PETTY_EXPENSE'
+                || $refKey === ''
+                || !isset($prodExpNumberSet[$refKey]);
+        }));
+        foreach ($countRows as &$countRow) {
+            if (($countRow['metric'] ?? '') === 'Petty Cash Drawer Expenses') {
+                $countRow['count'] = $pettyManualCount;
+                $countRow['amount'] = $pettyManualAmount;
+            } elseif (($countRow['metric'] ?? '') === 'Cash Flow Ledger Entries') {
+                $countRow['count'] = count($exportLedger);
+            }
+        }
+        unset($countRow);
+
         // 9. Build Direct Operating Expense Payments list (paid via Cash/UPI/Bank directly)
         $directOperatingPayments = array_values(array_filter(
             $productionExpenses,
@@ -1126,7 +1144,7 @@ class CashFlowService {
 
         $digitalTotal = $ledgerTotals['sale_inflow_upi'] + $ledgerTotals['sale_inflow_card'] + $ledgerTotals['sale_inflow_other'];
         $directPaymentsTotalCollected = $billingSummary['direct_paid'];
-        $directPaymentsTotalPaidOut   = $prodExpTotals['paid_amount'] + $pettyManualAmount;
+        $directPaymentsTotalPaidOut   = $pettyManualAmount;
         $actualCountedTotal = $shiftClosedCount > 0 ? $shiftActualSum : null;
         $shiftVarianceTotal = ($shiftClosedCount > 0 && $actualCountedTotal !== null)
             ? ($actualCountedTotal - $shiftExpectedSum)
@@ -1201,7 +1219,7 @@ class CashFlowService {
             'direct_bills'              => $directBills,
             'direct_operating_payments' => $directOperatingPayments,
             'bank_deposits'             => $bankDeposits,
-            'ledger'                    => $ledger,
+            'ledger'                    => $exportLedger,
             'ledger_totals'             => $ledgerTotals,
             'tally'                     => $tally,
         ];

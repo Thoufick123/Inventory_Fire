@@ -14,13 +14,16 @@ class AllmodulesBillingController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v11_tax_treat_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v12_qr_tax_mode_checked'])) {
             $checked = true;
             return;
         }
         $checked = true;
 
         try {
+            Database::ensureColumn('production_purchase_items', 'tax_treatment', "ENUM('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED' AFTER `tax_input_type`");
+            Database::ensureColumn('third_party_mapping_items', 'gst_mode', "VARCHAR(20) NOT NULL DEFAULT 'EXCLUDED' AFTER `gst_rate`");
+            Database::ensureColumn('qr_generations', 'tax_treatment', "ENUM('INCLUDED','EXCLUDED') DEFAULT NULL AFTER `selling_price`");
             Database::ensureColumn('production_bills', 'tax_treatment', "ENUM('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED' AFTER `tax_type`");
             Database::ensureColumn('production_bill_items', 'tax_treatment', "ENUM('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED' AFTER `tax_input_type`");
             Database::ensureColumn('production_bills', 'is_direct_bill', 'TINYINT(1) NOT NULL DEFAULT 0');
@@ -113,7 +116,7 @@ class AllmodulesBillingController
             Database::ensureIndex('production_expenses', 'idx_pe_concern_date_status', 'concern_id, expense_date, payment_status, payment_method');
 
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_billing_schema_v11_tax_treat_checked'] = true;
+                $_SESSION['_allmodules_billing_schema_v12_qr_tax_mode_checked'] = true;
             }
         } catch (\Throwable $e) {}
     }
@@ -715,6 +718,7 @@ class AllmodulesBillingController
 
     public function searchInventory(): void
     {
+        self::ensureSchema();
         if (
             !hasPermission('production_billing', 'create')
             && !hasPermission('production_billing', 'edit')
@@ -903,12 +907,23 @@ class AllmodulesBillingController
                 // 1. Check if the printed QR code has a recorded stamped price
                 $qrItem = Database::fetchOne(
                     "SELECT COALESCE(NULLIF(qri.mrp, 0), qrg.mrp) AS mrp,
-                            COALESCE(NULLIF(qri.selling_price, 0), qrg.selling_price) AS selling_price
+                            COALESCE(NULLIF(qri.selling_price, 0), qrg.selling_price) AS selling_price,
+                            COALESCE(NULLIF(qrg.tax_treatment, ''), NULLIF(mi.gst_mode, ''), NULLIF(ppi.tax_treatment, ''), NULLIF(mapping_ppi.tax_treatment, '')) AS tax_treatment
                      FROM qr_generation_items qri
                      JOIN qr_generations qrg ON qrg.id = qri.generation_id
+                     LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
+                     LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
+                     LEFT JOIN production_purchase_items mapping_ppi ON mapping_ppi.id = mi.purchase_item_id
                      WHERE qri.qr_code = ? LIMIT 1",
                     [strtoupper(trim($tagCode))]
                 );
+
+                // QR-generated purchase labels inherit the tax treatment saved on their source purchase item.
+                // Legacy/production QR labels without a purchase source keep the bill-level default.
+                $qrTaxTreatment = strtoupper(trim((string)($qrItem['tax_treatment'] ?? '')));
+                if (in_array($qrTaxTreatment, ['INCLUDED', 'EXCLUDED'], true)) {
+                    $it['tax_treatment'] = $qrTaxTreatment;
+                }
 
                 $priceLog = null;
                 if ($vId > 0) {

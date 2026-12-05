@@ -64,7 +64,7 @@ class QrGenerationService {
         if ($done) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && (int)($_SESSION['_qr_schema_ensured'] ?? 0) >= 6) {
+        if (session_status() === PHP_SESSION_ACTIVE && (int)($_SESSION['_qr_schema_ensured'] ?? 0) >= 7) {
             $done = true;
             return;
         }
@@ -78,6 +78,9 @@ class QrGenerationService {
         Database::ensureColumn('qr_generations', 'stock_added', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER qc_batch_id');
         Database::ensureColumn('qr_generations', 'stock_added_at', 'DATETIME DEFAULT NULL AFTER stock_added');
         Database::ensureColumn('qr_generations', 'stock_added_by', 'INT UNSIGNED DEFAULT NULL AFTER stock_added_at');
+        Database::ensureColumn('qr_generations', 'tax_treatment', "ENUM('INCLUDED','EXCLUDED') DEFAULT NULL AFTER selling_price");
+        Database::ensureColumn('production_purchase_items', 'tax_treatment', "ENUM('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED' AFTER tax_input_type");
+        Database::ensureColumn('third_party_mapping_items', 'gst_mode', "VARCHAR(20) NOT NULL DEFAULT 'EXCLUDED' AFTER gst_rate");
         Database::ensureColumn('products', 'variants_deferred', 'TINYINT(1) NOT NULL DEFAULT 0');
 
         // Auto-heal any mapping roll rows that had item_type set to THIRD_PARTY
@@ -142,7 +145,7 @@ class QrGenerationService {
         }
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_qr_schema_ensured'] = 6;
+            $_SESSION['_qr_schema_ensured'] = 7;
         }
         $done = true;
     }
@@ -915,8 +918,8 @@ class QrGenerationService {
                     (batch_code, generation_type, qr_source, concern_id, source_purchase_id, source_purchase_item_id,
                      brand_name, category_id, subcategory_id, sub_subcategory_id,
                      category_name, subcategory_name, sub_subcategory_name,
-                     product_id, variant_id, color_name, design_name, size_name, mrp, purchase_rate, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     product_id, variant_id, color_name, design_name, size_name, mrp, purchase_rate, selling_price, tax_treatment, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     $batchCode, $generationType, $source, $generationConcernId,
                     (int)$item['purchase_id'], $itemId,
@@ -924,7 +927,9 @@ class QrGenerationService {
                     $item['category_name'] ?? null, $item['subcategory_name'] ?? null, $item['sub_subcategory_name'] ?? null,
                     $productId ?: null, $variantId ?: null,
                     $item['color'] ?? null, $item['design_name'] ?? null, $item['size'] ?? null,
-                    $mrp, $purchaseRate, $sellingPrice, $purchasedDate, $expiryDate, count($codes), $qrPrefix, $notes,
+                    $mrp, $purchaseRate, $sellingPrice,
+                    in_array(strtoupper((string)($item['tax_treatment'] ?? '')), ['INCLUDED', 'EXCLUDED'], true) ? strtoupper((string)$item['tax_treatment']) : null,
+                    $purchasedDate, $expiryDate, count($codes), $qrPrefix, $notes,
                     (session_status() === PHP_SESSION_ACTIVE && class_exists('Auth') && Auth::check()) ? Auth::id() : null,
                 ]
             );
@@ -1235,8 +1240,8 @@ class QrGenerationService {
                      source_mapping_item_id, source_variant_id,
                      brand_name, category_id, subcategory_id, sub_subcategory_id,
                      category_name, subcategory_name, sub_subcategory_name,
-                     product_id, variant_id, color_name, design_name, size_name, mrp, purchase_rate, selling_price, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     product_id, variant_id, color_name, design_name, size_name, mrp, purchase_rate, selling_price, tax_treatment, purchased_date, expiry_date, quantity, qr_prefix, notes, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     $batchCode, $generationType, $source, $generationConcernId,
                     !empty($item['purchase_id']) ? (int)$item['purchase_id'] : null,
@@ -1246,7 +1251,9 @@ class QrGenerationService {
                     $item['category_name'] ?? null, $item['subcategory_name'] ?? null, $item['sub_subcategory_name'] ?? null,
                     $productId ?: null, $variantId ?: null,
                     $item['color'] ?? null, $item['item_name'] ?? null, $item['size'] ?? null,
-                    $mrp, $purchaseRate, $sellingPrice, $purchasedDate, $expiryDate, count($codes), $qrPrefix, $notes,
+                    $mrp, $purchaseRate, $sellingPrice,
+                    in_array(strtoupper((string)($item['gst_mode'] ?? '')), ['INCLUDED', 'EXCLUDED'], true) ? strtoupper((string)$item['gst_mode']) : null,
+                    $purchasedDate, $expiryDate, count($codes), $qrPrefix, $notes,
                     (session_status() === PHP_SESSION_ACTIVE && class_exists('Auth') && Auth::check()) ? Auth::id() : null,
                 ]
             );

@@ -4,7 +4,7 @@
  * Structured in exact sequence:
  * 1. Petty Cash Opening & Shift Registers
  * 2. Each & Every Purchase & Transaction Count
- * 3. Separate Expense Details (Petty Cash Expenses + Production Operating Expenses)
+ * 3. Petty Cash Expense Details
  * 4. Direct Payments & Direct Bills
  * 5. Bank Deposits & Cash Flow Ledger
  * 6. Final Tally & Reconciliation Report (Always Last)
@@ -17,12 +17,11 @@ $topups    = $report['float_topups'] ?? [];
 $counts    = $report['count_rows'] ?? [];
 $purchases = $report['purchase_rows'] ?? [];
 $billByPm  = $report['billing_summary']['by_payment_method'] ?? [];
-$pettyExps = $report['petty_expenses'] ?? [];
+$pettyExps = $report['petty_manual_expenses'] ?? ($report['petty_expenses'] ?? []);
 $pettyManualExps = $report['petty_manual_expenses'] ?? $pettyExps;
-$prodExps  = $report['production_expenses'] ?? [];
-$prodTot   = $report['prod_expense_totals'] ?? [];
+
+
 $dirBills  = $report['direct_bills'] ?? [];
-$dirOps    = $report['direct_operating_payments'] ?? [];
 $bankDeps  = $report['bank_deposits'] ?? [];
 $ledger    = $report['ledger'] ?? [];
 $ledgerTot = $report['ledger_totals'] ?? [];
@@ -260,9 +259,9 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
             <div class="kpi-sub">Purchases Val: <?= $cur((float)($tally['purchases_total'] ?? 0)) ?></div>
         </div>
         <div class="kpi-card">
-            <div class="kpi-lbl">Separate Expenses Total</div>
-            <div class="kpi-val neg"><?= $cur((float)($tally['combined_expenses_total'] ?? 0)) ?></div>
-            <div class="kpi-sub">Petty: <?= $cur((float)($tally['petty_expenses_total'] ?? 0)) ?> | Operating: <?= $cur((float)($tally['production_expenses_total'] ?? 0)) ?></div>
+            <div class="kpi-lbl">Petty Cash Expenses</div>
+            <div class="kpi-val neg"><?= $cur((float)($tally['petty_expenses_manual_only'] ?? 0)) ?></div>
+            <div class="kpi-sub">Manual petty cash entries</div>
         </div>
         <div class="kpi-card">
             <div class="kpi-lbl">Direct Bills &amp; Payments</div>
@@ -354,7 +353,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($counts as $cr): ?>
+                <?php foreach ($counts as $cr): if (stripos((string)($cr['metric'] ?? ''), 'Production & Operating Expenses') !== false) continue; ?>
                     <tr>
                         <td><?= $esc($cr['category']) ?></td>
                         <td><strong><?= $esc($cr['metric']) ?></strong></td>
@@ -440,7 +439,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
     <div class="sec-block">
         <div class="sec-title">
             <span>3A. SEPARATE EXPENSE DETAILS — PETTY CASH DRAWER EXPENSES</span>
-            <span><?= count($pettyExps) ?> Entries | Total: <?= $cur((float)($tally['petty_expenses_total'] ?? 0)) ?></span>
+            <span><?= count($pettyExps) ?> Entries | Total: <?= $cur((float)($tally['petty_expenses_manual_only'] ?? 0)) ?></span>
         </div>
         <table>
             <thead>
@@ -485,56 +484,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
             </tbody>
         </table>
 
-        <div class="sec-title" style="margin-top: 10px;">
-            <span>3B. SEPARATE EXPENSE DETAILS — PRODUCTION &amp; OPERATING EXPENSES</span>
-            <span><?= (int)($prodTot['count'] ?? 0) ?> Vouchers | Total Cost: <?= $cur((float)($prodTot['total_cost'] ?? 0)) ?> | Paid: <?= $cur((float)($prodTot['paid_amount'] ?? 0)) ?></span>
-        </div>
-        <table>
-            <thead>
-                <tr>
-                    <th>Expense #</th>
-                    <th>Date</th>
-                    <th>Category</th>
-                    <th>Item / Particulars</th>
-                    <th>Vendor / Company</th>
-                    <th>Pay Mode / Ref</th>
-                    <th class="c">Status</th>
-                    <th class="r">Total Cost</th>
-                    <th class="r">Paid</th>
-                    <th class="r">Pending</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php if (empty($prodExps)): ?>
-                    <tr><td colspan="10" class="c">No production / operating expenses recorded in selected period.</td></tr>
-                <?php else:
-                    foreach ($prodExps as $pe):
-                        $vendor = trim(($pe['vendor_company'] ?: $pe['vendor_name'] ?: '—'));
-                        $pmInfo = trim(($pe['payment_method'] ?? 'CASH') . (!empty($pe['payment_reference']) ? ' / ' . $pe['payment_reference'] : ''));
-                        $st     = strtoupper((string)($pe['payment_status'] ?? 'PAID'));
-                ?>
-                    <tr>
-                        <td class="mono"><?= $esc($pe['expense_number']) ?></td>
-                        <td><?= $esc(!empty($pe['created_at']) ? $dt($pe['created_at']) : $dte($pe['expense_date'] ?? null)) ?></td>
-                        <td><?= $esc($pe['category'] ?? '—') ?></td>
-                        <td><strong><?= $esc($pe['item_name'] ?? '—') ?></strong> <span style="color:#64748b;">(<?= $esc(rtrim(rtrim(number_format((float)($pe['quantity'] ?? 1), 2, '.', ''), '0'), '.')) ?> <?= $esc($pe['unit_type'] ?? 'PCS') ?>)</span></td>
-                        <td><?= $esc($vendor) ?></td>
-                        <td class="mono"><?= $esc($pmInfo) ?></td>
-                        <td class="c"><span class="badge <?= $st === 'PAID' ? 'badge-paid' : 'badge-pend' ?>"><?= $esc($st) ?></span></td>
-                        <td class="r"><?= $cur((float)($pe['total_cost'] ?? 0)) ?></td>
-                        <td class="r pos"><?= $cur((float)($pe['paid_amount'] ?? 0)) ?></td>
-                        <td class="r neg"><?= $cur((float)($pe['pending_amount'] ?? 0)) ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                    <tr class="tot-row">
-                        <td colspan="7">Total Operating Expenses (Cash Paid: <?= $cur((float)($prodTot['cash_paid'] ?? 0)) ?> | Digital Paid: <?= $cur((float)($prodTot['digital_paid'] ?? 0)) ?>)</td>
-                        <td class="r"><?= $cur((float)($prodTot['total_cost'] ?? 0)) ?></td>
-                        <td class="r pos"><?= $cur((float)($prodTot['paid_amount'] ?? 0)) ?></td>
-                        <td class="r neg"><?= $cur((float)($prodTot['pending_amount'] ?? 0)) ?></td>
-                    </tr>
-                <?php endif; ?>
-            </tbody>
-        </table>
+
     </div>
     <?php endif; ?>
 
@@ -599,7 +549,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
             </tbody>
         </table>
 
-        <div class="sub-title">4B. Direct Vendor / Expense Payment Outflows (Paid Cash / UPI / Bank)</div>
+        <div class="sub-title">4B. Petty Cash Payment Outflows</div>
         <table>
             <thead>
                 <tr>
@@ -614,26 +564,10 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
                 </tr>
             </thead>
             <tbody>
-                <?php if (empty($dirOps) && empty($pettyManualExps)): ?>
-                    <tr><td colspan="8" class="c">No direct payment outflows recorded in selected period.</td></tr>
+                <?php if (empty($pettyManualExps)): ?>
+                    <tr><td colspan="8" class="c">No petty cash outflows recorded in selected period.</td></tr>
                 <?php else:
                     $dOut = 0.0;
-                    foreach ($dirOps as $dp):
-                        $paid = (float)($dp['paid_amount'] ?? 0); $dOut += $paid;
-                        $vendor = trim(($dp['vendor_company'] ?: $dp['vendor_name'] ?: 'Vendor'));
-                        $refStr = trim(($dp['payment_reference'] ?: '') . (!empty($dp['invoice_number']) ? ' Inv:' . $dp['invoice_number'] : ''));
-                ?>
-                    <tr>
-                        <td class="mono"><?= $esc($dp['expense_number']) ?></td>
-                        <td><?= $esc(!empty($dp['created_at']) ? $dt($dp['created_at']) : $dte($dp['expense_date'] ?? null)) ?></td>
-                        <td><?= $esc($vendor) ?></td>
-                        <td><?= $esc(($dp['category'] ?? '') . ' — ' . ($dp['item_name'] ?? '')) ?></td>
-                        <td><?= $esc($dp['payment_method'] ?? 'CASH') ?></td>
-                        <td class="mono"><?= $esc($refStr ?: '—') ?></td>
-                        <td class="r neg">-<?= $cur($paid) ?></td>
-                        <td><?= $esc(($dp['concern_code'] ?? 'MAIN') . ' / ' . ($dp['user_name'] ?? 'Staff')) ?></td>
-                    </tr>
-                <?php endforeach;
                     foreach ($pettyManualExps as $peTx):
                         $pa = (float)($peTx['amount'] ?? 0); $dOut += $pa;
                 ?>
@@ -649,7 +583,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
                     </tr>
                 <?php endforeach; ?>
                     <tr class="tot-row">
-                        <td colspan="6">Total Direct Payment Outflows</td>
+                        <td colspan="6">Total Petty Cash Payment Outflows</td>
                         <td class="r neg">-<?= $cur($dOut) ?></td>
                         <td></td>
                     </tr>
@@ -772,7 +706,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
                     </tr>
                     <tr>
                         <td>(-) Petty Cash Drawer Expenses (<?= (int)($ledgerTot['petty_expense_count'] ?? 0) ?>)</td>
-                        <td class="r neg">-<?= $cur((float)($tally['petty_expenses_total'] ?? 0)) ?></td>
+                        <td class="r neg">-<?= $cur((float)($tally['petty_expenses_manual_only'] ?? 0)) ?></td>
                     </tr>
                     <tr>
                         <td>(-) Customer Cash Refunds</td>
@@ -828,13 +762,6 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
                         <td class="r pos"><?= $cur((float)($tally['direct_bills_paid'] ?? 0)) ?> <small style="color:#64748b;">(Cash <?= $cur((float)($tally['direct_bills_cash'] ?? 0)) ?> / Dig <?= $cur((float)($tally['direct_bills_digital'] ?? 0)) ?>)</small></td>
                     </tr>
                     <tr>
-                        <td>Production / Operating Expenses (<?= (int)($prodTot['count'] ?? 0) ?> Vouchers)</td>
-                        <td class="r neg"><?= $cur((float)($tally['production_expenses_total'] ?? 0)) ?> <small style="color:#64748b;">(Paid <?= $cur((float)($tally['production_expenses_paid'] ?? 0)) ?>)</small></td>
-                    </tr>
-                    <tr>
-                        <td>Combined Expenses (Petty + Operating)</td>
-                        <td class="r neg"><strong><?= $cur((float)($tally['combined_expenses_total'] ?? 0)) ?></strong></td>
-                    </tr>
                     <tr>
                         <td>Total Purchases (<?= (int)($tally['purchases_count'] ?? 0) ?> POs)</td>
                         <td class="r"><?= $cur((float)($tally['purchases_total'] ?? 0)) ?></td>

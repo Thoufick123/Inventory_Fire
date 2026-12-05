@@ -1933,6 +1933,7 @@ CREATE TABLE IF NOT EXISTS `qr_generations` (
   `mrp` decimal(10,2) DEFAULT 0.00,
   `purchase_rate` decimal(12,2) DEFAULT NULL,
   `selling_price` decimal(10,2) DEFAULT 0.00,
+  `tax_treatment` enum('INCLUDED','EXCLUDED') DEFAULT NULL,
   `purchased_date` date DEFAULT NULL,
   `expiry_date` date DEFAULT NULL,
   `quantity` int(11) NOT NULL DEFAULT 1,
