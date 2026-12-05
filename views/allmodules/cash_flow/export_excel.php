@@ -18,6 +18,7 @@ $counts    = $report['count_rows'] ?? [];
 $purchases = $report['purchase_rows'] ?? [];
 $billByPm  = $report['billing_summary']['by_payment_method'] ?? [];
 $pettyExps = $report['petty_expenses'] ?? [];
+$pettyManualExps = $report['petty_manual_expenses'] ?? $pettyExps;
 $prodExps  = $report['production_expenses'] ?? [];
 $prodTot   = $report['prod_expense_totals'] ?? [];
 $dirBills  = $report['direct_bills'] ?? [];
@@ -312,7 +313,7 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
     ?>
         <tr>
             <td class="txt"><?= $esc($pe['expense_number']) ?></td>
-            <td class="txt"><?= $esc($dte($pe['expense_date'] ?? null)) ?></td>
+            <td class="txt"><?= $esc(!empty($pe['created_at']) ? $dt($pe['created_at']) : $dte($pe['expense_date'] ?? null)) ?></td>
             <td><?= $esc($pe['category'] ?? '—') ?></td>
             <td><?= $esc($pe['item_name'] ?? '—') ?> (<?= $esc(rtrim(rtrim(number_format((float)($pe['quantity'] ?? 1), 2, '.', ''), '0'), '.')) ?> <?= $esc($pe['unit_type'] ?? 'PCS') ?>)</td>
             <td><?= $esc($vendor) ?></td>
@@ -401,7 +402,7 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
         <th class="r">Paid Directly (INR)</th>
         <th>Concern / Staff</th>
     </tr>
-    <?php if (empty($dirOps) && empty($pettyExps)): ?>
+    <?php if (empty($dirOps) && empty($pettyManualExps)): ?>
         <tr><td colspan="8" class="c">No direct payment outflows recorded in selected period.</td></tr>
     <?php else:
         $dirOutSum = 0.0;
@@ -412,7 +413,7 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
     ?>
         <tr>
             <td class="txt"><?= $esc($dp['expense_number']) ?></td>
-            <td class="txt"><?= $esc($dte($dp['expense_date'] ?? null)) ?></td>
+            <td class="txt"><?= $esc(!empty($dp['created_at']) ? $dt($dp['created_at']) : $dte($dp['expense_date'] ?? null)) ?></td>
             <td><?= $esc($vendor) ?></td>
             <td><?= $esc(($dp['category'] ?? '') . ' — ' . ($dp['item_name'] ?? '')) ?></td>
             <td><?= $esc($dp['payment_method'] ?? 'CASH') ?></td>
@@ -421,7 +422,7 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
             <td><?= $esc(($dp['concern_code'] ?? 'MAIN') . ' / ' . ($dp['user_name'] ?? 'Staff')) ?></td>
         </tr>
     <?php endforeach;
-        foreach ($pettyExps as $peTx):
+        foreach ($pettyManualExps as $peTx):
             $pa = (float)($peTx['amount'] ?? 0); $dirOutSum += $pa;
     ?>
         <tr>

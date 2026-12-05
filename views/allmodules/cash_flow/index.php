@@ -937,6 +937,9 @@ foreach ($openDenomSpecs as $spec) {
                     </a>
                     <div class="d-flex gap-2 flex-wrap">
                         <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="openCashExportPreview()">
+                            <i class="bi bi-eye me-1"></i>Preview Report
+                        </button>
                         <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="triggerCashDynamicExport('excel')">
                             <i class="bi bi-file-earmark-excel me-1"></i>Download Excel (.xls)
                         </button>
@@ -946,6 +949,45 @@ foreach ($openDenomSpecs as $spec) {
                     </div>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 7: Live Cash Management Export Preview Modal -->
+<div class="modal fade" id="cashExportPreviewModal" tabindex="-1" aria-labelledby="cashExportPreviewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 96vw;">
+        <div class="modal-content border-0 shadow-lg" style="height: 90vh;">
+            <div class="modal-header border-bottom bg-white py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2" id="cashExportPreviewModalLabel">
+                        <i class="bi bi-eye-fill text-primary"></i>
+                        <span>Cash Management Dynamic Report Preview</span>
+                    </h6>
+                    <small class="text-muted" id="cashPreviewScopeSummary">Loading preview...</small>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="triggerCashDynamicExport('excel')">
+                        <i class="bi bi-file-earmark-excel me-1"></i>Download Excel (.xls)
+                    </button>
+                    <button type="button" class="btn btn-danger btn-sm fw-semibold" onclick="printCashPreviewFrame()">
+                        <i class="bi bi-printer me-1"></i>Print / Save PDF
+                    </button>
+                    <a href="#" target="_blank" id="cashPreviewOpenTabBtn" class="btn btn-outline-dark btn-sm fw-semibold">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Open Full Tab
+                    </a>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="backToCashExportFilters()">
+                        <i class="bi bi-sliders me-1"></i>Filters
+                    </button>
+                    <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+            </div>
+            <div class="modal-body p-0 position-relative bg-light flex-grow-1" style="overflow: hidden;">
+                <div id="cashExportPreviewSpinner" class="position-absolute top-50 start-50 translate-middle text-center">
+                    <div class="spinner-border text-primary mb-2" role="status"></div>
+                    <div class="small text-muted fw-semibold">Generating Cash Management &amp; Tally Preview...</div>
+                </div>
+                <iframe id="cashExportPreviewFrame" title="Cash Management Report Preview" style="width: 100%; height: 100%; border: 0; background: #f1f5f9;"></iframe>
+            </div>
         </div>
     </div>
 </div>
@@ -999,6 +1041,72 @@ function triggerCashDynamicExport(format) {
         form.setAttribute('target', '_blank');
     }
     form.submit();
+}
+
+function buildCashExportQueryParams(extraParams) {
+    const form = document.getElementById('cashDynamicExportForm');
+    if (!form) return new URLSearchParams();
+    const params = new URLSearchParams(new FormData(form));
+    if (extraParams) {
+        Object.entries(extraParams).forEach(([k, v]) => params.set(k, v));
+    }
+    return params;
+}
+
+function openCashExportPreview() {
+    const form = document.getElementById('cashDynamicExportForm');
+    const frame = document.getElementById('cashExportPreviewFrame');
+    const spinner = document.getElementById('cashExportPreviewSpinner');
+    const summary = document.getElementById('cashPreviewScopeSummary');
+    const openTabBtn = document.getElementById('cashPreviewOpenTabBtn');
+    const exportModalEl = document.getElementById('modalCashDynamicExport');
+    const previewModalEl = document.getElementById('cashExportPreviewModal');
+    if (!form || !frame || !previewModalEl) return;
+
+    const baseAction = form.getAttribute('action') || '';
+    const previewParams = buildCashExportQueryParams({ format: 'pdf', preview: '1' });
+    const fullTabParams = buildCashExportQueryParams({ format: 'pdf' });
+    fullTabParams.delete('preview');
+
+    const startVal = previewParams.get('start_date') || '';
+    const endVal = previewParams.get('end_date') || '';
+    const shiftOpt = document.getElementById('cashExportShiftSelect')?.selectedOptions?.[0]?.textContent?.trim() || 'All Shifts';
+    if (summary) {
+        summary.textContent = `Period: ${startVal} to ${endVal} · ${shiftOpt}`;
+    }
+    if (openTabBtn) {
+        openTabBtn.href = baseAction + '?' + fullTabParams.toString();
+    }
+    if (spinner) spinner.classList.remove('d-none');
+
+    frame.onload = function() {
+        if (spinner) spinner.classList.add('d-none');
+    };
+    frame.src = baseAction + '?' + previewParams.toString();
+
+    if (exportModalEl) {
+        bootstrap.Modal.getOrCreateInstance(exportModalEl).hide();
+    }
+    bootstrap.Modal.getOrCreateInstance(previewModalEl).show();
+}
+
+function printCashPreviewFrame() {
+    const frame = document.getElementById('cashExportPreviewFrame');
+    if (frame && frame.contentWindow) {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+    }
+}
+
+function backToCashExportFilters() {
+    const exportModalEl = document.getElementById('modalCashDynamicExport');
+    const previewModalEl = document.getElementById('cashExportPreviewModal');
+    if (previewModalEl) {
+        bootstrap.Modal.getOrCreateInstance(previewModalEl).hide();
+    }
+    if (exportModalEl) {
+        bootstrap.Modal.getOrCreateInstance(exportModalEl).show();
+    }
 }
 
 document.addEventListener('DOMContentLoaded', function() {

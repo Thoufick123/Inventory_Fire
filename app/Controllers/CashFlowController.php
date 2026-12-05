@@ -449,6 +449,7 @@ class CashFlowController {
             'report'    => $report,
             'company'   => $company,
             'autoPrint' => !empty($_GET['autoprint']),
+            'isPreview' => !empty($_GET['preview']),
         ]);
     }
 }

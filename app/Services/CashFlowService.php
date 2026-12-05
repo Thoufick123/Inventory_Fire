@@ -111,7 +111,7 @@ class CashFlowService {
                 COALESCE(SUM(CASE WHEN transaction_type = 'FLOAT_TOPUP' THEN amount ELSE 0 END), 0) AS total_topup,
                 COALESCE(SUM(CASE WHEN transaction_type = 'SALE_INFLOW' AND payment_mode = 'CASH' THEN amount ELSE 0 END), 0) AS total_sales,
                 COALESCE(SUM(CASE WHEN transaction_type = 'REFUND_OUTFLOW' AND payment_mode = 'CASH' THEN amount ELSE 0 END), 0) AS total_refunds,
-                COALESCE(SUM(CASE WHEN transaction_type = 'PETTY_EXPENSE' THEN amount ELSE 0 END), 0) AS total_expenses,
+                COALESCE(SUM(CASE WHEN transaction_type = 'PETTY_EXPENSE' AND payment_mode = 'CASH' THEN amount ELSE 0 END), 0) AS total_expenses,
                 COALESCE(SUM(CASE WHEN transaction_type = 'BANK_DROP' THEN amount ELSE 0 END), 0) AS total_bank_drops
              FROM cash_flow_transactions
              WHERE shift_id = ?",
@@ -406,7 +406,7 @@ class CashFlowService {
                 COALESCE(SUM(CASE WHEN transaction_type = 'FLOAT_TOPUP' THEN amount ELSE 0 END), 0) AS total_topup,
                 COALESCE(SUM(CASE WHEN transaction_type = 'SALE_INFLOW' AND payment_mode = 'CASH' THEN amount ELSE 0 END), 0) AS total_sales,
                 COALESCE(SUM(CASE WHEN transaction_type = 'REFUND_OUTFLOW' AND payment_mode = 'CASH' THEN amount ELSE 0 END), 0) AS total_refunds,
-                COALESCE(SUM(CASE WHEN transaction_type = 'PETTY_EXPENSE' THEN amount ELSE 0 END), 0) AS total_expenses,
+                COALESCE(SUM(CASE WHEN transaction_type = 'PETTY_EXPENSE' AND payment_mode = 'CASH' THEN amount ELSE 0 END), 0) AS total_expenses,
                 COALESCE(SUM(CASE WHEN transaction_type = 'BANK_DROP' THEN amount ELSE 0 END), 0) AS total_bank_drops
              FROM cash_flow_transactions
              WHERE shift_id = ?",
@@ -479,6 +479,66 @@ class CashFlowService {
         Database::execute(
             "DELETE FROM cash_flow_transactions WHERE transaction_type = 'SALE_INFLOW' AND reference_number = ?",
             [$billNumber]
+        );
+    }
+
+    /**
+     * Remove previously synced Cash Management outflow entry for a Production Expense.
+     */
+    public static function clearProductionExpenseOutflow(string $expenseNumber): void {
+        if (trim($expenseNumber) === '') {
+            return;
+        }
+        self::ensureSchema();
+        Database::execute(
+            "DELETE FROM cash_flow_transactions WHERE transaction_type = 'PETTY_EXPENSE' AND reference_number = ?",
+            [$expenseNumber]
+        );
+    }
+
+    /**
+     * Sync a paid Production Expense into cash_flow_transactions (linked to active shift if open)
+     * so recorded expense amounts track directly into Cash Management and exports with timestamp.
+     */
+    public static function syncProductionExpenseOutflow(
+        ?int $concernId,
+        string $expenseNumber,
+        float $paidAmount,
+        string $paymentMethod,
+        string $vendorName,
+        string $itemName,
+        string $category,
+        int $userId
+    ): void {
+        self::ensureSchema();
+        self::clearProductionExpenseOutflow($expenseNumber);
+
+        if ($paidAmount <= 0 || trim($expenseNumber) === '') {
+            return;
+        }
+
+        $shift = self::getActiveShift($concernId);
+        $shiftId = $shift ? (int)$shift['id'] : null;
+        $mode = strtoupper(trim($paymentMethod)) ?: 'CASH';
+        $txNumber = 'TX-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(2)));
+        $recipient = trim($vendorName) !== '' ? trim($vendorName) : 'Operating Expense';
+        $reason = trim("Expense: {$itemName}" . ($category !== '' ? " ({$category})" : ''));
+
+        Database::execute(
+            "INSERT INTO cash_flow_transactions
+             (concern_id, shift_id, tx_number, transaction_type, flow, payment_mode, amount, source_or_recipient, reference_number, reason, created_by, created_at)
+             VALUES (?, ?, ?, 'PETTY_EXPENSE', 'OUTFLOW', ?, ?, ?, ?, ?, ?, NOW())",
+            [
+                $concernId,
+                $shiftId,
+                $txNumber,
+                $mode,
+                round($paidAmount, 2),
+                $recipient,
+                $expenseNumber,
+                $reason,
+                $userId > 0 ? $userId : 1,
+            ]
         );
     }
 
@@ -642,12 +702,14 @@ class CashFlowService {
             'sale_inflow_card_cnt'  => 0,
             'sale_inflow_other'     => 0.0,
             'sale_inflow_other_cnt' => 0,
-            'petty_expense_amount'  => 0.0,
-            'petty_expense_count'   => 0,
-            'bank_drop_amount'      => 0.0,
-            'bank_drop_count'       => 0,
-            'refund_outflow_amount' => 0.0,
-            'refund_outflow_count'  => 0,
+            'petty_expense_amount'        => 0.0,
+            'petty_expense_cash'          => 0.0,
+            'petty_expense_digital'       => 0.0,
+            'petty_expense_count'         => 0,
+            'bank_drop_amount'            => 0.0,
+            'bank_drop_count'             => 0,
+            'refund_outflow_amount'       => 0.0,
+            'refund_outflow_count'        => 0,
         ];
 
         foreach ($ledger as $tx) {
@@ -665,6 +727,11 @@ class CashFlowService {
             } elseif ($type === 'PETTY_EXPENSE') {
                 $pettyExpenses[] = $tx;
                 $ledgerTotals['petty_expense_amount'] += $amt;
+                if ($mode === 'CASH') {
+                    $ledgerTotals['petty_expense_cash'] += $amt;
+                } else {
+                    $ledgerTotals['petty_expense_digital'] += $amt;
+                }
                 $ledgerTotals['petty_expense_count']++;
             } elseif ($type === 'BANK_DROP') {
                 $ledgerTotals['bank_drop_amount'] += $amt;
@@ -736,7 +803,7 @@ class CashFlowService {
                     pe.total_cost, pe.paid_amount,
                     GREATEST(0, pe.total_cost - pe.paid_amount) AS pending_amount,
                     pe.payment_status, pe.payment_method, pe.payment_reference,
-                    pe.vendor_name, pe.vendor_company, pe.invoice_number, pe.notes,
+                    pe.vendor_name, pe.vendor_company, pe.invoice_number, pe.notes, pe.created_at,
                     u.full_name AS user_name, con.code AS concern_code, con.name AS concern_name
              FROM production_expenses pe
              LEFT JOIN users u ON u.id = pe.created_by
@@ -1003,6 +1070,26 @@ class CashFlowService {
             'note'     => 'Cash + Digital register inflow total',
         ];
 
+        // Deduplicate synced production_expenses (reference_number = expense_number) from manual petty cash expenses
+        $prodExpNumberSet = [];
+        foreach ($productionExpenses as $pe) {
+            $expNoKey = strtoupper(trim((string)($pe['expense_number'] ?? '')));
+            if ($expNoKey !== '') {
+                $prodExpNumberSet[$expNoKey] = true;
+            }
+        }
+        $pettyManualAmount = 0.0;
+        $pettyManualCount  = 0;
+        $pettyManualExpenses = [];
+        foreach ($pettyExpenses as $px) {
+            $refKey = strtoupper(trim((string)($px['reference_number'] ?? '')));
+            if ($refKey === '' || !isset($prodExpNumberSet[$refKey])) {
+                $pettyManualExpenses[] = $px;
+                $pettyManualAmount += (float)($px['amount'] ?? 0);
+                $pettyManualCount++;
+            }
+        }
+
         // 9. Build Direct Operating Expense Payments list (paid via Cash/UPI/Bank directly)
         $directOperatingPayments = array_values(array_filter(
             $productionExpenses,
@@ -1013,14 +1100,14 @@ class CashFlowService {
         $drawerInflowCash = $pettyCashOpenAmount
             + $ledgerTotals['sale_inflow_cash']
             + $ledgerTotals['float_topup_amount'];
-        $drawerOutflowCash = $ledgerTotals['petty_expense_amount']
+        $drawerOutflowCash = $ledgerTotals['petty_expense_cash']
             + $ledgerTotals['bank_drop_amount']
             + $ledgerTotals['refund_outflow_amount'];
         $expectedDrawerTill = $drawerInflowCash - $drawerOutflowCash;
 
         $digitalTotal = $ledgerTotals['sale_inflow_upi'] + $ledgerTotals['sale_inflow_card'] + $ledgerTotals['sale_inflow_other'];
         $directPaymentsTotalCollected = $billingSummary['direct_paid'];
-        $directPaymentsTotalPaidOut   = $prodExpTotals['paid_amount'] + $ledgerTotals['petty_expense_amount'];
+        $directPaymentsTotalPaidOut   = $prodExpTotals['paid_amount'] + $pettyManualAmount;
         $actualCountedTotal = $shiftClosedCount > 0 ? $shiftActualSum : null;
         $shiftVarianceTotal = ($shiftClosedCount > 0 && $actualCountedTotal !== null)
             ? ($actualCountedTotal - $shiftExpectedSum)
@@ -1034,13 +1121,15 @@ class CashFlowService {
             'ledger_card_sales'              => $ledgerTotals['sale_inflow_card'],
             'ledger_digital_total'           => $digitalTotal,
             'drawer_total_cash_available'    => $drawerInflowCash,
-            'petty_expenses_total'           => $ledgerTotals['petty_expense_amount'],
+            'petty_expenses_total'           => $ledgerTotals['petty_expense_cash'],
+            'petty_expenses_all_ledger'      => $ledgerTotals['petty_expense_amount'],
+            'petty_expenses_manual_only'     => $pettyManualAmount,
             'production_expenses_total'      => $prodExpTotals['total_cost'],
             'production_expenses_paid'       => $prodExpTotals['paid_amount'],
             'production_expenses_cash_paid'  => $prodExpTotals['cash_paid'],
             'production_expenses_digital_paid'=> $prodExpTotals['digital_paid'],
             'production_expenses_pending'    => $prodExpTotals['pending_amount'],
-            'combined_expenses_total'        => $ledgerTotals['petty_expense_amount'] + $prodExpTotals['total_cost'],
+            'combined_expenses_total'        => $pettyManualAmount + $prodExpTotals['total_cost'],
             'cash_refunds_ledger'            => $ledgerTotals['refund_outflow_amount'],
             'bank_deposits_total'            => $bankDepositTotal,
             'bank_drops_ledger'              => $ledgerTotals['bank_drop_amount'],
@@ -1063,7 +1152,7 @@ class CashFlowService {
             'bills_all_pending'              => $billingSummary['all_pending'],
             'returns_count'                  => (int)($returnsRow['ret_count'] ?? 0),
             'returns_total'                  => (float)($returnsRow['ret_total'] ?? 0),
-            'net_cash_movement'              => ($ledgerTotals['sale_inflow_cash'] + $ledgerTotals['float_topup_amount']) - ($ledgerTotals['petty_expense_amount'] + $ledgerTotals['bank_drop_amount'] + $ledgerTotals['refund_outflow_amount']),
+            'net_cash_movement'              => ($ledgerTotals['sale_inflow_cash'] + $ledgerTotals['float_topup_amount']) - ($ledgerTotals['petty_expense_cash'] + $ledgerTotals['bank_drop_amount'] + $ledgerTotals['refund_outflow_amount']),
             'grand_gross_collections'        => $ledgerTotals['sale_inflow_cash'] + $digitalTotal,
         ];
 
@@ -1087,6 +1176,7 @@ class CashFlowService {
             'purchase_rows'             => $purchaseRows,
             'billing_summary'           => $billingSummary,
             'petty_expenses'            => $pettyExpenses,
+            'petty_manual_expenses'     => $pettyManualExpenses,
             'production_expenses'       => $productionExpenses,
             'prod_expense_totals'       => $prodExpTotals,
             'direct_bills'              => $directBills,

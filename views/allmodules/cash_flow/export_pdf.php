@@ -18,6 +18,7 @@ $counts    = $report['count_rows'] ?? [];
 $purchases = $report['purchase_rows'] ?? [];
 $billByPm  = $report['billing_summary']['by_payment_method'] ?? [];
 $pettyExps = $report['petty_expenses'] ?? [];
+$pettyManualExps = $report['petty_manual_expenses'] ?? $pettyExps;
 $prodExps  = $report['production_expenses'] ?? [];
 $prodTot   = $report['prod_expense_totals'] ?? [];
 $dirBills  = $report['direct_bills'] ?? [];
@@ -215,6 +216,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
 </head>
 <body>
 
+<?php if (empty($isPreview)): ?>
 <div class="toolbar">
     <div class="toolbar-title">Cash Management Dynamic PDF Report — Ready to Save / Print as PDF</div>
     <div class="toolbar-actions">
@@ -223,6 +225,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
         <button type="button" class="tbtn tbtn-close" onclick="window.close()">Close</button>
     </div>
 </div>
+<?php endif; ?>
 
 <div class="sheet">
     <div class="report-header">
@@ -512,7 +515,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
                 ?>
                     <tr>
                         <td class="mono"><?= $esc($pe['expense_number']) ?></td>
-                        <td><?= $esc($dte($pe['expense_date'] ?? null)) ?></td>
+                        <td><?= $esc(!empty($pe['created_at']) ? $dt($pe['created_at']) : $dte($pe['expense_date'] ?? null)) ?></td>
                         <td><?= $esc($pe['category'] ?? '—') ?></td>
                         <td><strong><?= $esc($pe['item_name'] ?? '—') ?></strong> <span style="color:#64748b;">(<?= $esc(rtrim(rtrim(number_format((float)($pe['quantity'] ?? 1), 2, '.', ''), '0'), '.')) ?> <?= $esc($pe['unit_type'] ?? 'PCS') ?>)</span></td>
                         <td><?= $esc($vendor) ?></td>
@@ -611,7 +614,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
                 </tr>
             </thead>
             <tbody>
-                <?php if (empty($dirOps) && empty($pettyExps)): ?>
+                <?php if (empty($dirOps) && empty($pettyManualExps)): ?>
                     <tr><td colspan="8" class="c">No direct payment outflows recorded in selected period.</td></tr>
                 <?php else:
                     $dOut = 0.0;
@@ -622,7 +625,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
                 ?>
                     <tr>
                         <td class="mono"><?= $esc($dp['expense_number']) ?></td>
-                        <td><?= $esc($dte($dp['expense_date'] ?? null)) ?></td>
+                        <td><?= $esc(!empty($dp['created_at']) ? $dt($dp['created_at']) : $dte($dp['expense_date'] ?? null)) ?></td>
                         <td><?= $esc($vendor) ?></td>
                         <td><?= $esc(($dp['category'] ?? '') . ' — ' . ($dp['item_name'] ?? '')) ?></td>
                         <td><?= $esc($dp['payment_method'] ?? 'CASH') ?></td>
@@ -631,7 +634,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
                         <td><?= $esc(($dp['concern_code'] ?? 'MAIN') . ' / ' . ($dp['user_name'] ?? 'Staff')) ?></td>
                     </tr>
                 <?php endforeach;
-                    foreach ($pettyExps as $peTx):
+                    foreach ($pettyManualExps as $peTx):
                         $pa = (float)($peTx['amount'] ?? 0); $dOut += $pa;
                 ?>
                     <tr>
