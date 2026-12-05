@@ -1,0 +1,129 @@
+<?php
+$qrItems = [];
+$concernObj = function_exists('currentConcern') ? currentConcern() : null;
+$companyTitle = 'GRM APPARELS';
+if (!empty($concernObj['name']) && strtoupper(trim((string)($concernObj['code'] ?? ''))) !== 'ADMIN') {
+    $companyTitle = strtoupper(trim((string)$concernObj['name']));
+}
+foreach ($assets as $asset) {
+    $location = array_filter([trim((string)($asset['location_type'] ?? '')), trim((string)($asset['floor_area'] ?? ''))]);
+    $qrItems[] = [
+        'code' => (string)($asset['barcode_qr'] ?: $asset['asset_code']),
+        'assetCode' => (string)$asset['asset_code'],
+        'company' => $companyTitle,
+        'brand' => strtoupper(trim((string)($asset['brand'] ?? ''))),
+        'name' => strtoupper(trim((string)($asset['name'] ?? ''))),
+        'location' => $location ? implode(' / ', $location) : 'Standard',
+        'cost' => (float)($asset['purchase_cost'] ?? 0),
+    ];
+}
+$assetLabelConfigKey = 'grm_asset_label_config_v1';
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Print Asset QR Stickers</title>
+    <link rel="stylesheet" href="<?= asset('css/bootstrap.min.css') ?>">
+    <link rel="stylesheet" href="<?= asset('css/bootstrap-icons.min.css') ?>">
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#f8fafc; color:#0f172a; padding:20px; }
+        .settings { width:min(100%, 90mm); margin:0 auto 16px; }
+        .asset-sticker { position:relative; box-sizing:border-box; width:62mm; height:50mm; margin:0 auto 12px; overflow:hidden; background:#fff; border:1px solid #d5dbe3; border-radius:2mm; }
+        .sticker-company { position:absolute; top:1.5mm; left:2mm; right:2mm; text-align:center; font-size:7pt; font-weight:bold; border-bottom:1px solid #cbd5e1; padding-bottom:1mm; }
+        .sticker-qr { position:absolute; text-align:center; }
+        .sticker-qr-box { max-width:100%; aspect-ratio:1; margin:0 auto; }
+        .sticker-qr-box canvas,.sticker-qr-box img { display:block; width:100%; height:100%; image-rendering:pixelated; }
+        .sticker-code { margin-top:1mm; font:bold 6pt monospace; overflow-wrap:anywhere; line-height:1.05; }
+        .sticker-details { position:absolute; right:2mm; font-size:7.5pt; line-height:1.2; overflow-wrap:anywhere; }
+        .sticker-details div { margin-bottom:1mm; }
+        .sticker-brand { color:#881337; font-weight:bold; }
+        .sticker-cost { color:#15803d; font-weight:bold; }
+        @media print {
+            @page { margin:0; }
+            body { margin:0; padding:0; background:#fff; }
+            .no-print { display:none!important; }
+            .asset-sticker { margin:0; border:0; border-radius:0; page-break-after:always; break-after:page; }
+            .asset-sticker:last-of-type { page-break-after:auto; break-after:auto; }
+        }
+    </style>
+</head>
+<body>
+    <section class="settings card shadow-sm p-3 no-print">
+        <div class="fw-semibold mb-2">Selected asset QR stickers <span class="badge bg-primary"><?= count($qrItems) ?></span></div>
+        <div class="row g-2">
+            <label class="col-4 small">Width (mm)<input id="labelWidth" class="form-control form-control-sm" type="number" min="25" max="100" value="62"></label>
+            <label class="col-4 small">Height (mm)<input id="labelHeight" class="form-control form-control-sm" type="number" min="18" max="80" value="50"></label>
+            <label class="col-4 small">QR size<input id="qrSize" class="form-control form-control-sm" type="number" min="2" max="8" value="5"></label>
+            <label class="col-6 small">QR left (mm)<input id="qrLeft" class="form-control form-control-sm" type="number" min="0" max="50" step="0.5" value="1.5"></label>
+            <label class="col-6 small">QR top (mm)<input id="qrTop" class="form-control form-control-sm" type="number" min="0" max="50" step="0.5" value="9"></label>
+            <label class="col-6 small">Details left (mm)<input id="textLeft" class="form-control form-control-sm" type="number" min="5" max="90" step="0.5" value="23"></label>
+            <label class="col-6 small">Details top (mm)<input id="textTop" class="form-control form-control-sm" type="number" min="0" max="70" step="0.5" value="9"></label>
+        </div>
+        <div class="d-flex gap-2 mt-3">
+            <button type="button" class="btn btn-sm btn-outline-primary" onclick="saveStickerConfig()">Save settings</button>
+            <button type="button" class="btn btn-sm btn-primary" onclick="printAssetStickersDirect()"><i class="bi bi-printer me-1"></i>Print <?= count($qrItems) ?> stickers</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="printStickersBrowser()"><i class="bi bi-printer me-1"></i>Browser print</button>
+        </div>
+    </section>
+
+    <?php foreach ($qrItems as $index => $item): ?>
+    <article class="asset-sticker" data-qr="<?= e($item['code']) ?>">
+        <div class="sticker-company"><?= e($item['company']) ?></div>
+        <div class="sticker-qr"><div class="sticker-qr-box"></div><div class="sticker-code"><?= e($item['assetCode']) ?></div></div>
+        <div class="sticker-details">
+            <?php if ($item['brand'] !== ''): ?><div class="sticker-brand"><?= e($item['brand']) ?></div><?php endif; ?>
+            <div class="fw-semibold"><?= e($item['name']) ?></div>
+            <div><?= e($item['location']) ?></div>
+            <?php if ($item['cost'] > 0): ?><div class="sticker-cost">Cost: <?= formatCurrency($item['cost']) ?></div><?php endif; ?>
+        </div>
+    </article>
+    <?php endforeach; ?>
+
+    <script src="<?= asset('js/qrcode.min.js') ?>"></script>
+    <script>
+    const ASSET_LABEL_CONFIG_KEY = <?= json_encode($assetLabelConfigKey) ?>;
+    const assetQrItems = <?= json_encode($qrItems, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    function getStickerConfig() {
+        const defaults = { widthMm:62, heightMm:50, qrSize:5, qrLeftMm:1.5, qrTopMm:9, textLeftMm:23, textTopMm:9 };
+        try { return Object.assign(defaults, JSON.parse(localStorage.getItem(ASSET_LABEL_CONFIG_KEY) || '{}')); }
+        catch (e) { return defaults; }
+    }
+    function applyStickerConfig() {
+        const cfg = getStickerConfig();
+        ['labelWidth','labelHeight','qrSize','qrLeft','qrTop','textLeft','textTop'].forEach((id,i) => {
+            const input=document.getElementById(id); if(input) input.value=[cfg.widthMm,cfg.heightMm,cfg.qrSize,cfg.qrLeftMm,cfg.qrTopMm,cfg.textLeftMm,cfg.textTopMm][i];
+        });
+        document.querySelectorAll('.asset-sticker').forEach((card,index) => {
+            card.style.width=cfg.widthMm+'mm'; card.style.height=cfg.heightMm+'mm';
+            const qr=card.querySelector('.sticker-qr'); qr.style.left=cfg.qrLeftMm+'mm'; qr.style.top=cfg.qrTopMm+'mm';
+            const qrBox=card.querySelector('.sticker-qr-box'); qrBox.style.width=Math.min(cfg.heightMm-10,cfg.qrSize*3.5)+'mm';
+            const details=card.querySelector('.sticker-details'); details.style.left=cfg.textLeftMm+'mm'; details.style.top=cfg.textTopMm+'mm';
+            qrBox.innerHTML='';
+            if(typeof QRCode!=='undefined') new QRCode(qrBox,{text:assetQrItems[index].code,width:Math.round(cfg.qrSize*30),height:Math.round(cfg.qrSize*30),colorDark:'#111827',colorLight:'#fff',correctLevel:QRCode.CorrectLevel.H});
+            else qrBox.textContent='QR library unavailable';
+        });
+    }
+    function readStickerInputs() {
+        const val=(id,fallback)=>Number(document.getElementById(id).value)||fallback;
+        return {widthMm:Math.max(25,Math.min(100,val('labelWidth',62))),heightMm:Math.max(18,Math.min(80,val('labelHeight',50))),qrSize:Math.max(2,Math.min(8,val('qrSize',5))),qrLeftMm:Math.max(0,Number(document.getElementById('qrLeft').value)||0),qrTopMm:Math.max(0,Number(document.getElementById('qrTop').value)||0),textLeftMm:Math.max(5,Number(document.getElementById('textLeft').value)||5),textTopMm:Math.max(0,Number(document.getElementById('textTop').value)||0)};
+    }
+    function saveStickerConfig() { localStorage.setItem(ASSET_LABEL_CONFIG_KEY,JSON.stringify(readStickerInputs())); applyStickerConfig(); }
+    function buildAssetTsplConfig() {
+        const c=readStickerInputs();
+        return {widthMm:c.widthMm,heightMm:c.heightMm,columns:1,gapMm:0,qrX:Math.round(c.qrLeftMm*8),qrY:Math.round(c.qrTopMm*8),qrSize:c.qrSize,subX:Math.round(c.qrLeftMm*8),subY:Math.round((c.qrTopMm+c.qrSize*1.5+1)*8),textX:Math.round(c.textLeftMm*8),fontSize:'1',headerY:8,titleY:Math.round(c.textTopMm*8),varY:Math.round((c.textTopMm+4)*8),dateY:-1,mrpY:-1,spY:Math.round((c.textTopMm+11)*8)};
+    }
+    function printAssetStickersDirect() {
+        if(!window.TscWebUsb){ alert('Direct printer is unavailable. Use Browser print.'); return; }
+        const labels=assetQrItems.map(item=>({code:item.code,subtitle:item.assetCode,concern:item.company,brand:item.brand,productName:item.name,attributes:item.location,sellingPrice:item.cost>0?'Cost: Rs.'+Math.round(item.cost):''}));
+        window.TscWebUsb.printDirect(labels,buildAssetTsplConfig());
+    }
+    function printStickersBrowser() {
+        const c=readStickerInputs(); const style=document.getElementById('dynamicStickerPage')||document.createElement('style'); style.id='dynamicStickerPage'; style.textContent='@page{size:'+c.widthMm+'mm '+c.heightMm+'mm;margin:0}'; document.head.appendChild(style); window.print();
+    }
+    document.addEventListener('DOMContentLoaded',applyStickerConfig);
+    </script>
+    <script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../..') . '/public/js/tsc-webusb-print.js'); ?></script>
+</body>
+</html>

@@ -326,6 +326,30 @@ class AssetController {
         ]);
     }
 
+    public function printLabelBatch(): void {
+        if (!hasPermission('asset_register', 'view') && !hasPermission('assets', 'view')) {
+            Response::error(403, 'Access denied.');
+            return;
+        }
+        $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', (string)($_GET['ids'] ?? ''))), static function ($id) {
+            return $id > 0;
+        })));
+        if (!$ids || count($ids) > 200) {
+            Response::error(400, 'Select between 1 and 200 assets to print.');
+            return;
+        }
+        $assets = [];
+        foreach ($ids as $id) {
+            $asset = Asset::find($id);
+            if ($asset) $assets[] = $asset;
+        }
+        if (!$assets) {
+            Response::error(404, 'No selected assets were found.');
+            return;
+        }
+        Response::viewOnly('assets.print_labels', ['assets' => $assets]);
+    }
+
     public function maintenanceList(): void {
         if (!hasPermission('asset_maintenance', 'view') && !hasPermission('assets', 'view')) {
             Response::error(403, 'Access denied.');

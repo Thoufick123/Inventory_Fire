@@ -132,12 +132,19 @@
     </div>
 
     <!-- Assets Data Table -->
+    <div class="d-flex justify-content-between align-items-center mb-2" id="assetQrBulkBar">
+        <label class="small text-muted d-flex align-items-center gap-2 mb-0"><input type="checkbox" class="form-check-input m-0" id="selectAllAssetQr"> Select all assets</label>
+        <button type="button" class="btn btn-sm btn-primary" id="printSelectedAssetQrs" disabled>
+            <i class="bi bi-qr-code me-1"></i>Print selected QR stickers (<span id="selectedAssetQrCount">0</span>)
+        </button>
+    </div>
     <div class="card border-0 shadow-sm">
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light text-muted small text-uppercase">
                         <tr>
+                            <th class="ps-3" style="width:36px"><span class="visually-hidden">Select</span></th>
                             <th class="ps-3">Asset Code</th>
                             <th>Asset Name &amp; Category</th>
                             <th>Brand &amp; Model</th>
@@ -153,7 +160,7 @@
                     <tbody id="assetsTableBody">
                         <?php if (empty($assets)): ?>
                         <tr>
-                            <td colspan="10" class="text-center py-5 text-muted">
+                            <td colspan="11" class="text-center py-5 text-muted">
                                 <i class="bi bi-tools fs-1 d-block mb-2 text-secondary"></i>
                                 No equipment or fixed assets registered yet.
                                 <?php if (hasPermission('asset_register', 'create') || hasPermission('assets', 'create') || isSuperAdmin()): ?>
@@ -166,6 +173,7 @@
                         <?php else: ?>
                         <?php foreach ($assets as $ast): ?>
                         <tr class="asset-row">
+                            <td class="ps-3"><input class="form-check-input asset-qr-select" type="checkbox" value="<?= (int)$ast['id'] ?>" aria-label="Select <?= e($ast['asset_code']) ?> QR sticker"></td>
                             <td class="ps-3 fw-bold text-primary font-monospace">
                                 <a href="<?= url('assets/view/' . $ast['id']) ?>" class="text-decoration-none">
                                     <?= e($ast['asset_code']) ?>
@@ -254,6 +262,32 @@ include BASE_PATH . '/views/partials/pagination_bar.php';
 ?>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    const allAssetChecks = () => Array.from(document.querySelectorAll('.asset-qr-select'));
+    const updateAssetQrSelection = () => {
+        const selected = allAssetChecks().filter((input) => input.checked);
+        const count = document.getElementById('selectedAssetQrCount');
+        const printButton = document.getElementById('printSelectedAssetQrs');
+        const selectAll = document.getElementById('selectAllAssetQr');
+        if (count) count.textContent = String(selected.length);
+        if (printButton) printButton.disabled = selected.length === 0;
+        if (selectAll) {
+            selectAll.checked = selected.length > 0 && selected.length === allAssetChecks().length;
+            selectAll.indeterminate = selected.length > 0 && selected.length < allAssetChecks().length;
+        }
+    };
+    document.getElementById('selectAllAssetQr')?.addEventListener('change', function() {
+        allAssetChecks().forEach((input) => { input.checked = this.checked; });
+        updateAssetQrSelection();
+    });
+    document.getElementById('assetsTableBody')?.addEventListener('change', function(event) {
+        if (event.target.matches('.asset-qr-select')) updateAssetQrSelection();
+    });
+    document.getElementById('printSelectedAssetQrs')?.addEventListener('click', function() {
+        const ids = allAssetChecks().filter((input) => input.checked).map((input) => input.value);
+        if (!ids.length) return;
+        window.open('<?= url('assets/print-batch') ?>?ids=' + encodeURIComponent(ids.join(',')), '_blank', 'noopener');
+    });
+    updateAssetQrSelection();
     if (typeof window.initClientPagination === 'function') {
         window.initClientPagination({
             container: '#assetsTableBody',
