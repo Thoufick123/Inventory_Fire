@@ -1353,6 +1353,61 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                     </div>
                                                 </div>
 
+                                                <div class="col-12">
+                                                    <div class="border rounded-2 bg-white p-2">
+                                                        <div class="small fw-semibold text-uppercase text-muted mb-2" style="font-size: 11px;">
+                                                            <i class="bi bi-hash text-primary me-1"></i>Dynamic Invoice Numbering &amp; Bill Time
+                                                        </div>
+                                                        <div class="row g-2 align-items-end">
+                                                            <div class="col-sm-5">
+                                                                <label class="form-label mb-1 fw-semibold small" for="posInvoiceFormatInput">Invoice Number Format</label>
+                                                                <select name="settings[pos_invoice_format]" id="posInvoiceFormatInput" class="form-select form-select-sm js-pos-live-input">
+                                                                    <option value="seq_only" <?= $posCfg['invoice_format'] === 'seq_only' ? 'selected' : '' ?>>5-Digit / Sequence Only (e.g. 00001)</option>
+                                                                    <option value="prefix_seq" <?= $posCfg['invoice_format'] === 'prefix_seq' ? 'selected' : '' ?>>Prefix + Sequence (e.g. PB-00001)</option>
+                                                                    <option value="prefix_year_seq" <?= $posCfg['invoice_format'] === 'prefix_year_seq' ? 'selected' : '' ?>>Prefix + Year + Seq (e.g. PB-26-00001)</option>
+                                                                    <option value="legacy_timestamp" <?= $posCfg['invoice_format'] === 'legacy_timestamp' ? 'selected' : '' ?>>Legacy Long Format (YYYY-MMDDHHMMSS)</option>
+                                                                </select>
+                                                            </div>
+                                                            <div class="col-sm-2 col-4">
+                                                                <label class="form-label mb-1 fw-semibold small" for="posInvoiceDigitsInput">Digits</label>
+                                                                <input type="number" name="settings[pos_invoice_digits]" id="posInvoiceDigitsInput" class="form-control form-control-sm js-pos-live-input" min="3" max="10" step="1" value="<?= (int)$posCfg['invoice_digits'] ?>">
+                                                            </div>
+                                                            <div class="col-sm-3 col-4">
+                                                                <label class="form-label mb-1 fw-semibold small" for="posInvoicePrefixInput">Custom Prefix</label>
+                                                                <input type="text" name="settings[pos_invoice_prefix]" id="posInvoicePrefixInput" class="form-control form-control-sm js-pos-live-input" maxlength="12" placeholder="Auto (PB)" value="<?= e($posCfg['invoice_prefix']) ?>">
+                                                            </div>
+                                                            <div class="col-sm-2 col-4">
+                                                                <label class="form-label mb-1 fw-semibold small" for="posInvoiceStartInput">Start #</label>
+                                                                <input type="number" name="settings[pos_invoice_start_number]" id="posInvoiceStartInput" class="form-control form-control-sm js-pos-live-input" min="1" step="1" value="<?= (int)$posCfg['invoice_start_number'] ?>">
+                                                            </div>
+
+                                                            <div class="col-sm-4 d-flex align-items-center mt-2">
+                                                                <div class="form-check form-switch mb-0">
+                                                                    <input type="hidden" name="settings[pos_show_time]" value="false">
+                                                                    <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_time]" value="true" id="posShowTimeInput" <?= $posCfg['show_time'] ? 'checked' : '' ?>>
+                                                                    <label class="form-check-label small fw-semibold" for="posShowTimeInput">Show Bill Time</label>
+                                                                </div>
+                                                            </div>
+                                                            <div class="col-sm-4">
+                                                                <label class="form-label mb-1 fw-semibold small" for="posTimeFormatInput">Time Format</label>
+                                                                <select name="settings[pos_time_format]" id="posTimeFormatInput" class="form-select form-select-sm js-pos-live-input">
+                                                                    <option value="12h" <?= $posCfg['time_format'] === '12h' ? 'selected' : '' ?>>12-Hour (12:00 PM)</option>
+                                                                    <option value="12h_sec" <?= $posCfg['time_format'] === '12h_sec' ? 'selected' : '' ?>>12-Hour + Sec (12:00:00 PM)</option>
+                                                                    <option value="24h" <?= $posCfg['time_format'] === '24h' ? 'selected' : '' ?>>24-Hour (12:00)</option>
+                                                                    <option value="24h_sec" <?= $posCfg['time_format'] === '24h_sec' ? 'selected' : '' ?>>24-Hour + Sec (12:00:00)</option>
+                                                                </select>
+                                                            </div>
+                                                            <div class="col-sm-4">
+                                                                <label class="form-label mb-1 fw-semibold small" for="posTimePositionInput">Time Placement</label>
+                                                                <select name="settings[pos_time_position]" id="posTimePositionInput" class="form-select form-select-sm js-pos-live-input">
+                                                                    <option value="with_date" <?= $posCfg['time_position'] === 'with_date' ? 'selected' : '' ?>>Same Line (Date · Time)</option>
+                                                                    <option value="below_date" <?= $posCfg['time_position'] === 'below_date' ? 'selected' : '' ?>>Separate Line Below Date</option>
+                                                                </select>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
                                                 <div class="col-sm-6">
                                                     <label class="form-label fw-semibold small">Receipt Title / Header Label</label>
                                                     <input type="text"
@@ -1419,9 +1474,17 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                                 <div class="pos-preview-disc-slot <?= ($posCfg['show_discount'] && $posCfg['discount_position'] === 'header_col') ? '' : 'd-none' ?>" data-disc-pos="header_col">Discount: -₹60.00</div>
                                                                 <div class="pos-preview-sell-slot <?= ($posCfg['show_selling_price'] && $posCfg['selling_price_position'] === 'header_col') ? '' : 'd-none' ?>" data-sell-pos="header_col">Selling: ₹1,140.00</div>
                                                             </div>
+                                                            <?php
+                                                            $previewSampleBillNo = class_exists('SettingsService')
+                                                                ? SettingsService::formatPosBillNumber(max(142, (int)$posCfg['invoice_start_number']), $posCfg)
+                                                                : '00142';
+                                                            $previewDateStr = date('d M Y');
+                                                            $previewTimeStr = date((string)($posCfg['time_php_format'] ?? 'h:i A'));
+                                                            ?>
                                                             <div class="text-end">
-                                                                <div><strong>Inv:</strong> #PB-2026-0142</div>
-                                                                <div>Date: <?= date('d M Y') ?></div>
+                                                                <div><strong>Inv:</strong> #<span id="posPreviewInvVal"><?= e($previewSampleBillNo) ?></span></div>
+                                                                <div id="posPreviewDateLine">Date: <?= e($previewDateStr) ?><span id="posPreviewInlineTime"><?= ($posCfg['show_time'] && $posCfg['time_position'] === 'with_date') ? ' &middot; ' . e($previewTimeStr) : '' ?></span></div>
+                                                                <div id="posPreviewSeparateTimeLine" class="<?= ($posCfg['show_time'] && $posCfg['time_position'] === 'below_date') ? '' : 'd-none' ?>">Time: <span id="posPreviewSeparateTimeVal"><?= e($previewTimeStr) ?></span></div>
                                                                 <div class="pos-preview-qty-slot <?= ($posCfg['show_total_qty'] && $posCfg['total_qty_position'] === 'customer_row') ? '' : 'd-none' ?>" data-qty-pos="customer_row">Total Qty: 2 pcs</div>
                                                                 <div class="pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'header_col') ? '' : 'd-none' ?>" data-gst-pos="header_col">GST (5%): ₹54.29</div>
                                                                 <div class="pos-preview-tax-added-slot <?= ($posCfg['show_tax_added_amount'] && $posCfg['tax_added_position'] === 'header_col') ? '' : 'd-none' ?>" data-tax-added-pos="header_col">Tax Added Amt: ₹1,140.00</div>
@@ -2154,6 +2217,48 @@ document.addEventListener('DOMContentLoaded', () => {
         const hdrEl = document.getElementById('posPreviewHeaderLabel');
         if (hdrEl) hdrEl.textContent = headerText;
 
+        const invFmt = document.getElementById('posInvoiceFormatInput')?.value || 'seq_only';
+        const invDigits = Math.max(3, Math.min(10, parseInt(document.getElementById('posInvoiceDigitsInput')?.value || '5', 10) || 5));
+        const invPrefixRaw = (document.getElementById('posInvoicePrefixInput')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9\-_]/g, '').replace(/-+$/, '');
+        const invPrefix = invPrefixRaw || 'PB';
+        const invStart = Math.max(1, parseInt(document.getElementById('posInvoiceStartInput')?.value || '1', 10) || 1);
+        const sampleNum = Math.max(142, invStart);
+        const paddedSample = String(sampleNum).padStart(invDigits, '0');
+        let previewInvStr = paddedSample;
+        if (invFmt === 'prefix_seq') {
+            previewInvStr = `${invPrefix}-${paddedSample}`;
+        } else if (invFmt === 'prefix_year_seq') {
+            previewInvStr = `${invPrefix}-${String(new Date().getFullYear()).slice(-2)}-${paddedSample}`;
+        } else if (invFmt === 'legacy_timestamp') {
+            previewInvStr = `${invPrefix}-${new Date().getFullYear()}-1205120000-42`;
+        }
+        const invValEl = document.getElementById('posPreviewInvVal');
+        if (invValEl) invValEl.textContent = previewInvStr;
+
+        const showTime = !!document.getElementById('posShowTimeInput')?.checked;
+        const timeFmt = document.getElementById('posTimeFormatInput')?.value || '12h';
+        const timePos = document.getElementById('posTimePositionInput')?.value || 'with_date';
+        const nowTime = new Date();
+        const pad2 = (n) => String(n).padStart(2, '0');
+        const h24 = nowTime.getHours();
+        const m2 = pad2(nowTime.getMinutes());
+        const s2 = pad2(nowTime.getSeconds());
+        const h12 = pad2(h24 % 12 || 12);
+        const ampm = h24 >= 12 ? 'PM' : 'AM';
+        let formattedTime = `${h12}:${m2} ${ampm}`;
+        if (timeFmt === '12h_sec') formattedTime = `${h12}:${m2}:${s2} ${ampm}`;
+        else if (timeFmt === '24h') formattedTime = `${pad2(h24)}:${m2}`;
+        else if (timeFmt === '24h_sec') formattedTime = `${pad2(h24)}:${m2}:${s2}`;
+
+        const inlineTimeEl = document.getElementById('posPreviewInlineTime');
+        if (inlineTimeEl) {
+            inlineTimeEl.textContent = (showTime && timePos === 'with_date') ? ` · ${formattedTime}` : '';
+        }
+        const sepTimeWrapEl = document.getElementById('posPreviewSeparateTimeLine');
+        const sepTimeValEl = document.getElementById('posPreviewSeparateTimeVal');
+        if (sepTimeValEl) sepTimeValEl.textContent = formattedTime;
+        if (sepTimeWrapEl) sepTimeWrapEl.classList.toggle('d-none', !(showTime && timePos === 'below_date'));
+
         const ftrEl = document.getElementById('posPreviewFooterLabel');
         if (ftrEl) {
             ftrEl.textContent = footerText;
@@ -2281,6 +2386,13 @@ document.addEventListener('DOMContentLoaded', () => {
         setVal('posFieldLabel_net_amount', 'NET AMOUNT');
         setVal('posReceiptHeaderInput', 'TAX INVOICE / RETAIL RECEIPT');
         setVal('posReceiptFooterInput', 'Thank you for shopping with us!');
+        setVal('posInvoiceFormatInput', 'seq_only');
+        setVal('posInvoiceDigitsInput', '5');
+        setVal('posInvoicePrefixInput', '');
+        setVal('posInvoiceStartInput', '1');
+        setChk('posShowTimeInput', true);
+        setVal('posTimeFormatInput', '12h');
+        setVal('posTimePositionInput', 'with_date');
         resetColumnOrderToDefault();
     });
 

@@ -4,6 +4,7 @@ require_once BASE_PATH . '/app/Services/StockService.php';
 require_once BASE_PATH . '/app/Services/VariantService.php';
 require_once BASE_PATH . '/app/Services/CloudinaryService.php';
 require_once BASE_PATH . '/app/Services/CashFlowService.php';
+require_once BASE_PATH . '/app/Services/SettingsService.php';
 
 class AllmodulesBillingController
 {
@@ -3228,8 +3229,7 @@ class AllmodulesBillingController
             $billNumber = '';
             if ($billId === null) {
                 $activeConcern = concernById($activeConcernId) ?: currentConcern();
-                $invPrefix = !empty($activeConcern['invoice_prefix']) ? rtrim($activeConcern['invoice_prefix'], '-') . '-' : 'PB-';
-                $billNumber = $invPrefix . date('Y') . '-' . date('mdHis') . '-' . random_int(10, 99);
+                $billNumber = SettingsService::generateNextPosBillNumber($activeConcern);
                 Database::execute(
                     "INSERT INTO production_bills
                      (concern_id, destination_concern_id, bill_number, source_return_id, source_return_number, production_unit_id, buyer_type, company_name, company_address, company_phone, company_email, company_gstin,

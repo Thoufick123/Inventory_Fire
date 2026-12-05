@@ -36,8 +36,11 @@ if ($buyerAddress === '') {
 }
 $buyerGstin = $isCustomer ? '' : ($bill['company_gstin'] ?? '');
 
+$posPrintCfg = class_exists('SettingsService') ? SettingsService::getPosReceiptConfig() : ['show_time' => true, 'time_php_format' => 'h:i A'];
+$billTimeFmt = (string)($posPrintCfg['time_php_format'] ?? 'h:i A');
 $billDateFormatted = !empty($bill['bill_date']) ? date('d M Y', strtotime($bill['bill_date'])) : date('d M Y');
-$purchasedAt = !empty($bill['created_at']) ? date('d M Y, h:i A', strtotime($bill['created_at'])) : $billDateFormatted;
+$billTimeOnlyFormatted = !empty($bill['created_at']) ? date($billTimeFmt, strtotime((string)$bill['created_at'])) : date($billTimeFmt);
+$purchasedAt = !empty($bill['created_at']) ? date('d M Y, ' . $billTimeFmt, strtotime((string)$bill['created_at'])) : ($billDateFormatted . (!empty($posPrintCfg['show_time']) ? ', ' . $billTimeOnlyFormatted : ''));
 $payMode = strtoupper((string)($bill['payment_method'] ?: 'CASH'));
 $payStatus = strtoupper((string)($bill['payment_status'] ?: 'PAID'));
 
@@ -94,7 +97,7 @@ $totalAmount = (float)($bill['total_amount'] ?? 0);
                 <div class="inv-title"><?= !empty($bill['is_exchange_bill']) ? 'EXCHANGE TAX INVOICE' : 'TAX INVOICE' ?></div>
                 <div class="inv-copy-tag">A4 Software Copy</div>
                 <div class="small muted" style="margin-top:8px;">Invoice #: <strong style="color:#0f172a;"><?= htmlspecialchars($bill['bill_number']) ?></strong></div>
-                <div class="small muted">Date: <strong style="color:#0f172a;"><?= htmlspecialchars($billDateFormatted) ?></strong></div>
+                <div class="small muted">Date: <strong style="color:#0f172a;"><?= htmlspecialchars($billDateFormatted) ?></strong><?php if (!empty($posPrintCfg['show_time'])): ?> &bull; Time: <strong style="color:#0f172a;"><?= htmlspecialchars($billTimeOnlyFormatted) ?></strong><?php endif; ?></div>
                 <?php if (!empty($bill['source_return_number'])): ?>
                     <div class="small muted">Ref Return: <strong style="color:#9f1239;"><?= htmlspecialchars($bill['source_return_number']) ?></strong></div>
                 <?php endif; ?>

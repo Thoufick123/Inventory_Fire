@@ -1690,7 +1690,7 @@ document.addEventListener('DOMContentLoaded', function() {
             },
             bill: {
                 label: 'Invoice / bill number',
-                placeholder: 'Enter full or partial invoice/bill number...'
+                placeholder: 'Enter 5-digit bill no (e.g. 00001) or full invoice #...'
             },
             phone: {
                 label: 'Customer phone number',

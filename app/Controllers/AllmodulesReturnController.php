@@ -242,10 +242,32 @@ class AllmodulesReturnController
             if ($lookupType === 'bill' || $lookupType === 'phone') {
                 $where = [];
                 $params = [];
+                $orderBySql = 'pb.id DESC';
+                $orderParams = [];
 
                 if ($lookupType === 'bill') {
-                    $where[] = 'pb.bill_number LIKE ?';
-                    $params[] = '%' . $query . '%';
+                    $cleanBillQ = ltrim(trim($query), '#');
+                    if ($cleanBillQ === '') {
+                        Response::json(['success' => false, 'message' => 'Enter a valid invoice or bill number.']);
+                        return;
+                    }
+                    if (ctype_digit($cleanBillQ)) {
+                        $unpaddedQ = ltrim($cleanBillQ, '0');
+                        if ($unpaddedQ === '') {
+                            $unpaddedQ = '0';
+                        }
+                        $where[] = "(REPLACE(UPPER(TRIM(pb.bill_number)), '#', '') LIKE UPPER(?) OR TRIM(LEADING '0' FROM REPLACE(UPPER(TRIM(pb.bill_number)), '#', '')) = ?)";
+                        $params[] = '%' . $cleanBillQ . '%';
+                        $params[] = $unpaddedQ;
+                        $orderBySql = "CASE WHEN REPLACE(UPPER(TRIM(pb.bill_number)), '#', '') = UPPER(?) THEN 0 WHEN TRIM(LEADING '0' FROM REPLACE(UPPER(TRIM(pb.bill_number)), '#', '')) = ? THEN 1 ELSE 2 END ASC, pb.id DESC";
+                        $orderParams[] = $cleanBillQ;
+                        $orderParams[] = $unpaddedQ;
+                    } else {
+                        $where[] = "REPLACE(UPPER(TRIM(pb.bill_number)), '#', '') LIKE UPPER(?)";
+                        $params[] = '%' . $cleanBillQ . '%';
+                        $orderBySql = "CASE WHEN REPLACE(UPPER(TRIM(pb.bill_number)), '#', '') = UPPER(?) THEN 0 ELSE 1 END ASC, pb.id DESC";
+                        $orderParams[] = $cleanBillQ;
+                    }
                 } else {
                     $phoneDigits = preg_replace('/\D+/', '', $query);
                     if (strlen($phoneDigits) < 7) {
@@ -271,9 +293,9 @@ class AllmodulesReturnController
                              ORDER BY pr.id DESC LIMIT 1) AS active_return_number
                      FROM production_bills pb
                      WHERE " . implode(' AND ', $where) . $concernWhereSql . "
-                     ORDER BY pb.id DESC
+                     ORDER BY {$orderBySql}
                      LIMIT 50",
-                    array_merge($params, $concernParams)
+                    array_merge($params, $concernParams, $orderParams)
                 );
 
                 if (!$billOptions) {
@@ -341,14 +363,25 @@ class AllmodulesReturnController
                     }
                 }
 
-                // 3. Keep exact bill-number scans supported even in scan mode
+                // 3. Keep exact and short-number bill scans supported even in scan mode
                 if (!$matchedBillId) {
+                    $cleanScanBill = ltrim(trim($query), '#');
                     $bill = Database::fetchOne(
                         "SELECT pb.id FROM production_bills pb
-                         WHERE UPPER(TRIM(pb.bill_number)) = UPPER(?){$concernWhereSql}
+                         WHERE REPLACE(UPPER(TRIM(pb.bill_number)), '#', '') = UPPER(?){$concernWhereSql}
                          ORDER BY pb.id DESC LIMIT 1",
-                        array_merge([$query], $concernParams)
+                        array_merge([$cleanScanBill], $concernParams)
                     );
+                    if (!$bill && ctype_digit($cleanScanBill)) {
+                        $unpaddedScan = ltrim($cleanScanBill, '0') ?: '0';
+                        $bill = Database::fetchOne(
+                            "SELECT pb.id FROM production_bills pb
+                             WHERE (TRIM(LEADING '0' FROM REPLACE(pb.bill_number, '#', '')) = ?
+                                    OR pb.bill_number LIKE ?){$concernWhereSql}
+                             ORDER BY pb.id DESC LIMIT 1",
+                            array_merge([$unpaddedScan, '%-' . $cleanScanBill], $concernParams)
+                        );
+                    }
                     if ($bill) {
                         $matchedBillId = (int)$bill['id'];
                     }
