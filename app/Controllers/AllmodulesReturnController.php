@@ -15,7 +15,7 @@ class AllmodulesReturnController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_returns_schema_v2_exchange'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_returns_schema_v3_perf'])) {
             $checked = true;
             return;
         }
@@ -33,13 +33,12 @@ class AllmodulesReturnController
             Database::ensureColumn('production_returns', 'store_credit_generated', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `exchange_net_payable`');
             Database::ensureColumn('production_returns', 'store_credit_code', 'VARCHAR(40) DEFAULT NULL AFTER `store_credit_generated`');
 
-            $idx = Database::fetchOne("SHOW INDEX FROM production_returns WHERE Key_name = 'idx_prod_returns_exchange_bill'");
-            if (!$idx) {
-                Database::execute("ALTER TABLE production_returns ADD INDEX idx_prod_returns_exchange_bill (exchange_bill_id)");
-            }
+            Database::ensureIndex('production_returns', 'idx_prod_returns_exchange_bill', 'exchange_bill_id');
+            Database::ensureIndex('production_returns', 'idx_pr_bill_status', 'bill_id, status, id');
+            Database::ensureIndex('production_return_items', 'idx_pri_return_action', 'return_id, action_taken');
 
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_returns_schema_v2_exchange'] = true;
+                $_SESSION['_allmodules_returns_schema_v3_perf'] = true;
             }
         } catch (\Throwable $e) {
             error_log('AllmodulesReturnController::ensureSchema note: ' . $e->getMessage());
@@ -317,14 +316,15 @@ class AllmodulesReturnController
                     return;
                 }
             } else {
-                // 1. Check if the scanned string is an individual piece tag code in production_bill_item_tags
+                $scanNorm = strtoupper(trim($query));
+                // 1. Check if the scanned string is an individual piece tag code in production_bill_item_tags (hits idx_pbit_tag_code)
                 $tagRow = Database::fetchOne(
                     "SELECT pbit.bill_id, pbit.tag_code, pbit.bill_item_id, pb.bill_number 
                      FROM production_bill_item_tags pbit
                      JOIN production_bills pb ON pbit.bill_id = pb.id
-                     WHERE UPPER(TRIM(pbit.tag_code)) = UPPER(?){$concernWhereSql}
+                     WHERE pbit.tag_code = ?{$concernWhereSql}
                      ORDER BY pb.id DESC LIMIT 1",
-                    array_merge([$query], $concernParams)
+                    array_merge([$scanNorm], $concernParams)
                 );
                 if ($tagRow) {
                     $scannedTag = $tagRow['tag_code'];
@@ -336,9 +336,9 @@ class AllmodulesReturnController
                          FROM production_return_items pri
                          JOIN production_returns pr ON pri.return_id = pr.id
                          JOIN production_bills pb ON pr.bill_id = pb.id
-                         WHERE UPPER(TRIM(pri.tag_code)) = UPPER(?){$concernWhereSql}
+                         WHERE pri.tag_code = ?{$concernWhereSql}
                          ORDER BY pb.id DESC LIMIT 1",
-                        array_merge([$query], $concernParams)
+                        array_merge([$scanNorm], $concernParams)
                     );
                     if ($retTagRow) {
                         $scannedTag = $retTagRow['tag_code'];
@@ -353,10 +353,9 @@ class AllmodulesReturnController
                          FROM production_bill_items pbi
                          JOIN production_bills pb ON pbi.bill_id = pb.id
                          LEFT JOIN product_variants pv ON pbi.variant_id = pv.id
-                         WHERE (UPPER(TRIM(pv.qr_code)) = UPPER(?) 
-                            OR UPPER(TRIM(pv.variant_code)) = UPPER(?)){$concernWhereSql}
+                         WHERE (pv.qr_code = ? OR pv.variant_code = ?){$concernWhereSql}
                          ORDER BY pb.id DESC LIMIT 1",
-                        array_merge([$query, $query], $concernParams)
+                        array_merge([$scanNorm, $scanNorm], $concernParams)
                     );
                     if ($varRow) {
                         $matchedBillId = (int)$varRow['bill_id'];
@@ -368,10 +367,18 @@ class AllmodulesReturnController
                     $cleanScanBill = ltrim(trim($query), '#');
                     $bill = Database::fetchOne(
                         "SELECT pb.id FROM production_bills pb
-                         WHERE REPLACE(UPPER(TRIM(pb.bill_number)), '#', '') = UPPER(?){$concernWhereSql}
+                         WHERE pb.bill_number = ?{$concernWhereSql}
                          ORDER BY pb.id DESC LIMIT 1",
                         array_merge([$cleanScanBill], $concernParams)
                     );
+                    if (!$bill) {
+                        $bill = Database::fetchOne(
+                            "SELECT pb.id FROM production_bills pb
+                             WHERE REPLACE(UPPER(TRIM(pb.bill_number)), '#', '') = UPPER(?){$concernWhereSql}
+                             ORDER BY pb.id DESC LIMIT 1",
+                            array_merge([$cleanScanBill], $concernParams)
+                        );
+                    }
                     if (!$bill && ctype_digit($cleanScanBill)) {
                         $unpaddedScan = ltrim($cleanScanBill, '0') ?: '0';
                         $bill = Database::fetchOne(

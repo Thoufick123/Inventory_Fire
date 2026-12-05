@@ -14,7 +14,7 @@ class AllmodulesBillingController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v9_exchange_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v10_perf_checked'])) {
             $checked = true;
             return;
         }
@@ -102,8 +102,16 @@ class AllmodulesBillingController
                 StockService::ensureLotSchema();
             }
 
+            // Composite & lookup performance indexes for billing, batches, tags & expenses
+            Database::ensureIndex('production_bills', 'idx_pb_concern_date_flags', 'concern_id, bill_date, is_direct_bill, is_exchange_bill, buyer_type, id');
+            Database::ensureIndex('production_bills', 'idx_pb_company_phone', 'company_phone');
+            Database::ensureIndex('production_bill_items', 'idx_pbi_bill_variant', 'bill_id, variant_id');
+            Database::ensureIndex('production_bill_item_tags', 'idx_pbit_tag_code', 'tag_code, bill_id');
+            Database::ensureIndex('production_batches', 'idx_pbat_bill_status', 'production_bill_id, status');
+            Database::ensureIndex('production_expenses', 'idx_pe_concern_date_status', 'concern_id, expense_date, payment_status, payment_method');
+
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_billing_schema_v9_exchange_checked'] = true;
+                $_SESSION['_allmodules_billing_schema_v10_perf_checked'] = true;
             }
         } catch (\Throwable $e) {}
     }
@@ -133,15 +141,35 @@ class AllmodulesBillingController
         $whereSql = !empty($whereConditions) ? "WHERE " . implode(" AND ", $whereConditions) : "";
 
         $bills = Database::fetchAll(
-            "SELECT pb.*, c_con.name AS concern_name, c_con.code AS concern_code,
-                    (SELECT COUNT(*) FROM production_bill_items pbi WHERE pbi.bill_id = pb.id) AS line_count,
-                    (SELECT COUNT(*) FROM production_batches pbat WHERE pbat.production_bill_id = pb.id) AS linked_batch_count,
-                    (SELECT COUNT(*) FROM production_batches pbat WHERE pbat.production_bill_id = pb.id AND pbat.status = 'PREPARING') AS preparing_batch_count,
-                    (SELECT COUNT(*) FROM production_batches pbat WHERE pbat.production_bill_id = pb.id AND pbat.status = 'APPROVED') AS approved_batch_count,
-                    (SELECT COUNT(*) FROM production_batches pbat WHERE pbat.production_bill_id = pb.id AND pbat.status = 'DISPATCHED') AS dispatched_batch_count,
-                    (SELECT COUNT(*) FROM production_batches pbat WHERE pbat.production_bill_id = pb.id AND pbat.status = 'RECEIVED') AS received_batch_count
+            "SELECT pb.id, pb.bill_number, pb.bill_date, pb.buyer_type,
+                    pb.customer_name, pb.customer_phone, pb.company_name, pb.company_phone,
+                    pb.total_amount, pb.payment_status, pb.paid_amount, pb.remaining_amount,
+                    pb.is_direct_bill, pb.is_exchange_bill, pb.source_return_id, pb.source_return_number,
+                    pb.concern_id, c_con.name AS concern_name, c_con.code AS concern_code,
+                    COALESCE(item_agg.line_count, 0) AS line_count,
+                    COALESCE(batch_agg.linked_batch_count, 0) AS linked_batch_count,
+                    COALESCE(batch_agg.preparing_batch_count, 0) AS preparing_batch_count,
+                    COALESCE(batch_agg.approved_batch_count, 0) AS approved_batch_count,
+                    COALESCE(batch_agg.dispatched_batch_count, 0) AS dispatched_batch_count,
+                    COALESCE(batch_agg.received_batch_count, 0) AS received_batch_count
              FROM production_bills pb
              LEFT JOIN concerns c_con ON c_con.id = COALESCE(pb.concern_id, 1)
+             LEFT JOIN (
+                 SELECT bill_id, COUNT(*) AS line_count
+                 FROM production_bill_items
+                 GROUP BY bill_id
+             ) item_agg ON item_agg.bill_id = pb.id
+             LEFT JOIN (
+                 SELECT production_bill_id,
+                        COUNT(*) AS linked_batch_count,
+                        SUM(CASE WHEN status = 'PREPARING' THEN 1 ELSE 0 END) AS preparing_batch_count,
+                        SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved_batch_count,
+                        SUM(CASE WHEN status = 'DISPATCHED' THEN 1 ELSE 0 END) AS dispatched_batch_count,
+                        SUM(CASE WHEN status = 'RECEIVED' THEN 1 ELSE 0 END) AS received_batch_count
+                 FROM production_batches
+                 WHERE production_bill_id IS NOT NULL
+                 GROUP BY production_bill_id
+             ) batch_agg ON batch_agg.production_bill_id = pb.id
              {$whereSql}
              ORDER BY pb.bill_date DESC, pb.id DESC"
         );
@@ -517,7 +545,7 @@ class AllmodulesBillingController
         }
 
         $coupon = Database::fetchOne(
-            "SELECT * FROM pos_coupons WHERE UPPER(TRIM(coupon_code)) = ? LIMIT 1",
+            "SELECT * FROM pos_coupons WHERE coupon_code = ? LIMIT 1",
             [$code]
         );
         if (!$coupon) {
@@ -630,7 +658,7 @@ class AllmodulesBillingController
         $isVariantLookupNeedle = (bool)preg_match('/^V0*[0-9]+$/i', $needle);
         if (!$isVariantLookupNeedle) {
             $isVariantRow = Database::fetchOne(
-                "SELECT id FROM product_variants WHERE UPPER(TRIM(variant_code)) = ? OR UPPER(TRIM(qr_code)) = ? LIMIT 1",
+                "SELECT id FROM product_variants WHERE variant_code = ? OR qr_code = ? LIMIT 1",
                 [$needle, $needle]
             );
             $isVariantLookupNeedle = !empty($isVariantRow);
@@ -795,7 +823,7 @@ class AllmodulesBillingController
                             COALESCE(NULLIF(qri.selling_price, 0), qrg.selling_price) AS selling_price
                      FROM qr_generation_items qri
                      JOIN qr_generations qrg ON qrg.id = qri.generation_id
-                     WHERE UPPER(TRIM(qri.qr_code)) = ? LIMIT 1",
+                     WHERE qri.qr_code = ? LIMIT 1",
                     [strtoupper(trim($tagCode))]
                 );
 
@@ -2987,7 +3015,7 @@ class AllmodulesBillingController
         $couponDiscountAmount = 0.0;
         if ($appliedCouponCode !== '') {
             $couponRow = Database::fetchOne(
-                "SELECT * FROM pos_coupons WHERE UPPER(TRIM(coupon_code)) = ? LIMIT 1",
+                "SELECT * FROM pos_coupons WHERE coupon_code = ? LIMIT 1",
                 [$appliedCouponCode]
             );
             if (!$couponRow) {
@@ -3529,6 +3557,267 @@ class AllmodulesBillingController
             Database::rollback();
             throw $e;
         }
+    }
+
+    /**
+     * Dynamic Billing Export (Preview / Printable PDF / Styled Excel .xls / CSV)
+     * Respects active tab (normal, customer, company, exchange, direct, all), dates, status, search & concern.
+     */
+    public function exportDynamic(): void
+    {
+        if (!hasPermission('production_billing', 'view')) {
+            Response::error(403, 'Access denied: You do not have permission to export Billing reports.');
+            return;
+        }
+
+        self::ensureSchema();
+
+        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $isAdminUser = function_exists('isAdmin') && isAdmin();
+        $requestedCid = isset($_GET['concern_id']) && $_GET['concern_id'] !== '' ? (int)$_GET['concern_id'] : null;
+
+        if ($isAdminUser) {
+            $concernId = $requestedCid !== null ? ($requestedCid > 0 ? $requestedCid : null) : ($activeCid ?: null);
+        } else {
+            $concernId = $activeCid ?: null;
+        }
+
+        $tab = strtolower(trim((string)($_GET['tab'] ?? 'direct')));
+        if (!in_array($tab, ['normal', 'customer', 'company', 'exchange', 'direct', 'all'], true)) {
+            $tab = 'all';
+        }
+
+        $startDate = trim((string)($_GET['start_date'] ?? ''));
+        $endDate   = trim((string)($_GET['end_date'] ?? ''));
+        if ($startDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate)) $startDate = '';
+        if ($endDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) $endDate = '';
+        if ($startDate !== '' && $endDate !== '' && $endDate < $startDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+
+        $paymentStatus = strtoupper(trim((string)($_GET['payment_status'] ?? '')));
+        if (!in_array($paymentStatus, ['PAID', 'PENDING', 'COD'], true)) {
+            $paymentStatus = '';
+        }
+
+        $search = trim((string)($_GET['search'] ?? ''));
+
+        $where = [];
+        $params = [];
+
+        if ($concernId) {
+            if ($concernId === 1) {
+                $where[] = "(pb.concern_id = 1 OR pb.concern_id IS NULL)";
+            } else {
+                $where[] = "pb.concern_id = ?";
+                $params[] = $concernId;
+            }
+        }
+
+        if ($tab === 'normal') {
+            $where[] = "COALESCE(pb.is_direct_bill, 0) = 0 AND COALESCE(pb.is_exchange_bill, 0) = 0";
+        } elseif ($tab === 'customer') {
+            $where[] = "COALESCE(pb.is_direct_bill, 0) = 0 AND pb.buyer_type = 'CUSTOMER'";
+        } elseif ($tab === 'company') {
+            $where[] = "COALESCE(pb.is_direct_bill, 0) = 0 AND pb.buyer_type = 'COMPANY'";
+        } elseif ($tab === 'exchange') {
+            $where[] = "COALESCE(pb.is_exchange_bill, 0) = 1";
+        } elseif ($tab === 'direct') {
+            $where[] = "COALESCE(pb.is_direct_bill, 0) = 1";
+        }
+
+        if ($startDate !== '') {
+            $where[] = "pb.bill_date >= ?";
+            $params[] = $startDate;
+        }
+        if ($endDate !== '') {
+            $where[] = "pb.bill_date <= ?";
+            $params[] = $endDate;
+        }
+        if ($paymentStatus !== '') {
+            $where[] = "UPPER(COALESCE(pb.payment_status, 'PAID')) = ?";
+            $params[] = $paymentStatus;
+        }
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $where[] = "(pb.bill_number LIKE ? OR pb.customer_name LIKE ? OR pb.company_name LIKE ? OR pb.customer_phone LIKE ? OR pb.company_phone LIKE ? OR CAST(pb.total_amount AS CHAR) LIKE ?)";
+            array_push($params, $like, $like, $like, $like, $like, $like);
+        }
+
+        $whereSql = !empty($where) ? 'WHERE ' . implode(' AND ', $where) : '';
+
+        $bills = Database::fetchAll(
+            "SELECT pb.id, pb.bill_number, pb.bill_date, pb.created_at, pb.buyer_type,
+                    pb.customer_name, pb.customer_phone, pb.company_name, pb.company_phone,
+                    pb.payment_method, pb.payment_status, pb.is_direct_bill, pb.is_exchange_bill,
+                    pb.source_return_number, pb.cash_amount, pb.upi_amount, pb.upi_reference,
+                    pb.subtotal, pb.tax_amount, pb.discount_amount, pb.coupon_discount_amount,
+                    pb.exchange_credit_amount, pb.total_amount, pb.paid_amount, pb.remaining_amount,
+                    c_con.code AS concern_code, c_con.name AS concern_name,
+                    u.full_name AS created_by_name,
+                    COALESCE(item_agg.line_count, 0) AS line_count,
+                    COALESCE(item_agg.total_qty, 0) AS total_qty
+             FROM production_bills pb
+             LEFT JOIN concerns c_con ON c_con.id = COALESCE(pb.concern_id, 1)
+             LEFT JOIN users u ON u.id = pb.created_by
+             LEFT JOIN (
+                 SELECT bill_id, COUNT(*) AS line_count, COALESCE(SUM(quantity), 0) AS total_qty
+                 FROM production_bill_items
+                 GROUP BY bill_id
+             ) item_agg ON item_agg.bill_id = pb.id
+             {$whereSql}
+             ORDER BY pb.bill_date DESC, pb.id DESC",
+            $params
+        ) ?: [];
+
+        $totals = [
+            'bill_count'     => count($bills),
+            'total_qty'      => 0,
+            'subtotal'       => 0.0,
+            'tax_amount'     => 0.0,
+            'discount'       => 0.0,
+            'total_amount'   => 0.0,
+            'paid_amount'    => 0.0,
+            'remaining'      => 0.0,
+            'cash_paid'      => 0.0,
+            'digital_paid'   => 0.0,
+            'by_method'      => [],
+        ];
+
+        foreach ($bills as &$b) {
+            $qty = (int)($b['total_qty'] ?? 0);
+            $sub = (float)($b['subtotal'] ?? 0);
+            $tax = (float)($b['tax_amount'] ?? 0);
+            $disc = (float)($b['discount_amount'] ?? 0) + (float)($b['coupon_discount_amount'] ?? 0);
+            $tot = (float)($b['total_amount'] ?? 0);
+            $paid = (float)($b['paid_amount'] ?? 0);
+            $rem = (float)($b['remaining_amount'] ?? 0);
+            $pm = strtoupper(trim((string)($b['payment_method'] ?? 'CASH'))) ?: 'CASH';
+            $cashPart = (float)($b['cash_amount'] ?? 0);
+            $upiPart  = (float)($b['upi_amount'] ?? 0);
+            if ($cashPart <= 0 && $upiPart <= 0 && $paid > 0) {
+                if ($pm === 'CASH') $cashPart = $paid;
+                else $upiPart = $paid;
+            }
+            $b['computed_cash'] = $cashPart;
+            $b['computed_digital'] = $upiPart;
+
+            $totals['total_qty']    += $qty;
+            $totals['subtotal']     += $sub;
+            $totals['tax_amount']   += $tax;
+            $totals['discount']     += $disc;
+            $totals['total_amount'] += $tot;
+            $totals['paid_amount']  += $paid;
+            $totals['remaining']    += $rem;
+            $totals['cash_paid']    += $cashPart;
+            $totals['digital_paid'] += $upiPart;
+
+            if (!isset($totals['by_method'][$pm])) {
+                $totals['by_method'][$pm] = ['count' => 0, 'total' => 0.0, 'paid' => 0.0, 'cash' => 0.0, 'digital' => 0.0, 'pending' => 0.0];
+            }
+            $totals['by_method'][$pm]['count']++;
+            $totals['by_method'][$pm]['total']   += $tot;
+            $totals['by_method'][$pm]['paid']    += $paid;
+            $totals['by_method'][$pm]['cash']    += $cashPart;
+            $totals['by_method'][$pm]['digital'] += $upiPart;
+            $totals['by_method'][$pm]['pending'] += $rem;
+        }
+        unset($b);
+
+        $tabLabels = [
+            'normal'   => 'Standard POS Bills',
+            'customer' => 'Customer Bills',
+            'company'  => 'Company (B2B) Bills',
+            'exchange' => 'Exchange Bills',
+            'direct'   => 'Direct Bills (Separated)',
+            'all'      => 'All Production & POS Bills',
+        ];
+        $concernName = 'All Concerns';
+        if ($concernId) {
+            $conRow = Database::fetchOne("SELECT code, name FROM concerns WHERE id = ?", [$concernId]);
+            if ($conRow) {
+                $concernName = trim(($conRow['name'] ?? '') . (!empty($conRow['code']) ? ' (' . $conRow['code'] . ')' : ''));
+            }
+        }
+
+        $sectionsSubmitted = !empty($_GET['sections_submitted']);
+        $report = [
+            'meta' => [
+                'tab'           => $tab,
+                'tab_label'     => $tabLabels[$tab] ?? 'Production Bills',
+                'start_date'    => $startDate,
+                'end_date'      => $endDate,
+                'payment_status'=> $paymentStatus,
+                'search'        => $search,
+                'concern_name'  => $concernName,
+                'generated_at'  => date('d M Y, h:i A'),
+                'generated_by'  => (string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? 'User'),
+                'include_summary'=> $sectionsSubmitted ? !empty($_GET['include_summary']) : true,
+                'include_bills'  => $sectionsSubmitted ? !empty($_GET['include_bills']) : true,
+                'include_totals' => $sectionsSubmitted ? !empty($_GET['include_totals']) : true,
+            ],
+            'bills'  => $bills,
+            'totals' => $totals,
+        ];
+
+        $company = class_exists('SettingsService') ? SettingsService::getGroup('company') : [];
+        $format = strtolower(trim((string)($_GET['format'] ?? 'pdf')));
+
+        if ($format === 'csv') {
+            while (ob_get_level() > 0) @ob_end_clean();
+            $fname = 'billing_' . $tab . '_export_' . date('Ymd_His') . '.csv';
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="' . $fname . '"');
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Bill #', 'Bill Date', 'Time', 'Category', 'Buyer Name', 'Phone', 'Qty', 'Payment Mode', 'Status', 'Taxable (INR)', 'Tax (INR)', 'Cash Paid (INR)', 'Digital/UPI (INR)', 'Total Bill (INR)', 'Collected (INR)', 'Pending (INR)', 'Concern']);
+            foreach ($bills as $b) {
+                $isCust = ($b['buyer_type'] ?? 'CUSTOMER') === 'CUSTOMER';
+                $party = $isCust ? ($b['customer_name'] ?: 'Walk-in Customer') : ($b['company_name'] ?: 'Company');
+                $phone = $isCust ? ($b['customer_phone'] ?: '-') : ($b['company_phone'] ?: '-');
+                $cat = !empty($b['is_direct_bill']) ? 'Direct Bill' : (!empty($b['is_exchange_bill']) ? 'Exchange Bill' : ($isCust ? 'Customer' : 'Company'));
+                fputcsv($out, [
+                    $b['bill_number'],
+                    $b['bill_date'],
+                    !empty($b['created_at']) ? date('h:i A', strtotime($b['created_at'])) : '-',
+                    $cat,
+                    $party,
+                    $phone,
+                    (int)$b['total_qty'],
+                    $b['payment_method'] ?? 'CASH',
+                    $b['payment_status'] ?? 'PAID',
+                    number_format((float)$b['subtotal'], 2, '.', ''),
+                    number_format((float)$b['tax_amount'], 2, '.', ''),
+                    number_format((float)$b['computed_cash'], 2, '.', ''),
+                    number_format((float)$b['computed_digital'], 2, '.', ''),
+                    number_format((float)$b['total_amount'], 2, '.', ''),
+                    number_format((float)$b['paid_amount'], 2, '.', ''),
+                    number_format((float)$b['remaining_amount'], 2, '.', ''),
+                    $b['concern_code'] ?? 'MAIN',
+                ]);
+            }
+            fclose($out);
+            exit;
+        }
+
+        if ($format === 'excel' || $format === 'xls') {
+            while (ob_get_level() > 0) @ob_end_clean();
+            $fname = 'billing_' . $tab . '_export_' . date('Ymd_His') . '.xls';
+            header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $fname . '"');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+            echo "\xEF\xBB\xBF";
+            include BASE_PATH . '/views/allmodules/billing/export_excel.php';
+            exit;
+        }
+
+        Response::viewOnly('allmodules.billing.export_pdf', [
+            'report'    => $report,
+            'company'   => $company,
+            'isPreview' => !empty($_GET['preview']),
+            'autoPrint' => !empty($_GET['autoprint']),
+        ]);
     }
 }
 

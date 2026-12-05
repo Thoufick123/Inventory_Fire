@@ -41,8 +41,9 @@ class CashFlowController {
             $params[] = $cid;
         }
 
-        // Today's statistics (exclude FLOAT_OPEN carry-forwards so closing/reopening shifts never double-counts cash)
-        $todayWhere = $scope ? ($scope . " AND DATE(c.created_at) = CURDATE()") : "WHERE DATE(c.created_at) = CURDATE()";
+        // Today's statistics using sargable created_at range so idx_cftx_concern_created / idx_cftx_created is used
+        $todayRangeSql = "c.created_at >= CURDATE() AND c.created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)";
+        $todayWhere = $scope ? ($scope . " AND {$todayRangeSql}") : "WHERE {$todayRangeSql}";
         $todayStats = Database::fetchOne(
             "SELECT 
                 COALESCE(SUM(CASE WHEN flow = 'INFLOW' AND transaction_type = 'SALE_INFLOW' AND payment_mode = 'CASH' THEN amount ELSE 0 END), 0) AS today_cash_sales,

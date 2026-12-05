@@ -718,6 +718,7 @@ CREATE TABLE IF NOT EXISTS `production_batches` (
   KEY `idx_production_batches_packed_created` (`packed_date`,`created_at`),
   KEY `idx_production_batches_concern_id` (`concern_id`),
   KEY `idx_production_batches_concern` (`concern_id`),
+  KEY `idx_pbat_bill_status` (`production_bill_id`,`status`),
   CONSTRAINT `production_batches_ibfk_1` FOREIGN KEY (`program_id`) REFERENCES `production_programs` (`id`),
   CONSTRAINT `production_batches_ibfk_2` FOREIGN KEY (`qc_batch_id`) REFERENCES `qc_batches` (`id`) ON DELETE SET NULL,
   CONSTRAINT `production_batches_ibfk_3` FOREIGN KEY (`destination_warehouse_id`) REFERENCES `warehouses` (`id`),
@@ -745,6 +746,7 @@ CREATE TABLE IF NOT EXISTS `production_bill_item_tags` (
   KEY `idx_production_bill_tags_bill` (`bill_id`),
   KEY `idx_production_bill_tags_item` (`bill_item_id`),
   KEY `idx_production_bill_tags_qc` (`qc_item_id`),
+  KEY `idx_pbit_tag_code` (`tag_code`,`bill_id`),
   CONSTRAINT `production_bill_tags_ibfk_1` FOREIGN KEY (`bill_id`) REFERENCES `production_bills` (`id`) ON DELETE CASCADE,
   CONSTRAINT `production_bill_tags_ibfk_2` FOREIGN KEY (`bill_item_id`) REFERENCES `production_bill_items` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -791,6 +793,7 @@ CREATE TABLE IF NOT EXISTS `production_bill_items` (
   PRIMARY KEY (`id`),
   KEY `idx_production_bill_items_bill` (`bill_id`),
   KEY `idx_production_bill_items_qc` (`qc_item_id`),
+  KEY `idx_pbi_bill_variant` (`bill_id`,`variant_id`),
   CONSTRAINT `production_bill_items_ibfk_1` FOREIGN KEY (`bill_id`) REFERENCES `production_bills` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -863,6 +866,8 @@ CREATE TABLE IF NOT EXISTS `production_bills` (
   KEY `idx_production_bills_direct` (`is_direct_bill`),
   KEY `idx_prod_bills_source_return` (`source_return_id`),
   KEY `idx_production_bills_concern` (`concern_id`),
+  KEY `idx_pb_concern_date_flags` (`concern_id`,`bill_date`,`is_direct_bill`,`is_exchange_bill`,`buyer_type`,`id`),
+  KEY `idx_pb_company_phone` (`company_phone`),
   CONSTRAINT `production_bills_ibfk_1` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_prod_bills_source_return` FOREIGN KEY (`source_return_id`) REFERENCES `production_returns` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -964,7 +969,8 @@ CREATE TABLE IF NOT EXISTS `production_expenses` (
   KEY `idx_production_expenses_program` (`program_id`),
   KEY `idx_production_expenses_date` (`expense_date`),
   KEY `idx_production_expenses_concern_id` (`concern_id`),
-  KEY `idx_production_expenses_concern` (`concern_id`)
+  KEY `idx_production_expenses_concern` (`concern_id`),
+  KEY `idx_pe_concern_date_status` (`concern_id`,`expense_date`,`payment_status`,`payment_method`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1349,6 +1355,7 @@ CREATE TABLE IF NOT EXISTS `production_return_items` (
   PRIMARY KEY (`id`),
   KEY `idx_prod_ret_items_return` (`return_id`),
   KEY `idx_prod_ret_items_tag` (`tag_code`),
+  KEY `idx_pri_return_action` (`return_id`,`action_taken`),
   CONSTRAINT `fk_prod_ret_items_return` FOREIGN KEY (`return_id`) REFERENCES `production_returns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -1393,6 +1400,7 @@ CREATE TABLE IF NOT EXISTS `production_returns` (
   KEY `idx_prod_returns_exchange_bill` (`exchange_bill_id`),
   KEY `idx_prod_returns_date` (`created_at`),
   KEY `idx_production_returns_concern` (`concern_id`),
+  KEY `idx_pr_bill_status` (`bill_id`,`status`,`id`),
   CONSTRAINT `fk_prod_returns_exchange_bill` FOREIGN KEY (`exchange_bill_id`) REFERENCES `production_bills` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -3222,6 +3230,7 @@ CREATE TABLE IF NOT EXISTS `shop_shifts` (
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX `idx_shift_concern_status` (`concern_id`, `status`),
+    INDEX `idx_shift_concern_status_id` (`concern_id`, `status`, `id`),
     INDEX `idx_shift_opened_at` (`opened_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -3242,7 +3251,10 @@ CREATE TABLE IF NOT EXISTS `cash_flow_transactions` (
     INDEX `idx_cftx_concern` (`concern_id`),
     INDEX `idx_cftx_shift` (`shift_id`),
     INDEX `idx_cftx_type` (`transaction_type`),
-    INDEX `idx_cftx_created` (`created_at`)
+    INDEX `idx_cftx_created` (`created_at`),
+    INDEX `idx_cftx_concern_created` (`concern_id`, `created_at`),
+    INDEX `idx_cftx_shift_type_mode` (`shift_id`, `transaction_type`, `payment_mode`, `amount`),
+    INDEX `idx_cftx_type_ref` (`transaction_type`, `reference_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `bank_deposits` (
@@ -3258,7 +3270,8 @@ CREATE TABLE IF NOT EXISTS `bank_deposits` (
     `created_by` INT UNSIGNED NOT NULL,
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX `idx_bd_concern` (`concern_id`),
-    INDEX `idx_bd_shift` (`shift_id`)
+    INDEX `idx_bd_shift` (`shift_id`),
+    INDEX `idx_bd_concern_date` (`concern_id`, `deposit_date`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 

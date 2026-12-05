@@ -55,6 +55,10 @@ class Database {
     }
 
     private static int $transactionDepth = 0;
+    private static array $tableColsCache = [];
+    private static array $tableIndexesCache = [];
+    private static array $ensuredColumns = [];
+    private static array $ensuredIndexes = [];
 
     /**
      * Check if currently in a transaction.
@@ -202,28 +206,46 @@ class Database {
     }
 
     /**
-     * Ensure a column exists in a table (idempotent schema helper).
+     * Ensure a column exists in a table (idempotent schema helper with per-request metadata cache).
      */
     public static function ensureColumn(string $table, string $column, string $definition): void {
+        if (isset(self::$ensuredColumns[$table][$column])) {
+            return;
+        }
         try {
-            $cols = array_column(self::fetchAll("DESCRIBE `$table`"), 'Field');
-            if (!in_array($column, $cols, true)) {
-                self::execute("ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+            if (!isset(self::$tableColsCache[$table])) {
+                self::$tableColsCache[$table] = array_flip(
+                    array_column(self::fetchAll("DESCRIBE `$table`"), 'Field')
+                );
             }
+            if (!isset(self::$tableColsCache[$table][$column])) {
+                self::execute("ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+                self::$tableColsCache[$table][$column] = true;
+            }
+            self::$ensuredColumns[$table][$column] = true;
         } catch (Throwable $e) {
             // Silently ignore if already exists
         }
     }
 
     /**
-     * Ensure an index exists on a table (idempotent schema helper).
+     * Ensure an index exists on a table (idempotent schema helper with per-request metadata cache).
      */
     public static function ensureIndex(string $table, string $indexName, string $columnsSql): void {
+        if (isset(self::$ensuredIndexes[$table][$indexName])) {
+            return;
+        }
         try {
-            $indexes = array_column(self::fetchAll("SHOW INDEX FROM `$table`"), 'Key_name');
-            if (!in_array($indexName, $indexes, true)) {
-                self::execute("ALTER TABLE `$table` ADD INDEX `$indexName` ($columnsSql)");
+            if (!isset(self::$tableIndexesCache[$table])) {
+                self::$tableIndexesCache[$table] = array_flip(
+                    array_column(self::fetchAll("SHOW INDEX FROM `$table`"), 'Key_name')
+                );
             }
+            if (!isset(self::$tableIndexesCache[$table][$indexName])) {
+                self::execute("ALTER TABLE `$table` ADD INDEX `$indexName` ($columnsSql)");
+                self::$tableIndexesCache[$table][$indexName] = true;
+            }
+            self::$ensuredIndexes[$table][$indexName] = true;
         } catch (Throwable $e) {
             // Silently ignore if already exists
         }

@@ -384,6 +384,7 @@ class Router {
         $this->post('allmodules/billing/update/{id}', 'AllmodulesBillingController', 'updateBill', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'edit']]);
         $this->post('allmodules/billing/delete/{id}', 'AllmodulesBillingController', 'deleteBill', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'delete']]);
         $this->get('allmodules/billing/print/{id}', 'AllmodulesBillingController', 'printBill', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);
+        $this->get('allmodules/billing/export', 'AllmodulesBillingController', 'exportDynamic', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);
         $billingSearchPerms = [['production_billing', 'view'], ['production_billing', 'create'], ['production_billing', 'edit'], ['production_returns', 'create']];
         $this->get('api/allmodules/billing/search', 'AllmodulesBillingController', 'searchInventory', ['AuthMiddleware', ['PermissionMiddleware', $billingSearchPerms]]);
         $this->get('api/allmodules/billing/coupon-lookup', 'AllmodulesBillingController', 'lookupCoupon', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);

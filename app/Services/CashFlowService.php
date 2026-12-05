@@ -12,6 +12,10 @@ class CashFlowService {
     public static function ensureSchema(): void {
         static $initialized = false;
         if ($initialized) return;
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_cash_flow_schema_v2_perf'])) {
+            $initialized = true;
+            return;
+        }
 
         // 1. Shop Shifts table
         Database::execute("CREATE TABLE IF NOT EXISTS shop_shifts (
@@ -32,15 +36,11 @@ class CashFlowService {
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             INDEX idx_shift_concern_status (concern_id, status),
+            INDEX idx_shift_concern_status_id (concern_id, status, id),
             INDEX idx_shift_opened_at (opened_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        try {
-            $hasOpenDenomCol = (bool)Database::fetchOne("SHOW COLUMNS FROM shop_shifts LIKE 'opening_denominations'");
-            if (!$hasOpenDenomCol) {
-                Database::execute("ALTER TABLE shop_shifts ADD COLUMN opening_denominations JSON DEFAULT NULL AFTER opening_float");
-            }
-        } catch (\Throwable $e) {}
+        Database::ensureColumn('shop_shifts', 'opening_denominations', 'JSON DEFAULT NULL AFTER opening_float');
 
         // 2. Cash Flow Transactions Ledger table
         Database::execute("CREATE TABLE IF NOT EXISTS cash_flow_transactions (
@@ -60,7 +60,10 @@ class CashFlowService {
             INDEX idx_cftx_concern (concern_id),
             INDEX idx_cftx_shift (shift_id),
             INDEX idx_cftx_type (transaction_type),
-            INDEX idx_cftx_created (created_at)
+            INDEX idx_cftx_created (created_at),
+            INDEX idx_cftx_concern_created (concern_id, created_at),
+            INDEX idx_cftx_shift_type_mode (shift_id, transaction_type, payment_mode, amount),
+            INDEX idx_cftx_type_ref (transaction_type, reference_number)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         // 3. Bank Cash Drops & Safe Transfers table
@@ -77,9 +80,20 @@ class CashFlowService {
             created_by INT UNSIGNED NOT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_bd_concern (concern_id),
-            INDEX idx_bd_shift (shift_id)
+            INDEX idx_bd_shift (shift_id),
+            INDEX idx_bd_concern_date (concern_id, deposit_date, id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+        // Ensure composite performance indexes on existing deployments
+        Database::ensureIndex('shop_shifts', 'idx_shift_concern_status_id', 'concern_id, status, id');
+        Database::ensureIndex('cash_flow_transactions', 'idx_cftx_concern_created', 'concern_id, created_at');
+        Database::ensureIndex('cash_flow_transactions', 'idx_cftx_shift_type_mode', 'shift_id, transaction_type, payment_mode, amount');
+        Database::ensureIndex('cash_flow_transactions', 'idx_cftx_type_ref', 'transaction_type, reference_number');
+        Database::ensureIndex('bank_deposits', 'idx_bd_concern_date', 'concern_id, deposit_date, id');
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['_cash_flow_schema_v2_perf'] = true;
+        }
         $initialized = true;
     }
 
@@ -856,10 +870,15 @@ class CashFlowService {
                     pp.accounts_status,
                     COALESCE(s.company_name, s.name, 'Direct Supplier') AS supplier_name,
                     con.code AS concern_code, con.name AS concern_name,
-                    COALESCE((SELECT SUM(ppi.quantity) FROM production_purchase_items ppi WHERE ppi.purchase_id = pp.id), 0) AS total_qty
+                    COALESCE(ppi_agg.total_qty, 0) AS total_qty
              FROM production_purchases pp
              LEFT JOIN sellers s ON s.id = pp.seller_id
              LEFT JOIN concerns con ON con.id = COALESCE(pp.concern_id, 1)
+             LEFT JOIN (
+                 SELECT purchase_id, COALESCE(SUM(quantity), 0) AS total_qty
+                 FROM production_purchase_items
+                 GROUP BY purchase_id
+             ) ppi_agg ON ppi_agg.purchase_id = pp.id
              WHERE pp.purchase_date >= ? AND pp.purchase_date <= ?{$ppConSql}
              ORDER BY pp.purchase_date ASC, pp.id ASC",
             array_merge([$startDate, $endDate], $ppConParams)
