@@ -14,6 +14,7 @@ $locParts = array_filter([
 $locLine = $locParts ? implode(' / ', $locParts) : 'Standard';
 $costVal = (float)($asset['purchase_cost'] ?? 0);
 $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
+$assetLabelConfigKey = 'grm_asset_label_config_v1';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -30,6 +31,7 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
             color: #0f172a;
             padding: 28px 16px;
         }
+        .asset-label-settings { width: min(100%, 58mm); margin: 0 auto 12px; }
         .asset-label-card {
             width: 58mm;
             min-height: 32mm;
@@ -37,17 +39,17 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
             border-radius: 2mm;
             overflow: hidden;
             background: #fff;
+            box-sizing: border-box;
         }
         .asset-label-content { display: grid; grid-template-columns: 30% minmax(0, 1fr); gap: 2mm; align-items: center; }
         .asset-label-qr { min-width: 0; text-align: center; }
-        .asset-label-qr #qrcode { width: 100% !important; height: auto !important; aspect-ratio: 1; padding: 1mm !important; border: 0 !important; }
+        .asset-label-qr #qrcode { max-width: 100%; height: auto !important; aspect-ratio: 1; padding: 1mm !important; border: 0 !important; }
         .asset-label-qr #qrcode canvas, .asset-label-qr #qrcode img { width: 100% !important; height: 100% !important; image-rendering: pixelated; }
         .asset-label-code { font: bold 7pt monospace; overflow-wrap: anywhere; line-height: 1.1; margin-top: 1mm; }
         .asset-label-details { min-width: 0; font-size: 7.5pt; line-height: 1.18; overflow-wrap: anywhere; }
         .asset-label-details > div { margin-bottom: 1mm; }
         @media print {
             .no-print { display: none !important; }
-            .asset-label-card > .card-header { display: none !important; }
             @page { margin: 0; }
             body { background: #fff; padding: 0; margin: 0; }
             .asset-label-card {
@@ -65,14 +67,17 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
     </style>
 </head>
 <body>
-    <div class="card border border-light-subtle shadow-sm asset-label-card" id="assetLabelCard">
-        <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center gap-2">
-            <span class="small fw-bold text-secondary">Asset #1 of 1</span>
-            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-1 fw-bold">
-                <i class="bi bi-check-circle-fill me-1"></i><?= e($statusLabel) ?>
-            </span>
+    <div class="asset-label-settings card shadow-sm no-print p-3">
+        <div class="fw-semibold small mb-2">Asset sticker QR settings</div>
+        <div class="d-flex gap-2 align-items-end">
+            <label class="small flex-fill">Width (mm)<input id="assetLabelWidth" class="form-control form-control-sm" type="number" min="25" max="100" value="58"></label>
+            <label class="small flex-fill">Height (mm)<input id="assetLabelHeight" class="form-control form-control-sm" type="number" min="18" max="80" value="32"></label>
+            <label class="small flex-fill">QR size<input id="assetQrSize" class="form-control form-control-sm" type="number" min="2" max="8" value="4"></label>
         </div>
-        <div class="card-body p-3 d-flex flex-column justify-content-between">
+        <button type="button" class="btn btn-sm btn-outline-primary mt-2 align-self-start" onclick="saveAssetLabelConfig()">Save sticker settings</button>
+    </div>
+    <div class="card border border-light-subtle shadow-sm asset-label-card" id="assetLabelCard">
+        <div class="card-body p-2 d-flex flex-column justify-content-center">
             <div>
                 <div class="asset-label-company text-center fw-bold text-secondary text-uppercase text-truncate mb-2 pb-1 border-bottom" style="font-size: 11.5px; letter-spacing: 0.5px;">
                     <?= e($companyTitle) ?>
@@ -128,14 +133,63 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
     }
     </script>
     <script>
+    var ASSET_LABEL_CONFIG_KEY = <?= json_encode($assetLabelConfigKey) ?>;
+    function getAssetLabelConfig() {
+        var defaults = { widthMm: 58, heightMm: 32, qrSize: 4 };
+        try { return Object.assign(defaults, JSON.parse(localStorage.getItem(ASSET_LABEL_CONFIG_KEY) || '{}')); }
+        catch (e) { return defaults; }
+    }
+    function saveAssetLabelConfig() {
+        var cfg = {
+            widthMm: Math.max(25, Math.min(100, Number(document.getElementById('assetLabelWidth').value) || 58)),
+            heightMm: Math.max(18, Math.min(80, Number(document.getElementById('assetLabelHeight').value) || 32)),
+            qrSize: Math.max(2, Math.min(8, Number(document.getElementById('assetQrSize').value) || 4))
+        };
+        localStorage.setItem(ASSET_LABEL_CONFIG_KEY, JSON.stringify(cfg));
+        applyAssetLabelConfig();
+        var btn = document.querySelector('.asset-label-settings button');
+        if (btn) { var old = btn.textContent; btn.textContent = 'Saved'; setTimeout(function(){ btn.textContent = old; }, 1000); }
+    }
+    function applyAssetLabelConfig() {
+        var cfg = getAssetLabelConfig();
+        var card = document.getElementById('assetLabelCard');
+        if (card) {
+            card.style.setProperty('--asset-label-width', cfg.widthMm + 'mm');
+            card.style.setProperty('--asset-label-height', cfg.heightMm + 'mm');
+            card.style.width = cfg.widthMm + 'mm';
+            card.style.height = cfg.heightMm + 'mm';
+        }
+        ['assetLabelWidth','assetLabelHeight','assetQrSize'].forEach(function(id, i) {
+            var input = document.getElementById(id);
+            if (input && document.activeElement !== input) input.value = [cfg.widthMm, cfg.heightMm, cfg.qrSize][i];
+        });
+        var qrBox = document.getElementById('qrcode');
+        if (qrBox && typeof QRCode !== 'undefined') {
+            qrBox.innerHTML = '';
+            var qrPx = Math.round(Math.min(cfg.heightMm * 2.3, cfg.widthMm * 0.34) * 3.78);
+            var qrMm = Math.min(cfg.heightMm - 10, cfg.qrSize * 3.5);
+            qrBox.style.width = qrMm + 'mm';
+            qrBox.style.margin = '0 auto';
+            new QRCode(qrBox, { text: <?= json_encode($qrCodeVal) ?>, width: qrPx, height: qrPx, colorDark: '#111827', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.H });
+            qrBox.querySelectorAll('img').forEach(function(im) { im.style.setProperty('display', 'none', 'important'); });
+        } else if (qrBox) {
+            qrBox.textContent = 'QR library unavailable';
+        }
+    }
     function printAssetLabelDirect() {
         if (!window.TscWebUsb || typeof window.TscWebUsb.printDirect !== 'function') {
             alert('The direct label printer is unavailable. Use Browser to print this sticker.');
             return;
         }
         var printer = window.TscWebUsb;
-        var config = printer.getSavedConfig ? printer.getSavedConfig() : {};
-        config = Object.assign({}, config, { columns: 1 });
+        var assetCfg = getAssetLabelConfig();
+        var config = {
+            widthMm: assetCfg.widthMm, heightMm: assetCfg.heightMm, columns: 1, gapMm: 0,
+            qrX: 12, qrY: 34, qrSize: assetCfg.qrSize, subX: 12,
+            subY: 34 + assetCfg.qrSize * 12 + 8,
+            textX: Math.round(assetCfg.widthMm * 8 * 0.38), fontSize: '1',
+            headerY: 8, titleY: 34, varY: 62, dateY: -1, mrpY: -1, spY: 92
+        };
         printer.printDirect([{
             code: <?= json_encode((string)($qrCodeVal ?? '')) ?>,
             subtitle: <?= json_encode((string)($qrCodeVal ?? '')) ?>,
@@ -143,7 +197,7 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
             brand: <?= json_encode((string)($brandTitle ?? '')) ?>,
             productName: <?= json_encode((string)($assetTitle ?? 'ASSET')) ?>,
             attributes: <?= json_encode((string)($locLine ?? '')) ?>,
-            sellingPrice: <?= json_encode(($costVal ?? 0) > 0 ? ('Rs.' . number_format((float)$costVal, 0)) : '') ?>
+            sellingPrice: <?= json_encode(($costVal ?? 0) > 0 ? ('Cost: Rs.' . number_format((float)$costVal, 0)) : '') ?>
         }], config).then(function(ok) {
             if (ok === false) return;
         }).catch(function(error) {
@@ -161,34 +215,7 @@ $statusLabel = trim((string)($asset['status'] ?? 'IN_USE'));
             }).catch(function() {});
         }
     }
-    document.addEventListener('DOMContentLoaded', function() {
-        var card = document.getElementById('assetLabelCard');
-        var cfg = window.TscWebUsb && window.TscWebUsb.getSavedConfig ? window.TscWebUsb.getSavedConfig() : {};
-        if (card) {
-            var widthMm = Math.max(25, Number(cfg.widthMm) || 58);
-            var heightMm = Math.max(18, Number(cfg.heightMm) || 32);
-            card.style.setProperty('--asset-label-width', widthMm + 'mm');
-            card.style.setProperty('--asset-label-height', heightMm + 'mm');
-            card.style.width = widthMm + 'mm';
-            card.style.height = heightMm + 'mm';
-        }
-        var qrBox = document.getElementById('qrcode');
-        if (qrBox && typeof QRCode !== 'undefined') {
-            qrBox.innerHTML = '';
-            var qrSize = Math.max(48, Math.min(140, Math.round((Number(cfg.qrSize) || 3) * 22)));
-            new QRCode(qrBox, {
-                text: "<?= addslashes($qrCodeVal) ?>",
-                width: qrSize,
-                height: qrSize,
-                colorDark: "#111827",
-                colorLight: "#ffffff",
-                correctLevel: QRCode.CorrectLevel.M
-            });
-            qrBox.querySelectorAll('img').forEach(function(im) {
-                im.style.setProperty('display', 'none', 'important');
-            });
-        }
-    });
+    document.addEventListener('DOMContentLoaded', applyAssetLabelConfig);
     </script>
     <script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../..') . '/public/js/tsc-webusb-print.js'); ?></script>
 </body>

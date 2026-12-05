@@ -248,7 +248,7 @@
                         }
                     }
                     if (spRaw) {
-                        const spText = /^(disc|price)/i.test(spRaw) ? spRaw : `Disc: ${spRaw}`;
+                        const spText = /^(disc|price|cost)/i.test(spRaw) ? spRaw : `Disc: ${spRaw}`;
                         const sFit = fitTsplText(spText, availRightDots, font);
                         if (sFit) {
                             lines.push(`TEXT ${textX + offsetX},${spY},"${sFit.font}",0,1,1,"${sFit.text}"`);
