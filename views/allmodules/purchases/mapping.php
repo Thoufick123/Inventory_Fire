@@ -16,9 +16,11 @@
     <div>
         <h2 class="mb-1"><i class="bi bi-qr-code-scan me-2 text-primary"></i>QR Generations</h2>
     </div>
+    <?php if (hasPermission('production_purchase_mapping', 'create')): ?>
     <a href="<?= url('purchases/mapping/create') ?>" class="btn btn-primary">
         <i class="bi bi-plus-circle me-1"></i>New QR Generation
     </a>
+    <?php endif; ?>
 </div>
 
 <?php
