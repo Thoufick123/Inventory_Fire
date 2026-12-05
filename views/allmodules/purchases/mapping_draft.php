@@ -2117,7 +2117,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         $isFabricRollLabel = strtoupper((string)($item['item_type'] ?? '')) === 'FABRIC_ROLL';
                         foreach ($batchQrItems as $qIdx => $q):
                             $purSrcDate = !empty($item['purchased_date']) ? (string)$item['purchased_date'] : (!empty($bill['invoice_date']) ? (string)$bill['invoice_date'] : (string)($q['created_at'] ?? 'now'));
-                            $rollMonthYear = formatMonthYear($purSrcDate) ?: date('m/Y', strtotime($purSrcDate));
+                            $rollMonthYear = (function_exists('formatAlphaNumMonthYear') ? formatAlphaNumMonthYear($purSrcDate) : '') ?: (formatMonthYear($purSrcDate) ?: date('m/Y', strtotime($purSrcDate)));
                             $dateCaption = function_exists('formatQrStickerDateLine') ? formatQrStickerDateLine($purSrcDate, null) : '';
                             $cardQrCode = (!$isFabricRollLabel && $itemVarCode !== '') ? $itemVarCode : (string)($q['qr_code'] ?? ''); ?>
                         <div class="col-xl-3 col-lg-4 col-md-6">
@@ -2546,8 +2546,9 @@ document.addEventListener('DOMContentLoaded', function() {
         const titleTxt = esc((brandTxt ? (brandTxt + ' ' + prodTxt) : prodTxt).slice(0, 22));
         const attrs = esc((data.attributes || '').slice(0, 22));
         const dateRaw = String(data.dateCaption || '').trim();
+        const purAlphaM = dateRaw.match(/^(?:Pur:\s*)?([A-L]\d{2})$/i);
         const purM = dateRaw.match(/Pur:\s*(\d{2})\/(\d{4})/i);
-        const dateCap = esc(purM ? `Pur: ${purM[1]}/${purM[2]}` : dateRaw.replace(/\s*\|\s*Exp:\s*.*$/i, '').slice(0, 24));
+        const dateCap = esc(purAlphaM ? purAlphaM[1].toUpperCase() : (purM ? `Pur: ${purM[1]}/${purM[2]}` : dateRaw.replace(/\s*\|\s*Exp:\s*.*$/i, '').slice(0, 24)));
         const mrp = esc(data.mrp || '');
         const sp = esc(data.sellingPrice || '');
         const code = esc(data.qrCode || '');
@@ -2588,13 +2589,16 @@ document.addEventListener('DOMContentLoaded', function() {
         const c1 = sampleCards[0]?.dataset || {};
         const c2 = sampleCards[1]?.dataset || c1;
 
+        const nowDt = new Date();
+        const defaultAlphaDate = String.fromCharCode(65 + nowDt.getMonth()) + String(nowDt.getFullYear()).slice(-2);
+
         const d1 = {
             concern: c1.concern || <?= json_encode($billConcernName) ?>,
             brand: c1.brand || '',
             subSubcategory: c1.subSubcategory || '',
             productName: c1.productName || 'GRM WAREHOUSE',
             attributes: c1.attributes || 'S-BLUE',
-            dateCaption: c1.dateCaption || 'Pur: 12/2026',
+            dateCaption: c1.dateCaption || defaultAlphaDate,
             mrp: c1.mrp || '₹1,000',
             sellingPrice: c1.sellingPrice || '₹500',
             qrCode: c1.qrCode || 'V0001',
@@ -2607,7 +2611,7 @@ document.addEventListener('DOMContentLoaded', function() {
             subSubcategory: c2.subSubcategory || '',
             productName: c2.productName || 'GRM WAREHOUSE',
             attributes: c2.attributes || 'S-BLUE',
-            dateCaption: c2.dateCaption || d1.dateCaption || 'Pur: 12/2026',
+            dateCaption: c2.dateCaption || d1.dateCaption || defaultAlphaDate,
             mrp: c2.mrp || '₹1,000',
             sellingPrice: c2.sellingPrice || '₹500',
             qrCode: c2.qrCode || 'V0002',
@@ -2765,13 +2769,15 @@ document.addEventListener('DOMContentLoaded', function() {
             await window.TscWebUsb.printDirect([buildMappingTscLabel(sampleCard)], cfg);
             return;
         }
+        const nowTestDt = new Date();
+        const testAlphaDate = String.fromCharCode(65 + nowTestDt.getMonth()) + String(nowTestDt.getFullYear()).slice(-2);
         await window.TscWebUsb.printDirect([{
             code: 'WMF92601',
             subtitle: 'WMF92601',
             concern: <?= json_encode($billConcernName) ?>,
             productName: 'GRM WAREHOUSE',
             attributes: 'S-BLUE',
-            dateCaption: 'Pur: 12/2026',
+            dateCaption: testAlphaDate,
             mrp: '1000',
             sellingPrice: '500'
         }], cfg);

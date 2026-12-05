@@ -818,6 +818,7 @@ CREATE TABLE IF NOT EXISTS `production_bill_items` (
   `gst_percentage` decimal(7,3) NOT NULL DEFAULT 0.000,
   `gst_type` enum('SGST','IGST','CGST','BOTH','EXEMPTED') NOT NULL DEFAULT 'BOTH',
   `tax_input_type` enum('PERCENT','FIXED') NOT NULL DEFAULT 'PERCENT',
+  `tax_treatment` enum('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED',
   `sgst_rate` decimal(7,3) NOT NULL DEFAULT 0.000,
   `cgst_rate` decimal(7,3) NOT NULL DEFAULT 0.000,
   `igst_rate` decimal(7,3) NOT NULL DEFAULT 0.000,
@@ -869,6 +870,7 @@ CREATE TABLE IF NOT EXISTS `production_bills` (
   `coupon_discount_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `exchange_credit_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `tax_type` enum('CGST_SGST','IGST') NOT NULL DEFAULT 'CGST_SGST',
+  `tax_treatment` enum('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED',
   `cash_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `upi_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `upi_reference` varchar(150) DEFAULT NULL,
@@ -3539,5 +3541,12 @@ ALTER TABLE `production_returns`
 
 ALTER TABLE `production_return_items`
   ADD INDEX IF NOT EXISTS `idx_pri_return_action` (`return_id`, `action_taken`);
+
+-- 2026_12_25: POS Billing GST Included / Excluded treatment columns
+ALTER TABLE `production_bills`
+  ADD COLUMN IF NOT EXISTS `tax_treatment` ENUM('INCLUDED', 'EXCLUDED') NOT NULL DEFAULT 'INCLUDED' AFTER `tax_type`;
+
+ALTER TABLE `production_bill_items`
+  ADD COLUMN IF NOT EXISTS `tax_treatment` ENUM('INCLUDED', 'EXCLUDED') NOT NULL DEFAULT 'INCLUDED' AFTER `tax_input_type`;
 
 SET FOREIGN_KEY_CHECKS = 1;

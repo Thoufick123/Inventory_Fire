@@ -256,7 +256,16 @@ $totalAmount = (float)($bill['total_amount'] ?? 0);
                 <?php if ($igst > 0): ?>
                     <div class="sum-line"><span class="muted">IGST</span><span><?= formatCurrency($igst) ?></span></div>
                 <?php endif; ?>
-                <div class="sum-line"><span class="muted">Total GST (Incl.)</span><span><?= formatCurrency($taxAmount) ?></span></div>
+                <?php
+                    $printTreatments = array_unique(array_map(
+                        static fn(array $bi): string => strtoupper((string)($bi['tax_treatment'] ?? ($bill['tax_treatment'] ?? 'INCLUDED'))) === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED',
+                        $billItems
+                    ));
+                    $printGstLabel = count($printTreatments) === 1
+                        ? ($printTreatments[0] === 'EXCLUDED' ? 'Total GST (Excl.)' : 'Total GST (Incl.)')
+                        : 'Total GST';
+                ?>
+                <div class="sum-line"><span class="muted"><?= $printGstLabel ?></span><span><?= formatCurrency($taxAmount) ?></span></div>
                 <?php if (!empty($bill['is_exchange_bill']) || (float)($bill['exchange_credit_amount'] ?? 0) > 0):
                     $replacedGrossTotal = round((float)$subtotal + (float)$taxAmount, 2);
                 ?>

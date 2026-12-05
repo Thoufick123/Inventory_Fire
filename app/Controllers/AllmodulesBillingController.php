@@ -14,13 +14,15 @@ class AllmodulesBillingController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v10_perf_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v11_tax_treat_checked'])) {
             $checked = true;
             return;
         }
         $checked = true;
 
         try {
+            Database::ensureColumn('production_bills', 'tax_treatment', "ENUM('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED' AFTER `tax_type`");
+            Database::ensureColumn('production_bill_items', 'tax_treatment', "ENUM('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED' AFTER `tax_input_type`");
             Database::ensureColumn('production_bills', 'is_direct_bill', 'TINYINT(1) NOT NULL DEFAULT 0');
             Database::ensureColumn('production_bills', 'is_exchange_bill', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_direct_bill`');
             Database::ensureColumn('production_bills', 'source_return_id', 'INT(10) UNSIGNED DEFAULT NULL AFTER `bill_number`');
@@ -111,9 +113,90 @@ class AllmodulesBillingController
             Database::ensureIndex('production_expenses', 'idx_pe_concern_date_status', 'concern_id, expense_date, payment_status, payment_method');
 
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_billing_schema_v10_perf_checked'] = true;
+                $_SESSION['_allmodules_billing_schema_v11_tax_treat_checked'] = true;
             }
         } catch (\Throwable $e) {}
+    }
+
+    /**
+     * Compute line-item GST amounts for POS Billing supporting both GST INCLUDED and GST EXCLUDED.
+     */
+    public static function calculateBillItemAmounts(array $item, float $mrp): array
+    {
+        $qty = max(1, (int)($item['quantity'] ?? 1));
+        $unitPrice = max(0.0, (float)($item['unit_price'] ?? 0));
+        $taxInputType = strtoupper(trim((string)($item['tax_input_type'] ?? 'PERCENT'))) === 'FIXED' ? 'FIXED' : 'PERCENT';
+        $taxTreatment = strtoupper(trim((string)($item['tax_treatment'] ?? 'INCLUDED'))) === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED';
+
+        $gross = round(max(0.0, $mrp) * $qty, 2);
+        $netLine = round($unitPrice * $qty, 2);
+        $discount = max(0.0, round($gross - $netLine, 2));
+
+        $cgstRate = max(0.0, (float)($item['cgst_rate'] ?? 0));
+        $sgstRate = max(0.0, (float)($item['sgst_rate'] ?? 0));
+        $igstRate = max(0.0, (float)($item['igst_rate'] ?? 0));
+        $totalRate = ($taxInputType === 'PERCENT') ? ($cgstRate + $sgstRate + $igstRate) : 0.0;
+
+        if ($taxInputType === 'PERCENT' && $totalRate > 0) {
+            if ($taxTreatment === 'EXCLUDED') {
+                $taxable = $netLine;
+                $tax = round($taxable * ($totalRate / 100), 2);
+                $lineTotal = round($taxable + $tax, 2);
+            } else {
+                // GST is INCLUSIVE inside selling price
+                $taxable = round($netLine / (1 + ($totalRate / 100)), 2);
+                $tax = round($netLine - $taxable, 2);
+                $lineTotal = $netLine;
+            }
+            if ($igstRate > 0) {
+                $cgst = $cgstRate > 0 ? round($tax * ($cgstRate / $totalRate), 2) : 0.0;
+                $sgst = $sgstRate > 0 ? round($tax * ($sgstRate / $totalRate), 2) : 0.0;
+                $igst = round($tax - ($cgst + $sgst), 2);
+            } elseif ($cgstRate > 0 && $sgstRate > 0) {
+                $cgst = round($tax * ($cgstRate / $totalRate), 2);
+                $sgst = round($tax - $cgst, 2);
+                $igst = 0.0;
+            } elseif ($cgstRate > 0) {
+                $cgst = $tax;
+                $sgst = 0.0;
+                $igst = 0.0;
+            } else {
+                $cgst = 0.0;
+                $sgst = $tax;
+                $igst = 0.0;
+            }
+        } elseif ($taxInputType !== 'PERCENT') {
+            $cgst = round($cgstRate * $qty, 2);
+            $sgst = round($sgstRate * $qty, 2);
+            $igst = round($igstRate * $qty, 2);
+            $tax = round($cgst + $sgst + $igst, 2);
+            if ($taxTreatment === 'EXCLUDED') {
+                $taxable = $netLine;
+                $lineTotal = round($taxable + $tax, 2);
+            } else {
+                $taxable = max(0.0, round($netLine - $tax, 2));
+                $lineTotal = $netLine;
+            }
+        } else {
+            $taxable = $netLine;
+            $tax = 0.0;
+            $cgst = 0.0;
+            $sgst = 0.0;
+            $igst = 0.0;
+            $lineTotal = $netLine;
+        }
+
+        return [
+            'mrp' => max(0.0, $mrp),
+            'discount_percentage' => $gross > 0 ? round(($discount / $gross) * 100, 3) : 0,
+            'discount_amount' => $discount,
+            'taxable_amount' => $taxable,
+            'cgst_amount' => $cgst,
+            'sgst_amount' => $sgst,
+            'igst_amount' => $igst,
+            'tax_amount' => $tax,
+            'total_amount' => $lineTotal,
+        ];
     }
 
     public function billList(): void
@@ -2522,6 +2605,10 @@ class AllmodulesBillingController
         $buyerType = strtoupper(trim((string)($input['buyer_type'] ?? 'COMPANY')));
         $billDate = trim((string)($input['bill_date'] ?? date('Y-m-d')));
         $paymentMethod = strtoupper(trim((string)($input['payment_method'] ?? 'CASH')));
+        $billTaxTreatment = strtoupper(trim((string)($input['tax_treatment'] ?? 'INCLUDED')));
+        if (!in_array($billTaxTreatment, ['INCLUDED', 'EXCLUDED'], true)) {
+            $billTaxTreatment = 'INCLUDED';
+        }
         $productionUnitId = (int)($input['production_unit_id'] ?? 0);
         $submittedItems = $input['items'] ?? [];
 
@@ -2813,6 +2900,10 @@ class AllmodulesBillingController
             }
             $gstType = strtoupper(trim((string)($submitted['gst_type'] ?? 'BOTH')));
             $taxInputType = strtoupper(trim((string)($submitted['tax_input_type'] ?? 'PERCENT')));
+            $itemTaxTreatment = strtoupper(trim((string)($submitted['tax_treatment'] ?? $billTaxTreatment)));
+            if (!in_array($itemTaxTreatment, ['INCLUDED', 'EXCLUDED'], true)) {
+                $itemTaxTreatment = $billTaxTreatment;
+            }
             $validGstTypes = ['SGST', 'IGST', 'CGST', 'BOTH', 'EXEMPTED'];
             $validTaxInputTypes = ['PERCENT', 'FIXED'];
             $hasComponentRates = array_key_exists('sgst_rate', $submitted)
@@ -2924,6 +3015,7 @@ class AllmodulesBillingController
                 'hsn_code' => $hsnCode,
                 'gst_type' => $gstType,
                 'tax_input_type' => $taxInputType,
+                'tax_treatment' => $itemTaxTreatment,
                 'sgst_rate' => round((float)$sgstRate, 3),
                 'cgst_rate' => round((float)$cgstRate, 3),
                 'igst_rate' => round((float)$igstRate, 3),
@@ -2942,64 +3034,30 @@ class AllmodulesBillingController
             $stock = $item['stock'];
             $qty = $item['quantity'];
             $mrp = max(0, (float)$stock['mrp']);
-            $unitPrice = $item['unit_price'];
             $gross = round($mrp * $qty, 2);
-            $netLine = round($unitPrice * $qty, 2);
-            $discount = max(0, round($gross - $netLine, 2));
 
-            $totalRate = ($item['tax_input_type'] === 'PERCENT')
-                ? ($item['cgst_rate'] + $item['sgst_rate'] + $item['igst_rate'])
+            $amounts = self::calculateBillItemAmounts($item, $mrp);
+            $item['gst_percentage'] = ($item['tax_input_type'] === 'PERCENT')
+                ? round($item['cgst_rate'] + $item['sgst_rate'] + $item['igst_rate'], 3)
                 : 0.0;
+            $item['amounts'] = $amounts;
 
-            if ($item['tax_input_type'] === 'PERCENT' && $totalRate > 0) {
-                // GST is INCLUSIVE inside selling price
-                $taxable = round($netLine / (1 + ($totalRate / 100)), 2);
-                $tax = round($netLine - $taxable, 2);
-                $cgst = $item['cgst_rate'] > 0 ? round($tax * ($item['cgst_rate'] / $totalRate), 2) : 0.0;
-                $sgst = $item['sgst_rate'] > 0 ? round($tax * ($item['sgst_rate'] / $totalRate), 2) : 0.0;
-                $igst = round($tax - ($cgst + $sgst), 2);
-            } elseif ($item['tax_input_type'] !== 'PERCENT') {
-                $tax = round(($item['cgst_rate'] + $item['sgst_rate'] + $item['igst_rate']) * $qty, 2);
-                $taxable = max(0, round($netLine - $tax, 2));
-                $cgst = round($item['cgst_rate'] * $qty, 2);
-                $sgst = round($item['sgst_rate'] * $qty, 2);
-                $igst = round($item['igst_rate'] * $qty, 2);
-            } else {
-                $taxable = $netLine;
-                $tax = 0.0;
-                $cgst = 0.0;
-                $sgst = 0.0;
-                $igst = 0.0;
-            }
-
-            $lineTotal = $netLine;
-            $gstPercentage = $item['tax_input_type'] === 'PERCENT' ? $totalRate : 0.0;
-            $item['gst_percentage'] = round($gstPercentage, 3);
-            $item['amounts'] = [
-                'mrp' => $mrp,
-                'discount_percentage' => $gross > 0 ? round(($discount / $gross) * 100, 3) : 0,
-                'discount_amount' => $discount,
-                'taxable_amount' => $taxable,
-                'cgst_amount' => $cgst,
-                'sgst_amount' => $sgst,
-                'igst_amount' => $igst,
-                'tax_amount' => $tax,
-                'total_amount' => $lineTotal,
-            ];
             $totals['gross_amount'] += $gross;
-            $totals['discount_amount'] += $discount;
-            $totals['subtotal'] += $taxable;
-            $totals['cgst_amount'] += $cgst;
-            $totals['sgst_amount'] += $sgst;
-            $totals['igst_amount'] += $igst;
-            $totals['tax_amount'] += $tax;
-            $totals['total_amount'] += $lineTotal;
+            $totals['discount_amount'] += $amounts['discount_amount'];
+            $totals['subtotal'] += $amounts['taxable_amount'];
+            $totals['cgst_amount'] += $amounts['cgst_amount'];
+            $totals['sgst_amount'] += $amounts['sgst_amount'];
+            $totals['igst_amount'] += $amounts['igst_amount'];
+            $totals['tax_amount'] += $amounts['tax_amount'];
+            $totals['total_amount'] += $amounts['total_amount'];
         }
         unset($item);
         $taxType = count(array_unique(array_column($itemPayload, 'gst_type'))) === 1
             && $itemPayload[0]['gst_type'] === 'IGST'
             ? 'IGST'
             : 'CGST_SGST';
+        $uniqueTreatments = array_values(array_unique(array_column($itemPayload, 'tax_treatment')));
+        $savedTaxTreatment = count($uniqueTreatments) === 1 ? $uniqueTreatments[0] : $billTaxTreatment;
         foreach ($totals as &$amount) {
             $amount = round($amount, 2);
         }
@@ -3222,6 +3280,7 @@ class AllmodulesBillingController
             $paidAmount,
             $remainingAmount,
             $taxType,
+            $savedTaxTreatment,
             $cashAmount,
             $upiAmount,
             $upiReference,
@@ -3262,11 +3321,11 @@ class AllmodulesBillingController
                     "INSERT INTO production_bills
                      (concern_id, destination_concern_id, bill_number, source_return_id, source_return_number, production_unit_id, buyer_type, company_name, company_address, company_phone, company_email, company_gstin,
                       customer_name, customer_phone, customer_address, customer_city, customer_state, customer_gstin,
-                      bill_date, payment_method, is_direct_bill, is_exchange_bill, payment_status, paid_amount, remaining_amount, tax_type, cash_amount, upi_amount, upi_reference,
+                      bill_date, payment_method, is_direct_bill, is_exchange_bill, payment_status, paid_amount, remaining_amount, tax_type, tax_treatment, cash_amount, upi_amount, upi_reference,
                       upi_payment_screenshot_url,
                       gross_amount, discount_amount, subtotal, cgst_amount, sgst_amount, igst_amount, tax_amount,
                       total_amount, notes, cash_given, change_returned, staff_id, staff_name, applied_coupon_id, applied_coupon_code, coupon_discount_amount, exchange_credit_amount, coupon_apply_mode, created_by)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     array_merge([$activeConcernId, $destinationConcernId, $billNumber, $sourceReturnId, $sourceReturnNumber], $header, [(int)(Auth::id() ?? 0) ?: null])
                 );
                 $billId = (int)Database::lastInsertId();
@@ -3285,7 +3344,7 @@ class AllmodulesBillingController
                      company_gstin = ?, customer_name = ?, customer_phone = ?, customer_address = ?, customer_city = ?,
                      customer_state = ?, customer_gstin = ?, bill_date = ?, payment_method = ?, is_direct_bill = ?, is_exchange_bill = ?, payment_status = ?,
                      paid_amount = ?, remaining_amount = ?,
-                     tax_type = ?, cash_amount = ?, upi_amount = ?, upi_reference = ?, upi_payment_screenshot_url = ?,
+                     tax_type = ?, tax_treatment = ?, cash_amount = ?, upi_amount = ?, upi_reference = ?, upi_payment_screenshot_url = ?,
                      gross_amount = ?, discount_amount = ?,
                      subtotal = ?, cgst_amount = ?, sgst_amount = ?, igst_amount = ?, tax_amount = ?, total_amount = ?, notes = ?,
                      cash_given = ?, change_returned = ?, staff_id = ?, staff_name = ?,
@@ -3308,17 +3367,17 @@ class AllmodulesBillingController
                 Database::execute(
                     "INSERT INTO production_bill_items
                      (bill_id, qc_item_id, variant_id, product_name, sku, size_name, color_name, quantity, mrp,
-                      unit_price, is_complementary, hsn_code, discount_percentage, discount_amount, gst_percentage, gst_type, tax_input_type,
+                      unit_price, is_complementary, hsn_code, discount_percentage, discount_amount, gst_percentage, gst_type, tax_input_type, tax_treatment,
                       sgst_rate, cgst_rate, igst_rate, taxable_amount, cgst_amount, sgst_amount, igst_amount,
                       tax_amount, total_amount)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         $billId, $stock['qc_item_id'], $stock['variant_id'] ?: null,
                         $stock['product_name'], $stock['sku'], $stock['size_name'], $stock['color_name'],
                         $item['quantity'], $amounts['mrp'], $item['unit_price'],
                         $item['is_complementary'] ? 1 : 0, $item['hsn_code'],
                         $amounts['discount_percentage'],
-                        $amounts['discount_amount'], $item['gst_percentage'], $item['gst_type'], $item['tax_input_type'],
+                        $amounts['discount_amount'], $item['gst_percentage'], $item['gst_type'], $item['tax_input_type'], $item['tax_treatment'],
                         $item['sgst_rate'], $item['cgst_rate'], $item['igst_rate'], $amounts['taxable_amount'],
                         $amounts['cgst_amount'], $amounts['sgst_amount'], $amounts['igst_amount'],
                         $amounts['tax_amount'], $amounts['total_amount'],

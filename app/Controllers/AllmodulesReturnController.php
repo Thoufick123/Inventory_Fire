@@ -1551,11 +1551,15 @@ class AllmodulesReturnController
         $eligibleTotal = 0.0;
         foreach ($billItems as $bi) {
             $id = (int)$bi['id'];
-            $unitPrice = max(0.0, (float)($bi['unit_price'] ?? 0));
-            $result[$id] = round($unitPrice, 2);
-
             $qty = max(1, (int)($bi['quantity'] ?? 1));
+            $unitPrice = max(0.0, (float)($bi['unit_price'] ?? 0));
             $lineTotal = max(0.0, (float)($bi['total_amount'] ?? ($unitPrice * $qty)));
+            // Use tax-inclusive paid price per unit (so EXCLUDED-tax bills include paid GST in refunds/exchanges)
+            $effectiveUnitPaid = ($lineTotal > 0 && abs($lineTotal - ($unitPrice * $qty)) > 0.01)
+                ? round($lineTotal / $qty, 2)
+                : round($unitPrice, 2);
+            $result[$id] = $effectiveUnitPaid;
+
             $isEligible = ($couponMode === 'PRODUCT_BUY') ? !empty($bi['is_coupon_product']) : true;
             if ($isEligible && $lineTotal > 0) {
                 $eligibleTotal += $lineTotal;
@@ -1573,8 +1577,8 @@ class AllmodulesReturnController
             if (!$isEligible) {
                 continue;
             }
-            $unitPrice = max(0.0, (float)($bi['unit_price'] ?? 0));
-            $result[$id] = round(max(0.0, $unitPrice * (1.0 - $discountRatio)), 2);
+            $basePaid = (float)($result[$id] ?? 0.0);
+            $result[$id] = round(max(0.0, $basePaid * (1.0 - $discountRatio)), 2);
         }
 
         return $result;

@@ -4,7 +4,12 @@ $canEditPrice = isset($canEditPrice)
     ? (bool)$canEditPrice
     : (function_exists('hasPermission') ? hasPermission('production_billing', 'price_edit') : true);
 $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
-$existingItems = array_map(static function (array $item): array {
+$defaultBillTaxTreatment = strtoupper(trim((string)($bill['tax_treatment'] ?? 'INCLUDED'))) === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED';
+$existingItems = array_map(static function (array $item) use ($defaultBillTaxTreatment): array {
+    $rowTreatment = strtoupper(trim((string)($item['tax_treatment'] ?? $defaultBillTaxTreatment)));
+    if (!in_array($rowTreatment, ['INCLUDED', 'EXCLUDED'], true)) {
+        $rowTreatment = $defaultBillTaxTreatment;
+    }
     return [
         'qc_item_id' => (int)$item['qc_item_id'],
         'variant_id' => (int)($item['variant_id'] ?? 0),
@@ -20,6 +25,7 @@ $existingItems = array_map(static function (array $item): array {
         'gst_percentage' => (float)$item['gst_percentage'],
         'gst_type' => (string)($item['gst_type'] ?? ((float)$item['gst_percentage'] > 0 ? 'BOTH' : 'EXEMPTED')),
         'tax_input_type' => (string)($item['tax_input_type'] ?? 'PERCENT'),
+        'tax_treatment' => $rowTreatment,
         'sgst_rate' => (float)($item['sgst_rate'] ?? ((float)$item['gst_percentage'] / 2)),
         'cgst_rate' => (float)($item['cgst_rate'] ?? ((float)$item['gst_percentage'] / 2)),
         'igst_rate' => (float)($item['igst_rate'] ?? 0),
@@ -403,6 +409,19 @@ $defaultStaffDisplay = $defaultStaffName
                 }
             </style>
             <div class="card border-0 shadow-sm rounded-3 mb-3">
+                <div class="card-header bg-white py-2 px-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="fw-semibold small text-dark"><i class="bi bi-cart-check text-primary me-1"></i>Scanned Pieces &amp; Pricing</span>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="small fw-semibold text-muted"><i class="bi bi-percent me-1 text-primary"></i>GST Mode:</span>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Bill GST Mode">
+                            <input type="radio" class="btn-check" name="tax_treatment" id="billTaxIncluded" value="INCLUDED" <?= $defaultBillTaxTreatment === 'INCLUDED' ? 'checked' : '' ?> onchange="onBillTaxTreatmentChange('INCLUDED')">
+                            <label class="btn btn-outline-primary fw-semibold" for="billTaxIncluded">GST Included</label>
+
+                            <input type="radio" class="btn-check" name="tax_treatment" id="billTaxExcluded" value="EXCLUDED" <?= $defaultBillTaxTreatment === 'EXCLUDED' ? 'checked' : '' ?> onchange="onBillTaxTreatmentChange('EXCLUDED')">
+                            <label class="btn btn-outline-primary fw-semibold" for="billTaxExcluded">GST Excluded</label>
+                        </div>
+                    </div>
+                </div>
                 <div class="table-responsive">
                     <table class="table align-middle mb-0" id="billingCartTable">
                         <thead class="table-light small text-uppercase">
@@ -411,7 +430,7 @@ $defaultStaffDisplay = $defaultStaffName
                                 <th class="text-center" style="min-width: 138px;">Qty</th>
                                 <th class="text-end text-nowrap" style="min-width: 90px;">MRP</th>
                                 <th class="text-end text-nowrap" style="min-width: 90px;">Disc %<?php if (!$canEditPrice): ?><br><small class="text-warning fw-semibold" title="Restricted in Staff Permissions"><i class="bi bi-lock-fill me-1"></i>Locked</small><?php endif; ?></th>
-                                <th class="text-end text-nowrap" style="min-width: 112px;">Price / Pc<br><small class="<?= $canEditPrice ? 'text-muted fw-normal' : 'text-warning fw-semibold' ?>"><?= $canEditPrice ? 'incl. tax' : '<i class="bi bi-lock-fill me-1"></i>Price Locked' ?></small></th>
+                                <th class="text-end text-nowrap" style="min-width: 112px;">Price / Pc<br><small id="pricePerPcModeLabel" class="<?= $canEditPrice ? 'text-muted fw-normal' : 'text-warning fw-semibold' ?>"><?= $canEditPrice ? ($defaultBillTaxTreatment === 'EXCLUDED' ? 'excl. tax' : 'incl. tax') : '<i class="bi bi-lock-fill me-1"></i>Price Locked' ?></small></th>
                                 <th class="text-center text-nowrap" style="min-width: 96px;">HSN</th>
                                 <th style="min-width: 168px;">GST Details</th>
                                 <th class="text-end text-nowrap" style="min-width: 88px;">Tax</th>
@@ -572,7 +591,7 @@ $defaultStaffDisplay = $defaultStaffName
                                 <strong id="subtotal" class="text-dark font-monospace">₹0.00</strong>
                             </div>
                             <div class="d-flex justify-content-between py-1 text-muted small">
-                                <span>Total GST (Incl.)</span>
+                                <span id="gstSummaryModeLabel"><?= $defaultBillTaxTreatment === 'EXCLUDED' ? 'Total GST (Excl.)' : 'Total GST (Incl.)' ?></span>
                                 <strong id="taxTotal" class="text-info font-monospace">₹0.00</strong>
                             </div>
                             <div class="d-flex justify-content-between py-1 text-success small <?= (float)($bill['coupon_discount_amount'] ?? 0) > 0 ? '' : 'd-none' ?>" id="couponDiscountRow">
@@ -1835,24 +1854,97 @@ document.addEventListener('DOMContentLoaded', () => {
         showSuccessToast();
     }
 
+    function getSelectedBillTaxTreatment() {
+        return document.getElementById('billTaxExcluded')?.checked ? 'EXCLUDED' : 'INCLUDED';
+    }
+
+    function computeLineTaxAmounts(item) {
+        const qty = Math.max(1, Array.isArray(item.tags) ? item.tags.length : 1);
+        const mrp = Number(item.mrp || 0);
+        const price = Number(item.unit_price || 0);
+        const lineGross = mrp * qty;
+        const netLine = price * qty;
+        const discount = Math.max(0, lineGross - netLine);
+        const gstRate = Number(item.gst_percentage || 0);
+        const treatment = String(item.tax_treatment || getSelectedBillTaxTreatment() || 'INCLUDED').toUpperCase() === 'EXCLUDED'
+            ? 'EXCLUDED'
+            : 'INCLUDED';
+
+        let taxable = netLine;
+        let lineTax = 0;
+        let lineTotal = netLine;
+        if (gstRate > 0) {
+            if (treatment === 'EXCLUDED') {
+                taxable = netLine;
+                lineTax = Math.round((taxable * (gstRate / 100)) * 100) / 100;
+                lineTotal = Math.round((taxable + lineTax) * 100) / 100;
+            } else {
+                taxable = netLine / (1 + gstRate / 100);
+                lineTax = netLine - taxable;
+                lineTotal = netLine;
+            }
+        }
+        return { qty, mrp, price, lineGross, netLine, discount, treatment, taxable, lineTax, lineTotal };
+    }
+
+    function syncGstModeHeaderLabels() {
+        const modes = new Set();
+        cart.forEach(item => {
+            const t = String(item.tax_treatment || getSelectedBillTaxTreatment() || 'INCLUDED').toUpperCase() === 'EXCLUDED'
+                ? 'EXCLUDED'
+                : 'INCLUDED';
+            modes.add(t);
+        });
+        const priceLabelEl = document.getElementById('pricePerPcModeLabel');
+        const gstSummaryEl = document.getElementById('gstSummaryModeLabel');
+        const incRadio = document.getElementById('billTaxIncluded');
+        const excRadio = document.getElementById('billTaxExcluded');
+
+        let summaryText = 'Total GST (Incl.)';
+        let priceSubText = 'incl. tax';
+        if (modes.size === 0) {
+            const billMode = getSelectedBillTaxTreatment();
+            summaryText = billMode === 'EXCLUDED' ? 'Total GST (Excl.)' : 'Total GST (Incl.)';
+            priceSubText = billMode === 'EXCLUDED' ? 'excl. tax' : 'incl. tax';
+        } else if (modes.size === 1) {
+            const onlyMode = Array.from(modes)[0];
+            summaryText = onlyMode === 'EXCLUDED' ? 'Total GST (Excl.)' : 'Total GST (Incl.)';
+            priceSubText = onlyMode === 'EXCLUDED' ? 'excl. tax' : 'incl. tax';
+            if (incRadio && excRadio) {
+                incRadio.checked = onlyMode === 'INCLUDED';
+                excRadio.checked = onlyMode === 'EXCLUDED';
+            }
+        } else {
+            summaryText = 'Total GST (Mixed)';
+            priceSubText = 'incl./excl.';
+        }
+
+        if (gstSummaryEl) gstSummaryEl.textContent = summaryText;
+        if (priceLabelEl && canEditBillingPrice) priceLabelEl.textContent = priceSubText;
+    }
+
+    window.onBillTaxTreatmentChange = function (mode) {
+        const normalized = String(mode || 'INCLUDED').toUpperCase() === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED';
+        cart.forEach(item => {
+            item.tax_treatment = normalized;
+        });
+        cartBody.querySelectorAll('.billing-tax-treatment-select').forEach(sel => {
+            sel.value = normalized;
+        });
+        syncGstModeHeaderLabels();
+        updateTotals();
+    };
+
     function updateRowTotals(itemKey) {
         const item = cart.get(itemKey);
         if (!item) return;
         const row = cartBody.querySelector(`tr[data-row-key="${itemKey}"]`);
         if (row) {
-            const qty = Math.max(1, Array.isArray(item.tags) ? item.tags.length : 1);
-            const netLine = Number(item.unit_price || 0) * qty;
-            const gstRate = Number(item.gst_percentage || 0);
-            let taxable = netLine;
-            let lineTax = 0;
-            if (gstRate > 0) {
-                taxable = netLine / (1 + gstRate / 100);
-                lineTax = netLine - taxable;
-            }
+            const calc = computeLineTaxAmounts(item);
             const lineTotalCell = row.querySelector(`[data-total-for="${itemKey}"]`);
             const taxCell = row.querySelector(`[data-tax-for="${itemKey}"]`);
-            if (lineTotalCell) lineTotalCell.textContent = money(netLine);
-            if (taxCell) taxCell.textContent = money(lineTax);
+            if (lineTotalCell) lineTotalCell.textContent = money(calc.lineTotal);
+            if (taxCell) taxCell.textContent = money(calc.lineTax);
         }
         updateTotals();
     }
@@ -2332,24 +2424,38 @@ document.addEventListener('DOMContentLoaded', () => {
                 applyGstRateValue(taxRateInput.value);
             });
 
-            taxGroup.append(taxModeSelect, taxRateGroup);
+            const taxTreatmentSelect = document.createElement('select');
+            taxTreatmentSelect.className = 'form-select form-select-sm py-1 billing-gst-select billing-tax-treatment-select';
+            taxTreatmentSelect.name = `items[${index}][tax_treatment]`;
+            taxTreatmentSelect.setAttribute('aria-label', 'GST treatment');
+            taxTreatmentSelect.innerHTML = '<option value="INCLUDED">GST Included</option><option value="EXCLUDED">GST Excluded</option>';
+            const initTreatment = String(item.tax_treatment || getSelectedBillTaxTreatment() || 'INCLUDED').toUpperCase() === 'EXCLUDED'
+                ? 'EXCLUDED'
+                : 'INCLUDED';
+            item.tax_treatment = initTreatment;
+            taxTreatmentSelect.value = initTreatment;
+            taxTreatmentSelect.addEventListener('change', () => {
+                item.tax_treatment = taxTreatmentSelect.value === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED';
+                syncGstModeHeaderLabels();
+                updateRowTotals(itemKey);
+            });
+
+            taxGroup.append(taxModeSelect, taxRateGroup, taxTreatmentSelect);
             gstCell.append(taxGroup);
 
             // 8. Tax amount cell
-            const netLine = Number(item.unit_price || 0);
-            const gstRate = Number(item.gst_percentage || 0);
-            const lineTax = gstRate > 0 ? (netLine - (netLine / (1 + gstRate / 100))) : 0;
+            const initCalc = computeLineTaxAmounts(item);
 
             const taxAmountCell = row.insertCell();
             taxAmountCell.className = 'text-end font-monospace text-muted text-nowrap';
             taxAmountCell.dataset.taxFor = itemKey;
-            taxAmountCell.textContent = money(lineTax);
+            taxAmountCell.textContent = money(initCalc.lineTax);
 
             // 9. Line Total cell
             const totalCell = row.insertCell();
             totalCell.className = 'text-end fw-bold font-monospace text-primary text-nowrap';
             totalCell.dataset.totalFor = itemKey;
-            totalCell.textContent = money(netLine);
+            totalCell.textContent = money(initCalc.lineTotal);
 
             // 10. Remove item cell
             const removeCell = row.insertCell();
@@ -2367,6 +2473,7 @@ document.addEventListener('DOMContentLoaded', () => {
             index++;
         });
 
+        syncGstModeHeaderLabels();
         updateTotals();
     }
 
@@ -2379,35 +2486,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
         let extraProductTotal = 0;
         cart.forEach((item, itemKey) => {
-            const qty = item.tags.length;
-            const price = Number(item.unit_price || 0);
-            const mrp = Number(item.mrp || 0);
-            const lineGross = mrp * qty;
-            const netLine = price * qty;
+            const lineCalc = computeLineTaxAmounts(item);
             if (item.is_coupon_product) {
-                extraProductTotal += netLine;
-            }
-            const gstRate = Number(item.gst_percentage || 0);
-
-            let taxable = netLine;
-            let lineTax = 0;
-            if (gstRate > 0) {
-                taxable = netLine / (1 + gstRate / 100);
-                lineTax = netLine - taxable;
+                extraProductTotal += lineCalc.lineTotal;
             }
 
-            const lineTotal = netLine;
-            gross += lineGross;
-            discount += Math.max(0, lineGross - netLine);
-            subtotal += taxable;
-            taxes += lineTax;
-            grandTotal += lineTotal;
+            gross += lineCalc.lineGross;
+            discount += lineCalc.discount;
+            subtotal += lineCalc.taxable;
+            taxes += lineCalc.lineTax;
+            grandTotal += lineCalc.lineTotal;
 
             const lineTotalCell = cartBody.querySelector(`[data-total-for="${itemKey}"]`);
             const taxCell = cartBody.querySelector(`[data-tax-for="${itemKey}"]`);
-            if (lineTotalCell) lineTotalCell.textContent = money(lineTotal);
-            if (taxCell) taxCell.textContent = money(lineTax);
+            if (lineTotalCell) lineTotalCell.textContent = money(lineCalc.lineTotal);
+            if (taxCell) taxCell.textContent = money(lineCalc.lineTax);
         });
+        syncGstModeHeaderLabels();
 
         const isCompanyBuyer = (document.getElementById('buyerType')?.value || 'CUSTOMER') === 'COMPANY';
         if ((cart.size === 0 || isCompanyBuyer) && appliedCouponState) {
@@ -2484,15 +2579,15 @@ document.addEventListener('DOMContentLoaded', () => {
         cart.forEach((item, itemKey) => {
             const lineTotalCell = cartBody.querySelector(`[data-total-for="${itemKey}"]`);
             if (!lineTotalCell) return;
-            const qty = Array.isArray(item.tags) ? item.tags.length : 0;
-            const netLine = Number(item.unit_price || 0) * qty;
-            if (currentMode === 'PRODUCT_BUY' && item.is_coupon_product && remainingCouponPool > 0 && netLine > 0) {
-                const share = Math.min(netLine, remainingCouponPool);
+            const lineCalc = computeLineTaxAmounts(item);
+            const rowTotal = lineCalc.lineTotal;
+            if (currentMode === 'PRODUCT_BUY' && item.is_coupon_product && remainingCouponPool > 0 && rowTotal > 0) {
+                const share = Math.min(rowTotal, remainingCouponPool);
                 remainingCouponPool = Math.max(0, Math.round((remainingCouponPool - share) * 100) / 100);
-                const netAfter = Math.max(0, Math.round((netLine - share) * 100) / 100);
-                lineTotalCell.innerHTML = `<div class="text-muted text-decoration-line-through small fw-normal">${money(netLine)}</div><div class="text-success fw-bold">+${money(netAfter)}</div><div class="text-muted fw-normal" style="font-size: 10px;">-${money(share)} coupon</div>`;
+                const netAfter = Math.max(0, Math.round((rowTotal - share) * 100) / 100);
+                lineTotalCell.innerHTML = `<div class="text-muted text-decoration-line-through small fw-normal">${money(rowTotal)}</div><div class="text-success fw-bold">+${money(netAfter)}</div><div class="text-muted fw-normal" style="font-size: 10px;">-${money(share)} coupon</div>`;
             } else {
-                lineTotalCell.textContent = money(netLine);
+                lineTotalCell.textContent = money(rowTotal);
             }
         });
 
@@ -2641,6 +2736,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             const entry = {
                 ...item,
+                tax_treatment: String(item.tax_treatment || getSelectedBillTaxTreatment() || 'INCLUDED').toUpperCase() === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED',
                 is_coupon_product: isProductBuyExtraScan ? 1 : 0,
                 discount_percentage: resolveDiscountPercentage(item),
                 available_lots: Array.isArray(item.available_lots) ? item.available_lots : [],

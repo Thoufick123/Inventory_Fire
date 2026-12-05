@@ -54,9 +54,11 @@
             <div class="text-center py-4 text-muted small">No QR items recorded for this batch.</div>
         <?php else: ?>
             <?php
-                // Format MM/YYYY date code
+                // Format compact Purchased Date code (alphabet + numbers, e.g. L26)
                 $dateSrc = !empty($stock['purchase_date']) ? $stock['purchase_date'] : $stock['stock_added_at'];
-                $dateLabel = !empty($dateSrc) ? date('m/Y', strtotime($dateSrc)) : '';
+                $dateLabel = function_exists('formatAlphaNumMonthYear')
+                    ? formatAlphaNumMonthYear((string)$dateSrc)
+                    : (!empty($dateSrc) ? date('m/Y', strtotime($dateSrc)) : '');
                 $brandDisplay = strtoupper((string)($stock['brand_name'] ?: 'GRM GROUP'));
                 $isFabricRoll = strtoupper((string)($stock['item_type'] ?? '')) === 'FABRIC_ROLL';
                 $isThirdParty = !in_array(strtoupper((string)($stock['item_type'] ?? '')), ['FABRIC_ROLL', 'RAW_MATERIAL'], true);

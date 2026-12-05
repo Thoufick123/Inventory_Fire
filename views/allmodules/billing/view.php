@@ -147,7 +147,8 @@ $isCompletedMode = !empty($showCompletedModal);
                         <td class="text-end"><?= formatCurrency((float)((float)$item['discount_amount'])) ?></td>
                         <td class="text-end"><?= formatCurrency((float)((float)$item['taxable_amount'])) ?></td>
                         <td>
-                            <div><?= htmlspecialchars($item['gst_type'] ?? 'BOTH') ?> · <?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? 'Percentage' : 'Fixed' ?></div>
+                            <?php $rowTaxTreat = strtoupper((string)($item['tax_treatment'] ?? ($bill['tax_treatment'] ?? 'INCLUDED'))) === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED'; ?>
+                            <div><?= htmlspecialchars($item['gst_type'] ?? 'BOTH') ?> · <?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? 'Percentage' : 'Fixed' ?> <span class="badge <?= $rowTaxTreat === 'EXCLUDED' ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' : 'bg-info-subtle text-info-emphasis border border-info-subtle' ?> ms-1"><?= $rowTaxTreat === 'EXCLUDED' ? 'Excl.' : 'Incl.' ?></span></div>
                             <?php if (($item['gst_type'] ?? '') === 'BOTH'): ?>
                                 <small class="text-muted">SGST <?= number_format((float)$item['sgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?> · CGST <?= number_format((float)$item['cgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
                             <?php elseif (($item['gst_type'] ?? '') === 'IGST'): ?>
@@ -182,7 +183,16 @@ $isCompletedMode = !empty($showCompletedModal);
             <?php if ((float)$bill['igst_amount'] > 0): ?>
                 <div class="d-flex justify-content-between py-1"><span>IGST</span><strong><?= formatCurrency((float)((float)$bill['igst_amount'])) ?></strong></div>
             <?php endif; ?>
-            <div class="d-flex justify-content-between py-1"><span>Total Taxes (Incl.)</span><strong><?= formatCurrency((float)((float)$bill['tax_amount'])) ?></strong></div>
+            <?php
+                $viewTreatments = array_unique(array_map(
+                    static fn(array $bi): string => strtoupper((string)($bi['tax_treatment'] ?? ($bill['tax_treatment'] ?? 'INCLUDED'))) === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED',
+                    $billItems
+                ));
+                $viewTaxLabel = count($viewTreatments) === 1
+                    ? ($viewTreatments[0] === 'EXCLUDED' ? 'Total Taxes (Excl.)' : 'Total Taxes (Incl.)')
+                    : 'Total Taxes (Mixed)';
+            ?>
+            <div class="d-flex justify-content-between py-1"><span><?= $viewTaxLabel ?></span><strong><?= formatCurrency((float)((float)$bill['tax_amount'])) ?></strong></div>
             <?php if (!empty($bill['is_exchange_bill']) || (float)($bill['exchange_credit_amount'] ?? 0) > 0):
                 $replacedGrossTotal = round((float)$bill['subtotal'] + (float)$bill['tax_amount'], 2);
             ?>

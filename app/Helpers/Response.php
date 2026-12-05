@@ -433,7 +433,33 @@ function validatePurchasedExpiryDates(?string $purchasedRaw, ?string $expiryRaw)
 }
 
 /**
- * Format a date as Month/Year only (MM/YYYY) for QR sticker display.
+ * Format a date as alphabet + 2-digit year code (e.g., Dec 2026 -> L26, A=Jan..L=Dec).
+ */
+function formatAlphaNumMonthYear(?string $date): string {
+    $norm = normalizeDateInput($date);
+    if ($norm === null) {
+        $raw = trim((string)($date ?? ''));
+        if ($raw === '' || $raw === '0000-00-00' || $raw === '0000-00-00 00:00:00') {
+            return '';
+        }
+        $ts = strtotime($raw);
+        if ($ts === false) {
+            return '';
+        }
+        $monthIndex = (int)date('n', $ts) - 1;
+        $yearShort = date('y', $ts);
+    } else {
+        $parts = explode('-', $norm);
+        $monthIndex = (int)($parts[1] ?? 0) - 1;
+        $yearShort = substr((string)($parts[0] ?? ''), -2);
+    }
+    $monthLetters = 'ABCDEFGHIJKL';
+    $letter = $monthLetters[$monthIndex] ?? '';
+    return ($letter !== '' && $yearShort !== '') ? ($letter . $yearShort) : '';
+}
+
+/**
+ * Format a date as Month/Year only (MM/YYYY).
  */
 function formatMonthYear(?string $date): string {
     $norm = normalizeDateInput($date);
@@ -451,28 +477,17 @@ function formatMonthYear(?string $date): string {
 
 /**
  * Format compact Month/Year sticker date caption placed above price on QR labels.
- * Shows Purchased Month/Year only (expiry date is intentionally excluded from printed QR stickers).
+ * Shows Purchased Month/Year in alphabet+number format (e.g. L26; expiry date excluded from printed QR stickers).
  */
 function formatQrStickerDateLine(?string $purchasedDate, ?string $expiryDate = null, string $purLabel = 'Pur', string $expLabel = 'Exp'): string {
-    $raw = trim((string)$purchasedDate);
-    if ($raw === '' || $raw === '0000-00-00' || $raw === '0000-00-00 00:00:00') {
-        return '';
-    }
-    $ts = strtotime($raw);
-    if ($ts === false) {
-        return '';
-    }
-    $monthIndex = (int)date('n', $ts) - 1;
-    $monthLetters = 'ABCDEFGHIJKL';
-    $letter = $monthLetters[$monthIndex] ?? '';
-    return $letter !== '' ? ($letter . date('y', $ts)) : '';
+    return formatAlphaNumMonthYear($purchasedDate);
 }
 
 /**
- * Format full lot date line (Purchased + Expiry Month/Year) for internal stock lot & QR finder displays.
+ * Format full lot date line (Purchased in alphabet+number e.g. Pur: L26, plus optional Expiry MM/YYYY) for stock lot & POS displays.
  */
 function formatStockLotDateLine(?string $purchasedDate, ?string $expiryDate, string $purLabel = 'Pur', string $expLabel = 'Exp'): string {
-    $p = formatMonthYear($purchasedDate);
+    $p = formatAlphaNumMonthYear($purchasedDate);
     $e = formatMonthYear($expiryDate);
     $chunks = [];
     if ($p !== '') {
