@@ -32,6 +32,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
         .batch-workspace { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:24px; max-width:1200px; margin:0 auto; align-items:start; }
         .settings { grid-column:2; grid-row:1; width:100%; margin:0; position:sticky; top:16px; }
         .sticker-list { grid-column:1; grid-row:1; }
+        .sticker-sheet { display:grid; gap:3mm; justify-content:start; align-content:start; margin:0 auto 16px; padding:3mm; width:max-content; background:#fff; border:1px solid #e2e8f0; border-radius:2mm; }
         .asset-sticker { position:relative; box-sizing:border-box; width:62mm; height:50mm; margin:0 auto 12px; overflow:hidden; background:#fff; border:1px solid #d5dbe3; border-radius:2mm; }
         .sticker-company { position:absolute; top:1.5mm; left:2mm; right:2mm; text-align:center; font-size:7pt; font-weight:bold; border-bottom:1px solid #cbd5e1; padding-bottom:1mm; }
         .sticker-qr { position:absolute; text-align:center; }
@@ -48,8 +49,9 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             body { margin:0; padding:0; background:#fff; }
             .batch-workspace { display:block; }
             .no-print { display:none!important; }
-            .asset-sticker { margin:0; border:0; border-radius:0; page-break-after:always; break-after:page; }
-            .asset-sticker:last-of-type { page-break-after:auto; break-after:auto; }
+            .sticker-sheet { gap:3mm; margin:0; padding:0; width:auto; border:0; border-radius:0; page-break-after:always; break-after:page; }
+            .sticker-sheet:last-child { page-break-after:auto; break-after:auto; }
+            .asset-sticker { margin:0; border:0; border-radius:0; }
         }
     </style>
 </head>
@@ -65,6 +67,8 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             <label class="col-6 small">QR top (mm)<input id="qrTop" class="form-control form-control-sm" type="number" min="0" max="50" step="0.5" value="9"></label>
             <label class="col-6 small">Details left (mm)<input id="textLeft" class="form-control form-control-sm" type="number" min="5" max="90" step="0.5" value="23"></label>
             <label class="col-6 small">Details top (mm)<input id="textTop" class="form-control form-control-sm" type="number" min="0" max="70" step="0.5" value="9"></label>
+            <label class="col-6 small">Print rows<input id="printRows" class="form-control form-control-sm" type="number" min="1" max="20" value="4"></label>
+            <label class="col-6 small">Print columns<input id="printColumns" class="form-control form-control-sm" type="number" min="1" max="4" value="2"></label>
         </div>
         <div class="d-flex gap-2 mt-3">
             <button type="button" class="btn btn-sm btn-outline-primary" onclick="saveStickerConfig()">Save settings</button>
@@ -73,7 +77,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
         </div>
     </section>
 
-    <div class="sticker-list">
+    <div class="sticker-list" id="stickerList">
     <?php foreach ($qrItems as $index => $item): ?>
     <article class="asset-sticker" data-qr="<?= e($item['code']) ?>">
         <div class="sticker-company"><?= e($item['company']) ?></div>
@@ -94,17 +98,33 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
     const ASSET_LABEL_CONFIG_KEY = <?= json_encode($assetLabelConfigKey) ?>;
     const assetQrItems = <?= json_encode($qrItems, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
     function getStickerConfig() {
-        const defaults = { widthMm:62, heightMm:50, qrSize:5, qrLeftMm:1.5, qrTopMm:9, textLeftMm:23, textTopMm:9 };
+        const defaults = { widthMm:62, heightMm:50, qrSize:5, qrLeftMm:1.5, qrTopMm:9, textLeftMm:23, textTopMm:9, printRows:4, printColumns:2 };
         try { return Object.assign(defaults, JSON.parse(localStorage.getItem(ASSET_LABEL_CONFIG_KEY) || '{}')); }
         catch (e) { return defaults; }
     }
     function applyStickerConfig() {
         const cfg = getStickerConfig();
-        ['labelWidth','labelHeight','qrSize','qrLeft','qrTop','textLeft','textTop'].forEach((id,i) => {
-            const input=document.getElementById(id); if(input) input.value=[cfg.widthMm,cfg.heightMm,cfg.qrSize,cfg.qrLeftMm,cfg.qrTopMm,cfg.textLeftMm,cfg.textTopMm][i];
+        const rows=Math.max(1,Math.min(20,Number(cfg.printRows)||4));
+        const columns=Math.max(1,Math.min(4,Number(cfg.printColumns)||2));
+        ['labelWidth','labelHeight','qrSize','qrLeft','qrTop','textLeft','textTop','printRows','printColumns'].forEach((id,i) => {
+            const input=document.getElementById(id); if(input) input.value=[cfg.widthMm,cfg.heightMm,cfg.qrSize,cfg.qrLeftMm,cfg.qrTopMm,cfg.textLeftMm,cfg.textTopMm,rows,columns][i];
         });
-        document.querySelectorAll('.asset-sticker').forEach((card,index) => {
-            card.style.width=cfg.widthMm+'mm'; card.style.height=cfg.heightMm+'mm';
+        const list=document.getElementById('stickerList');
+        const stickers=Array.from(list.querySelectorAll('.asset-sticker'));
+        list.innerHTML='';
+        const perSheet=rows*columns;
+        for(let offset=0;offset<stickers.length;offset+=perSheet) {
+            const sheet=document.createElement('div'); sheet.className='sticker-sheet';
+            sheet.style.gridTemplateColumns='repeat('+columns+','+cfg.widthMm+'mm)';
+            sheet.style.gridTemplateRows='repeat('+rows+','+cfg.heightMm+'mm)';
+            sheet.style.gap='3mm';
+            sheet.style.setProperty('--sheet-width',(columns*cfg.widthMm+(columns-1)*3)+'mm');
+            sheet.style.setProperty('--sheet-height',(rows*cfg.heightMm+(rows-1)*3)+'mm');
+            stickers.slice(offset,offset+perSheet).forEach(card=>sheet.appendChild(card));
+            list.appendChild(sheet);
+        }
+        stickers.forEach((card,index) => {
+            card.style.width=cfg.widthMm+'mm'; card.style.height=cfg.heightMm+'mm'; card.style.margin='0';
             const qr=card.querySelector('.sticker-qr'); qr.style.left=cfg.qrLeftMm+'mm'; qr.style.top=cfg.qrTopMm+'mm';
             const qrBox=card.querySelector('.sticker-qr-box'); qrBox.style.width=Math.min(cfg.heightMm-10,cfg.qrSize*3.5)+'mm';
             const details=card.querySelector('.sticker-details'); details.style.left=cfg.textLeftMm+'mm'; details.style.top=cfg.textTopMm+'mm';
@@ -115,20 +135,21 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
     }
     function readStickerInputs() {
         const val=(id,fallback)=>Number(document.getElementById(id).value)||fallback;
-        return {widthMm:Math.max(25,Math.min(100,val('labelWidth',62))),heightMm:Math.max(18,Math.min(80,val('labelHeight',50))),qrSize:Math.max(2,Math.min(8,val('qrSize',5))),qrLeftMm:Math.max(0,Number(document.getElementById('qrLeft').value)||0),qrTopMm:Math.max(0,Number(document.getElementById('qrTop').value)||0),textLeftMm:Math.max(5,Number(document.getElementById('textLeft').value)||5),textTopMm:Math.max(0,Number(document.getElementById('textTop').value)||0)};
+        return {widthMm:Math.max(25,Math.min(100,val('labelWidth',62))),heightMm:Math.max(18,Math.min(80,val('labelHeight',50))),qrSize:Math.max(2,Math.min(8,val('qrSize',5))),qrLeftMm:Math.max(0,Number(document.getElementById('qrLeft').value)||0),qrTopMm:Math.max(0,Number(document.getElementById('qrTop').value)||0),textLeftMm:Math.max(5,Number(document.getElementById('textLeft').value)||5),textTopMm:Math.max(0,Number(document.getElementById('textTop').value)||0),printRows:Math.max(1,Math.min(20,Math.floor(val('printRows',4)))),printColumns:Math.max(1,Math.min(4,Math.floor(val('printColumns',2))))};
     }
     function saveStickerConfig() { localStorage.setItem(ASSET_LABEL_CONFIG_KEY,JSON.stringify(readStickerInputs())); applyStickerConfig(); }
     function buildAssetTsplConfig() {
         const c=readStickerInputs();
-        return {widthMm:c.widthMm,heightMm:c.heightMm,columns:1,gapMm:0,qrX:Math.round(c.qrLeftMm*8),qrY:Math.round(c.qrTopMm*8),qrSize:c.qrSize,subX:Math.round(c.qrLeftMm*8),subY:Math.round((c.qrTopMm+c.qrSize*1.5+1)*8),textX:Math.round(c.textLeftMm*8),fontSize:'1',headerY:8,titleY:Math.round(c.textTopMm*8),varY:Math.round((c.textTopMm+4)*8),dateY:-1,mrpY:-1,spY:Math.round((c.textTopMm+11)*8)};
+        return {widthMm:c.widthMm,heightMm:c.heightMm,columns:c.printColumns,gapMm:3,qrX:Math.round(c.qrLeftMm*8),qrY:Math.round(c.qrTopMm*8),qrSize:c.qrSize,subX:Math.round(c.qrLeftMm*8),subY:Math.round((c.qrTopMm+c.qrSize*1.5+1)*8),textX:Math.round(c.textLeftMm*8),fontSize:'1',headerY:8,titleY:Math.round(c.textTopMm*8),varY:Math.round((c.textTopMm+4)*8),dateY:-1,mrpY:-1,spY:Math.round((c.textTopMm+11)*8)};
     }
     function printAssetStickersDirect() {
         if(!window.TscWebUsb){ alert('Direct printer is unavailable. Use Browser print.'); return; }
         const labels=assetQrItems.map(item=>({code:item.code,subtitle:item.assetCode,concern:item.company,brand:item.brand,productName:item.name,attributes:item.location,sellingPrice:item.cost>0?'Cost: Rs.'+Math.round(item.cost):''}));
-        window.TscWebUsb.printDirect(labels,buildAssetTsplConfig());
+        const cfg=buildAssetTsplConfig(); const perSheet=readStickerInputs().printRows*cfg.columns;
+        (async()=>{ for(let i=0;i<labels.length;i+=perSheet) { const ok=await window.TscWebUsb.printDirect(labels.slice(i,i+perSheet),cfg); if(ok===false) break; } })();
     }
     function printStickersBrowser() {
-        const c=readStickerInputs(); const style=document.getElementById('dynamicStickerPage')||document.createElement('style'); style.id='dynamicStickerPage'; style.textContent='@page{size:'+c.widthMm+'mm '+c.heightMm+'mm;margin:0}'; document.head.appendChild(style); window.print();
+        const c=readStickerInputs(); const pageWidth=c.printColumns*c.widthMm+(c.printColumns-1)*3; const pageHeight=c.printRows*c.heightMm+(c.printRows-1)*3; const style=document.getElementById('dynamicStickerPage')||document.createElement('style'); style.id='dynamicStickerPage'; style.textContent='@page{size:'+pageWidth+'mm '+pageHeight+'mm;margin:0}.sticker-sheet{width:'+pageWidth+'mm;height:'+pageHeight+'mm;grid-template-columns:repeat('+c.printColumns+','+c.widthMm+'mm);grid-template-rows:repeat('+c.printRows+','+c.heightMm+'mm)}'; document.head.appendChild(style); window.print();
     }
     document.addEventListener('DOMContentLoaded',applyStickerConfig);
     </script>

@@ -153,7 +153,7 @@
         const heightMm = Number(mergedCfg.heightMm || 24);
         const heightDots = Math.round(heightMm * 8);
         const colWidthDots = Math.round(widthMm * 8);
-        const columns = parseInt(mergedCfg.columns || 2, 10) === 2 ? 2 : 1;
+        const columns = Math.max(1, Math.min(4, parseInt(mergedCfg.columns || 2, 10) || 1));
         const gapMm = Number(mergedCfg.gapMm ?? 2);
         const rightShiftDots = parseInt(mergedCfg.col2Shift ?? mergedCfg.rightShiftDots ?? 0, 10);
         const qrX = parseInt(mergedCfg.qrX ?? 16, 10);
@@ -170,8 +170,8 @@
         const mrpY = parseInt(mergedCfg.mrpY ?? 100, 10);
         const spY = parseInt(mergedCfg.spY ?? 120, 10);
 
-        const totalWidthMm = columns === 2 ? (widthMm * 2 + gapMm) : widthMm;
-        const col2OffsetDots = Math.round((widthMm + gapMm) * 8) + rightShiftDots; // 203 DPI ~ 8 dots/mm
+        const totalWidthMm = widthMm * columns + gapMm * (columns - 1);
+        const columnOffsetDots = Math.round((widthMm + gapMm) * 8) + rightShiftDots; // 203 DPI ~ 8 dots/mm
         const availRightDots = Math.max(84, colWidthDots - 10 - textX);
         const availSubDots = Math.max(54, textX - subX - 6);
 
@@ -189,7 +189,7 @@
                 const item = labels[i + c];
                 if (!item) continue;
 
-                const offsetX = c === 1 ? col2OffsetDots : 0;
+                const offsetX = c * columnOffsetDots;
                 const code = sanitizeTsplText(item.code || item.qrCode);
                 if (!code) continue;
                 const rawSubtitle = sanitizeTsplText(item.subtitle || item.vid || code);
