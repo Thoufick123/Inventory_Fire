@@ -1235,6 +1235,124 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                 </div>
                                                 <?php endforeach; ?>
 
+                                                <div class="col-12">
+                                                    <div class="border rounded-2 bg-white p-2">
+                                                        <div class="small fw-semibold text-uppercase text-muted mb-2" style="font-size: 11px;">
+                                                            <i class="bi bi-percent text-primary me-1"></i>CGST &amp; SGST Row &amp; Percentage Toggles
+                                                        </div>
+                                                        <div class="row g-2">
+                                                            <div class="col-6 col-sm-3">
+                                                                <div class="form-check form-switch mb-0">
+                                                                    <input type="hidden" name="settings[pos_show_cgst]" value="false">
+                                                                    <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_cgst]" value="true" id="posShowCgstInput" <?= $posCfg['show_cgst'] ? 'checked' : '' ?>>
+                                                                    <label class="form-check-label small fw-medium" for="posShowCgstInput">Show CGST</label>
+                                                                </div>
+                                                            </div>
+                                                            <div class="col-6 col-sm-3">
+                                                                <div class="form-check form-switch mb-0">
+                                                                    <input type="hidden" name="settings[pos_show_cgst_pct]" value="false">
+                                                                    <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_cgst_pct]" value="true" id="posShowCgstPctInput" <?= $posCfg['show_cgst_pct'] ? 'checked' : '' ?>>
+                                                                    <label class="form-check-label small fw-medium" for="posShowCgstPctInput">Show CGST %</label>
+                                                                </div>
+                                                            </div>
+                                                            <div class="col-6 col-sm-3">
+                                                                <div class="form-check form-switch mb-0">
+                                                                    <input type="hidden" name="settings[pos_show_sgst]" value="false">
+                                                                    <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_sgst]" value="true" id="posShowSgstInput" <?= $posCfg['show_sgst'] ? 'checked' : '' ?>>
+                                                                    <label class="form-check-label small fw-medium" for="posShowSgstInput">Show SGST</label>
+                                                                </div>
+                                                            </div>
+                                                            <div class="col-6 col-sm-3">
+                                                                <div class="form-check form-switch mb-0">
+                                                                    <input type="hidden" name="settings[pos_show_sgst_pct]" value="false">
+                                                                    <input class="form-check-input js-pos-live-input" type="checkbox" name="settings[pos_show_sgst_pct]" value="true" id="posShowSgstPctInput" <?= $posCfg['show_sgst_pct'] ? 'checked' : '' ?>>
+                                                                    <label class="form-check-label small fw-medium" for="posShowSgstPctInput">Show SGST %</label>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div class="col-12">
+                                                    <div class="border rounded-2 bg-white p-2">
+                                                        <div class="d-flex align-items-center justify-content-between mb-2">
+                                                            <span class="small fw-semibold text-uppercase text-muted" style="font-size: 11px;">
+                                                                <i class="bi bi-arrows-expand-vertical text-primary me-1"></i>Items Table Column Order &amp; Column Names
+                                                            </span>
+                                                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="posColOrderResetBtn" style="font-size: 11px;">Reset Order</button>
+                                                        </div>
+                                                        <input type="hidden" name="settings[pos_column_order]" id="posColumnOrderInput" value="<?= e($posCfg['column_order_str']) ?>">
+                                                        <div id="posColumnOrderList" class="d-flex flex-column gap-1">
+                                                            <?php
+                                                            $colMetaLabels = [
+                                                                'item'      => ['code' => 'ITEM', 'hint' => 'Always shown'],
+                                                                'qty'       => ['code' => 'QTY', 'hint' => 'Always shown'],
+                                                                'mrp'       => ['code' => 'MRP', 'hint' => 'Always shown'],
+                                                                'disc'      => ['code' => 'DISC', 'hint' => 'Active when Discount = Items Table Column'],
+                                                                'sell'      => ['code' => 'SELL', 'hint' => 'Active when Selling Price = Items Table Column'],
+                                                                'gst'       => ['code' => 'GST', 'hint' => 'Active when GST = Items Table Column'],
+                                                                'tax_added' => ['code' => 'TAX+AMT', 'hint' => 'Active when Tax Added = Items Table Column'],
+                                                                'amt'       => ['code' => 'AMT', 'hint' => 'Always shown'],
+                                                            ];
+                                                            foreach ($posCfg['column_order'] as $idx => $cKey):
+                                                                $meta = $colMetaLabels[$cKey] ?? ['code' => strtoupper($cKey), 'hint' => ''];
+                                                            ?>
+                                                            <div class="d-flex align-items-center gap-2 border rounded px-2 py-1 bg-light bg-opacity-50 pos-col-order-item" data-col-key="<?= e($cKey) ?>">
+                                                                <div class="btn-group btn-group-sm" role="group">
+                                                                    <button type="button" class="btn btn-outline-secondary py-0 px-1 js-pos-col-move" data-dir="-1" title="Move left / up"><i class="bi bi-arrow-up"></i></button>
+                                                                    <button type="button" class="btn btn-outline-secondary py-0 px-1 js-pos-col-move" data-dir="1" title="Move right / down"><i class="bi bi-arrow-down"></i></button>
+                                                                </div>
+                                                                <span class="badge bg-secondary-subtle text-dark border font-monospace pos-col-order-idx" style="min-width: 22px;"><?= $idx + 1 ?></span>
+                                                                <span class="badge bg-white text-dark border font-monospace" style="min-width: 66px;"><?= e($meta['code']) ?></span>
+                                                                <input type="text"
+                                                                       name="settings[pos_col_label_<?= e($cKey) ?>]"
+                                                                       id="posColLabel_<?= e($cKey) ?>"
+                                                                       class="form-control form-control-sm js-pos-live-input"
+                                                                       maxlength="24"
+                                                                       value="<?= e($posCfg['col_labels'][$cKey] ?? $meta['code']) ?>"
+                                                                       placeholder="Column name"
+                                                                       style="max-width: 145px;">
+                                                                <span class="text-muted small text-truncate" style="font-size: 11px;"><?= e($meta['hint']) ?></span>
+                                                            </div>
+                                                            <?php endforeach; ?>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div class="col-12">
+                                                    <div class="border rounded-2 bg-white p-2">
+                                                        <div class="small fw-semibold text-uppercase text-muted mb-2" style="font-size: 11px;">
+                                                            <i class="bi bi-input-cursor-text text-primary me-1"></i>Customizable Receipt Label Names
+                                                        </div>
+                                                        <div class="row g-2">
+                                                            <?php
+                                                            $fieldLabelInputs = [
+                                                                'taxable'    => 'Taxable Subtotal Label',
+                                                                'cgst'       => 'CGST Label',
+                                                                'sgst'       => 'SGST Label',
+                                                                'total_gst'  => 'Total GST Label',
+                                                                'tax_added'  => 'Tax Added Amt Label',
+                                                                'selling'    => 'Selling Price Label',
+                                                                'discount'   => 'Discount Label',
+                                                                'coupon'     => 'Coupon Label',
+                                                                'net_amount' => 'Net Amount Label',
+                                                            ];
+                                                            foreach ($fieldLabelInputs as $fKey => $fTitle):
+                                                            ?>
+                                                            <div class="col-sm-4">
+                                                                <label class="form-label mb-1 text-muted" for="posFieldLabel_<?= e($fKey) ?>" style="font-size: 11px;"><?= e($fTitle) ?></label>
+                                                                <input type="text"
+                                                                       name="settings[pos_label_<?= e($fKey) ?>]"
+                                                                       id="posFieldLabel_<?= e($fKey) ?>"
+                                                                       class="form-control form-control-sm js-pos-live-input"
+                                                                       maxlength="48"
+                                                                       value="<?= e($posCfg['field_labels'][$fKey] ?? '') ?>">
+                                                            </div>
+                                                            <?php endforeach; ?>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
                                                 <div class="col-sm-6">
                                                     <label class="form-label fw-semibold small">Receipt Title / Header Label</label>
                                                     <input type="text"
@@ -1331,36 +1449,36 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                     <table id="posSettingsLiveItemsTable" class="table table-sm table-borderless mb-1" style="font-size: 0.92em; color: inherit; table-layout: fixed; width: 100%;">
                                                         <thead class="pos-preview-divider" style="border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
                                                             <tr>
-                                                                <th class="ps-0 py-1" style="width: 33%; padding-right: 2px;">Item</th>
-                                                                <th class="text-center py-1" style="width: 10%; padding: 4px 2px; white-space: nowrap;">Qty</th>
-                                                                <th class="text-end py-1" style="width: 19%; padding: 4px 2px; white-space: nowrap;">MRP</th>
-                                                                <th class="text-end py-1 pos-preview-disc-col <?= $prevShowDiscCol ? '' : 'd-none' ?>" style="width: 15%; padding: 4px 2px; white-space: nowrap;">Disc</th>
-                                                                <th class="text-end py-1 pos-preview-sell-col <?= $prevShowSellCol ? '' : 'd-none' ?>" style="width: 15%; padding: 4px 2px; white-space: nowrap;">Sell</th>
-                                                                <th class="text-end py-1 pos-preview-gst-col <?= $prevShowGstCol ? '' : 'd-none' ?>" style="width: 14%; padding: 4px 2px; white-space: nowrap;">GST</th>
-                                                                <th class="text-end py-1 pos-preview-tax-added-col <?= $prevShowTaxAddedCol ? '' : 'd-none' ?>" style="width: 15%; padding: 4px 2px; white-space: nowrap;">Tax+Amt</th>
-                                                                <th class="pe-0 text-end py-1" style="width: 21%; padding-left: 2px; white-space: nowrap;">Amt</th>
+                                                                <th class="ps-0 py-1" data-col-key="item" style="width: 33%; padding-right: 2px;"><?= e($posCfg['col_labels']['item'] ?? 'Item') ?></th>
+                                                                <th class="text-center py-1" data-col-key="qty" style="width: 10%; padding: 4px 2px; white-space: nowrap;"><?= e($posCfg['col_labels']['qty'] ?? 'Qty') ?></th>
+                                                                <th class="text-end py-1" data-col-key="mrp" style="width: 19%; padding: 4px 2px; white-space: nowrap;"><?= e($posCfg['col_labels']['mrp'] ?? 'MRP') ?></th>
+                                                                <th class="text-end py-1 pos-preview-disc-col <?= $prevShowDiscCol ? '' : 'd-none' ?>" data-col-key="disc" style="width: 15%; padding: 4px 2px; white-space: nowrap;"><?= e($posCfg['col_labels']['disc'] ?? 'Disc') ?></th>
+                                                                <th class="text-end py-1 pos-preview-sell-col <?= $prevShowSellCol ? '' : 'd-none' ?>" data-col-key="sell" style="width: 15%; padding: 4px 2px; white-space: nowrap;"><?= e($posCfg['col_labels']['sell'] ?? 'Sell') ?></th>
+                                                                <th class="text-end py-1 pos-preview-gst-col <?= $prevShowGstCol ? '' : 'd-none' ?>" data-col-key="gst" style="width: 14%; padding: 4px 2px; white-space: nowrap;"><?= e($posCfg['col_labels']['gst'] ?? 'GST') ?></th>
+                                                                <th class="text-end py-1 pos-preview-tax-added-col <?= $prevShowTaxAddedCol ? '' : 'd-none' ?>" data-col-key="tax_added" style="width: 15%; padding: 4px 2px; white-space: nowrap;"><?= e($posCfg['col_labels']['tax_added'] ?? 'Tax+Amt') ?></th>
+                                                                <th class="pe-0 text-end py-1" data-col-key="amt" style="width: 21%; padding-left: 2px; white-space: nowrap;"><?= e($posCfg['col_labels']['amt'] ?? 'Amt') ?></th>
                                                             </tr>
                                                         </thead>
                                                         <tbody class="pos-preview-divider" style="border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
                                                             <tr>
-                                                                <td class="ps-0 py-1" style="word-break: break-word; padding-right: 2px;">
+                                                                <td class="ps-0 py-1" data-col-key="item" style="word-break: break-word; padding-right: 2px;">
                                                                     <div class="fw-semibold">Cotton Polo T-Shirt</div>
                                                                     <div class="text-muted" style="font-size: 0.85em;">Size: L</div>
                                                                     <div class="text-muted pos-preview-hsn <?= $posCfg['show_hsn'] ? '' : 'd-none' ?>" style="font-size: 0.85em;">HSN Code: 6105</div>
                                                                     <div class="text-muted pos-preview-variant <?= $posCfg['show_variant_id'] ? '' : 'd-none' ?>" style="font-size: 0.85em;">Variant ID: V0012</div>
-                                                                    <div class="text-muted pos-preview-disc-slot <?= ($posCfg['show_discount'] && $posCfg['discount_position'] === 'item_row') ? '' : 'd-none' ?>" data-disc-pos="item_row" style="font-size: 0.85em;">Disc: -₹60.00 (5%)</div>
-                                                                    <div class="text-muted pos-preview-sell-slot <?= ($posCfg['show_selling_price'] && $posCfg['selling_price_position'] === 'item_row') ? '' : 'd-none' ?>" data-sell-pos="item_row" style="font-size: 0.85em;">Sell: ₹570.00/pc (₹1,140.00)</div>
-                                                                    <div class="text-muted pos-preview-gst-slot <?= ($posCfg['show_gst'] && !in_array($posCfg['gst_position'], ['item_col', 'item_row'], true)) ? '' : 'd-none' ?>" data-gst-pos="totals_row totals_col header_col table_footer below_net" style="font-size: 0.85em;">GST: 5%</div>
-                                                                    <div class="text-muted pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'item_row') ? '' : 'd-none' ?>" data-gst-pos="item_row" style="font-size: 0.85em;">GST: 5% (₹54.29)</div>
-                                                                    <div class="text-muted pos-preview-tax-added-slot <?= ($posCfg['show_tax_added_amount'] && $posCfg['tax_added_position'] === 'item_row') ? '' : 'd-none' ?>" data-tax-added-pos="item_row" style="font-size: 0.85em;">Tax Added Amt: ₹1,140.00</div>
+                                                                    <div class="text-muted pos-preview-disc-slot <?= ($posCfg['show_discount'] && $posCfg['discount_position'] === 'item_row') ? '' : 'd-none' ?>" data-disc-pos="item_row" style="font-size: 0.85em;"><span data-pos-label="discount"><?= e($posCfg['field_labels']['discount'] ?? 'Total Discount') ?></span>: -₹60.00 (5%)</div>
+                                                                    <div class="text-muted pos-preview-sell-slot <?= ($posCfg['show_selling_price'] && $posCfg['selling_price_position'] === 'item_row') ? '' : 'd-none' ?>" data-sell-pos="item_row" style="font-size: 0.85em;"><span data-pos-label="selling"><?= e($posCfg['field_labels']['selling'] ?? 'Selling Price Total') ?></span>: ₹570.00/pc (₹1,140.00)</div>
+                                                                    <div class="text-muted pos-preview-gst-slot <?= ($posCfg['show_gst'] && !in_array($posCfg['gst_position'], ['item_col', 'item_row'], true)) ? '' : 'd-none' ?>" data-gst-pos="totals_row totals_col header_col table_footer below_net" style="font-size: 0.85em;"><span class="pos-preview-item-gst-line">GST: 5%</span></div>
+                                                                    <div class="text-muted pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'item_row') ? '' : 'd-none' ?>" data-gst-pos="item_row" style="font-size: 0.85em;"><span class="pos-preview-item-gst-line">GST: 5%</span> (₹54.29)</div>
+                                                                    <div class="text-muted pos-preview-tax-added-slot <?= ($posCfg['show_tax_added_amount'] && $posCfg['tax_added_position'] === 'item_row') ? '' : 'd-none' ?>" data-tax-added-pos="item_row" style="font-size: 0.85em;"><span data-pos-label="tax_added"><?= e($posCfg['field_labels']['tax_added'] ?? 'Tax Added Amount') ?></span>: ₹1,140.00</div>
                                                                 </td>
-                                                                <td class="text-center py-1 align-middle" style="padding: 4px 2px; white-space: nowrap;">2</td>
-                                                                <td class="text-end py-1 align-middle" style="padding: 4px 2px; white-space: nowrap;">1,200.00</td>
-                                                                <td class="text-end py-1 align-middle pos-preview-disc-col <?= $prevShowDiscCol ? '' : 'd-none' ?>" style="padding: 4px 2px; white-space: nowrap;">-60.00</td>
-                                                                <td class="text-end py-1 align-middle pos-preview-sell-col <?= $prevShowSellCol ? '' : 'd-none' ?>" style="padding: 4px 2px; white-space: nowrap;">570.00</td>
-                                                                <td class="text-end py-1 align-middle pos-preview-gst-col <?= $prevShowGstCol ? '' : 'd-none' ?>" style="padding: 4px 2px; white-space: nowrap;"><div>5%</div><div class="text-muted" style="font-size: 0.78em;">54.29</div></td>
-                                                                <td class="text-end py-1 align-middle pos-preview-tax-added-col <?= $prevShowTaxAddedCol ? '' : 'd-none' ?>" style="padding: 4px 2px; white-space: nowrap;">1,140.00</td>
-                                                                <td class="pe-0 text-end py-1 align-middle" style="padding-left: 2px; white-space: nowrap;">1,085.71</td>
+                                                                <td class="text-center py-1 align-middle" data-col-key="qty" style="padding: 4px 2px; white-space: nowrap;">2</td>
+                                                                <td class="text-end py-1 align-middle" data-col-key="mrp" style="padding: 4px 2px; white-space: nowrap;">1,200.00</td>
+                                                                <td class="text-end py-1 align-middle pos-preview-disc-col <?= $prevShowDiscCol ? '' : 'd-none' ?>" data-col-key="disc" style="padding: 4px 2px; white-space: nowrap;">-60.00</td>
+                                                                <td class="text-end py-1 align-middle pos-preview-sell-col <?= $prevShowSellCol ? '' : 'd-none' ?>" data-col-key="sell" style="padding: 4px 2px; white-space: nowrap;">570.00</td>
+                                                                <td class="text-end py-1 align-middle pos-preview-gst-col <?= $prevShowGstCol ? '' : 'd-none' ?>" data-col-key="gst" style="padding: 4px 2px; white-space: nowrap;"><div class="pos-preview-col-gst-pct">5%</div><div class="text-muted" style="font-size: 0.78em;">54.29</div></td>
+                                                                <td class="text-end py-1 align-middle pos-preview-tax-added-col <?= $prevShowTaxAddedCol ? '' : 'd-none' ?>" data-col-key="tax_added" style="padding: 4px 2px; white-space: nowrap;">1,140.00</td>
+                                                                <td class="pe-0 text-end py-1 align-middle" data-col-key="amt" style="padding-left: 2px; white-space: nowrap;">1,085.71</td>
                                                             </tr>
                                                         </tbody>
                                                         <tfoot class="pos-preview-divider" style="border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
@@ -1370,27 +1488,27 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                                 <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span pe-0 text-end py-1 text-muted" style="font-size: 0.85em; white-space: nowrap;">2 pcs</td>
                                                             </tr>
                                                             <tr class="pos-preview-sell-slot <?= ($posCfg['show_selling_price'] && $posCfg['selling_price_position'] === 'table_footer') ? '' : 'd-none' ?>" data-sell-pos="table_footer">
-                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-1">Selling Price Total</td>
+                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-1"><span data-pos-label="selling"><?= e($posCfg['field_labels']['selling'] ?? 'Selling Price Total') ?></span></td>
                                                                 <td colspan="2" class="pe-0 text-end py-1" style="white-space: nowrap;">₹1,140.00</td>
                                                             </tr>
-                                                            <tr class="text-muted pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'table_footer') ? '' : 'd-none' ?>" data-gst-pos="table_footer" style="font-size: 0.85em;">
-                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-0">CGST (2.5%)</td>
+                                                            <tr class="text-muted pos-preview-gst-slot pos-preview-cgst-row <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'table_footer' && $posCfg['show_cgst']) ? '' : 'd-none' ?>" data-gst-pos="table_footer" style="font-size: 0.85em;">
+                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-0"><span data-pos-label="cgst"><?= e($posCfg['field_labels']['cgst'] ?? 'CGST') ?></span><span class="pos-preview-cgst-pct <?= $posCfg['show_cgst_pct'] ? '' : 'd-none' ?>"> (2.5%)</span></td>
                                                                 <td colspan="2" class="pe-0 text-end py-0" style="white-space: nowrap;">₹27.15</td>
                                                             </tr>
-                                                            <tr class="text-muted pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'table_footer') ? '' : 'd-none' ?>" data-gst-pos="table_footer" style="font-size: 0.85em;">
-                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-0">SGST (2.5%)</td>
+                                                            <tr class="text-muted pos-preview-gst-slot pos-preview-sgst-row <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'table_footer' && $posCfg['show_sgst']) ? '' : 'd-none' ?>" data-gst-pos="table_footer" style="font-size: 0.85em;">
+                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-0"><span data-pos-label="sgst"><?= e($posCfg['field_labels']['sgst'] ?? 'SGST') ?></span><span class="pos-preview-sgst-pct <?= $posCfg['show_sgst_pct'] ? '' : 'd-none' ?>"> (2.5%)</span></td>
                                                                 <td colspan="2" class="pe-0 text-end py-0" style="white-space: nowrap;">₹27.14</td>
                                                             </tr>
                                                             <tr class="pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'table_footer') ? '' : 'd-none' ?>" data-gst-pos="table_footer">
-                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-1">Total GST (5%)</td>
+                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-1"><span data-pos-label="total_gst"><?= e($posCfg['field_labels']['total_gst'] ?? 'Total GST') ?></span><span class="pos-preview-total-gst-pct"> (5%)</span></td>
                                                                 <td colspan="2" class="pe-0 text-end py-1" style="white-space: nowrap;">₹54.29</td>
                                                             </tr>
                                                             <tr class="pos-preview-tax-added-slot <?= ($posCfg['show_tax_added_amount'] && $posCfg['tax_added_position'] === 'table_footer') ? '' : 'd-none' ?>" data-tax-added-pos="table_footer">
-                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-1">Tax Added Amount</td>
+                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-1"><span data-pos-label="tax_added"><?= e($posCfg['field_labels']['tax_added'] ?? 'Tax Added Amount') ?></span></td>
                                                                 <td colspan="2" class="pe-0 text-end py-1" style="white-space: nowrap;">₹1,140.00</td>
                                                             </tr>
                                                             <tr class="pos-preview-coupon-slot pos-preview-coupon-text <?= ($posCfg['show_coupon'] && $posCfg['coupon_position'] === 'table_footer') ? '' : 'd-none' ?>" data-coupon-pos="table_footer" style="font-size: <?= (float)$posCfg['coupon_font_size'] ?>px;">
-                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-1">Coupon (SAVE10)</td>
+                                                                <td colspan="<?= $prevTfootSpan ?>" class="pos-preview-tfoot-span ps-0 py-1"><span data-pos-label="coupon"><?= e($posCfg['field_labels']['coupon'] ?? 'Coupon') ?></span> (SAVE10)</td>
                                                                 <td colspan="2" class="pe-0 text-end py-1" style="white-space: nowrap;">-₹100.00</td>
                                                             </tr>
                                                         </tfoot>
@@ -1401,51 +1519,51 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                             <span>Total Qty:</span><span>2 pcs</span>
                                                         </div>
                                                         <div class="d-flex justify-content-between pos-preview-disc-slot <?= ($posCfg['show_discount'] && in_array($posCfg['discount_position'], ['totals_row', 'item_row'], true)) ? '' : 'd-none' ?>" data-disc-pos="totals_row item_row">
-                                                            <span>Discount:</span><span>-₹60.00</span>
+                                                            <span><span data-pos-label="discount"><?= e($posCfg['field_labels']['discount'] ?? 'Total Discount') ?></span>:</span><span>-₹60.00</span>
                                                         </div>
                                                         <div class="d-flex justify-content-between pos-preview-sell-slot <?= ($posCfg['show_selling_price'] && in_array($posCfg['selling_price_position'], ['totals_row', 'item_row'], true)) ? '' : 'd-none' ?>" data-sell-pos="totals_row item_row">
-                                                            <span>Selling Price Total:</span><span>1,140.00</span>
+                                                            <span><span data-pos-label="selling"><?= e($posCfg['field_labels']['selling'] ?? 'Selling Price Total') ?></span>:</span><span>1,140.00</span>
                                                         </div>
                                                         <div class="row g-1 py-1 pos-preview-sell-slot <?= ($posCfg['show_selling_price'] && $posCfg['selling_price_position'] === 'totals_col') ? '' : 'd-none' ?>" data-sell-pos="totals_col">
-                                                            <div class="col-6"><span class="text-muted">Selling Price:</span></div>
+                                                            <div class="col-6"><span class="text-muted"><span data-pos-label="selling"><?= e($posCfg['field_labels']['selling'] ?? 'Selling Price Total') ?></span>:</span></div>
                                                             <div class="col-6 text-end">1,140.00</div>
                                                         </div>
                                                         <div class="d-flex justify-content-between">
-                                                            <span>Taxable Subtotal:</span><span>1,085.71</span>
+                                                            <span><span data-pos-label="taxable"><?= e($posCfg['field_labels']['taxable'] ?? 'Taxable Subtotal') ?></span>:</span><span>1,085.71</span>
                                                         </div>
                                                         <div class="pos-preview-gst-slot <?= ($posCfg['show_gst'] && in_array($posCfg['gst_position'], ['totals_row', 'item_row', 'item_col'], true)) ? '' : 'd-none' ?>" data-gst-pos="totals_row item_row item_col">
-                                                            <div class="d-flex justify-content-between text-muted" style="font-size: 0.88em;">
-                                                                <span>CGST (2.5%):</span><span>27.15</span>
+                                                            <div class="d-flex justify-content-between text-muted pos-preview-cgst-row <?= $posCfg['show_cgst'] ? '' : 'd-none' ?>" style="font-size: 0.88em;">
+                                                                <span><span data-pos-label="cgst"><?= e($posCfg['field_labels']['cgst'] ?? 'CGST') ?></span><span class="pos-preview-cgst-pct <?= $posCfg['show_cgst_pct'] ? '' : 'd-none' ?>"> (2.5%)</span>:</span><span>27.15</span>
                                                             </div>
-                                                            <div class="d-flex justify-content-between text-muted" style="font-size: 0.88em;">
-                                                                <span>SGST (2.5%):</span><span>27.14</span>
+                                                            <div class="d-flex justify-content-between text-muted pos-preview-sgst-row <?= $posCfg['show_sgst'] ? '' : 'd-none' ?>" style="font-size: 0.88em;">
+                                                                <span><span data-pos-label="sgst"><?= e($posCfg['field_labels']['sgst'] ?? 'SGST') ?></span><span class="pos-preview-sgst-pct <?= $posCfg['show_sgst_pct'] ? '' : 'd-none' ?>"> (2.5%)</span>:</span><span>27.14</span>
                                                             </div>
                                                             <div class="d-flex justify-content-between">
-                                                                <span>Total GST (5%):</span><span>54.29</span>
+                                                                <span><span data-pos-label="total_gst"><?= e($posCfg['field_labels']['total_gst'] ?? 'Total GST') ?></span><span class="pos-preview-total-gst-pct"> (5%)</span>:</span><span>54.29</span>
                                                             </div>
                                                         </div>
                                                         <div class="pos-preview-gst-slot <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'totals_col') ? '' : 'd-none' ?>" data-gst-pos="totals_col">
                                                             <div class="row g-1 text-muted" style="font-size: 0.88em;">
-                                                                <div class="col-6 d-flex justify-content-between"><span>CGST (2.5%):</span><span>27.15</span></div>
-                                                                <div class="col-6 d-flex justify-content-between"><span>SGST (2.5%):</span><span>27.14</span></div>
+                                                                <div class="col-6 d-flex justify-content-between pos-preview-cgst-row <?= $posCfg['show_cgst'] ? '' : 'd-none' ?>"><span><span data-pos-label="cgst"><?= e($posCfg['field_labels']['cgst'] ?? 'CGST') ?></span><span class="pos-preview-cgst-pct <?= $posCfg['show_cgst_pct'] ? '' : 'd-none' ?>"> (2.5%)</span>:</span><span>27.15</span></div>
+                                                                <div class="col-6 d-flex justify-content-between pos-preview-sgst-row <?= $posCfg['show_sgst'] ? '' : 'd-none' ?>"><span><span data-pos-label="sgst"><?= e($posCfg['field_labels']['sgst'] ?? 'SGST') ?></span><span class="pos-preview-sgst-pct <?= $posCfg['show_sgst_pct'] ? '' : 'd-none' ?>"> (2.5%)</span>:</span><span>27.14</span></div>
                                                             </div>
                                                             <div class="row g-1 py-1">
-                                                                <div class="col-6"><span class="text-muted">Total GST (5%):</span></div>
+                                                                <div class="col-6"><span class="text-muted"><span data-pos-label="total_gst"><?= e($posCfg['field_labels']['total_gst'] ?? 'Total GST') ?></span><span class="pos-preview-total-gst-pct"> (5%)</span>:</span></div>
                                                                 <div class="col-6 text-end">54.29</div>
                                                             </div>
                                                         </div>
                                                         <div class="d-flex justify-content-between pos-preview-tax-added-slot <?= ($posCfg['show_tax_added_amount'] && in_array($posCfg['tax_added_position'], ['totals_row', 'item_row'], true)) ? '' : 'd-none' ?>" data-tax-added-pos="totals_row item_row">
-                                                            <span>Tax Added Amount:</span><span>1,140.00</span>
+                                                            <span><span data-pos-label="tax_added"><?= e($posCfg['field_labels']['tax_added'] ?? 'Tax Added Amount') ?></span>:</span><span>1,140.00</span>
                                                         </div>
                                                         <div class="row g-1 py-1 pos-preview-tax-added-slot <?= ($posCfg['show_tax_added_amount'] && $posCfg['tax_added_position'] === 'totals_col') ? '' : 'd-none' ?>" data-tax-added-pos="totals_col">
-                                                            <div class="col-6"><span class="text-muted">Tax Added Amt:</span></div>
+                                                            <div class="col-6"><span class="text-muted"><span data-pos-label="tax_added"><?= e($posCfg['field_labels']['tax_added'] ?? 'Tax Added Amount') ?></span>:</span></div>
                                                             <div class="col-6 text-end">1,140.00</div>
                                                         </div>
                                                         <div class="d-flex justify-content-between pos-preview-coupon-slot pos-preview-coupon-text <?= ($posCfg['show_coupon'] && $posCfg['coupon_position'] === 'totals_row') ? '' : 'd-none' ?>" data-coupon-pos="totals_row" style="font-size: <?= (float)$posCfg['coupon_font_size'] ?>px;">
-                                                            <span>Coupon (SAVE10):</span><span>-₹100.00</span>
+                                                            <span><span data-pos-label="coupon"><?= e($posCfg['field_labels']['coupon'] ?? 'Coupon') ?></span> (SAVE10):</span><span>-₹100.00</span>
                                                         </div>
                                                         <div class="row g-1 pt-1 pos-preview-coupon-slot pos-preview-coupon-text <?= ($posCfg['show_coupon'] && $posCfg['coupon_position'] === 'totals_col') ? '' : 'd-none' ?>" data-coupon-pos="totals_col" style="font-size: <?= (float)$posCfg['coupon_font_size'] ?>px;">
-                                                            <div class="col-6"><span class="text-muted">Coupon:</span> SAVE10</div>
+                                                            <div class="col-6"><span class="text-muted"><span data-pos-label="coupon"><?= e($posCfg['field_labels']['coupon'] ?? 'Coupon') ?></span>:</span> SAVE10</div>
                                                             <div class="col-6 text-end">-₹100.00</div>
                                                         </div>
                                                         <div id="posPreviewExchangeTotalsWrap" class="pos-preview-exchange-text d-none" style="font-size: <?= (float)$posCfg['exchange_font_size'] ?>px;">
@@ -1459,7 +1577,7 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                     </div>
 
                                                     <div id="posPreviewNetHighlightRow" class="d-flex justify-content-between align-items-center py-2 px-2 my-1 fw-bold rounded-1 pos-net-amount-highlight" style="font-size: 1.22em; font-weight: 800; background-color: #f1f5f9; border-top: 2px solid <?= $posCfg['ink_color'] ?>; border-bottom: 2px solid <?= $posCfg['ink_color'] ?>;">
-                                                        <span>NET AMOUNT:</span><span id="posPreviewNetAmountVal">₹1,040.00</span>
+                                                        <span><span data-pos-label="net_amount"><?= e($posCfg['field_labels']['net_amount'] ?? 'NET AMOUNT') ?></span>:</span><span id="posPreviewNetAmountVal">₹1,040.00</span>
                                                     </div>
 
                                                     <div id="posPreviewRemainingWrap" class="d-flex justify-content-between py-1 pos-preview-divider pos-preview-remaining-text d-none" style="font-size: <?= (float)$posCfg['remaining_font_size'] ?>px; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
@@ -1470,21 +1588,21 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                         <span>Total Qty:</span><span>2 pcs</span>
                                                     </div>
                                                     <div class="d-flex justify-content-between py-1 pos-preview-disc-slot pos-preview-divider <?= ($posCfg['show_discount'] && $posCfg['discount_position'] === 'below_net') ? '' : 'd-none' ?>" data-disc-pos="below_net" style="font-size: 0.92em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
-                                                        <span>Total Discount:</span><span>-₹60.00</span>
+                                                        <span><span data-pos-label="discount"><?= e($posCfg['field_labels']['discount'] ?? 'Total Discount') ?></span>:</span><span>-₹60.00</span>
                                                     </div>
                                                     <div class="d-flex justify-content-between py-1 pos-preview-sell-slot pos-preview-divider <?= ($posCfg['show_selling_price'] && $posCfg['selling_price_position'] === 'below_net') ? '' : 'd-none' ?>" data-sell-pos="below_net" style="font-size: 0.92em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
-                                                        <span>Selling Price Total:</span><span>₹1,140.00</span>
+                                                        <span><span data-pos-label="selling"><?= e($posCfg['field_labels']['selling'] ?? 'Selling Price Total') ?></span>:</span><span>₹1,140.00</span>
                                                     </div>
                                                     <div class="pos-preview-gst-slot pos-preview-divider <?= ($posCfg['show_gst'] && $posCfg['gst_position'] === 'below_net') ? '' : 'd-none' ?>" data-gst-pos="below_net" style="font-size: 0.92em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
-                                                        <div class="d-flex justify-content-between text-muted" style="font-size: 0.88em;"><span>CGST (2.5%):</span><span>₹27.15</span></div>
-                                                        <div class="d-flex justify-content-between text-muted" style="font-size: 0.88em;"><span>SGST (2.5%):</span><span>₹27.14</span></div>
-                                                        <div class="d-flex justify-content-between py-1"><span>Total GST (5%):</span><span>₹54.29</span></div>
+                                                        <div class="d-flex justify-content-between text-muted pos-preview-cgst-row <?= $posCfg['show_cgst'] ? '' : 'd-none' ?>" style="font-size: 0.88em;"><span><span data-pos-label="cgst"><?= e($posCfg['field_labels']['cgst'] ?? 'CGST') ?></span><span class="pos-preview-cgst-pct <?= $posCfg['show_cgst_pct'] ? '' : 'd-none' ?>"> (2.5%)</span>:</span><span>₹27.15</span></div>
+                                                        <div class="d-flex justify-content-between text-muted pos-preview-sgst-row <?= $posCfg['show_sgst'] ? '' : 'd-none' ?>" style="font-size: 0.88em;"><span><span data-pos-label="sgst"><?= e($posCfg['field_labels']['sgst'] ?? 'SGST') ?></span><span class="pos-preview-sgst-pct <?= $posCfg['show_sgst_pct'] ? '' : 'd-none' ?>"> (2.5%)</span>:</span><span>₹27.14</span></div>
+                                                        <div class="d-flex justify-content-between py-1"><span><span data-pos-label="total_gst"><?= e($posCfg['field_labels']['total_gst'] ?? 'Total GST') ?></span><span class="pos-preview-total-gst-pct"> (5%)</span>:</span><span>₹54.29</span></div>
                                                     </div>
                                                     <div class="d-flex justify-content-between py-1 pos-preview-tax-added-slot pos-preview-divider <?= ($posCfg['show_tax_added_amount'] && $posCfg['tax_added_position'] === 'below_net') ? '' : 'd-none' ?>" data-tax-added-pos="below_net" style="font-size: 0.92em; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
-                                                        <span>Tax Added Amount:</span><span>₹1,140.00</span>
+                                                        <span><span data-pos-label="tax_added"><?= e($posCfg['field_labels']['tax_added'] ?? 'Tax Added Amount') ?></span>:</span><span>₹1,140.00</span>
                                                     </div>
                                                     <div class="d-flex justify-content-between py-1 pos-preview-coupon-slot pos-preview-divider pos-preview-coupon-text <?= ($posCfg['show_coupon'] && $posCfg['coupon_position'] === 'below_net') ? '' : 'd-none' ?>" data-coupon-pos="below_net" style="font-size: <?= (float)$posCfg['coupon_font_size'] ?>px; border-bottom: 1px dashed <?= $posCfg['border_color'] ?>;">
-                                                        <span>Coupon (SAVE10):</span><span>-₹100.00</span>
+                                                        <span><span data-pos-label="coupon"><?= e($posCfg['field_labels']['coupon'] ?? 'Coupon') ?></span> (SAVE10):</span><span>-₹100.00</span>
                                                     </div>
 
                                                     <div id="posPreviewFooterLabel" class="text-center pt-2" style="font-size: 0.85em;">
@@ -1908,31 +2026,122 @@ document.addEventListener('DOMContentLoaded', () => {
         posPaperEl.querySelectorAll('.pos-preview-gst-col').forEach(el => el.classList.toggle('d-none', !isGstCol));
         posPaperEl.querySelectorAll('.pos-preview-tax-added-col').forEach(el => el.classList.toggle('d-none', !isTaxAddedCol));
 
+        const showCgst = !!document.getElementById('posShowCgstInput')?.checked;
+        const showCgstPct = !!document.getElementById('posShowCgstPctInput')?.checked;
+        const showSgst = !!document.getElementById('posShowSgstInput')?.checked;
+        const showSgstPct = !!document.getElementById('posShowSgstPctInput')?.checked;
+        const cgstPctInputEl = document.getElementById('posShowCgstPctInput');
+        const sgstPctInputEl = document.getElementById('posShowSgstPctInput');
+        if (cgstPctInputEl) cgstPctInputEl.disabled = !(showGst && showCgst);
+        if (sgstPctInputEl) sgstPctInputEl.disabled = !(showGst && showSgst);
+
+        posPaperEl.querySelectorAll('.pos-preview-cgst-row').forEach(el => el.classList.toggle('d-none', !(showGst && showCgst)));
+        posPaperEl.querySelectorAll('.pos-preview-cgst-pct').forEach(el => el.classList.toggle('d-none', !(showGst && showCgst && showCgstPct)));
+        posPaperEl.querySelectorAll('.pos-preview-sgst-row').forEach(el => el.classList.toggle('d-none', !(showGst && showSgst)));
+        posPaperEl.querySelectorAll('.pos-preview-sgst-pct').forEach(el => el.classList.toggle('d-none', !(showGst && showSgst && showSgstPct)));
+
+        const anyTaxPctShown = (showCgst && showCgstPct) || (showSgst && showSgstPct);
+        const itemGstLabel = (() => {
+            if (showCgst && showCgstPct && showSgst && showSgstPct) return '5%';
+            const parts = [];
+            if (showCgst && showCgstPct) parts.push('CGST 2.5%');
+            if (showSgst && showSgstPct) parts.push('SGST 2.5%');
+            return parts.join(' + ');
+        })();
+        posPaperEl.querySelectorAll('.pos-preview-total-gst-pct').forEach(el => {
+            el.textContent = anyTaxPctShown ? ' (5%)' : '';
+        });
+        posPaperEl.querySelectorAll('.pos-preview-item-gst-line').forEach(el => {
+            const gstTitle = (document.getElementById('posColLabel_gst')?.value || '').trim() || 'GST';
+            el.textContent = itemGstLabel ? `${gstTitle}: ${itemGstLabel}` : gstTitle;
+        });
+        posPaperEl.querySelectorAll('.pos-preview-col-gst-pct').forEach(el => {
+            el.textContent = itemGstLabel;
+            el.classList.toggle('d-none', !itemGstLabel);
+        });
+
+        const defaultColOrder = ['item', 'qty', 'mrp', 'disc', 'sell', 'gst', 'tax_added', 'amt'];
+        const colOrderInput = document.getElementById('posColumnOrderInput');
+        const colOrder = (colOrderInput?.value || defaultColOrder.join(','))
+            .split(',').map(s => s.trim()).filter(Boolean);
+        defaultColOrder.forEach(k => { if (!colOrder.includes(k)) colOrder.push(k); });
+
+        const colDefaultNames = {
+            item: 'Item', qty: 'Qty', mrp: 'MRP', disc: 'Disc',
+            sell: 'Sell', gst: 'GST', tax_added: 'Tax+Amt', amt: 'Amt'
+        };
         const colWidthLayouts = [
-            { item: '38%', qty: '11%', mrp: '25%', extra: '0%',   amt: '26%' },
-            { item: '33%', qty: '10%', mrp: '19%', extra: '17%',  amt: '21%' },
-            { item: '28%', qty: '9%',  mrp: '16%', extra: '15%',  amt: '17%' },
-            { item: '25%', qty: '8%',  mrp: '14%', extra: '13%',  amt: '14%' },
+            { item: '38%', qty: '11%', mrp: '25%', extra: '0%',    amt: '26%' },
+            { item: '33%', qty: '10%', mrp: '19%', extra: '17%',   amt: '21%' },
+            { item: '28%', qty: '9%',  mrp: '16%', extra: '15%',   amt: '17%' },
+            { item: '25%', qty: '8%',  mrp: '14%', extra: '13%',   amt: '14%' },
             { item: '22%', qty: '7%',  mrp: '12%', extra: '11.5%', amt: '13%' }
         ];
         const layout = colWidthLayouts[Math.min(4, extraColsCount)];
+        const colWidthForKey = (k) => (layout[k] !== undefined ? layout[k] : layout.extra);
+
         const prevTbl = document.getElementById('posSettingsLiveItemsTable');
         if (prevTbl) {
-            const ths = prevTbl.querySelectorAll('thead th');
-            if (ths.length >= 8) {
-                ths[0].style.width = layout.item;
-                ths[1].style.width = layout.qty;
-                ths[2].style.width = layout.mrp;
-                ths[3].style.width = layout.extra;
-                ths[4].style.width = layout.extra;
-                ths[5].style.width = layout.extra;
-                ths[6].style.width = layout.extra;
-                ths[7].style.width = layout.amt;
-            }
+            const headRow = prevTbl.querySelector('thead tr');
+            const bodyRow = prevTbl.querySelector('tbody tr');
+            const reorderCells = (rowEl) => {
+                if (!rowEl) return;
+                const cellMap = {};
+                Array.from(rowEl.children).forEach(cell => {
+                    const k = cell.getAttribute('data-col-key');
+                    if (k) cellMap[k] = cell;
+                });
+                colOrder.forEach(k => {
+                    if (cellMap[k]) rowEl.appendChild(cellMap[k]);
+                });
+            };
+            reorderCells(headRow);
+            reorderCells(bodyRow);
+
+            const applyCellStyling = (rowEl, isHead) => {
+                if (!rowEl) return;
+                const visibleCells = Array.from(rowEl.children).filter(c => !c.classList.contains('d-none'));
+                Array.from(rowEl.children).forEach(cell => {
+                    const k = cell.getAttribute('data-col-key');
+                    if (!k) return;
+                    cell.classList.remove('ps-0', 'pe-0', 'text-start', 'text-center', 'text-end');
+                    if (k === 'item') cell.classList.add('text-start');
+                    else if (k === 'qty') cell.classList.add('text-center');
+                    else cell.classList.add('text-end');
+                    if (isHead) {
+                        cell.style.width = colWidthForKey(k);
+                        const lbl = (document.getElementById('posColLabel_' + k)?.value || '').trim() || colDefaultNames[k] || k.toUpperCase();
+                        cell.textContent = lbl;
+                    }
+                    cell.style.paddingLeft = k === 'item' ? '' : '2px';
+                    cell.style.paddingRight = k === 'item' ? '2px' : '2px';
+                });
+                if (visibleCells.length > 0) {
+                    visibleCells[0].classList.add('ps-0');
+                    visibleCells[0].style.paddingLeft = '0';
+                    visibleCells[visibleCells.length - 1].classList.add('pe-0');
+                    visibleCells[visibleCells.length - 1].style.paddingRight = '0';
+                }
+            };
+            applyCellStyling(headRow, true);
+            applyCellStyling(bodyRow, false);
+
             prevTbl.querySelectorAll('.pos-preview-tfoot-span').forEach(spanEl => {
                 spanEl.setAttribute('colspan', String(2 + extraColsCount));
             });
         }
+
+        const fieldLabelDefaults = {
+            taxable: 'Taxable Subtotal', cgst: 'CGST', sgst: 'SGST', total_gst: 'Total GST',
+            tax_added: 'Tax Added Amount', selling: 'Selling Price Total',
+            discount: 'Total Discount', coupon: 'Coupon', net_amount: 'NET AMOUNT'
+        };
+        Object.entries(fieldLabelDefaults).forEach(([fKey, defLbl]) => {
+            const val = (document.getElementById('posFieldLabel_' + fKey)?.value || '').trim() || defLbl;
+            posPaperEl.querySelectorAll(`[data-pos-label="${fKey}"]`).forEach(el => {
+                el.textContent = val;
+            });
+        });
 
         const hdrEl = document.getElementById('posPreviewHeaderLabel');
         if (hdrEl) hdrEl.textContent = headerText;
@@ -1947,6 +2156,43 @@ document.addEventListener('DOMContentLoaded', () => {
             posMetaBadgeEl.textContent = `${paperWidth} · ${fontSize}px · ${darkSpec.label} · L${marginLeft}/R${marginRight}mm`;
         }
     }
+
+    const colOrderListEl = document.getElementById('posColumnOrderList');
+    const colOrderInputEl = document.getElementById('posColumnOrderInput');
+    const syncColumnOrderState = () => {
+        if (!colOrderListEl || !colOrderInputEl) return;
+        const items = Array.from(colOrderListEl.querySelectorAll('.pos-col-order-item'));
+        const keys = items.map((el, i) => {
+            const idxBadge = el.querySelector('.pos-col-order-idx');
+            if (idxBadge) idxBadge.textContent = String(i + 1);
+            return el.getAttribute('data-col-key') || '';
+        }).filter(Boolean);
+        colOrderInputEl.value = keys.join(',');
+        syncPosReceiptPreview();
+    };
+    colOrderListEl?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.js-pos-col-move');
+        if (!btn) return;
+        const row = btn.closest('.pos-col-order-item');
+        if (!row) return;
+        const dir = parseInt(btn.dataset.dir || '0', 10);
+        if (dir < 0 && row.previousElementSibling) {
+            colOrderListEl.insertBefore(row, row.previousElementSibling);
+        } else if (dir > 0 && row.nextElementSibling) {
+            colOrderListEl.insertBefore(row.nextElementSibling, row);
+        }
+        syncColumnOrderState();
+    });
+    const resetColumnOrderToDefault = () => {
+        if (!colOrderListEl) return;
+        const order = ['item', 'qty', 'mrp', 'disc', 'sell', 'gst', 'tax_added', 'amt'];
+        order.forEach(k => {
+            const row = colOrderListEl.querySelector(`.pos-col-order-item[data-col-key="${k}"]`);
+            if (row) colOrderListEl.appendChild(row);
+        });
+        syncColumnOrderState();
+    };
+    document.getElementById('posColOrderResetBtn')?.addEventListener('click', resetColumnOrderToDefault);
 
     document.querySelectorAll('.js-pos-live-input').forEach(el => {
         el.addEventListener('input', () => {
@@ -2004,9 +2250,30 @@ document.addEventListener('DOMContentLoaded', () => {
         setVal('posGstPositionInput', 'totals_row');
         setChk('posShowTaxAddedInput', true);
         setVal('posTaxAddedPositionInput', 'totals_row');
+        setChk('posShowCgstInput', true);
+        setChk('posShowCgstPctInput', true);
+        setChk('posShowSgstInput', true);
+        setChk('posShowSgstPctInput', true);
+        setVal('posColLabel_item', 'Item');
+        setVal('posColLabel_qty', 'Qty');
+        setVal('posColLabel_mrp', 'MRP');
+        setVal('posColLabel_disc', 'Disc');
+        setVal('posColLabel_sell', 'Sell');
+        setVal('posColLabel_gst', 'GST');
+        setVal('posColLabel_tax_added', 'Tax+Amt');
+        setVal('posColLabel_amt', 'Amt');
+        setVal('posFieldLabel_taxable', 'Taxable Subtotal');
+        setVal('posFieldLabel_cgst', 'CGST');
+        setVal('posFieldLabel_sgst', 'SGST');
+        setVal('posFieldLabel_total_gst', 'Total GST');
+        setVal('posFieldLabel_tax_added', 'Tax Added Amount');
+        setVal('posFieldLabel_selling', 'Selling Price Total');
+        setVal('posFieldLabel_discount', 'Total Discount');
+        setVal('posFieldLabel_coupon', 'Coupon');
+        setVal('posFieldLabel_net_amount', 'NET AMOUNT');
         setVal('posReceiptHeaderInput', 'TAX INVOICE / RETAIL RECEIPT');
         setVal('posReceiptFooterInput', 'Thank you for shopping with us!');
-        syncPosReceiptPreview();
+        resetColumnOrderToDefault();
     });
 
     document.getElementById('posReceiptTestPrintBtn')?.addEventListener('click', () => {
