@@ -316,6 +316,7 @@ if (!empty($authUser['production_unit_name'])) {
                         <ul class="submenu <?= ($activeModule ?? '') === 'assets' ? 'show' : '' ?>">
                             <?php if (hasPermission('asset_register', 'view') || hasPermission('assets', 'view')): ?>
                             <li><a href="<?= url('assets') ?>" class="<?= ($activeMenu ?? '') === 'assets-list' ? 'active' : '' ?>">Asset Register</a></li>
+                            <li><a href="<?= url('assets/transfers') ?>" class="<?= ($activeMenu ?? '') === 'assets-transfers' ? 'active' : '' ?>">Assets Transfer</a></li>
                             <?php endif; ?>
                             <?php if (hasPermission('asset_maintenance', 'view') || hasPermission('assets', 'view')): ?>
                             <li><a href="<?= url('assets/maintenance') ?>" class="<?= ($activeMenu ?? '') === 'assets-maintenance' ? 'active' : '' ?>">Maintenance &amp; Services</a></li>

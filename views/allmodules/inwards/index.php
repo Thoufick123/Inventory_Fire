@@ -227,6 +227,17 @@ $canVerify = hasPermission('inward', 'verify');
                                 <?php endif; ?>
                             </button>
                         </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link d-flex align-items-center gap-2" id="tab-asset-outwards-btn" data-bs-toggle="pill" data-bs-target="#tab-asset-outwards" type="button" role="tab" aria-controls="tab-asset-outwards" aria-selected="false">
+                                <i class="bi bi-tools fs-6"></i>
+                                <span>Assets Inward</span>
+                                <?php if (($pendingAssetOutwardsCount ?? 0) > 0): ?>
+                                    <span class="badge bg-info text-dark"><?= (int)$pendingAssetOutwardsCount ?> Pending</span>
+                                <?php else: ?>
+                                    <span class="badge bg-secondary"><?= count($incomingAssetOutwards ?? []) ?></span>
+                                <?php endif; ?>
+                            </button>
+                        </li>
                     </ul>
                 </div>
             </div>
@@ -711,11 +722,162 @@ $canVerify = hasPermission('inward', 'verify');
                 </div>
             </div>
         </div>
+
+        <!-- --------------------------------------------------------------------- -->
+        <!-- TAB 4: ASSETS INWARD (CONCERN ASSET TRANSFERS)                        -->
+        <!-- --------------------------------------------------------------------- -->
+        <div class="tab-pane fade" id="tab-asset-outwards" role="tabpanel" aria-labelledby="tab-asset-outwards-btn">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h5 class="card-title mb-0 fw-bold"><i class="bi bi-tools me-2 text-primary"></i>Incoming Asset Transfers</h5>
+                        <span class="badge bg-light text-dark border rounded-pill px-3 py-1"><?= count($incomingAssetOutwards ?? []) ?> Transfer(s)</span>
+                    </div>
+                    <div class="input-group input-group-sm" style="max-width: 280px;">
+                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" class="form-control" id="assetOutwardInwardSearch" placeholder="Search transfer #, concern, asset..." oninput="filterOutwardInwardTable('assetOutwardInwardSearch','assetOutwardInwardTbody')">
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light small text-uppercase text-muted">
+                            <tr>
+                                <th>Transfer #</th>
+                                <th>Date</th>
+                                <th>From Concern</th>
+                                <th>Transferred Assets</th>
+                                <th class="text-center">Count</th>
+                                <th>Vehicle / Driver</th>
+                                <th>Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="assetOutwardInwardTbody">
+                            <?php if (empty($incomingAssetOutwards)): ?>
+                                <tr>
+                                    <td colspan="8" class="text-center py-5 text-muted">
+                                        <i class="bi bi-tools fs-2 d-block mb-2 text-secondary"></i>
+                                        No incoming asset transfers for this concern.
+                                    </td>
+                                </tr>
+                            <?php else: ?>
+                                <?php $canReceiveAssetOutward = $canVerify || hasPermission('inward', 'create') || hasPermission('inward', 'edit'); ?>
+                                <?php foreach ($incomingAssetOutwards as $ao): ?>
+                                    <?php $isAoRec = ($ao['inward_status'] ?? 'PENDING') === 'RECEIVED'; ?>
+                                    <tr>
+                                        <td>
+                                            <div class="fw-bold font-monospace text-primary"><?= e($ao['outward_number']) ?></div>
+                                            <?php if (!empty($ao['notes'])): ?>
+                                                <small class="text-muted"><?= e($ao['notes']) ?></small>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td><?= e(date('d M Y', strtotime($ao['outward_date']))) ?></td>
+                                        <td>
+                                            <span class="badge bg-info-subtle text-info-emphasis border">
+                                                <?= e($ao['source_concern_name']) ?><?= !empty($ao['source_concern_code']) ? ' (' . e($ao['source_concern_code']) . ')' : '' ?>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <?php if (!empty($ao['items'])): ?>
+                                                <div class="d-flex flex-wrap gap-1">
+                                                    <?php foreach ($ao['items'] as $ai): ?>
+                                                        <span class="badge bg-light text-dark border font-monospace">
+                                                            <?= e($ai['asset_code']) ?> &bull; <?= e($ai['asset_name']) ?> (<?= formatCurrency((float)($ai['book_value'] ?? 0)) ?>)
+                                                        </span>
+                                                    <?php endforeach; ?>
+                                                </div>
+                                            <?php else: ?>
+                                                <span class="text-muted"><?= (int)($ao['total_assets'] ?? 0) ?> asset(s)</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-center fw-bold">
+                                            <?= (int)($ao['total_assets'] ?? 0) ?>
+                                            <div class="text-muted fw-normal" style="font-size: 0.72rem;"><?= formatCurrency((float)($ao['total_book_value'] ?? 0)) ?></div>
+                                        </td>
+                                        <td><?= e(trim(($ao['vehicle_number'] ?? '') . ' ' . ($ao['driver_name'] ?? '')) ?: '—') ?></td>
+                                        <td>
+                                            <?php if ($isAoRec): ?>
+                                                <span class="badge bg-success">RECEIVED</span>
+                                                <?php if (!empty($ao['inwarded_at'])): ?>
+                                                    <div class="text-muted" style="font-size: 0.72rem;"><?= e(date('d M Y H:i', strtotime($ao['inwarded_at']))) ?></div>
+                                                <?php endif; ?>
+                                            <?php else: ?>
+                                                <span class="badge bg-warning text-dark">PENDING</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-end">
+                                            <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
+                                                <?php if (!$isAoRec && $canReceiveAssetOutward): ?>
+                                                    <form method="POST" action="<?= url('allmodules/inwards/asset-outward/receive/' . $ao['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Receive Asset Transfer <?= e($ao['outward_number']) ?> into this concern\'s Asset Register?');">
+                                                        <?= CSRF::field() ?>
+                                                        <button type="submit" class="btn btn-sm btn-success fw-semibold" title="Receive into Asset Register">
+                                                            <i class="bi bi-check2-circle me-1"></i>Receive
+                                                        </button>
+                                                    </form>
+                                                <?php endif; ?>
+                                                <?php if (hasPermission('inward', 'view')): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-info" title="View Details"
+                                                            data-type="Asset Transfer"
+                                                            data-number="<?= e($ao['outward_number']) ?>"
+                                                            data-date="<?= !empty($ao['outward_date']) ? e(date('d M Y', strtotime($ao['outward_date']))) : '—' ?>"
+                                                            data-from="<?= e(($ao['source_concern_name'] ?? 'Concern') . (!empty($ao['source_concern_code']) ? ' (' . $ao['source_concern_code'] . ')' : '')) ?>"
+                                                            data-items="<?= e(!empty($ao['items_summary']) ? $ao['items_summary'] : '—') ?>"
+                                                            data-count="<?= (int)($ao['total_assets'] ?? 0) ?> asset(s) (<?= formatCurrency((float)($ao['total_book_value'] ?? 0)) ?>)"
+                                                            data-vehicle="<?= e($ao['vehicle_number'] ?? '') ?>"
+                                                            data-driver="<?= e($ao['driver_name'] ?? '') ?>"
+                                                            data-notes="<?= e($ao['notes'] ?? '') ?>"
+                                                            data-status="<?= $isAoRec ? 'RECEIVED' : 'PENDING' ?>"
+                                                            data-received-at="<?= !empty($ao['inwarded_at']) ? e(date('d M Y H:i', strtotime($ao['inwarded_at']))) : '—' ?>"
+                                                            onclick="openOutwardInwardViewModal(this)">
+                                                        <i class="bi bi-eye"></i>
+                                                    </button>
+                                                <?php endif; ?>
+                                                <?php if (hasPermission('inward', 'edit')): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit Inward Details"
+                                                            data-action="<?= url('allmodules/inwards/asset-outward/update/' . $ao['id']) ?>"
+                                                            data-title="Edit Asset Transfer — <?= e($ao['outward_number']) ?>"
+                                                            data-vehicle="<?= e($ao['vehicle_number'] ?? '') ?>"
+                                                            data-driver="<?= e($ao['driver_name'] ?? '') ?>"
+                                                            data-notes="<?= e($ao['notes'] ?? '') ?>"
+                                                            onclick="openOutwardInwardEditModal(this)">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                <?php endif; ?>
+                                                <?php if (hasPermission('inward', 'delete')): ?>
+                                                    <form method="POST" action="<?= url('allmodules/inwards/asset-outward/delete/' . $ao['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Delete Asset Transfer <?= e($ao['outward_number']) ?>? Linked assets will be restored to the source concern.');">
+                                                        <?= CSRF::field() ?>
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Asset Inward">
+                                                            <i class="bi bi-trash"></i>
+                                                        </button>
+                                                    </form>
+                                                <?php endif; ?>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
     </div>
 
 </div> <!-- /.inward-wrapper -->
 
 <script>
+document.addEventListener('DOMContentLoaded', () => {
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    const tabBtnMap = {
+        'cutting-outwards': 'tab-cutting-outwards-btn',
+        'damage-outwards': 'tab-damage-outwards-btn',
+        'asset-outwards': 'tab-asset-outwards-btn'
+    };
+    if (tabParam && tabBtnMap[tabParam] && typeof bootstrap !== 'undefined') {
+        const btn = document.getElementById(tabBtnMap[tabParam]);
+        if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
+    }
+});
 function filterOutwardInwardTable(inputId, tbodyId) {
     const input = document.getElementById(inputId);
     const tbody = document.getElementById(tbodyId);

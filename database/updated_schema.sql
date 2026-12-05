@@ -152,13 +152,15 @@ CREATE TABLE IF NOT EXISTS `assets` (
   `salvage_value` decimal(12,2) NOT NULL DEFAULT 0.00,
   `current_book_value` decimal(12,2) NOT NULL DEFAULT 0.00,
   `last_depreciation_date` date DEFAULT NULL,
-  `status` enum('IN_USE','IDLE','IN_MAINTENANCE','DAMAGED','DISPOSED','WRITTEN_OFF') NOT NULL DEFAULT 'IN_USE',
+  `status` enum('IN_USE','IDLE','IN_MAINTENANCE','DAMAGED','DISPOSED','WRITTEN_OFF','OUTWARDED') NOT NULL DEFAULT 'IN_USE',
   `condition_state` enum('EXCELLENT','GOOD','FAIR','POOR','CRITICAL') NOT NULL DEFAULT 'GOOD',
   `custodian_id` int(10) unsigned DEFAULT NULL,
   `custodian_name` varchar(150) DEFAULT NULL,
   `photo_url` varchar(255) DEFAULT NULL,
   `invoice_file_url` varchar(255) DEFAULT NULL,
   `notes` text DEFAULT NULL,
+  `asset_outward_id` int(10) unsigned DEFAULT NULL,
+  `outward_concern_id` int(10) unsigned DEFAULT NULL,
   `created_by` int(10) unsigned DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime DEFAULT NULL,
@@ -3303,5 +3305,51 @@ SELECT r.id, p.id
 FROM `roles` r
 JOIN `permissions` p ON p.module IN ('reminders', 'qr_finder')
 WHERE r.slug IN ('super-admin', 'super_admin', 'admin') OR r.id IN (1, 2);
+
+--
+-- Table structure for table `asset_outwards`
+--
+
+CREATE TABLE IF NOT EXISTS `asset_outwards` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `outward_number` varchar(50) NOT NULL,
+  `concern_id` int(10) unsigned DEFAULT NULL,
+  `destination_concern_id` int(10) unsigned NOT NULL,
+  `vehicle_number` varchar(60) DEFAULT NULL,
+  `driver_name` varchar(120) DEFAULT NULL,
+  `notes` text DEFAULT NULL,
+  `inward_status` enum('PENDING','RECEIVED') NOT NULL DEFAULT 'PENDING',
+  `inwarded_by` int(10) unsigned DEFAULT NULL,
+  `inwarded_at` datetime DEFAULT NULL,
+  `total_assets` int(11) NOT NULL DEFAULT 0,
+  `total_book_value` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `outward_date` date NOT NULL,
+  `created_by` int(10) unsigned DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_asset_outward_number` (`outward_number`),
+  KEY `idx_asset_outward_concern` (`concern_id`),
+  KEY `idx_asset_outward_dest` (`destination_concern_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `asset_outward_items`
+--
+
+CREATE TABLE IF NOT EXISTS `asset_outward_items` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `asset_outward_id` int(10) unsigned NOT NULL,
+  `asset_id` int(10) unsigned NOT NULL,
+  `asset_code` varchar(50) NOT NULL,
+  `asset_name` varchar(200) NOT NULL,
+  `category_name` varchar(150) DEFAULT NULL,
+  `serial_number` varchar(150) DEFAULT NULL,
+  `book_value` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `prev_status` varchar(30) NOT NULL DEFAULT 'IN_USE',
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_asset_outward_items_parent` (`asset_outward_id`),
+  KEY `idx_asset_outward_asset` (`asset_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

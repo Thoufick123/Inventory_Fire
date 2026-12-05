@@ -8,6 +8,65 @@ require_once BASE_PATH . '/app/Helpers/Database.php';
 
 class Asset {
 
+    private static bool $transferSchemaChecked = false;
+
+    public static function ensureTransferSchema(): void {
+        if (self::$transferSchemaChecked) return;
+        self::$transferSchemaChecked = true;
+        try {
+            $statusCol = Database::fetchOne("SHOW COLUMNS FROM assets LIKE 'status'");
+            if ($statusCol && stripos((string)($statusCol['Type'] ?? ''), 'OUTWARDED') === false) {
+                Database::execute("ALTER TABLE assets MODIFY COLUMN status ENUM('IN_USE','IDLE','IN_MAINTENANCE','DAMAGED','DISPOSED','WRITTEN_OFF','OUTWARDED') NOT NULL DEFAULT 'IN_USE'");
+            }
+            Database::ensureColumn('assets', 'asset_outward_id', 'INT(10) UNSIGNED DEFAULT NULL');
+            Database::ensureColumn('assets', 'outward_concern_id', 'INT(10) UNSIGNED DEFAULT NULL');
+
+            Database::execute(
+                "CREATE TABLE IF NOT EXISTS `asset_outwards` (
+                    `id` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+                    `outward_number` VARCHAR(50) NOT NULL,
+                    `concern_id` INT(10) UNSIGNED DEFAULT NULL,
+                    `destination_concern_id` INT(10) UNSIGNED NOT NULL,
+                    `vehicle_number` VARCHAR(60) DEFAULT NULL,
+                    `driver_name` VARCHAR(120) DEFAULT NULL,
+                    `notes` TEXT DEFAULT NULL,
+                    `inward_status` ENUM('PENDING','RECEIVED') NOT NULL DEFAULT 'PENDING',
+                    `inwarded_by` INT(10) UNSIGNED DEFAULT NULL,
+                    `inwarded_at` DATETIME DEFAULT NULL,
+                    `total_assets` INT(11) NOT NULL DEFAULT 0,
+                    `total_book_value` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                    `outward_date` DATE NOT NULL,
+                    `created_by` INT(10) UNSIGNED DEFAULT NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT current_timestamp(),
+                    PRIMARY KEY (`id`),
+                    UNIQUE KEY `uniq_asset_outward_number` (`outward_number`),
+                    KEY `idx_asset_outward_concern` (`concern_id`),
+                    KEY `idx_asset_outward_dest` (`destination_concern_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            );
+
+            Database::execute(
+                "CREATE TABLE IF NOT EXISTS `asset_outward_items` (
+                    `id` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+                    `asset_outward_id` INT(10) UNSIGNED NOT NULL,
+                    `asset_id` INT(10) UNSIGNED NOT NULL,
+                    `asset_code` VARCHAR(50) NOT NULL,
+                    `asset_name` VARCHAR(200) NOT NULL,
+                    `category_name` VARCHAR(150) DEFAULT NULL,
+                    `serial_number` VARCHAR(150) DEFAULT NULL,
+                    `book_value` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                    `prev_status` VARCHAR(30) NOT NULL DEFAULT 'IN_USE',
+                    `created_at` DATETIME NOT NULL DEFAULT current_timestamp(),
+                    PRIMARY KEY (`id`),
+                    KEY `idx_asset_outward_items_parent` (`asset_outward_id`),
+                    KEY `idx_asset_outward_asset` (`asset_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            );
+        } catch (\Throwable $e) {
+            error_log('Asset::ensureTransferSchema error: ' . $e->getMessage());
+        }
+    }
+
     public static function generateAssetCode(): string {
         $db = Database::getInstance();
         $prefix = 'AST-' . date('Y') . '-';
@@ -24,12 +83,22 @@ class Asset {
         return $prefix . str_pad((string)$nextNum, 4, '0', STR_PAD_LEFT);
     }
 
-    public static function getMetrics(): array {
+    public static function getMetrics(?int $concernId = null): array {
         $db = Database::getInstance();
-        $total = (int)$db->query("SELECT COUNT(*) FROM assets")->fetchColumn();
-        $inUse = (int)$db->query("SELECT COUNT(*) FROM assets WHERE status = 'IN_USE'")->fetchColumn();
-        $maintenance = (int)$db->query("SELECT COUNT(*) FROM assets WHERE status = 'IN_MAINTENANCE'")->fetchColumn();
-        $totalBookVal = (float)$db->query("SELECT COALESCE(SUM(current_book_value), 0) FROM assets WHERE status NOT IN ('DISPOSED','WRITTEN_OFF')")->fetchColumn();
+        $cid = $concernId !== null ? $concernId : (function_exists('currentConcernId') ? currentConcernId() : null);
+        $where = $cid !== null ? " WHERE COALESCE(concern_id, 1) = ?" : "";
+        $params = $cid !== null ? [(int)$cid] : [];
+
+        $scalar = static function (string $sql) use ($db, $params) {
+            $st = $db->prepare($sql);
+            $st->execute($params);
+            return $st->fetchColumn();
+        };
+
+        $total = (int)$scalar("SELECT COUNT(*) FROM assets" . $where);
+        $inUse = (int)$scalar("SELECT COUNT(*) FROM assets" . ($where ? $where . " AND" : " WHERE") . " status = 'IN_USE'");
+        $maintenance = (int)$scalar("SELECT COUNT(*) FROM assets" . ($where ? $where . " AND" : " WHERE") . " status = 'IN_MAINTENANCE'");
+        $totalBookVal = (float)$scalar("SELECT COALESCE(SUM(current_book_value), 0) FROM assets" . ($where ? $where . " AND" : " WHERE") . " status NOT IN ('DISPOSED','WRITTEN_OFF','OUTWARDED')");
 
         return [
             'total'          => $total,
@@ -48,6 +117,16 @@ class Asset {
                 LEFT JOIN concerns c_con ON c_con.id = COALESCE(a.concern_id, 1)
                 WHERE 1=1";
         $params = [];
+
+        $cid = !empty($filters['concern_id']) ? (int)$filters['concern_id'] : (function_exists('currentConcernId') ? currentConcernId() : null);
+        if ($cid !== null && $cid > 0) {
+            $sql .= " AND COALESCE(a.concern_id, 1) = ?";
+            $params[] = $cid;
+        }
+
+        if (!empty($filters['transferable_only'])) {
+            $sql .= " AND a.status NOT IN ('OUTWARDED', 'DISPOSED', 'WRITTEN_OFF')";
+        }
 
         if (!empty($filters['search'])) {
             $term = '%' . trim($filters['search']) . '%';

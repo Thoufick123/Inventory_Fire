@@ -440,6 +440,9 @@ class Router {
         $this->post('allmodules/inwards/damage-outward/receive/{id}', 'InwardController', 'receiveDamageOutward', ['AuthMiddleware', ['PermissionMiddleware', [['inward', 'verify'], ['inward', 'create'], ['inward', 'edit']]]]);
         $this->post('allmodules/inwards/damage-outward/update/{id}', 'InwardController', 'updateDamageOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'edit']]);
         $this->post('allmodules/inwards/damage-outward/delete/{id}', 'InwardController', 'deleteDamageOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'delete']]);
+        $this->post('allmodules/inwards/asset-outward/receive/{id}', 'InwardController', 'receiveAssetOutward', ['AuthMiddleware', ['PermissionMiddleware', [['inward', 'verify'], ['inward', 'create'], ['inward', 'edit']]]]);
+        $this->post('allmodules/inwards/asset-outward/update/{id}', 'InwardController', 'updateAssetOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'edit']]);
+        $this->post('allmodules/inwards/asset-outward/delete/{id}', 'InwardController', 'deleteAssetOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'delete']]);
         $this->get('allmodules/inwards/label/{id}', 'InwardController', 'printBatchQRLabel', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'view']]);
         $this->get('allmodules/inwards/gatepass/{id}', 'InwardController', 'printOutwardGatePass', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'view']]);
 
@@ -672,6 +675,9 @@ class Router {
         // ASSETS MANAGEMENT
         // ==========================================
         $this->get('assets', 'AssetController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'view']]);
+        $this->get('assets/transfers', 'AssetController', 'transfers', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'view']]);
+        $this->post('assets/transfers/store', 'AssetController', 'storeTransfer', ['AuthMiddleware', ['PermissionMiddleware', [['asset_register', 'create'], ['asset_register', 'edit']]]]);
+        $this->post('assets/transfers/delete/{id}', 'AssetController', 'deleteTransfer', ['AuthMiddleware', ['PermissionMiddleware', [['asset_register', 'delete'], ['asset_register', 'edit']]]]);
         $this->get('assets/create', 'AssetController', 'create', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'create']]);
         $this->post('assets/categories/store', 'AssetController', 'ajaxStoreCategory', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'create']]);
         $this->post('assets/store', 'AssetController', 'store', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'create']]);
