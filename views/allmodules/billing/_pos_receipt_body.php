@@ -50,6 +50,22 @@ $posCfg = class_exists('SettingsService')
         'coupon_font_size'       => 11.0,
         'exchange_font_size'     => 11.0,
         'remaining_font_size'    => 11.0,
+        'column_order_str'       => 'item,qty,mrp,disc,sell,gst,tax_added,amt',
+        'column_order'           => ['item', 'qty', 'mrp', 'disc', 'sell', 'gst', 'tax_added', 'amt'],
+        'show_cgst'              => true,
+        'show_cgst_pct'          => true,
+        'show_sgst'              => true,
+        'show_sgst_pct'          => true,
+        'col_labels'             => [
+            'item' => 'Item', 'qty' => 'Qty', 'mrp' => 'MRP', 'disc' => 'Disc',
+            'sell' => 'Sell', 'gst' => 'GST', 'tax_added' => 'Tax+Amt', 'amt' => 'Amt',
+        ],
+        'field_labels'           => [
+            'taxable' => 'Taxable Subtotal', 'cgst' => 'CGST', 'sgst' => 'SGST',
+            'total_gst' => 'Total GST', 'tax_added' => 'Tax Added Amount',
+            'selling' => 'Selling Price Total', 'discount' => 'Total Discount',
+            'coupon' => 'Coupon', 'net_amount' => 'NET AMOUNT',
+        ],
         'header_text'            => 'TAX INVOICE / RETAIL RECEIPT',
         'footer_text'            => 'Thank you for shopping with us!',
     ];
@@ -105,6 +121,22 @@ $showDiscCol = ($showDiscount && $discountPosition === 'item_col');
 $showSellCol = ($showSellingPrice && $sellingPricePosition === 'item_col');
 $showGstCol = ($showGst && $gstPosition === 'item_col');
 $showTaxAddedCol = ($showTaxAdded && $taxAddedPosition === 'item_col');
+$showCgst = array_key_exists('show_cgst', $posCfg) ? !empty($posCfg['show_cgst']) : true;
+$showCgstPct = array_key_exists('show_cgst_pct', $posCfg) ? !empty($posCfg['show_cgst_pct']) : true;
+$showSgst = array_key_exists('show_sgst', $posCfg) ? !empty($posCfg['show_sgst']) : true;
+$showSgstPct = array_key_exists('show_sgst_pct', $posCfg) ? !empty($posCfg['show_sgst_pct']) : true;
+
+$colLabels = array_merge([
+    'item' => 'Item', 'qty' => 'Qty', 'mrp' => 'MRP', 'disc' => 'Disc',
+    'sell' => 'Sell', 'gst' => 'GST', 'tax_added' => 'Tax+Amt', 'amt' => 'Amt',
+], is_array($posCfg['col_labels'] ?? null) ? $posCfg['col_labels'] : []);
+$fieldLabels = array_merge([
+    'taxable' => 'Taxable Subtotal', 'cgst' => 'CGST', 'sgst' => 'SGST',
+    'total_gst' => 'Total GST', 'tax_added' => 'Tax Added Amount',
+    'selling' => 'Selling Price Total', 'discount' => 'Total Discount',
+    'coupon' => 'Coupon', 'net_amount' => 'NET AMOUNT',
+], is_array($posCfg['field_labels'] ?? null) ? $posCfg['field_labels'] : []);
+
 $extraColsCount = ($showDiscCol ? 1 : 0) + ($showSellCol ? 1 : 0) + ($showGstCol ? 1 : 0) + ($showTaxAddedCol ? 1 : 0);
 $colLayouts = [
     0 => ['item' => '38%', 'qty' => '11%', 'mrp' => '25%', 'extra' => '0%',    'amt' => '26%'],
@@ -115,6 +147,26 @@ $colLayouts = [
 ];
 $colLayout = $colLayouts[min(4, $extraColsCount)];
 $tfootLabelSpan = 2 + $extraColsCount;
+
+$defaultColOrder = ['item', 'qty', 'mrp', 'disc', 'sell', 'gst', 'tax_added', 'amt'];
+$rawOrder = is_array($posCfg['column_order'] ?? null) ? $posCfg['column_order'] : $defaultColOrder;
+$activeColMap = [
+    'item' => true, 'qty' => true, 'mrp' => true,
+    'disc' => $showDiscCol, 'sell' => $showSellCol,
+    'gst' => $showGstCol, 'tax_added' => $showTaxAddedCol,
+    'amt' => true,
+];
+$visibleColumns = [];
+foreach ($rawOrder as $cKey) {
+    if (!empty($activeColMap[$cKey]) && !in_array($cKey, $visibleColumns, true)) {
+        $visibleColumns[] = $cKey;
+    }
+}
+foreach ($defaultColOrder as $cKey) {
+    if (!empty($activeColMap[$cKey]) && !in_array($cKey, $visibleColumns, true)) {
+        $visibleColumns[] = $cKey;
+    }
+}
 
 $billDiscountTotal = round(max((float)($bill['discount_amount'] ?? 0), $sumItemDiscount), 2);
 $hasDiscountData = ($billDiscountTotal > 0);
@@ -133,14 +185,14 @@ if ($billCgstTotal <= 0 && $billSgstTotal <= 0 && $billIgstTotal <= 0 && $billTa
         $billSgstTotal = round($billTaxTotal - $billCgstTotal, 2);
     }
 }
-$billGstRateSuffix = count($distinctGstRates) === 1 ? (' (' . reset($distinctGstRates) . ')') : '';
-$billCgstLabel = 'CGST' . (count($distinctCgstRates) === 1 ? (' (' . reset($distinctCgstRates) . ')') : '');
-$billSgstLabel = 'SGST' . (count($distinctSgstRates) === 1 ? (' (' . reset($distinctSgstRates) . ')') : '');
-$billIgstLabel = 'IGST' . (count($distinctIgstRates) === 1 ? (' (' . reset($distinctIgstRates) . ')') : '');
-$billGstLabel = 'Total GST' . $billGstRateSuffix;
+$billGstRateSuffix = (($showCgstPct || $showSgstPct) && count($distinctGstRates) === 1) ? (' (' . reset($distinctGstRates) . ')') : '';
+$billCgstLabel = $fieldLabels['cgst'] . ($showCgstPct && count($distinctCgstRates) === 1 ? (' (' . reset($distinctCgstRates) . ')') : '');
+$billSgstLabel = $fieldLabels['sgst'] . ($showSgstPct && count($distinctSgstRates) === 1 ? (' (' . reset($distinctSgstRates) . ')') : '');
+$billIgstLabel = 'IGST' . (($showCgstPct || $showSgstPct) && count($distinctIgstRates) === 1 ? (' (' . reset($distinctIgstRates) . ')') : '');
+$billGstLabel = $fieldLabels['total_gst'] . $billGstRateSuffix;
 $gstSplitItems = [];
-if ($billCgstTotal > 0) $gstSplitItems[] = [$billCgstLabel, $billCgstTotal];
-if ($billSgstTotal > 0) $gstSplitItems[] = [$billSgstLabel, $billSgstTotal];
+if ($showCgst && $billCgstTotal > 0) $gstSplitItems[] = [$billCgstLabel, $billCgstTotal];
+if ($showSgst && $billSgstTotal > 0) $gstSplitItems[] = [$billSgstLabel, $billSgstTotal];
 if ($billIgstTotal > 0) $gstSplitItems[] = [$billIgstLabel, $billIgstTotal];
 
 $couponCode = trim((string)($bill['applied_coupon_code'] ?? ''));
@@ -289,10 +341,10 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
                 <?php endif; ?>
                 <div class="mt-1">Payment: <?= htmlspecialchars($receiptPayLabel) ?></div>
                 <?php if ($showDiscount && $discountPosition === 'header_col' && $hasDiscountData): ?>
-                <div class="mt-1">Discount: -<?= formatCurrency($billDiscountTotal) ?></div>
+                <div class="mt-1"><?= htmlspecialchars($fieldLabels['discount']) ?>: -<?= formatCurrency($billDiscountTotal) ?></div>
                 <?php endif; ?>
                 <?php if ($showSellingPrice && $sellingPricePosition === 'header_col'): ?>
-                <div class="mt-1">Selling: <?= formatCurrency($billSellingTotal) ?></div>
+                <div class="mt-1"><?= htmlspecialchars($fieldLabels['selling']) ?>: <?= formatCurrency($billSellingTotal) ?></div>
                 <?php endif; ?>
             </div>
             <div class="text-end">
@@ -306,10 +358,10 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
                 <div class="mt-1"><?= htmlspecialchars($billGstLabel) ?>: <?= formatCurrency($billTaxTotal) ?></div>
                 <?php endif; ?>
                 <?php if ($showTaxAdded && $taxAddedPosition === 'header_col'): ?>
-                <div class="mt-1">Tax Added Amt: <?= formatCurrency($billTaxAddedTotal) ?></div>
+                <div class="mt-1"><?= htmlspecialchars($fieldLabels['tax_added']) ?>: <?= formatCurrency($billTaxAddedTotal) ?></div>
                 <?php endif; ?>
                 <?php if ($showCoupon && $couponPosition === 'header_col' && $hasCouponData): ?>
-                <div class="mt-1 pos-coupon-text">Coupon<?= $couponCode !== '' ? ': ' . htmlspecialchars($couponCode) : '' ?> (<?= htmlspecialchars($couponValueText) ?>)</div>
+                <div class="mt-1 pos-coupon-text"><?= htmlspecialchars($fieldLabels['coupon']) ?><?= $couponCode !== '' ? ': ' . htmlspecialchars($couponCode) : '' ?> (<?= htmlspecialchars($couponValueText) ?>)</div>
                 <?php endif; ?>
             </div>
         </div>
@@ -370,22 +422,15 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
     <table class="table table-sm table-borderless pos-items-table mb-2">
         <thead class="pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
             <tr class="text-muted">
-                <th class="ps-0 fw-semibold" style="width: <?= $colLayout['item'] ?>;">Item</th>
-                <th class="text-center fw-semibold pos-num-col" style="width: <?= $colLayout['qty'] ?>;">Qty</th>
-                <th class="text-end fw-semibold pos-num-col" style="width: <?= $colLayout['mrp'] ?>;">MRP</th>
-                <?php if ($showDiscCol): ?>
-                <th class="text-end fw-semibold pos-num-col" style="width: <?= $colLayout['extra'] ?>;">Disc</th>
-                <?php endif; ?>
-                <?php if ($showSellCol): ?>
-                <th class="text-end fw-semibold pos-num-col" style="width: <?= $colLayout['extra'] ?>;">Sell</th>
-                <?php endif; ?>
-                <?php if ($showGstCol): ?>
-                <th class="text-end fw-semibold pos-num-col" style="width: <?= $colLayout['extra'] ?>;">GST</th>
-                <?php endif; ?>
-                <?php if ($showTaxAddedCol): ?>
-                <th class="text-end fw-semibold pos-num-col" style="width: <?= $colLayout['extra'] ?>;">Tax+Amt</th>
-                <?php endif; ?>
-                <th class="pe-0 text-end fw-semibold pos-num-col" style="width: <?= $colLayout['amt'] ?>;">Amt</th>
+                <?php
+                $visCount = count($visibleColumns);
+                foreach ($visibleColumns as $cIdx => $cKey):
+                    $edgeClass = ($cIdx === 0 ? 'ps-0 ' : '') . ($cIdx === $visCount - 1 ? 'pe-0 ' : '');
+                    $alignClass = $cKey === 'item' ? 'text-start' : ($cKey === 'qty' ? 'text-center pos-num-col' : 'text-end pos-num-col');
+                    $colWidth = $colLayout[$cKey] ?? $colLayout['extra'];
+                ?>
+                <th class="<?= $edgeClass ?>fw-semibold <?= $alignClass ?>" style="width: <?= $colWidth ?>;"><?= htmlspecialchars($colLabels[$cKey] ?? strtoupper($cKey)) ?></th>
+                <?php endforeach; ?>
             </tr>
         </thead>
         <tbody class="pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
@@ -401,12 +446,24 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
                     $rowUnitSell = round($rowLineSell / $qty, 2);
                 }
                 $rowTaxAmt = round((float)($item['tax_amount'] ?? 0), 2);
-                $rowGstPct = round((float)($item['gst_percentage'] ?? ((float)($item['cgst_rate'] ?? 0) + (float)($item['sgst_rate'] ?? 0) + (float)($item['igst_rate'] ?? 0))), 2);
+                $rowCgstR = round((float)($item['cgst_rate'] ?? 0), 2);
+                $rowSgstR = round((float)($item['sgst_rate'] ?? 0), 2);
+                $rowIgstR = round((float)($item['igst_rate'] ?? 0), 2);
+                $rowGstPct = round((float)($item['gst_percentage'] ?? ($rowCgstR + $rowSgstR + $rowIgstR)), 2);
                 if (($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT') {
-                    $rowGstPctLabel = $fmtGstPct($rowGstPct);
+                    if ($showCgst && $showCgstPct && $showSgst && $showSgstPct) {
+                        $rowGstPctLabel = $fmtGstPct($rowGstPct);
+                    } elseif ($rowIgstR > 0 && ($showCgstPct || $showSgstPct)) {
+                        $rowGstPctLabel = 'IGST ' . $fmtGstPct($rowIgstR);
+                    } else {
+                        $gstParts = [];
+                        if ($showCgst && $showCgstPct && $rowCgstR > 0) $gstParts[] = $fieldLabels['cgst'] . ' ' . $fmtGstPct($rowCgstR);
+                        if ($showSgst && $showSgstPct && $rowSgstR > 0) $gstParts[] = $fieldLabels['sgst'] . ' ' . $fmtGstPct($rowSgstR);
+                        $rowGstPctLabel = implode(' + ', $gstParts);
+                    }
                 } else {
-                    $fixedPerPc = round((float)($item['cgst_rate'] ?? 0) + (float)($item['sgst_rate'] ?? 0) + (float)($item['igst_rate'] ?? 0), 2);
-                    $rowGstPctLabel = formatCurrency($fixedPerPc) . '/pc';
+                    $fixedPerPc = round($rowCgstR + $rowSgstR + $rowIgstR, 2);
+                    $rowGstPctLabel = ($showCgstPct || $showSgstPct) ? (formatCurrency($fixedPerPc) . '/pc') : '';
                 }
                 $rowTaxAddedAmt = round((float)($item['total_amount'] ?? ($rowAmt + $rowTaxAmt)), 2);
 
@@ -417,45 +474,50 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
                 }
             ?>
             <tr>
-                <td class="ps-0 py-1">
-                    <div class="fw-semibold"><?= htmlspecialchars($item['product_name']) ?></div>
-                    <?php if (!empty($item['size_name'])): ?>
-                        <div class="text-muted pos-sub-meta">Size: <?= htmlspecialchars($item['size_name']) ?></div>
+                <?php foreach ($visibleColumns as $cIdx => $cKey):
+                    $edgeClass = ($cIdx === 0 ? 'ps-0 ' : '') . ($cIdx === $visCount - 1 ? 'pe-0 ' : '');
+                ?>
+                    <?php if ($cKey === 'item'): ?>
+                    <td class="<?= $edgeClass ?>py-1 text-start">
+                        <div class="fw-semibold"><?= htmlspecialchars($item['product_name']) ?></div>
+                        <?php if (!empty($item['size_name'])): ?>
+                            <div class="text-muted pos-sub-meta">Size: <?= htmlspecialchars($item['size_name']) ?></div>
+                        <?php endif; ?>
+                        <?php if (!empty($posCfg['show_hsn'])): ?>
+                            <div class="text-muted pos-sub-meta">HSN Code: <?= htmlspecialchars(!empty($item['hsn_code']) ? (string)$item['hsn_code'] : '—') ?></div>
+                        <?php endif; ?>
+                        <?php if (!empty($posCfg['show_variant_id']) && $variantDisplay !== ''): ?>
+                            <div class="text-muted pos-sub-meta">Variant ID: <?= htmlspecialchars($variantDisplay) ?></div>
+                        <?php endif; ?>
+                        <?php if ($showDiscount && $discountPosition === 'item_row' && $rowDiscAmt > 0): ?>
+                            <div class="text-muted pos-sub-meta"><?= htmlspecialchars($fieldLabels['discount']) ?>: -<?= formatCurrency($rowDiscAmt) ?><?= $rowDiscPct > 0 ? ' (' . rtrim(rtrim(number_format($rowDiscPct, 2), '0'), '.') . '%)' : '' ?></div>
+                        <?php endif; ?>
+                        <?php if ($showSellingPrice && $sellingPricePosition === 'item_row'): ?>
+                            <div class="text-muted pos-sub-meta"><?= htmlspecialchars($colLabels['sell']) ?>: <?= formatCurrency($rowUnitSell) ?>/pc (<?= formatCurrency($rowLineSell) ?>)</div>
+                        <?php endif; ?>
+                        <?php if ($showGst && !$showGstCol && ($rowGstPctLabel !== '' || $gstPosition === 'item_row')): ?>
+                            <div class="text-muted pos-sub-meta"><?= htmlspecialchars($colLabels['gst']) ?><?= $rowGstPctLabel !== '' ? (': ' . htmlspecialchars($rowGstPctLabel)) : '' ?><?= $gstPosition === 'item_row' ? ' (' . formatCurrency($rowTaxAmt) . ')' : '' ?></div>
+                        <?php endif; ?>
+                        <?php if ($showTaxAdded && $taxAddedPosition === 'item_row'): ?>
+                            <div class="text-muted pos-sub-meta"><?= htmlspecialchars($fieldLabels['tax_added']) ?>: <?= formatCurrency($rowTaxAddedAmt) ?></div>
+                        <?php endif; ?>
+                    </td>
+                    <?php elseif ($cKey === 'qty'): ?>
+                    <td class="<?= $edgeClass ?>text-center py-1 align-middle pos-num-col"><?= $qty ?></td>
+                    <?php elseif ($cKey === 'mrp'): ?>
+                    <td class="<?= $edgeClass ?>text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowMrp) ?></td>
+                    <?php elseif ($cKey === 'disc'): ?>
+                    <td class="<?= $edgeClass ?>text-end py-1 align-middle pos-num-col"><?= $rowDiscAmt > 0 ? ('-' . formatCurrency($rowDiscAmt)) : '—' ?></td>
+                    <?php elseif ($cKey === 'sell'): ?>
+                    <td class="<?= $edgeClass ?>text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowUnitSell) ?></td>
+                    <?php elseif ($cKey === 'gst'): ?>
+                    <td class="<?= $edgeClass ?>text-end py-1 align-middle pos-num-col"><?php if ($rowGstPctLabel !== ''): ?><div><?= htmlspecialchars($rowGstPctLabel) ?></div><?php endif; ?><div class="text-muted" style="font-size: 0.78em;"><?= formatCurrency($rowTaxAmt) ?></div></td>
+                    <?php elseif ($cKey === 'tax_added'): ?>
+                    <td class="<?= $edgeClass ?>text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowTaxAddedAmt) ?></td>
+                    <?php elseif ($cKey === 'amt'): ?>
+                    <td class="<?= $edgeClass ?>text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowAmt) ?></td>
                     <?php endif; ?>
-                    <?php if (!empty($posCfg['show_hsn'])): ?>
-                        <div class="text-muted pos-sub-meta">HSN Code: <?= htmlspecialchars(!empty($item['hsn_code']) ? (string)$item['hsn_code'] : '—') ?></div>
-                    <?php endif; ?>
-                    <?php if (!empty($posCfg['show_variant_id']) && $variantDisplay !== ''): ?>
-                        <div class="text-muted pos-sub-meta">Variant ID: <?= htmlspecialchars($variantDisplay) ?></div>
-                    <?php endif; ?>
-                    <?php if ($showDiscount && $discountPosition === 'item_row' && $rowDiscAmt > 0): ?>
-                        <div class="text-muted pos-sub-meta">Disc: -<?= formatCurrency($rowDiscAmt) ?><?= $rowDiscPct > 0 ? ' (' . rtrim(rtrim(number_format($rowDiscPct, 2), '0'), '.') . '%)' : '' ?></div>
-                    <?php endif; ?>
-                    <?php if ($showSellingPrice && $sellingPricePosition === 'item_row'): ?>
-                        <div class="text-muted pos-sub-meta">Sell: <?= formatCurrency($rowUnitSell) ?>/pc (<?= formatCurrency($rowLineSell) ?>)</div>
-                    <?php endif; ?>
-                    <?php if ($showGst && !$showGstCol): ?>
-                        <div class="text-muted pos-sub-meta">GST: <?= htmlspecialchars($rowGstPctLabel) ?><?= $gstPosition === 'item_row' ? ' (' . formatCurrency($rowTaxAmt) . ')' : '' ?></div>
-                    <?php endif; ?>
-                    <?php if ($showTaxAdded && $taxAddedPosition === 'item_row'): ?>
-                        <div class="text-muted pos-sub-meta">Tax Added Amt: <?= formatCurrency($rowTaxAddedAmt) ?></div>
-                    <?php endif; ?>
-                </td>
-                <td class="text-center py-1 align-middle pos-num-col"><?= $qty ?></td>
-                <td class="text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowMrp) ?></td>
-                <?php if ($showDiscCol): ?>
-                <td class="text-end py-1 align-middle pos-num-col"><?= $rowDiscAmt > 0 ? ('-' . formatCurrency($rowDiscAmt)) : '—' ?></td>
-                <?php endif; ?>
-                <?php if ($showSellCol): ?>
-                <td class="text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowUnitSell) ?></td>
-                <?php endif; ?>
-                <?php if ($showGstCol): ?>
-                <td class="text-end py-1 align-middle pos-num-col"><div><?= htmlspecialchars($rowGstPctLabel) ?></div><div class="text-muted" style="font-size: 0.78em;"><?= formatCurrency($rowTaxAmt) ?></div></td>
-                <?php endif; ?>
-                <?php if ($showTaxAddedCol): ?>
-                <td class="text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowTaxAddedAmt) ?></td>
-                <?php endif; ?>
-                <td class="pe-0 text-end py-1 align-middle pos-num-col"><?= formatCurrency($rowAmt) ?></td>
+                <?php endforeach; ?>
             </tr>
             <?php endforeach; ?>
         </tbody>
@@ -477,7 +539,7 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
             <?php endif; ?>
             <?php if ($showSellingPrice && $sellingPricePosition === 'table_footer'): ?>
             <tr>
-                <td colspan="<?= $tfootLabelSpan ?>" class="ps-0 py-1">Selling Price Total</td>
+                <td colspan="<?= $tfootLabelSpan ?>" class="ps-0 py-1"><?= htmlspecialchars($fieldLabels['selling']) ?></td>
                 <td colspan="2" class="pe-0 text-end py-1 pos-num-col"><?= formatCurrency($billSellingTotal) ?></td>
             </tr>
             <?php endif; ?>
@@ -495,13 +557,13 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
             <?php endif; ?>
             <?php if ($showTaxAdded && $taxAddedPosition === 'table_footer'): ?>
             <tr>
-                <td colspan="<?= $tfootLabelSpan ?>" class="ps-0 py-1">Tax Added Amount</td>
+                <td colspan="<?= $tfootLabelSpan ?>" class="ps-0 py-1"><?= htmlspecialchars($fieldLabels['tax_added']) ?></td>
                 <td colspan="2" class="pe-0 text-end py-1 pos-num-col"><?= formatCurrency($billTaxAddedTotal) ?></td>
             </tr>
             <?php endif; ?>
             <?php if ($showCoupon && $couponPosition === 'table_footer' && $hasCouponData): ?>
             <tr class="pos-coupon-text">
-                <td colspan="<?= $tfootLabelSpan ?>" class="ps-0 py-1">Coupon<?= $couponCode !== '' ? ' (' . htmlspecialchars($couponCode) . ')' : '' ?></td>
+                <td colspan="<?= $tfootLabelSpan ?>" class="ps-0 py-1"><?= htmlspecialchars($fieldLabels['coupon']) ?><?= $couponCode !== '' ? ' (' . htmlspecialchars($couponCode) . ')' : '' ?></td>
                 <td colspan="2" class="pe-0 text-end py-1 pos-num-col"><?= htmlspecialchars($couponValueText) ?></td>
             </tr>
             <?php endif; ?>
@@ -518,23 +580,23 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
         <?php endif; ?>
         <?php if ($showDiscount && in_array($discountPosition, ['totals_row', 'item_row'], true) && $hasDiscountData): ?>
         <div class="d-flex justify-content-between py-1">
-            <span>Total Discount:</span>
+            <span><?= htmlspecialchars($fieldLabels['discount']) ?>:</span>
             <span>-<?= formatCurrency($billDiscountTotal) ?></span>
         </div>
         <?php endif; ?>
         <?php if ($showSellingPrice && in_array($sellingPricePosition, ['totals_row', 'item_row'], true)): ?>
         <div class="d-flex justify-content-between py-1">
-            <span>Selling Price Total:</span>
+            <span><?= htmlspecialchars($fieldLabels['selling']) ?>:</span>
             <span><?= formatCurrency($billSellingTotal) ?></span>
         </div>
         <?php elseif ($showSellingPrice && $sellingPricePosition === 'totals_col'): ?>
         <div class="row g-1 py-1">
-            <div class="col-6"><span class="text-muted">Selling Price:</span></div>
+            <div class="col-6"><span class="text-muted"><?= htmlspecialchars($fieldLabels['selling']) ?>:</span></div>
             <div class="col-6 text-end"><?= formatCurrency($billSellingTotal) ?></div>
         </div>
         <?php endif; ?>
         <div class="d-flex justify-content-between py-1">
-            <span>Taxable Subtotal:</span>
+            <span><?= htmlspecialchars($fieldLabels['taxable']) ?>:</span>
             <span><?= formatCurrency($billTaxableSubtotal) ?></span>
         </div>
         <?php
@@ -563,12 +625,12 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
         <?php endif; ?>
         <?php if ($showTaxAdded && in_array($taxAddedPosition, ['totals_row', 'item_row'], true)): ?>
         <div class="d-flex justify-content-between py-1">
-            <span>Tax Added Amount:</span>
+            <span><?= htmlspecialchars($fieldLabels['tax_added']) ?>:</span>
             <span><?= formatCurrency($billTaxAddedTotal) ?></span>
         </div>
         <?php elseif ($showTaxAdded && $taxAddedPosition === 'totals_col'): ?>
         <div class="row g-1 py-1">
-            <div class="col-6"><span class="text-muted">Tax Added Amt:</span></div>
+            <div class="col-6"><span class="text-muted"><?= htmlspecialchars($fieldLabels['tax_added']) ?>:</span></div>
             <div class="col-6 text-end"><?= formatCurrency($billTaxAddedTotal) ?></div>
         </div>
         <?php endif; ?>
@@ -582,12 +644,12 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
         <?php endif; ?>
         <?php if ($showCoupon && $couponPosition === 'totals_row' && $hasCouponData): ?>
         <div class="d-flex justify-content-between py-1 pos-coupon-text">
-            <span>Coupon<?= $couponCode !== '' ? ' (' . htmlspecialchars($couponCode) . ')' : '' ?>:</span>
+            <span><?= htmlspecialchars($fieldLabels['coupon']) ?><?= $couponCode !== '' ? ' (' . htmlspecialchars($couponCode) . ')' : '' ?>:</span>
             <span><?= htmlspecialchars($couponValueText) ?></span>
         </div>
         <?php elseif ($showCoupon && $couponPosition === 'totals_col' && $hasCouponData): ?>
         <div class="row g-1 py-1 pos-coupon-text">
-            <div class="col-6"><span class="text-muted">Coupon:</span> <?= htmlspecialchars($couponCode ?: 'Applied') ?></div>
+            <div class="col-6"><span class="text-muted"><?= htmlspecialchars($fieldLabels['coupon']) ?>:</span> <?= htmlspecialchars($couponCode ?: 'Applied') ?></div>
             <div class="col-6 text-end"><?= htmlspecialchars($couponValueText) ?></div>
         </div>
         <?php endif; ?>
@@ -617,7 +679,7 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
     </div>
 
     <div class="d-flex justify-content-between align-items-center pos-net-amount-highlight">
-        <span>NET AMOUNT:</span>
+        <span><?= htmlspecialchars($fieldLabels['net_amount']) ?>:</span>
         <span><?= formatCurrency((float)$bill['total_amount']) ?></span>
     </div>
 
@@ -636,13 +698,13 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
     <?php endif; ?>
     <?php if ($showDiscount && $discountPosition === 'below_net' && $hasDiscountData): ?>
     <div class="d-flex justify-content-between py-1 pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
-        <span>Total Discount:</span>
+        <span><?= htmlspecialchars($fieldLabels['discount']) ?>:</span>
         <span>-<?= formatCurrency($billDiscountTotal) ?></span>
     </div>
     <?php endif; ?>
     <?php if ($showSellingPrice && $sellingPricePosition === 'below_net'): ?>
     <div class="d-flex justify-content-between py-1 pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
-        <span>Selling Price Total:</span>
+        <span><?= htmlspecialchars($fieldLabels['selling']) ?>:</span>
         <span><?= formatCurrency($billSellingTotal) ?></span>
     </div>
     <?php endif; ?>
@@ -651,13 +713,13 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
     endif; ?>
     <?php if ($showTaxAdded && $taxAddedPosition === 'below_net'): ?>
     <div class="d-flex justify-content-between py-1 pos-divider" style="border-bottom: 1px dashed #cbd5e1;">
-        <span>Tax Added Amount:</span>
+        <span><?= htmlspecialchars($fieldLabels['tax_added']) ?>:</span>
         <span><?= formatCurrency($billTaxAddedTotal) ?></span>
     </div>
     <?php endif; ?>
     <?php if ($showCoupon && $couponPosition === 'below_net' && $hasCouponData): ?>
     <div class="d-flex justify-content-between py-1 pos-divider pos-coupon-text" style="border-bottom: 1px dashed #cbd5e1;">
-        <span>Coupon<?= $couponCode !== '' ? ' (' . htmlspecialchars($couponCode) . ')' : '' ?>:</span>
+        <span><?= htmlspecialchars($fieldLabels['coupon']) ?><?= $couponCode !== '' ? ' (' . htmlspecialchars($couponCode) . ')' : '' ?>:</span>
         <span><?= htmlspecialchars($couponValueText) ?></span>
     </div>
     <?php endif; ?>

@@ -186,6 +186,28 @@ class SettingsService {
                 'pos_coupon_font_size'       => '11',
                 'pos_exchange_font_size'     => '11',
                 'pos_remaining_font_size'    => '11',
+                'pos_column_order'           => 'item,qty,mrp,disc,sell,gst,tax_added,amt',
+                'pos_show_cgst'              => 'true',
+                'pos_show_cgst_pct'          => 'true',
+                'pos_show_sgst'              => 'true',
+                'pos_show_sgst_pct'          => 'true',
+                'pos_col_label_item'         => 'Item',
+                'pos_col_label_qty'          => 'Qty',
+                'pos_col_label_mrp'          => 'MRP',
+                'pos_col_label_disc'         => 'Disc',
+                'pos_col_label_sell'         => 'Sell',
+                'pos_col_label_gst'          => 'GST',
+                'pos_col_label_tax_added'    => 'Tax+Amt',
+                'pos_col_label_amt'          => 'Amt',
+                'pos_label_taxable'          => 'Taxable Subtotal',
+                'pos_label_cgst'             => 'CGST',
+                'pos_label_sgst'             => 'SGST',
+                'pos_label_total_gst'        => 'Total GST',
+                'pos_label_tax_added'        => 'Tax Added Amount',
+                'pos_label_selling'          => 'Selling Price Total',
+                'pos_label_discount'         => 'Total Discount',
+                'pos_label_coupon'           => 'Coupon',
+                'pos_label_net_amount'       => 'NET AMOUNT',
                 'pos_receipt_header'         => 'TAX INVOICE / RETAIL RECEIPT',
                 'pos_receipt_footer'  => 'Thank you for shopping with us!',
             ],
@@ -526,6 +548,48 @@ class SettingsService {
         $exchangeFontSize = $clampFloat($input['pos_exchange_font_size'] ?? null, (float)$defaults['pos_exchange_font_size'], 7.0, 22.0, 1);
         $remainingFontSize = $clampFloat($input['pos_remaining_font_size'] ?? null, (float)$defaults['pos_remaining_font_size'], 7.0, 22.0, 1);
 
+        $defaultColOrder = ['item', 'qty', 'mrp', 'disc', 'sell', 'gst', 'tax_added', 'amt'];
+        $rawColOrder = explode(',', strtolower(trim((string)($input['pos_column_order'] ?? $defaults['pos_column_order']))));
+        $colOrder = [];
+        foreach ($rawColOrder as $colKey) {
+            $colKey = trim($colKey);
+            if (in_array($colKey, $defaultColOrder, true) && !in_array($colKey, $colOrder, true)) {
+                $colOrder[] = $colKey;
+            }
+        }
+        foreach ($defaultColOrder as $colKey) {
+            if (!in_array($colKey, $colOrder, true)) {
+                $colOrder[] = $colKey;
+            }
+        }
+        $cleanLabels = [];
+        $labelLimits = [
+            'pos_col_label_item'      => 24,
+            'pos_col_label_qty'       => 24,
+            'pos_col_label_mrp'       => 24,
+            'pos_col_label_disc'      => 24,
+            'pos_col_label_sell'      => 24,
+            'pos_col_label_gst'       => 24,
+            'pos_col_label_tax_added' => 24,
+            'pos_col_label_amt'       => 24,
+            'pos_label_taxable'       => 48,
+            'pos_label_cgst'          => 48,
+            'pos_label_sgst'          => 48,
+            'pos_label_total_gst'     => 48,
+            'pos_label_tax_added'     => 48,
+            'pos_label_selling'       => 48,
+            'pos_label_discount'      => 48,
+            'pos_label_coupon'        => 48,
+            'pos_label_net_amount'    => 48,
+        ];
+        foreach ($labelLimits as $lKey => $maxLen) {
+            $val = trim((string)($input[$lKey] ?? $defaults[$lKey]));
+            if ($val === '') {
+                $val = $defaults[$lKey];
+            }
+            $cleanLabels[$lKey] = mb_substr($val, 0, $maxLen);
+        }
+
         $headerText = trim((string)($input['pos_receipt_header'] ?? $defaults['pos_receipt_header']));
         if ($headerText === '') {
             $headerText = $defaults['pos_receipt_header'];
@@ -535,7 +599,7 @@ class SettingsService {
         $footerText = trim((string)($input['pos_receipt_footer'] ?? $defaults['pos_receipt_footer']));
         $footerText = mb_substr($footerText, 0, 180);
 
-        return [
+        return array_merge([
             'pos_paper_width'            => $paperWidth,
             'pos_font_family'            => $fontFamily,
             'pos_font_size'              => (string)$fontSize,
@@ -564,9 +628,14 @@ class SettingsService {
             'pos_coupon_font_size'       => (string)$couponFontSize,
             'pos_exchange_font_size'     => (string)$exchangeFontSize,
             'pos_remaining_font_size'    => (string)$remainingFontSize,
+            'pos_column_order'           => implode(',', $colOrder),
+            'pos_show_cgst'              => $toBoolStr($input['pos_show_cgst'] ?? 'true', 'true'),
+            'pos_show_cgst_pct'          => $toBoolStr($input['pos_show_cgst_pct'] ?? 'true', 'true'),
+            'pos_show_sgst'              => $toBoolStr($input['pos_show_sgst'] ?? 'true', 'true'),
+            'pos_show_sgst_pct'          => $toBoolStr($input['pos_show_sgst_pct'] ?? 'true', 'true'),
             'pos_receipt_header'         => $headerText,
             'pos_receipt_footer'         => $footerText,
-        ];
+        ], $cleanLabels);
     }
 
     /**
@@ -658,6 +727,33 @@ class SettingsService {
             'coupon_font_size'       => (float)$clean['pos_coupon_font_size'],
             'exchange_font_size'     => (float)$clean['pos_exchange_font_size'],
             'remaining_font_size'    => (float)$clean['pos_remaining_font_size'],
+            'column_order_str'       => $clean['pos_column_order'],
+            'column_order'           => explode(',', $clean['pos_column_order']),
+            'show_cgst'              => $clean['pos_show_cgst'] === 'true',
+            'show_cgst_pct'          => $clean['pos_show_cgst_pct'] === 'true',
+            'show_sgst'              => $clean['pos_show_sgst'] === 'true',
+            'show_sgst_pct'          => $clean['pos_show_sgst_pct'] === 'true',
+            'col_labels'             => [
+                'item'      => $clean['pos_col_label_item'],
+                'qty'       => $clean['pos_col_label_qty'],
+                'mrp'       => $clean['pos_col_label_mrp'],
+                'disc'      => $clean['pos_col_label_disc'],
+                'sell'      => $clean['pos_col_label_sell'],
+                'gst'       => $clean['pos_col_label_gst'],
+                'tax_added' => $clean['pos_col_label_tax_added'],
+                'amt'       => $clean['pos_col_label_amt'],
+            ],
+            'field_labels'           => [
+                'taxable'    => $clean['pos_label_taxable'],
+                'cgst'       => $clean['pos_label_cgst'],
+                'sgst'       => $clean['pos_label_sgst'],
+                'total_gst'  => $clean['pos_label_total_gst'],
+                'tax_added'  => $clean['pos_label_tax_added'],
+                'selling'    => $clean['pos_label_selling'],
+                'discount'   => $clean['pos_label_discount'],
+                'coupon'     => $clean['pos_label_coupon'],
+                'net_amount' => $clean['pos_label_net_amount'],
+            ],
             'header_text'            => $clean['pos_receipt_header'],
             'footer_text'            => $clean['pos_receipt_footer'],
         ];

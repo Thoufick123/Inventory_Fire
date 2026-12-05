@@ -1,0 +1,25 @@
+-- Migration: Add POS Thermal Receipt column order, CGST/SGST row & percentage toggles, and customizable labels
+
+INSERT IGNORE INTO `settings` (`setting_key`, `setting_value`, `setting_group`, `is_public`, `created_at`) VALUES
+  ('pos_column_order',        'item,qty,mrp,disc,sell,gst,tax_added,amt', 'pos_terminal', 0, NOW()),
+  ('pos_show_cgst',           'true',                                   'pos_terminal', 0, NOW()),
+  ('pos_show_cgst_pct',       'true',                                   'pos_terminal', 0, NOW()),
+  ('pos_show_sgst',           'true',                                   'pos_terminal', 0, NOW()),
+  ('pos_show_sgst_pct',       'true',                                   'pos_terminal', 0, NOW()),
+  ('pos_col_label_item',      'Item',                                   'pos_terminal', 0, NOW()),
+  ('pos_col_label_qty',       'Qty',                                    'pos_terminal', 0, NOW()),
+  ('pos_col_label_mrp',       'MRP',                                    'pos_terminal', 0, NOW()),
+  ('pos_col_label_disc',      'Disc',                                   'pos_terminal', 0, NOW()),
+  ('pos_col_label_sell',      'Sell',                                   'pos_terminal', 0, NOW()),
+  ('pos_col_label_gst',       'GST',                                    'pos_terminal', 0, NOW()),
+  ('pos_col_label_tax_added', 'Tax+Amt',                                'pos_terminal', 0, NOW()),
+  ('pos_col_label_amt',       'Amt',                                    'pos_terminal', 0, NOW()),
+  ('pos_label_taxable',       'Taxable Subtotal',                       'pos_terminal', 0, NOW()),
+  ('pos_label_cgst',          'CGST',                                   'pos_terminal', 0, NOW()),
+  ('pos_label_sgst',          'SGST',                                   'pos_terminal', 0, NOW()),
+  ('pos_label_total_gst',     'Total GST',                              'pos_terminal', 0, NOW()),
+  ('pos_label_tax_added',     'Tax Added Amount',                       'pos_terminal', 0, NOW()),
+  ('pos_label_selling',       'Selling Price Total',                    'pos_terminal', 0, NOW()),
+  ('pos_label_discount',      'Total Discount',                         'pos_terminal', 0, NOW()),
+  ('pos_label_coupon',        'Coupon',                                 'pos_terminal', 0, NOW()),
+  ('pos_label_net_amount',    'NET AMOUNT',                             'pos_terminal', 0, NOW());
