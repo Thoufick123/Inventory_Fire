@@ -49,7 +49,9 @@
 </div>
 
 <!-- Key Info Cards -->
-<div class="row g-3 mb-4">
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body p-3">
+        <div class="row g-3">
     <!-- Raw Material Roll Info -->
     <div class="col-md-3">
         <div class="card p-3 bg-light border h-100">
@@ -101,6 +103,8 @@
             <?php if (!empty($program['person_name'])): ?>
                 <div class="small text-primary fw-semibold mt-1"><i class="bi bi-person-fill me-1"></i>Planner: <?= e($program['person_name']) ?></div>
             <?php endif; ?>
+        </div>
+    </div>
         </div>
     </div>
 </div>
@@ -176,6 +180,7 @@
     </div>
 <?php endif; ?>
 
+<?php if (false): ?>
 <!-- Progress Bar -->
 <div class="card mb-4">
     <div class="card-body p-3">
@@ -477,3 +482,4 @@
         </div>
     </div>
 </div>
+<?php endif; ?>

@@ -658,7 +658,7 @@ function addProgramRollRow(rollData = null) {
                 </label>
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-light"><i class="bi bi-box-seam"></i></span>
-                    <input type="number" step="1" min="1" name="rolls[${idx}][roll_qty]" id="roll_qty_${idx}" class="form-control fw-bold roll-qty-input" placeholder="${rollData ? '1' : 'Select Roll First'}" value="${initQty}" oninput="handleRollQtyInput(${idx})" ${rollData ? '' : 'disabled'} required>
+                    <input type="text" inputmode="numeric" name="rolls[${idx}][roll_qty]" id="roll_qty_${idx}" class="form-control fw-bold roll-qty-input" placeholder="${rollData ? '1' : 'Select Roll First'}" value="${initQty}" oninput="this.value = this.value.replace(/[^0-9]/g, ''); handleRollQtyInput(${idx})" ${rollData ? '' : 'disabled'} required>
                     <span class="input-group-text bg-light">pcs</span>
                 </div>
                 <div id="roll_qty_warning_${idx}" class="text-danger small mt-1 fw-semibold d-none" style="font-size: 11px;"></div>

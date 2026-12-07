@@ -653,7 +653,7 @@ function addProgramRollRow(rollData = null) {
                 </label>
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-light"><i class="bi bi-box-seam"></i></span>
-                    <input type="number" step="1" min="1" name="rolls[${idx}][roll_qty]" id="roll_qty_${idx}" class="form-control fw-bold roll-qty-input" placeholder="${rollData ? '1' : 'Select Roll First'}" value="${initQty}" oninput="handleRollQtyInput(${idx})" ${rollData ? '' : 'disabled'} required>
+                    <input type="text" inputmode="numeric" name="rolls[${idx}][roll_qty]" id="roll_qty_${idx}" class="form-control fw-bold roll-qty-input" placeholder="${rollData ? '1' : 'Select Roll First'}" value="${initQty}" oninput="this.value = this.value.replace(/[^0-9]/g, ''); handleRollQtyInput(${idx})" ${rollData ? '' : 'disabled'} required>
                     <span class="input-group-text bg-light">pcs</span>
                 </div>
                 <div id="roll_qty_warning_${idx}" class="text-danger small mt-1 fw-semibold d-none" style="font-size: 11px;"></div>
@@ -723,9 +723,6 @@ function addProgramRollRow(rollData = null) {
                         <i class="bi bi-sliders text-primary"></i>
                         <span>Category Attributes &amp; Specifications</span>
                     </span>
-                    <button type="button" class="btn btn-xs btn-outline-primary py-1 px-2.5 fw-semibold btn-add-attr-trigger" style="font-size: 11px;" onclick="openAddAttributeModal(${idx})" title="Add new attribute for this category level">
-                        <i class="bi bi-plus-circle me-1"></i>Add Attribute
-                    </button>
                 </div>
                 <div id="roll_attrs_container_${idx}" class="roll-attributes-container d-flex flex-column gap-3">
                     <div class="text-muted small py-3 px-3 bg-white rounded-3 border border-dashed fst-italic" style="font-size: 11px;">

@@ -114,8 +114,11 @@
                 $decodedAttrs = $tmpAttrs;
             }
         }
-        $sizesList = is_array($decodedAttrs['sizes'] ?? null) ? array_filter($decodedAttrs['sizes'], fn($v) => trim((string)$v) !== '') : [];
-        $colorsList = is_array($decodedAttrs['colors'] ?? null) ? array_filter($decodedAttrs['colors'], fn($v) => trim((string)$v) !== '') : [];
+        $pvo = is_array($decodedAttrs['production_variant_options'] ?? null) ? $decodedAttrs['production_variant_options'] : [];
+        $rawSizes = $decodedAttrs['sizes'] ?? ($pvo['sizes'] ?? []);
+        $rawColors = $decodedAttrs['colors'] ?? ($pvo['colors'] ?? []);
+        $sizesList = is_array($rawSizes) ? array_filter($rawSizes, fn($v) => !is_array($v) && trim((string)$v) !== '') : [];
+        $colorsList = is_array($rawColors) ? array_filter($rawColors, fn($v) => !is_array($v) && trim((string)$v) !== '') : [];
         ?>
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-white py-3 border-bottom">

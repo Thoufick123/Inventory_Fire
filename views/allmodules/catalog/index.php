@@ -176,7 +176,21 @@
                                 <?php endif; ?>
                             </td>
                             <td class="text-center">
-                                <span class="badge bg-light text-dark border fw-bold"><?= $p['variant_count'] ?> active</span>
+                                <?php
+                                    $vCnt = (int)($p['variant_count'] ?? 0);
+                                    if ($vCnt > 0) {
+                                        echo '<span class="badge bg-light text-dark border fw-bold">' . $vCnt . ' active</span>';
+                                    } else {
+                                        $attrs = !empty($p['attributes']) ? (is_array($p['attributes']) ? $p['attributes'] : json_decode((string)$p['attributes'], true)) : [];
+                                        $pvo = is_array($attrs['production_variant_options'] ?? null) ? $attrs['production_variant_options'] : [];
+                                        $szCnt = is_array($pvo['sizes'] ?? null) ? count(array_filter($pvo['sizes'], fn($v) => trim((string)$v) !== '')) : 0;
+                                        $clCnt = is_array($pvo['colors'] ?? null) ? count(array_filter($pvo['colors'], fn($v) => trim((string)$v) !== '')) : 0;
+                                        $cfgCnt = ($szCnt > 0 && $clCnt > 0) ? ($szCnt * $clCnt) : max($szCnt, $clCnt);
+                                        echo $cfgCnt > 0
+                                            ? '<span class="badge bg-light text-primary border fw-bold">' . $cfgCnt . ' configured</span>'
+                                            : '<span class="badge bg-light text-dark border fw-bold">0 active</span>';
+                                    }
+                                ?>
                             </td>
                             <td class="text-center">
                                 <span class="badge bg-success-subtle text-success border">In-House</span>

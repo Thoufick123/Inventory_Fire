@@ -161,7 +161,6 @@
     <div class="col-lg-5">
         <div class="card shadow-sm border-0 text-center p-4">
             <h5 class="fw-bold text-dark mb-1">Permanent Scannable QR Identity</h5>
-            <p class="text-muted small">Every physical unit of this variant produced across any batch bears this exact scannable QR identifier.</p>
 
             <div class="d-flex justify-content-center my-3">
                 <div id="viewQrCanvasBox" class="p-3 bg-white border rounded shadow-sm"></div>
@@ -169,18 +168,13 @@
 
             <div class="font-monospace fw-bold fs-5 text-dark mb-2"><?= e($variant['qr_code'] ?: $variant['variant_code']) ?></div>
 
-            <div class="d-flex justify-content-center gap-2 mb-4">
+            <div class="d-flex justify-content-center gap-2 mb-2">
                 <a href="<?= url('production/variants/qr-label/' . $variant['id']) ?>" target="_blank" class="btn btn-outline-dark">
                     <i class="bi bi-printer me-1"></i> Print Single Label
                 </a>
                 <button type="button" class="btn btn-primary" onclick="openBatchPrintModal(<?= (int)$variant['id'] ?>, '<?= e($variant['variant_code']) ?>')">
                     <i class="bi bi-grid-3x2-gap me-1"></i> Print Multi-unit Batch
                 </button>
-            </div>
-
-            <div class="card bg-light border-0 text-start p-3 small text-muted">
-                <div class="fw-bold text-dark mb-1"><i class="bi bi-qr-code-scan me-1 text-primary"></i>Billing &amp; Production Integration:</div>
-                When this QR is scanned at the Production Billing desk or POS, it immediately resolves to <strong><?= e($variant['product_name']) ?> (Size <?= e($variant['size_name'] ?? 'STD') ?>)</strong>, verifies stock at the facility, and increments the quantity.
             </div>
         </div>
     </div>
