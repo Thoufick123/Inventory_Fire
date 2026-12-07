@@ -1423,7 +1423,7 @@ class AllmodulesController {
             $where[] = "NOT (
                 pp.accounts_status = 'PENDING_ACCOUNTS'
                 AND (
-                    (mb.id IS NOT NULL AND COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION')
+                    mb.id IS NOT NULL
                     OR COALESCE(pp.notes, '') LIKE '%Mapping Invoice%'
                 )
             )";
@@ -1451,7 +1451,7 @@ class AllmodulesController {
              FROM production_purchases pp
              INNER JOIN sellers s ON s.id = pp.seller_id
              LEFT JOIN concerns c_con ON c_con.id = COALESCE(pp.concern_id, 1)
-             LEFT JOIN third_party_mapping_bills mb ON mb.purchase_id = pp.id AND COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION'
+             LEFT JOIN third_party_mapping_bills mb ON mb.purchase_id = pp.id
              $whereSql
              ORDER BY pp.purchase_date DESC, pp.id DESC",
             $params
