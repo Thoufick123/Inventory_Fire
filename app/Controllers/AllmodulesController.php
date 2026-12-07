@@ -751,7 +751,6 @@ class AllmodulesController {
                AND NOT EXISTS (
                    SELECT 1 FROM third_party_mapping_bills mb_qr
                    WHERE mb_qr.purchase_id = pp.id
-                     AND COALESCE(mb_qr.source_module, 'QR_GENERATION') = 'QR_GENERATION'
                )
                AND COALESCE(pp.notes, '') NOT LIKE '%Mapping Invoice%'
              ORDER BY pp.created_at DESC, pp.id DESC",
