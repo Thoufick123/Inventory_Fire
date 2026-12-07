@@ -570,6 +570,61 @@ class AssetController {
         }
     }
 
+    public function lookupTransferAsset(): void {
+        if (!hasPermission('asset_transfers', 'create') && !hasPermission('asset_transfers', 'edit')
+            && !hasPermission('asset_register', 'create') && !hasPermission('asset_register', 'edit')
+            && !hasPermission('assets', 'edit')) {
+            Response::json(['success' => false, 'message' => 'Access denied.'], 403);
+            return;
+        }
+
+        Asset::ensureTransferSchema();
+        $code = trim((string)($_GET['code'] ?? ''));
+        if ($code === '' || strlen($code) > 200) {
+            Response::json(['success' => false, 'message' => 'Enter or scan an asset QR code.'], 422);
+            return;
+        }
+
+        $asset = Asset::findByQr($code);
+        if (!$asset) {
+            Response::json(['success' => false, 'message' => 'No asset was found for this QR code.'], 404);
+            return;
+        }
+
+        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $assetConcernId = (int)($asset['concern_id'] ?? 1);
+        if ($activeCid !== null && $assetConcernId !== (int)$activeCid) {
+            Response::json(['success' => false, 'message' => 'This asset does not belong to the active concern.'], 422);
+            return;
+        }
+
+        $status = strtoupper((string)($asset['status'] ?? 'IN_USE'));
+        if ($status === 'OUTWARDED' || !empty($asset['asset_outward_id'])) {
+            Response::json(['success' => false, 'message' => 'This asset is already in an active outward transfer.'], 422);
+            return;
+        }
+        if (in_array($status, ['DISPOSED', 'WRITTEN_OFF'], true)) {
+            Response::json(['success' => false, 'message' => 'Disposed or written-off assets cannot be transferred.'], 422);
+            return;
+        }
+
+        $concern = Database::fetchOne("SELECT name FROM concerns WHERE id = ?", [$assetConcernId]);
+        Response::json([
+            'success' => true,
+            'asset' => [
+                'id' => (int)$asset['id'],
+                'asset_code' => (string)$asset['asset_code'],
+                'name' => (string)$asset['name'],
+                'category_name' => (string)($asset['category_name'] ?? ''),
+                'serial_number' => (string)($asset['serial_number'] ?? ''),
+                'concern_id' => $assetConcernId,
+                'concern_name' => (string)($concern['name'] ?? 'Current Concern'),
+                'status' => $status,
+                'current_book_value' => (float)($asset['current_book_value'] ?? 0),
+            ],
+        ]);
+    }
+
     public function transfers(): void {
         if (!hasPermission('asset_transfers', 'view') && !hasPermission('asset_register', 'view') && !hasPermission('assets', 'view')) {
             Response::error(403, 'Access denied.');

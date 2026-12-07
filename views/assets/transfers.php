@@ -238,53 +238,67 @@ $canDeleteTransfer = hasPermission('asset_transfers', 'delete') || hasPermission
                             <label class="form-label fw-bold small mb-0">
                                 <i class="bi bi-cpu text-primary me-1"></i>Select Assets to Transfer <span class="text-danger">*</span>
                             </label>
-                            <div class="d-flex align-items-center gap-2">
+                            <div class="d-flex align-items-center flex-wrap gap-2">
                                 <span class="badge bg-primary" id="transferSelectedCountBadge">0 selected</span>
+                                <?php if ($canCreateTransfer): ?>
+                                <div class="input-group input-group-sm" style="max-width: 300px;">
+                                    <input type="text" id="transferAssetQrInput" class="form-control font-monospace" placeholder="Scan QR / enter asset code" autocomplete="off">
+                                    <button type="button" class="btn btn-primary" id="transferAssetQrLookupBtn">
+                                        <i class="bi bi-upc-scan me-1"></i>Find / Add
+                                    </button>
+                                </div>
+                                <button type="button" class="btn btn-outline-primary btn-sm" id="transferQrCameraBtn">
+                                    <i class="bi bi-camera me-1"></i>Scan QR
+                                </button>
+                                <?php endif; ?>
                                 <input type="text" id="transferAssetSearch" class="form-control form-control-sm" placeholder="Filter assets..." style="max-width: 190px;">
                             </div>
                         </div>
 
-                        <?php if (empty($transferableAssets)): ?>
-                            <div class="text-center text-muted py-4 small">
-                                No transferable assets available in the current concern.
-                            </div>
-                        <?php else: ?>
-                            <div class="table-responsive" style="max-height: 290px;">
-                                <table class="table table-sm table-hover align-middle mb-0 bg-white">
-                                    <thead class="table-light sticky-top small">
-                                        <tr>
-                                            <th style="width: 36px;"><input type="checkbox" class="form-check-input" id="transferSelectAllChk"></th>
-                                            <th>Asset Code</th>
-                                            <th>Asset Name</th>
-                                            <th>Category</th>
-                                            <th>Concern</th>
-                                            <th>Status</th>
-                                            <th class="text-end">Book Value</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="transferAssetPickerTbody">
-                                        <?php foreach ($transferableAssets as $ta): ?>
-                                        <tr class="transfer-picker-row" data-concern-id="<?= (int)($ta['concern_id'] ?? 1) ?>">
-                                            <td>
-                                                <input type="checkbox" class="form-check-input js-transfer-asset-chk" name="asset_ids[]" value="<?= (int)$ta['id'] ?>">
-                                            </td>
-                                            <td class="font-monospace fw-semibold text-primary small"><?= e($ta['asset_code']) ?></td>
-                                            <td>
-                                                <div class="fw-semibold small"><?= e($ta['name']) ?></div>
-                                                <?php if (!empty($ta['serial_number'])): ?>
-                                                    <div class="text-muted" style="font-size: 11px;">SN: <?= e($ta['serial_number']) ?></div>
-                                                <?php endif; ?>
-                                            </td>
-                                            <td class="small text-muted"><?= e($ta['category_name'] ?? '—') ?></td>
-                                            <td class="small"><?= renderConcernBadge($ta) ?></td>
-                                            <td><span class="badge bg-light text-dark border"><?= e($ta['status']) ?></span></td>
-                                            <td class="text-end small fw-semibold"><?= formatCurrency((float)($ta['current_book_value'] ?? 0)) ?></td>
-                                        </tr>
-                                        <?php endforeach; ?>
-                                    </tbody>
-                                </table>
-                            </div>
+                        <?php if ($canCreateTransfer): ?>
+                        <div id="transferQrCameraPanel" class="d-none mb-2">
+                            <div id="transferQrReader" class="mx-auto" style="max-width: 420px;"></div>
+                        </div>
                         <?php endif; ?>
+                        <div id="transferQrFeedback" class="small text-muted mb-2" role="status" aria-live="polite"></div>
+                        <div id="transferNoAssetsMessage" class="text-center text-muted py-4 small <?= empty($transferableAssets) ? '' : 'd-none' ?>">
+                            <?= $canCreateTransfer ? 'No transferable assets listed. Scan an asset QR code or enter its asset code to find it.' : 'No transferable assets available in the current concern.' ?>
+                        </div>
+                        <div id="transferAssetTableContainer" class="table-responsive <?= empty($transferableAssets) ? 'd-none' : '' ?>" style="max-height: 290px;">
+                            <table class="table table-sm table-hover align-middle mb-0 bg-white">
+                                <thead class="table-light sticky-top small">
+                                    <tr>
+                                        <th style="width: 36px;"><input type="checkbox" class="form-check-input" id="transferSelectAllChk"></th>
+                                        <th>Asset Code</th>
+                                        <th>Asset Name</th>
+                                        <th>Category</th>
+                                        <th>Concern</th>
+                                        <th>Status</th>
+                                        <th class="text-end">Book Value</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="transferAssetPickerTbody">
+                                    <?php foreach ($transferableAssets as $ta): ?>
+                                    <tr class="transfer-picker-row" data-concern-id="<?= (int)($ta['concern_id'] ?? 1) ?>">
+                                        <td>
+                                            <input type="checkbox" class="form-check-input js-transfer-asset-chk" name="asset_ids[]" value="<?= (int)$ta['id'] ?>">
+                                        </td>
+                                        <td class="font-monospace fw-semibold text-primary small"><?= e($ta['asset_code']) ?></td>
+                                        <td>
+                                            <div class="fw-semibold small"><?= e($ta['name']) ?></div>
+                                            <?php if (!empty($ta['serial_number'])): ?>
+                                                <div class="text-muted" style="font-size: 11px;">SN: <?= e($ta['serial_number']) ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="small text-muted"><?= e($ta['category_name'] ?? '—') ?></td>
+                                        <td class="small"><?= renderConcernBadge($ta) ?></td>
+                                        <td><span class="badge bg-light text-dark border"><?= e($ta['status']) ?></span></td>
+                                        <td class="text-end small fw-semibold"><?= formatCurrency((float)($ta['current_book_value'] ?? 0)) ?></td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
@@ -344,11 +358,212 @@ document.addEventListener('DOMContentLoaded', () => {
     const pickerTbody = document.getElementById('transferAssetPickerTbody');
     const selectAllChk = document.getElementById('transferSelectAllChk');
     const countBadge = document.getElementById('transferSelectedCountBadge');
+    const pickerTable = document.getElementById('transferAssetTableContainer');
+    const emptyState = document.getElementById('transferNoAssetsMessage');
+    const transferSubmit = document.querySelector('#newAssetTransferForm button[type="submit"]');
+    const qrInput = document.getElementById('transferAssetQrInput');
+    const qrLookupButton = document.getElementById('transferAssetQrLookupBtn');
+    const qrFeedback = document.getElementById('transferQrFeedback');
+    const cameraButton = document.getElementById('transferQrCameraBtn');
+    const cameraPanel = document.getElementById('transferQrCameraPanel');
+    const transferModal = document.getElementById('newAssetTransferModal');
+    const transferAssetLookupUrl = <?= json_encode(url('api/assets/transfers/lookup-qr')) ?>;
+    let transferQrScanner = null;
+    let transferQrLookupBusy = false;
 
     const updateSelectedCount = () => {
-        const checked = document.querySelectorAll('.js-transfer-asset-chk:checked').length;
+        const checked = pickerTbody?.querySelectorAll('.js-transfer-asset-chk:checked').length || 0;
         if (countBadge) countBadge.textContent = checked + ' selected';
+        if (transferSubmit) transferSubmit.disabled = checked === 0;
     };
+
+    const setQrFeedback = (message, type = 'muted') => {
+        if (!qrFeedback) return;
+        qrFeedback.className = 'small mb-2 text-' + type;
+        qrFeedback.textContent = message;
+    };
+
+    const formatBookValue = (value) => '₹' + (Number(value) || 0).toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
+    const addScannedAssetRow = (asset) => {
+        if (!pickerTbody) return null;
+        const row = document.createElement('tr');
+        row.className = 'transfer-picker-row';
+        row.dataset.concernId = String(asset.concern_id || '');
+
+        const checkCell = document.createElement('td');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'form-check-input js-transfer-asset-chk';
+        checkbox.name = 'asset_ids[]';
+        checkbox.value = String(asset.id);
+        checkbox.checked = true;
+        checkCell.appendChild(checkbox);
+
+        const codeCell = document.createElement('td');
+        codeCell.className = 'font-monospace fw-semibold text-primary small';
+        codeCell.textContent = asset.asset_code || '';
+
+        const nameCell = document.createElement('td');
+        const name = document.createElement('div');
+        name.className = 'fw-semibold small';
+        name.textContent = asset.name || '';
+        nameCell.appendChild(name);
+        if (asset.serial_number) {
+            const serial = document.createElement('div');
+            serial.className = 'text-muted';
+            serial.style.fontSize = '11px';
+            serial.textContent = 'SN: ' + asset.serial_number;
+            nameCell.appendChild(serial);
+        }
+
+        const categoryCell = document.createElement('td');
+        categoryCell.className = 'small text-muted';
+        categoryCell.textContent = asset.category_name || '—';
+
+        const concernCell = document.createElement('td');
+        concernCell.className = 'small';
+        concernCell.textContent = asset.concern_name || 'Current Concern';
+
+        const statusCell = document.createElement('td');
+        const status = document.createElement('span');
+        status.className = 'badge bg-light text-dark border';
+        status.textContent = asset.status || 'IN_USE';
+        statusCell.appendChild(status);
+
+        const valueCell = document.createElement('td');
+        valueCell.className = 'text-end small fw-semibold';
+        valueCell.textContent = formatBookValue(asset.current_book_value);
+
+        row.append(checkCell, codeCell, nameCell, categoryCell, concernCell, statusCell, valueCell);
+        pickerTbody.appendChild(row);
+        if (pickerTable) pickerTable.classList.remove('d-none');
+        if (emptyState) emptyState.classList.add('d-none');
+        return checkbox;
+    };
+
+    const findAndAddTransferAsset = async (rawCode) => {
+        const code = String(rawCode || '').trim();
+        if (!code) {
+            setQrFeedback('Scan a QR code or enter an asset code first.', 'danger');
+            return;
+        }
+        if (transferQrLookupBusy) return;
+        transferQrLookupBusy = true;
+        if (qrLookupButton) qrLookupButton.disabled = true;
+        setQrFeedback('Looking up asset...', 'muted');
+        try {
+            const params = new URLSearchParams({ code: code });
+            const response = await fetch(transferAssetLookupUrl + '?' + params.toString(), {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            });
+            const result = await response.json();
+            if (!response.ok || !result.success || !result.asset) {
+                throw new Error(result.message || 'Asset lookup failed.');
+            }
+
+            const asset = result.asset;
+            const existing = pickerTbody?.querySelector('.js-transfer-asset-chk[value="' + Number(asset.id) + '"]');
+            const checkbox = existing || addScannedAssetRow(asset);
+            if (!checkbox) {
+                throw new Error('The transfer asset picker is unavailable.');
+            }
+            const alreadySelected = checkbox.checked;
+            checkbox.checked = true;
+            const row = checkbox.closest('tr');
+            if (row) row.style.display = '';
+            if (pickerSearch) {
+                pickerSearch.value = '';
+                pickerTbody.querySelectorAll('tr.transfer-picker-row').forEach(assetRow => {
+                    assetRow.style.display = '';
+                });
+            }
+            updateSelectedCount();
+            setQrFeedback(
+                alreadySelected
+                    ? (asset.asset_code + ' is already selected.')
+                    : (asset.asset_code + ' added to this transfer.'),
+                'success'
+            );
+            if (qrInput) {
+                qrInput.value = '';
+                qrInput.focus();
+            }
+        } catch (error) {
+            setQrFeedback(error.message || 'Could not look up this asset.', 'danger');
+        } finally {
+            transferQrLookupBusy = false;
+            if (qrLookupButton) qrLookupButton.disabled = false;
+        }
+    };
+
+    const stopTransferQrCamera = async () => {
+        if (transferQrScanner) {
+            try {
+                if (transferQrScanner.isScanning) await transferQrScanner.stop();
+                await transferQrScanner.clear();
+            } catch (error) {
+                console.error('Unable to stop transfer QR camera:', error);
+            }
+            transferQrScanner = null;
+        }
+        if (cameraPanel) cameraPanel.classList.add('d-none');
+        if (cameraButton) cameraButton.innerHTML = '<i class="bi bi-camera me-1"></i>Scan QR';
+    };
+
+    const startTransferQrCamera = async () => {
+        if (typeof Html5Qrcode === 'undefined') {
+            setQrFeedback('QR camera is unavailable. Use the scan input to enter the asset code.', 'danger');
+            return;
+        }
+        if (!cameraPanel) return;
+
+        cameraPanel.classList.remove('d-none');
+        setQrFeedback('Opening camera...', 'muted');
+        try {
+            transferQrScanner = new Html5Qrcode('transferQrReader');
+            const cameras = await Html5Qrcode.getCameras();
+            if (!cameras || cameras.length === 0) {
+                throw new Error('No camera was found. Use the scan input to enter the asset code.');
+            }
+            const camera = cameras.find(device => /back|rear|environment/i.test(device.label || '')) || cameras[0];
+            await transferQrScanner.start(
+                camera.id,
+                { fps: 10, qrbox: { width: 220, height: 220 } },
+                async decodedText => {
+                    if (qrInput) qrInput.value = decodedText.trim();
+                    await stopTransferQrCamera();
+                    await findAndAddTransferAsset(decodedText);
+                },
+                () => {}
+            );
+            if (cameraButton) cameraButton.innerHTML = '<i class="bi bi-stop-circle me-1"></i>Stop camera';
+            setQrFeedback('Point the camera at an asset QR label.', 'muted');
+        } catch (error) {
+            await stopTransferQrCamera();
+            setQrFeedback(error.message || 'Unable to start the QR camera.', 'danger');
+        }
+    };
+
+    qrLookupButton?.addEventListener('click', () => findAndAddTransferAsset(qrInput?.value));
+    qrInput?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            findAndAddTransferAsset(qrInput.value);
+        }
+    });
+    cameraButton?.addEventListener('click', () => {
+        if (transferQrScanner && transferQrScanner.isScanning) {
+            stopTransferQrCamera();
+        } else {
+            startTransferQrCamera();
+        }
+    });
+    transferModal?.addEventListener('hidden.bs.modal', stopTransferQrCamera);
 
     pickerSearch?.addEventListener('input', () => {
         const q = pickerSearch.value.trim().toLowerCase();
@@ -378,6 +593,7 @@ document.addEventListener('DOMContentLoaded', () => {
             alert('Please select at least one asset to transfer.');
         }
     });
+    updateSelectedCount();
 });
 
 function openAssetTransferViewModal(btn) {
