@@ -38,9 +38,6 @@ $formatDenomBadges = static function (array $map) use ($denomSpecs): string {
                     <button type="button" class="btn btn-outline-danger btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCloseShift">
                         <i class="bi bi-lock me-1"></i>Close Shift / End Day
                     </button>
-                    <button type="button" class="btn btn-warning btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalRecordExpense">
-                        <i class="bi bi-dash-circle me-1"></i>Record Expense
-                    </button>
                     <button type="button" class="btn btn-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCashTopUp">
                         <i class="bi bi-plus-circle me-1"></i>Cash Top-Up
                     </button>

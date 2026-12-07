@@ -7,11 +7,6 @@
             <h4 class="fw-bold mb-1"><i class="bi bi-tools text-primary me-2"></i>Fixed Assets &amp; Plant Machinery</h4>
         </div>
         <div class="d-flex gap-2">
-            <?php if (hasPermission('asset_register', 'view') || hasPermission('assets', 'view') || isSuperAdmin()): ?>
-            <a href="<?= url('assets/transfers') ?>" class="btn btn-outline-primary fw-semibold">
-                <i class="bi bi-arrow-left-right me-1"></i> Assets Transfer
-            </a>
-            <?php endif; ?>
             <?php if (hasPermission('asset_register', 'create') || hasPermission('assets', 'create') || isSuperAdmin()): ?>
             <a href="<?= url('assets/create') ?>" class="btn btn-primary fw-semibold">
                 <i class="bi bi-plus-circle me-1"></i> Register New Asset

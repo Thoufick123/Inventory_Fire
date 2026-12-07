@@ -6,13 +6,9 @@ $canDeleteTransfer = hasPermission('asset_register', 'delete') || hasPermission(
 <div class="container-fluid py-3">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <div>
-            <h4 class="fw-bold mb-1"><i class="bi bi-arrow-left-right text-primary me-2"></i>Assets Transfer (Outward to Concern)</h4>
-            <p class="text-muted small mb-0">Transfer machinery and fixed assets to another concern. Assets move to the destination concern's register once received in Inward &rarr; Assets Inward.</p>
+            <h4 class="fw-bold mb-0"><i class="bi bi-arrow-left-right text-primary me-2"></i>Assets Transfer (Outward to Concern)</h4>
         </div>
         <div class="d-flex gap-2">
-            <a href="<?= url('assets') ?>" class="btn btn-outline-secondary fw-semibold">
-                <i class="bi bi-cpu me-1"></i> Asset Register
-            </a>
             <?php if ($canCreateTransfer): ?>
             <button type="button" class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#newAssetTransferModal">
                 <i class="bi bi-send me-1"></i> New Asset Transfer

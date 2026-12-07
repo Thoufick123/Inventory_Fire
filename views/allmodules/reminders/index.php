@@ -22,26 +22,8 @@ $isGlobalAdmin = function_exists('currentConcernId') && currentConcernId() === n
             </span>
             <span>Product Expiry Reminders</span>
         </h2>
-        <div class="text-muted small">
-            Dynamically tracks QR-generated products with expiry dates and shows remaining days from today
-            (<strong class="text-dark"><?= date('d M Y', strtotime($todayDate)) ?></strong>
-            &middot; Alert window: <strong class="text-dark"><?= $thresholdDays ?> day<?= $thresholdDays === 1 ? '' : 's' ?></strong>).
-        </div>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        <span class="badge bg-light text-dark border px-3 py-2 rounded-pill">
-            <i class="bi bi-calendar-check text-primary me-1"></i>Today: <?= date('d M Y', strtotime($todayDate)) ?>
-        </span>
-        <?php if (hasPermission('production_purchase_mapping', 'view')): ?>
-        <a href="<?= url('allmodules/purchases/mapping') ?>" class="btn btn-outline-primary btn-sm fw-semibold">
-            <i class="bi bi-qr-code-scan me-1"></i>QR Generations
-        </a>
-        <?php endif; ?>
-        <?php if (hasPermission('purchased_stock', 'view')): ?>
-        <a href="<?= url('allmodules/purchased-stock') ?>" class="btn btn-outline-secondary btn-sm fw-semibold">
-            <i class="bi bi-boxes me-1"></i>Purchased Stock
-        </a>
-        <?php endif; ?>
     </div>
 </div>
 
@@ -49,7 +31,7 @@ $isGlobalAdmin = function_exists('currentConcernId') && currentConcernId() === n
 <div class="row g-3 mb-4">
     <div class="col-md-3 col-sm-6">
         <a href="<?= url('allmodules/reminders?status=all&days=' . $thresholdDays . ($selectedCid !== 'all' ? '&concern_id=' . urlencode($selectedCid) : '')) ?>" class="text-decoration-none">
-            <div class="card revenue-kpi-card border-0 border-start border-primary border-4 p-3 shadow-sm h-100 <?= $statusFilter === 'all' ? 'bg-primary bg-opacity-10' : '' ?>">
+            <div class="card revenue-kpi-card border-0 border-start border-primary border-4 p-3 shadow-sm h-100 bg-white">
                 <div class="d-flex align-items-center justify-content-between">
                     <div class="me-2" style="min-width: 0;">
                         <div class="text-uppercase fw-semibold text-muted small">Tracked Products</div>
@@ -120,7 +102,7 @@ $isGlobalAdmin = function_exists('currentConcernId') && currentConcernId() === n
             <input type="hidden" name="days" value="<?= $thresholdDays ?>">
             <div class="col-md-4">
                 <label class="form-label small fw-semibold text-muted mb-1">Search Product / Batch / Brand / Supplier</label>
-                <div class="input-group input-group-sm">
+                <div class="input-group">
                     <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
                     <input type="text" name="search" id="reminderLiveSearch" class="form-control" value="<?= e($search) ?>" placeholder="Type product, batch code, variant ID, supplier..." autocomplete="off">
                 </div>
@@ -159,10 +141,10 @@ $isGlobalAdmin = function_exists('currentConcernId') && currentConcernId() === n
             </div>
             <?php endif; ?>
             <div class="col-md-2 d-flex gap-2">
-                <button type="submit" class="btn btn-primary btn-sm fw-semibold flex-grow-1">
+                <button type="submit" class="btn btn-primary fw-semibold flex-grow-1">
                     <i class="bi bi-funnel me-1"></i>Apply
                 </button>
-                <a href="<?= url('allmodules/reminders') ?>" class="btn btn-outline-secondary btn-sm" title="Reset filters">
+                <a href="<?= url('allmodules/reminders') ?>" class="btn btn-outline-secondary d-flex align-items-center justify-content-center" title="Reset filters">
                     <i class="bi bi-arrow-counterclockwise"></i>
                 </a>
             </div>
