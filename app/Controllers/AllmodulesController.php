@@ -3821,6 +3821,37 @@ class AllmodulesController {
         Response::json(['success' => true, 'exists' => false]);
     }
 
+    private function saveMappingBillDocuments(int $mappingBillId): void {
+        if ($mappingBillId <= 0) {
+            return;
+        }
+        try {
+            $documentFiles = $this->normalizeUploadedDocuments();
+        } catch (\Throwable $e) {
+            error_log('Mapping document validation failed: ' . $e->getMessage());
+            return;
+        }
+        foreach ($documentFiles as $docFile) {
+            try {
+                $url = CloudinaryService::upload($docFile, 'grm_inventory/purchases', 'auto');
+                if ($url) {
+                    $origName = $docFile['name'] ?? basename($url);
+                    $ext = strtolower(pathinfo($url, PATHINFO_EXTENSION));
+                    if ($ext === '' || $ext === 'upload') {
+                        $ext = str_contains($url, '.avif') ? 'avif' : (str_contains($url, '.pdf') ? 'pdf' : strtolower(pathinfo($origName, PATHINFO_EXTENSION)));
+                    }
+                    Database::execute(
+                        "INSERT INTO production_purchase_documents (purchase_id, mapping_bill_id, document_url, file_name, file_type, file_size)
+                         VALUES (NULL, ?, ?, ?, ?, ?)",
+                        [$mappingBillId, $url, $origName, $ext ?: 'avif', (int)($docFile['size'] ?? 0)]
+                    );
+                }
+            } catch (\Throwable $e) {
+                error_log('Mapping invoice upload failed: ' . $e->getMessage());
+            }
+        }
+    }
+
     public function storeThirdPartyMappingBill(): void {
         PurchaseMappingFulfillmentService::ensureSchema();
         if (!CSRF::validateRequest()) {
@@ -3882,6 +3913,7 @@ class AllmodulesController {
             [$cid, $sellerId, $invoiceNumber, $invoiceDate, $linkedPurchaseId, (int)(Session::get('user_id') ?? 0) ?: null]
         );
         $mappingBillId = (int)Database::lastInsertId();
+        $this->saveMappingBillDocuments($mappingBillId);
         Session::flash('success', 'Mapping entry created. Add the products and variants below.');
         Response::redirect(url('purchases/mapping/draft/' . $mappingBillId));
     }
@@ -4079,6 +4111,13 @@ class AllmodulesController {
         }
         $sellers = Database::fetchAll("SELECT id, name, company FROM sellers {$sellerWhere} ORDER BY company, name", $sellerParams);
         $selectedSellerId = max(0, (int)($_GET['seller_id'] ?? $bill['seller_id'] ?? 0));
+        $mappingDocuments = [];
+        try {
+            $mappingDocuments = Database::fetchAll(
+                "SELECT id, document_url, file_name, file_type, file_size FROM production_purchase_documents WHERE mapping_bill_id = ? ORDER BY id ASC",
+                [(int)$bill['id']]
+            );
+        } catch (\Throwable $e) {}
 
         Response::view('allmodules.purchases.mapping_draft', array_merge($lookups, [
             'pageTitle'          => ($viewOnly ? 'View QR Generation ' : 'Edit QR Generation ') . ($bill['invoice_number'] ?: ('#' . $bill['id'])),
@@ -4093,6 +4132,7 @@ class AllmodulesController {
             'invoiceNumber'      => (string)($bill['invoice_number'] ?? ''),
             'candidatePurchases' => $candidatePurchases,
             'qrItemMap'          => $qrItemMap,
+            'mappingDocuments'   => $mappingDocuments,
             'breadcrumb'         => [
                 ['label' => 'All Modules', 'url' => url('purchases')],
                 ['label' => 'QR Generations', 'url' => url('purchases/mapping')],
@@ -4543,6 +4583,7 @@ class AllmodulesController {
             } catch (\Throwable $e) {}
 
             Database::commit();
+            $this->saveMappingBillDocuments($mappingBillId);
 
             try {
                 AuditService::log('purchases', 'UPDATE', 'third_party_mapping_bills', $mappingBillId, null, [

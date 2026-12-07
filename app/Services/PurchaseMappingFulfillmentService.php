@@ -249,6 +249,11 @@ class PurchaseMappingFulfillmentService {
             Database::execute("ALTER TABLE third_party_mapping_items MODIFY COLUMN variant_id INT(10) UNSIGNED DEFAULT NULL");
         } catch (\Throwable $e) {
         }
+        Database::ensureColumn('production_purchase_documents', 'mapping_bill_id', 'INT UNSIGNED DEFAULT NULL');
+        try {
+            Database::execute("ALTER TABLE production_purchase_documents MODIFY COLUMN purchase_id INT UNSIGNED DEFAULT NULL");
+        } catch (\Throwable $e) {
+        }
         Database::ensureColumn('products', 'is_complementary', 'TINYINT(1) NOT NULL DEFAULT 0');
         Database::ensureColumn('production_purchase_items', 'brand_name', 'VARCHAR(120) DEFAULT NULL AFTER item_name');
 

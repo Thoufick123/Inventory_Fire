@@ -186,6 +186,44 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             </div>
                             <div class="row g-2" id="docPreviewCardsRow"></div>
                         </div>
+                        <?php if (!empty($mappingDocuments)): ?>
+                            <div class="p-2 bg-light border rounded mt-2" id="savedMappingDocumentsContainer">
+                                <div class="d-flex align-items-center justify-content-between mb-2 pb-1 border-bottom">
+                                    <span class="small fw-bold text-dark">
+                                        <i class="bi bi-check2-circle me-1 text-success"></i><?= count($mappingDocuments) ?> Saved Invoice Attachment<?= count($mappingDocuments) > 1 ? 's' : '' ?>
+                                    </span>
+                                </div>
+                                <div class="row g-2">
+                                    <?php foreach ($mappingDocuments as $doc): ?>
+                                        <?php
+                                        $docUrl = (string)($doc['document_url'] ?? '');
+                                        $docName = (string)($doc['file_name'] ?? basename($docUrl));
+                                        $docType = strtolower((string)($doc['file_type'] ?? ''));
+                                        $isPdfDoc = $docType === 'pdf' || str_ends_with(strtolower($docUrl), '.pdf');
+                                        ?>
+                                        <div class="col-sm-6 col-md-4 col-lg-3">
+                                            <div class="card h-100 border shadow-xs bg-white" style="font-size:12px;">
+                                                <div class="card-body p-2 d-flex flex-column justify-content-between">
+                                                    <div class="d-flex align-items-center justify-content-center mb-1 rounded bg-light border" style="height:75px; overflow:hidden;">
+                                                        <?php if ($isPdfDoc): ?>
+                                                            <i class="bi bi-file-earmark-pdf text-danger fs-2"></i>
+                                                        <?php else: ?>
+                                                            <img src="<?= e($docUrl) ?>" alt="<?= e($docName) ?>" class="img-fluid" style="max-height:75px; object-fit:contain;">
+                                                        <?php endif; ?>
+                                                    </div>
+                                                    <div class="fw-semibold text-truncate" title="<?= e($docName) ?>"><?= e($docName) ?></div>
+                                                    <div class="mt-2 pt-1 border-top">
+                                                        <a href="<?= e($docUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary py-0 px-2" style="font-size:11px;">
+                                                            <i class="bi bi-eye me-1"></i>View
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        <?php endif; ?>
                     </div>
 
                     <!-- Existing Invoice All Data Preview Card -->
@@ -646,6 +684,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     <th class="text-end">Purchase Rate</th>
                     <th class="text-end">MRP Rate</th>
                     <th class="text-end">Sale Rate</th>
+                    <th class="text-end">Total Amount</th>
                     <th>QR / Stock</th>
                     <th>QR Count</th>
                     <th class="text-end">Action</th>
@@ -653,8 +692,12 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
             </thead>
             <tbody>
                 <?php if (!$items): ?>
-                    <tr><td colspan="15" class="text-center text-muted py-4">No products saved yet.</td></tr>
-                <?php else: foreach ($items as $idx => $item): ?>
+                    <tr><td colspan="16" class="text-center text-muted py-4">No products saved yet.</td></tr>
+                <?php else:
+                    $draftSubtotal = 0.0;
+                    $draftTotalTaxes = 0.0;
+                    $draftOverallTotal = 0.0;
+                    foreach ($items as $idx => $item): ?>
                     <?php
                         $catParts = array_filter([
                             $item['category_name'] ?? '',
@@ -697,6 +740,26 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         <td class="text-end font-monospace"><?= formatCurrency((float)((float)$item['unit_price'])) ?></td>
                         <td class="text-end font-monospace text-success fw-semibold"><?= formatCurrency((float)((float)$item['mrp'])) ?></td>
                         <td class="text-end font-monospace text-success fw-semibold"><?= formatCurrency((float)((float)$item['selling_price'])) ?></td>
+                        <?php
+                            $itemQty = (float)($item['quantity'] ?? 0);
+                            $itemRate = (float)($item['unit_price'] ?? 0);
+                            $itemGstRate = strtoupper((string)($item['gst_type'] ?? 'BOTH')) === 'EXEMPTED' ? 0.0 : (float)($item['gst_rate'] ?? 0);
+                            $itemGstMode = strtoupper((string)($item['gst_mode'] ?? 'EXCLUDED'));
+                            $baseLine = $itemQty * $itemRate;
+                            if ($itemGstMode === 'INCLUDED' && $itemGstRate > 0) {
+                                $lineTaxable = $baseLine / (1 + ($itemGstRate / 100));
+                                $lineTax = $baseLine - $lineTaxable;
+                                $lineTotal = $baseLine;
+                            } else {
+                                $lineTaxable = $baseLine;
+                                $lineTax = $baseLine * ($itemGstRate / 100);
+                                $lineTotal = $lineTaxable + $lineTax;
+                            }
+                            $draftSubtotal += $lineTaxable;
+                            $draftTotalTaxes += $lineTax;
+                            $draftOverallTotal += $lineTotal;
+                        ?>
+                        <td class="text-end font-monospace fw-bold"><?= formatCurrency($lineTotal) ?></td>
                         <td>
                             <?php if (!empty($item['qr_generation_id'])): ?>
                                 <span class="qr-status-badge-<?= (int)$item['qr_generation_id'] ?>"><?php if (!empty($item['stock_added'])): ?><span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Stocked</span><?php else: ?><span class="badge bg-warning text-dark"><i class="bi bi-clock me-1"></i>Not stocked</span><?php endif; ?></span>
@@ -789,6 +852,25 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     </tr>
                 <?php endforeach; endif; ?>
             </tbody>
+            <?php if (!empty($items)): ?>
+            <tfoot class="table-light">
+                <tr>
+                    <td colspan="12" class="text-end fw-bold">Subtotal</td>
+                    <td class="text-end font-monospace fw-bold"><?= formatCurrency($draftSubtotal) ?></td>
+                    <td colspan="3"></td>
+                </tr>
+                <tr>
+                    <td colspan="12" class="text-end text-muted fw-semibold">Total Taxes</td>
+                    <td class="text-end font-monospace text-muted fw-semibold"><?= formatCurrency($draftTotalTaxes) ?></td>
+                    <td colspan="3"></td>
+                </tr>
+                <tr>
+                    <td colspan="12" class="text-end fw-bold fs-6">Overall Total</td>
+                    <td class="text-end font-monospace fw-bold fs-6 text-success"><?= formatCurrency($draftOverallTotal) ?></td>
+                    <td colspan="3"></td>
+                </tr>
+            </tfoot>
+            <?php endif; ?>
         </table>
     </div>
 </div>
@@ -2741,6 +2823,28 @@ document.addEventListener('DOMContentLoaded', function() {
             if (dlg) {
                 dlg.style.maxWidth = mainLeft > 0 ? `calc(100vw - ${mainLeft + 32}px)` : 'min(96vw, 1280px)';
             }
+
+            // Respect QR COUNT input when opening View QR modal
+            const genId = modalEl.id.replace('modalQrBatch_', '');
+            const countInput = document.querySelector('.qr-print-count-input[data-generation-id="' + genId + '"]');
+            if (countInput) {
+                const desiredCount = Math.max(1, parseInt(countInput.value, 10) || 1);
+                const labelCols = modalEl.querySelectorAll('.qr-label-card');
+                let visibleCount = 0;
+                labelCols.forEach(function (card, idx) {
+                    const col = card.closest('[class*="col-"]') || card;
+                    if (idx < desiredCount) {
+                        col.classList.remove('d-none');
+                        visibleCount++;
+                    } else {
+                        col.classList.add('d-none');
+                    }
+                });
+                const hdr = modalEl.querySelector('.qr-generated-labels-heading');
+                if (hdr) {
+                    hdr.innerHTML = `<i class="bi bi-qr-code me-1"></i>GENERATED LABELS (${visibleCount})`;
+                }
+            }
         });
         modalEl.addEventListener('shown.bs.modal', function () {
             lastActiveQrBatchModal = modalEl;
@@ -4494,6 +4598,22 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
                 });
                 syncDocInputFiles();
                 renderDocumentPreviews();
+
+                const headerForm = document.getElementById('mappingInvoiceHeaderForm');
+                const isDraftMode = <?= (!$isCreateMode && !empty($mappingBillId)) ? 'true' : 'false' ?>;
+                if (isDraftMode && headerForm) {
+                    const fd = new FormData(headerForm);
+                    docInput.disabled = true;
+                    fetch(headerForm.action, {
+                        method: 'POST',
+                        body: fd,
+                        credentials: 'same-origin'
+                    }).then(function () {
+                        window.location.reload();
+                    }).catch(function () {
+                        docInput.disabled = false;
+                    });
+                }
             }
         });
     }
