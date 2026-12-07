@@ -70,6 +70,24 @@
                         <span class="fw-semibold"><?= e($product['sub_subcategory_name']) ?></span>
                     </li>
                     <?php endif; ?>
+                    <?php if (!empty($product['qr_code_prefix'])): ?>
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
+                        <span class="text-muted small">Whole Code for QR:</span>
+                        <span class="fw-semibold font-monospace text-primary"><?= e($product['qr_code_prefix']) ?></span>
+                    </li>
+                    <?php endif; ?>
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
+                        <span class="text-muted small">HSN Code:</span>
+                        <span class="fw-semibold font-monospace"><?= e($product['hsn_code'] ?: '—') ?></span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
+                        <span class="text-muted small">Default GST Rate:</span>
+                        <span class="fw-semibold"><?= number_format((float)($product['gst_percentage'] ?? 0), 2) ?>%</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
+                        <span class="text-muted small">Complementary:</span>
+                        <span class="fw-semibold"><?= !empty($product['is_complementary']) ? 'Yes' : 'No' ?></span>
+                    </li>
                 </ul>
             </div>
         </div>
@@ -86,8 +104,54 @@
         <?php endif; ?>
     </div>
 
-    <!-- Right Column: Variants Breakdown & Production Programs -->
+    <!-- Right Column: Product Attributes -->
     <div class="col-lg-8">
+        <?php
+        $decodedAttrs = [];
+        if (!empty($product['attributes'])) {
+            $tmpAttrs = is_array($product['attributes']) ? $product['attributes'] : json_decode((string)$product['attributes'], true);
+            if (is_array($tmpAttrs)) {
+                $decodedAttrs = $tmpAttrs;
+            }
+        }
+        $sizesList = is_array($decodedAttrs['sizes'] ?? null) ? array_filter($decodedAttrs['sizes'], fn($v) => trim((string)$v) !== '') : [];
+        $colorsList = is_array($decodedAttrs['colors'] ?? null) ? array_filter($decodedAttrs['colors'], fn($v) => trim((string)$v) !== '') : [];
+        ?>
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white py-3 border-bottom">
+                <h5 class="card-title mb-0 fw-bold text-dark">
+                    <i class="bi bi-palette2 me-2 text-primary"></i>Product Attributes
+                </h5>
+            </div>
+            <div class="card-body p-4">
+                <?php if (empty($sizesList) && empty($colorsList) && empty($decodedAttrs)): ?>
+                    <p class="text-muted mb-0 small">No product attributes configured.</p>
+                <?php else: ?>
+                    <?php if (!empty($sizesList)): ?>
+                        <div class="mb-3">
+                            <div class="text-muted small fw-semibold mb-2">Sizes:</div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <?php foreach ($sizesList as $sz): ?>
+                                    <span class="badge bg-light text-dark border px-3 py-2"><?= e((string)$sz) ?></span>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (!empty($colorsList)): ?>
+                        <div class="mb-3">
+                            <div class="text-muted small fw-semibold mb-2">Colors:</div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <?php foreach ($colorsList as $cl): ?>
+                                    <span class="badge bg-light text-dark border px-3 py-2"><?= e((string)$cl) ?></span>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+    <?php if (false): ?>
         <!-- Variant Items Card -->
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
@@ -203,5 +267,5 @@
                 </div>
             </div>
         </div>
-    </div>
+    <?php endif; ?>
 </div>

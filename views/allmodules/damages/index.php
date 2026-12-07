@@ -8,7 +8,7 @@
             <button type="button" class="btn btn-outline-dark shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#damageOutwardModal">
                 <i class="bi bi-truck me-1"></i> Damage Outward
             </button>
-            <button type="button" class="btn btn-danger shadow-sm" data-bs-toggle="modal" data-bs-target="#reportDamageModal">
+            <button type="button" class="btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#reportDamageModal">
                 <i class="bi bi-plus-circle me-1"></i> Report Roll Damage
             </button>
             <?php endif; ?>
