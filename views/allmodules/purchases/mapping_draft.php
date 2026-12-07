@@ -121,11 +121,11 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     $concernSelectValue = (int)($bill['concern_id'] ?? 1);
                     include BASE_PATH . '/views/partials/admin_concern_select.php';
                     ?>
-                    <div class="col-md-4">
-                        <div class="d-flex justify-content-between align-items-center gap-2">
-                            <label class="form-label fw-semibold mb-2">Supplier / Person <span class="text-danger">*</span></label>
+                    <div class="col-md-3">
+                        <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+                            <label class="form-label fw-semibold mb-0 text-nowrap">Supplier / Person <span class="text-danger">*</span></label>
                             <?php if (!$invoiceLocked && (hasPermission('sellers', 'create') || hasPermission('production_purchase_mapping', 'create') || hasPermission('production_purchase_mapping', 'edit'))): ?>
-                                <button type="button" class="btn btn-sm btn-outline-primary mb-2" data-bs-toggle="modal" data-bs-target="#createMappingSupplierModal">
+                                <button type="button" class="btn btn-sm btn-outline-primary text-nowrap py-0 px-2" data-bs-toggle="modal" data-bs-target="#createMappingSupplierModal" style="font-size: 12px;">
                                     <i class="bi bi-person-plus me-1"></i>Create Supplier
                                 </button>
                             <?php endif; ?>
@@ -137,27 +137,27 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label fw-semibold">Supplier Invoice Number</label>
                         <div class="input-group">
-                            <input type="text" name="invoice_number" id="mappingInvoiceNumber" class="form-control font-monospace" maxlength="100" placeholder="Optional — auto-generated if blank" value="<?= e($currentInvoiceNumVal) ?>" autocomplete="off" <?= $invoiceLocked ? 'readonly' : '' ?>>
+                            <input type="text" name="invoice_number" id="mappingInvoiceNumber" class="form-control font-monospace" style="border-top-right-radius: 0.375rem !important; border-bottom-right-radius: 0.375rem !important;" maxlength="100" placeholder="Optional — auto-generated if blank" value="<?= e($currentInvoiceNumVal) ?>" autocomplete="off" <?= $invoiceLocked ? 'readonly' : '' ?>>
                             <a href="#" id="btnUseExistingMappingInvoice" class="btn btn-warning fw-semibold d-none">
                                 <i class="bi bi-box-arrow-up-right me-1"></i>Use Existing Invoice
                             </a>
                         </div>
                         <div id="mappingInvoiceError" class="invalid-feedback d-none fw-semibold"></div>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-2">
                         <label class="form-label fw-semibold" for="mappingInvoiceDate">Invoice Date <span class="text-danger">*</span></label>
                         <input type="date" name="invoice_date" id="mappingInvoiceDate" class="form-control" required value="<?= e($currentInvoiceDateVal) ?>" <?= $invoiceLocked ? 'readonly' : '' ?>>
                     </div>
 
-                    <div class="col-12 mt-2">
-                        <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-1">
-                            <label class="form-label mb-0 fw-semibold" for="purchaseDocuments">
+                    <div class="col-md-4">
+                        <div class="d-flex justify-content-between align-items-center mb-1 gap-1 flex-nowrap">
+                            <label class="form-label mb-0 fw-semibold text-truncate" for="purchaseDocuments" title="Tax Invoice / Bill Attachments (Optional)">
                                 <i class="bi bi-receipt-cutoff me-1 text-primary"></i>Tax Invoice / Bill Attachments (Optional)
                             </label>
-                            <div class="d-flex gap-1 align-items-center">
+                            <div class="d-flex gap-1 align-items-center flex-shrink-0">
                                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size:10px;">
                                     <i class="bi bi-files me-1"></i>Multiple Supported (5+)
                                 </span>
@@ -686,13 +686,14 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     <th class="text-end">Sale Rate</th>
                     <th class="text-end">Total Amount</th>
                     <th>QR / Stock</th>
+                    <th>Image</th>
                     <th>QR Count</th>
                     <th class="text-end">Action</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (!$items): ?>
-                    <tr><td colspan="16" class="text-center text-muted py-4">No products saved yet.</td></tr>
+                    <tr><td colspan="17" class="text-center text-muted py-4">No products saved yet.</td></tr>
                 <?php else:
                     $draftSubtotal = 0.0;
                     $draftTotalTaxes = 0.0;
@@ -766,6 +767,23 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             <?php else: ?><span class="badge bg-secondary">No QR</span><?php endif; ?>
                         </td>
                         <td>
+                            <div class="d-flex align-items-center gap-1 js-item-image-cell" data-item-id="<?= (int)$item['id'] ?>">
+                                <?php if (!empty($item['item_image_url'])): ?>
+                                    <a href="<?= e($item['item_image_url']) ?>" target="_blank" rel="noopener noreferrer" title="View uploaded image">
+                                        <img src="<?= e($item['item_image_url']) ?>" alt="Item" style="width:32px;height:32px;object-fit:cover;border-radius:4px;border:1px solid #dee2e6;">
+                                    </a>
+                                <?php endif; ?>
+                                <?php if (!$viewOnly): ?>
+                                    <label class="btn btn-xs btn-outline-secondary mb-0 py-0 px-1" style="font-size:11px;cursor:pointer;" title="Upload / Change Image (Auto AVIF)">
+                                        <i class="bi bi-image"></i>
+                                        <input type="file" accept=".jpg,.jpeg,.png,.webp,.avif" class="d-none js-mapping-item-image-input" data-upload-url="<?= url('purchases/mapping/draft/item/' . (int)$item['id'] . '/upload-image') ?>">
+                                    </label>
+                                <?php elseif (empty($item['item_image_url'])): ?>
+                                    <span class="text-muted small">—</span>
+                                <?php endif; ?>
+                            </div>
+                        </td>
+                        <td>
                             <?php if (!empty($item['qr_generation_id'])):
                                 $qrBatchCnt = max(1, count($qrItemMap[(int)$item['qr_generation_id']] ?? []));
                             ?>
@@ -797,10 +815,9 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             <?php else: ?>
                                 <?php if (empty($item['qr_generation_id'])): ?>
                                 <?php if ($bill['status'] === 'MOVED' || !empty($bill['purchase_id'])): ?>
-                                    <form method="POST" action="<?= url('purchases/mapping/draft/item/' . (int)$item['id'] . '/generate-qr') ?>" enctype="multipart/form-data" class="d-inline-flex align-items-center gap-1">
+                                    <form method="POST" action="<?= url('purchases/mapping/draft/item/' . (int)$item['id'] . '/generate-qr') ?>" class="d-inline-flex align-items-center gap-1">
                                         <?= CSRF::field() ?>
                                         <input type="hidden" name="mapping_bill_id" value="<?= $mappingBillId ?>">
-                                        <input type="file" name="qr_item_image" accept="image/*" class="form-control form-control-sm" style="width: 135px; font-size: 11px;" title="Optional item image">
                                         <button class="btn btn-xs btn-outline-info" type="submit"><i class="bi bi-qr-code me-1"></i>Generate QR</button>
                                     </form>
                                 <?php else: ?>
@@ -855,19 +872,19 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
             <?php if (!empty($items)): ?>
             <tfoot class="table-light">
                 <tr>
-                    <td colspan="12" class="text-end fw-bold">Subtotal</td>
-                    <td class="text-end font-monospace fw-bold"><?= formatCurrency($draftSubtotal) ?></td>
-                    <td colspan="3"></td>
+                    <td colspan="12" class="text-end fw-bold" style="border-top: 2px solid #cbd5e1 !important;">Subtotal</td>
+                    <td class="text-end font-monospace fw-bold" style="border-top: 2px solid #cbd5e1 !important;"><?= formatCurrency($draftSubtotal) ?></td>
+                    <td colspan="4" style="border-top: 2px solid #cbd5e1 !important;"></td>
                 </tr>
                 <tr>
                     <td colspan="12" class="text-end text-muted fw-semibold">Total Taxes</td>
                     <td class="text-end font-monospace text-muted fw-semibold"><?= formatCurrency($draftTotalTaxes) ?></td>
-                    <td colspan="3"></td>
+                    <td colspan="4"></td>
                 </tr>
                 <tr>
                     <td colspan="12" class="text-end fw-bold fs-6">Overall Total</td>
                     <td class="text-end font-monospace fw-bold fs-6 text-success"><?= formatCurrency($draftOverallTotal) ?></td>
-                    <td colspan="3"></td>
+                    <td colspan="4"></td>
                 </tr>
             </tfoot>
             <?php endif; ?>
@@ -3544,7 +3561,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         return `<button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small gen-custom-attr-chip" data-attr-name="${gName}" data-val="${vEsc}">${vEsc}</button>`;
                     }).join('');
                     return `
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label small fw-semibold mb-1">${gName} <span class="text-muted fw-normal">(auto-loaded from Category)</span></label>
                             <div class="d-flex flex-wrap gap-1">${chips}</div>
                         </div>
@@ -4631,6 +4648,42 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
         if (docInput) docInput.value = '';
         renderDocumentPreviews();
     };
+
+    document.addEventListener('change', function (e) {
+        const input = e.target;
+        if (!input.classList || !input.classList.contains('js-mapping-item-image-input')) return;
+        const file = input.files && input.files[0];
+        const uploadUrl = input.getAttribute('data-upload-url');
+        if (!file || !uploadUrl) return;
+
+        const cell = input.closest('.js-item-image-cell');
+        const fd = new FormData();
+        fd.append('item_image', file);
+        const csrfInput = document.querySelector('#mappingInvoiceHeaderForm input[name="csrf_token"], input[name="csrf_token"]');
+        if (csrfInput) fd.append('csrf_token', csrfInput.value);
+
+        fetch(uploadUrl, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(r => r.json())
+            .then(data => {
+                if (data && data.success && data.image_url && cell) {
+                    let link = cell.querySelector('a');
+                    if (!link) {
+                        link = document.createElement('a');
+                        link.target = '_blank';
+                        link.rel = 'noopener noreferrer';
+                        link.title = 'View uploaded image';
+                        link.innerHTML = '<img alt="Item" style="width:32px;height:32px;object-fit:cover;border-radius:4px;border:1px solid #dee2e6;">';
+                        cell.insertBefore(link, cell.firstChild);
+                    }
+                    link.href = data.image_url;
+                    const img = link.querySelector('img');
+                    if (img) img.src = data.image_url;
+                } else {
+                    alert((data && data.message) || 'Image upload failed.');
+                }
+            })
+            .catch(() => alert('Image upload failed.'));
+    });
 })();
 </script>
 <script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-qz-print.js'); ?></script>

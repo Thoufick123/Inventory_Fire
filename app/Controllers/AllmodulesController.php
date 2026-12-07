@@ -4934,6 +4934,37 @@ class AllmodulesController {
         Response::redirect(url('purchases/mapping/draft/' . $mappingBillId));
     }
 
+    public function uploadThirdPartyMappingItemImage(string $id): void {
+        PurchaseMappingFulfillmentService::ensureSchema();
+        if (!CSRF::validateRequest()) {
+            Response::json(['success' => false, 'message' => 'Invalid security token.'], 403);
+            return;
+        }
+        $itemId = (int)$id;
+        if ($itemId <= 0 || empty($_FILES['item_image']['tmp_name'])) {
+            Response::json(['success' => false, 'message' => 'No image file uploaded.'], 400);
+            return;
+        }
+        $file = $_FILES['item_image'];
+        $ext = strtolower(pathinfo((string)($file['name'] ?? ''), PATHINFO_EXTENSION));
+        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'avif'], true)) {
+            Response::json(['success' => false, 'message' => 'Only JPG, PNG, WEBP, or AVIF images are allowed.'], 400);
+            return;
+        }
+        try {
+            $url = CloudinaryService::upload($file, 'grm_inventory/mapping_items', 'image');
+            if (!$url) {
+                Response::json(['success' => false, 'message' => 'Cloudinary upload failed.'], 500);
+                return;
+            }
+            Database::ensureColumn('third_party_mapping_items', 'item_image_url', 'VARCHAR(500) DEFAULT NULL');
+            Database::execute("UPDATE third_party_mapping_items SET item_image_url = ? WHERE id = ?", [$url, $itemId]);
+            Response::json(['success' => true, 'image_url' => $url]);
+        } catch (\Throwable $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
     public function deleteThirdPartyMappingDraftItem(string $id): void {
         PurchaseMappingFulfillmentService::ensureSchema();
         $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')

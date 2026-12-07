@@ -250,6 +250,7 @@ class PurchaseMappingFulfillmentService {
         } catch (\Throwable $e) {
         }
         Database::ensureColumn('production_purchase_documents', 'mapping_bill_id', 'INT UNSIGNED DEFAULT NULL');
+        Database::ensureColumn('third_party_mapping_items', 'item_image_url', 'VARCHAR(500) DEFAULT NULL');
         try {
             Database::execute("ALTER TABLE production_purchase_documents MODIFY COLUMN purchase_id INT UNSIGNED DEFAULT NULL");
         } catch (\Throwable $e) {
