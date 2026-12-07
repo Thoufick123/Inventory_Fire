@@ -571,7 +571,7 @@ class AssetController {
     }
 
     public function transfers(): void {
-        if (!hasPermission('asset_register', 'view') && !hasPermission('assets', 'view')) {
+        if (!hasPermission('asset_transfers', 'view') && !hasPermission('asset_register', 'view') && !hasPermission('assets', 'view')) {
             Response::error(403, 'Access denied.');
             return;
         }
@@ -660,7 +660,9 @@ class AssetController {
     }
 
     public function storeTransfer(): void {
-        if (!hasPermission('asset_register', 'create') && !hasPermission('asset_register', 'edit') && !hasPermission('assets', 'edit')) {
+        if (!hasPermission('asset_transfers', 'create') && !hasPermission('asset_transfers', 'edit')
+            && !hasPermission('asset_register', 'create') && !hasPermission('asset_register', 'edit')
+            && !hasPermission('assets', 'edit')) {
             Response::error(403, 'Access denied.');
             return;
         }
@@ -807,7 +809,9 @@ class AssetController {
     }
 
     public function deleteTransfer(string $id): void {
-        if (!hasPermission('asset_register', 'delete') && !hasPermission('asset_register', 'edit') && !hasPermission('assets', 'delete') && !isSuperAdmin()) {
+        if (!hasPermission('asset_transfers', 'delete') && !hasPermission('asset_transfers', 'edit')
+            && !hasPermission('asset_register', 'delete') && !hasPermission('asset_register', 'edit')
+            && !hasPermission('assets', 'delete') && !isSuperAdmin()) {
             Response::error(403, 'Access denied.');
             return;
         }

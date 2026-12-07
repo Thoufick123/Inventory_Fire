@@ -1,7 +1,7 @@
 <?php
 // Assets Transfer (Concern-to-Concern Outward) View
-$canCreateTransfer = hasPermission('asset_register', 'create') || hasPermission('asset_register', 'edit') || hasPermission('assets', 'edit') || isSuperAdmin();
-$canDeleteTransfer = hasPermission('asset_register', 'delete') || hasPermission('asset_register', 'edit') || hasPermission('assets', 'delete') || isSuperAdmin();
+$canCreateTransfer = hasPermission('asset_transfers', 'create') || hasPermission('asset_transfers', 'edit') || hasPermission('asset_register', 'create') || hasPermission('asset_register', 'edit') || hasPermission('assets', 'edit') || isSuperAdmin();
+$canDeleteTransfer = hasPermission('asset_transfers', 'delete') || hasPermission('asset_transfers', 'edit') || hasPermission('asset_register', 'delete') || hasPermission('asset_register', 'edit') || hasPermission('assets', 'delete') || isSuperAdmin();
 ?>
 <div class="container-fluid py-3">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">

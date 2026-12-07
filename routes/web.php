@@ -679,9 +679,9 @@ class Router {
         // ASSETS MANAGEMENT
         // ==========================================
         $this->get('assets', 'AssetController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'view']]);
-        $this->get('assets/transfers', 'AssetController', 'transfers', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'view']]);
-        $this->post('assets/transfers/store', 'AssetController', 'storeTransfer', ['AuthMiddleware', ['PermissionMiddleware', [['asset_register', 'create'], ['asset_register', 'edit']]]]);
-        $this->post('assets/transfers/delete/{id}', 'AssetController', 'deleteTransfer', ['AuthMiddleware', ['PermissionMiddleware', [['asset_register', 'delete'], ['asset_register', 'edit']]]]);
+        $this->get('assets/transfers', 'AssetController', 'transfers', ['AuthMiddleware', ['PermissionMiddleware', [['asset_transfers', 'view'], ['asset_register', 'view'], ['assets', 'view']]]]);
+        $this->post('assets/transfers/store', 'AssetController', 'storeTransfer', ['AuthMiddleware', ['PermissionMiddleware', [['asset_transfers', 'create'], ['asset_transfers', 'edit'], ['asset_register', 'create'], ['asset_register', 'edit'], ['assets', 'edit']]]]);
+        $this->post('assets/transfers/delete/{id}', 'AssetController', 'deleteTransfer', ['AuthMiddleware', ['PermissionMiddleware', [['asset_transfers', 'delete'], ['asset_transfers', 'edit'], ['asset_register', 'delete'], ['asset_register', 'edit'], ['assets', 'delete']]]]);
         $this->get('assets/create', 'AssetController', 'create', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'create']]);
         $this->post('assets/categories/store', 'AssetController', 'ajaxStoreCategory', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'create']]);
         $this->post('assets/store', 'AssetController', 'store', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'create']]);

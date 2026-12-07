@@ -303,6 +303,7 @@ if (!empty($authUser['production_unit_name'])) {
                         || hasPermission('assets', 'create')
                         || hasPermission('asset_maintenance', 'view')
                         || hasPermission('asset_maintenance', 'create')
+                        || hasPermission('asset_transfers', 'view')
                     );
                     ?>
                     <?php if ($canViewAssets): ?>
@@ -316,6 +317,8 @@ if (!empty($authUser['production_unit_name'])) {
                         <ul class="submenu <?= ($activeModule ?? '') === 'assets' ? 'show' : '' ?>">
                             <?php if (hasPermission('asset_register', 'view') || hasPermission('assets', 'view')): ?>
                             <li><a href="<?= url('assets') ?>" class="<?= ($activeMenu ?? '') === 'assets-list' ? 'active' : '' ?>">Asset Register</a></li>
+                            <?php endif; ?>
+                            <?php if (hasPermission('asset_transfers', 'view') || hasPermission('asset_register', 'view') || hasPermission('assets', 'view')): ?>
                             <li><a href="<?= url('assets/transfers') ?>" class="<?= ($activeMenu ?? '') === 'assets-transfers' ? 'active' : '' ?>">Assets Transfer</a></li>
                             <?php endif; ?>
                             <?php if (hasPermission('asset_maintenance', 'view') || hasPermission('assets', 'view')): ?>

@@ -40,7 +40,7 @@ class Role {
             'production_billing', 'production_returns', 'batches', 'outward', 'production_stock_requests',
             'production_hsn', 'reminders', 'qr_finder', 'reports'
         ],
-        'ASSETS' => ['asset_register', 'asset_dashboard', 'asset_maintenance'],
+        'ASSETS' => ['asset_register', 'asset_dashboard', 'asset_transfers', 'asset_maintenance'],
         'GENERAL'    => [
             'dashboard', 'concerns', 'staff', 'roles', 'audit', 'settings', 'backup', 'notifications', 'qr_finder'
         ],
@@ -794,7 +794,7 @@ class Role {
 
         $modules = [
             'production' => [
-                'title'      => 'Production',
+                'title'      => 'All Modules',
                 'icon'       => 'bi-gear-wide-connected',
                 'badge'      => 'bg-primary-subtle text-primary border-primary-subtle',
                 'department' => 'PRODUCTION',
@@ -832,6 +832,7 @@ class Role {
                 'department' => 'ASSETS',
                 'submodules' => [
                     'asset_register'    => ['name' => 'Asset Register', 'icon' => 'bi-cpu', 'desc' => 'Plant machinery, stitching machines, cutters, and equipment records', 'department' => 'ASSETS'],
+                    'asset_transfers'   => ['name' => 'Asset Transfer', 'icon' => 'bi-arrow-left-right', 'desc' => 'Transfer assets between business concerns and track receipt status', 'department' => 'ASSETS'],
                     'asset_maintenance' => ['name' => 'Asset Maintenance', 'icon' => 'bi-wrench-adjustable-circle', 'desc' => 'Machinery service logs, technician repairs, and downtime tracking', 'department' => 'ASSETS'],
                 ]
             ],
