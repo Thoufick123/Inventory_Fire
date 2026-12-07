@@ -30,9 +30,9 @@ $formatDenomBadges = static function (array $map) use ($denomSpecs): string {
             <?php endif; ?>
         </div>
         <div class="d-flex align-items-center flex-wrap gap-2">
-            <a href="<?= url('production/cash-flow/export-csv') ?>" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-download me-1"></i>Export report
-            </a>
+            <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCashDynamicExport">
+                <i class="bi bi-file-earmark-spreadsheet me-1"></i>Dynamic Export (Excel / PDF)
+            </button>
             <?php if (hasPermission('cash_flow', 'create') || hasPermission('cash_flow', 'edit')): ?>
                 <?php if (!empty($activeShift)): ?>
                     <button type="button" class="btn btn-outline-danger btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCloseShift">
@@ -818,7 +818,314 @@ foreach ($openDenomSpecs as $spec) {
     </div>
 </div>
 
+<!-- MODAL 6: Dynamic Cash Management Export (Excel & PDF with Tally Report) -->
+<div class="modal fade" id="modalCashDynamicExport" tabindex="-1" aria-labelledby="modalCashDynamicExportLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-bottom bg-light">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="modalCashDynamicExportLabel">
+                        <i class="bi bi-file-earmark-bar-graph text-primary me-2"></i>Dynamic Cash Management Export
+                    </h5>
+                    <small class="text-muted">Export Petty Cash Opening, Purchase Counts, Separate Expenses, Direct Payments &amp; Closing Tally in Excel or PDF</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="cashDynamicExportForm" method="GET" action="<?= url('allmodules/cash-flow/export') ?>" target="_blank">
+                <input type="hidden" name="sections_submitted" value="1">
+                <input type="hidden" name="format" id="cashExportFormatInput" value="pdf">
+                <div class="modal-body p-4">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                        <span class="small fw-semibold text-muted text-uppercase">Quick Period Presets:</span>
+                        <div class="btn-group btn-group-sm" role="group">
+                            <button type="button" class="btn btn-outline-secondary" onclick="setCashExportPreset('today')">Today</button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="setCashExportPreset('yesterday')">Yesterday</button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="setCashExportPreset('week')">This Week</button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="setCashExportPreset('month')">This Month</button>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-3 col-sm-6">
+                            <label class="form-label fw-semibold small text-muted">Start Date</label>
+                            <input type="date" class="form-control form-control-sm" name="start_date" id="cashExportStartDate" value="<?= date('Y-m-d') ?>" required>
+                        </div>
+                        <div class="col-md-3 col-sm-6">
+                            <label class="form-label fw-semibold small text-muted">End Date</label>
+                            <input type="date" class="form-control form-control-sm" name="end_date" id="cashExportEndDate" value="<?= date('Y-m-d') ?>" required>
+                        </div>
+                        <div class="col-md-3 col-sm-6">
+                            <label class="form-label fw-semibold small text-muted">Shift Filter</label>
+                            <select class="form-select form-select-sm" name="shift_id" id="cashExportShiftSelect">
+                                <option value="">All Shifts in Period</option>
+                                <?php foreach (($shiftLogs ?? []) as $shOpt): ?>
+                                    <option value="<?= (int)$shOpt['id'] ?>"
+                                            data-open-date="<?= !empty($shOpt['opened_at']) ? e(date('Y-m-d', strtotime($shOpt['opened_at']))) : '' ?>"
+                                            data-close-date="<?= !empty($shOpt['closed_at']) ? e(date('Y-m-d', strtotime($shOpt['closed_at']))) : date('Y-m-d') ?>">
+                                        <?= e($shOpt['shift_code']) ?> (<?= e($shOpt['status']) ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-3 col-sm-6">
+                            <label class="form-label fw-semibold small text-muted">Concern Scope</label>
+                            <?php if (!empty($exportConcerns) && count($exportConcerns) > 1 && (function_exists('isAdmin') && isAdmin())): ?>
+                                <select class="form-select form-select-sm" name="concern_id" id="cashExportConcernSelect">
+                                    <option value="">All Concerns</option>
+                                    <?php foreach ($exportConcerns as $ec): ?>
+                                        <option value="<?= (int)$ec['id'] ?>" <?= ((int)($currentCid ?? 0) === (int)$ec['id']) ? 'selected' : '' ?>>
+                                            <?= e(($ec['code'] ?? '') . ' — ' . ($ec['name'] ?? '')) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php else: ?>
+                                <input type="text" class="form-control form-control-sm bg-light" value="<?= e($concernName ?? 'Current Concern') ?>" readonly>
+                                <?php if (!empty($currentCid)): ?>
+                                    <input type="hidden" name="concern_id" value="<?= (int)$currentCid ?>">
+                                <?php endif; ?>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <div class="border rounded p-3 bg-light-subtle">
+                        <div class="fw-semibold small text-dark mb-2">
+                            <i class="bi bi-ui-checks-grid me-1 text-primary"></i>Dynamic Report Sections to Include:
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="include_petty_open" value="1" id="expSecPetty" checked>
+                                    <label class="form-check-label small fw-semibold" for="expSecPetty">1. Petty Cash Opening &amp; Shift Registers</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="include_purchase_counts" value="1" id="expSecCounts" checked>
+                                    <label class="form-check-label small fw-semibold" for="expSecCounts">2. Each &amp; Every Purchase &amp; Transaction Count</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="include_expenses" value="1" id="expSecExpenses" checked>
+                                    <label class="form-check-label small fw-semibold" for="expSecExpenses">3. Separate Expense Details (Petty &amp; Operating)</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="include_direct_payments" value="1" id="expSecDirect" checked>
+                                    <label class="form-check-label small fw-semibold" for="expSecDirect">4. Direct Payments &amp; Direct Bills</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="include_ledger_bank" value="1" id="expSecLedger" checked>
+                                    <label class="form-check-label small fw-semibold" for="expSecLedger">5. Bank Deposits &amp; Cash Flow Ledger</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="include_tally" value="1" id="expSecTally" checked>
+                                    <label class="form-check-label small fw-semibold text-primary" for="expSecTally">6. Final Tally &amp; Reconciliation Report (At End)</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top d-flex justify-content-between align-items-center flex-wrap gap-2 bg-light">
+                    <a href="<?= url('allmodules/cash-flow/export-csv') ?>" class="btn btn-link btn-sm text-muted text-decoration-none">
+                        <i class="bi bi-filetype-csv me-1"></i>Raw Ledger CSV
+                    </a>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="openCashExportPreview()">
+                            <i class="bi bi-eye me-1"></i>Preview Report
+                        </button>
+                        <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="triggerCashDynamicExport('excel')">
+                            <i class="bi bi-file-earmark-excel me-1"></i>Download Excel (.xls)
+                        </button>
+                        <button type="button" class="btn btn-danger btn-sm fw-semibold" onclick="triggerCashDynamicExport('pdf')">
+                            <i class="bi bi-file-earmark-pdf me-1"></i>Download / Print PDF
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 7: Live Cash Management Export Preview Modal -->
+<div class="modal fade" id="cashExportPreviewModal" tabindex="-1" aria-labelledby="cashExportPreviewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 96vw;">
+        <div class="modal-content border-0 shadow-lg" style="height: 90vh;">
+            <div class="modal-header border-bottom bg-white py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2" id="cashExportPreviewModalLabel">
+                        <i class="bi bi-eye-fill text-primary"></i>
+                        <span>Cash Management Dynamic Report Preview</span>
+                    </h6>
+                    <small class="text-muted" id="cashPreviewScopeSummary">Loading preview...</small>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="triggerCashDynamicExport('excel')">
+                        <i class="bi bi-file-earmark-excel me-1"></i>Download Excel (.xls)
+                    </button>
+                    <button type="button" class="btn btn-danger btn-sm fw-semibold" onclick="printCashPreviewFrame()">
+                        <i class="bi bi-printer me-1"></i>Print / Save PDF
+                    </button>
+                    <a href="#" target="_blank" id="cashPreviewOpenTabBtn" class="btn btn-outline-dark btn-sm fw-semibold">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Open Full Tab
+                    </a>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="backToCashExportFilters()">
+                        <i class="bi bi-sliders me-1"></i>Filters
+                    </button>
+                    <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+            </div>
+            <div class="modal-body p-0 position-relative bg-light flex-grow-1" style="overflow: hidden;">
+                <div id="cashExportPreviewSpinner" class="position-absolute top-50 start-50 translate-middle text-center">
+                    <div class="spinner-border text-primary mb-2" role="status"></div>
+                    <div class="small text-muted fw-semibold">Generating Cash Management &amp; Tally Preview...</div>
+                </div>
+                <iframe id="cashExportPreviewFrame" title="Cash Management Report Preview" style="width: 100%; height: 100%; border: 0; background: #f1f5f9;"></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
+function setCashExportPreset(preset) {
+    const startEl = document.getElementById('cashExportStartDate');
+    const endEl = document.getElementById('cashExportEndDate');
+    if (!startEl || !endEl) return;
+
+    const now = new Date();
+    const fmt = (d) => {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + day;
+    };
+
+    const todayStr = fmt(now);
+    if (preset === 'today') {
+        startEl.value = todayStr;
+        endEl.value = todayStr;
+    } else if (preset === 'yesterday') {
+        const yest = new Date(now);
+        yest.setDate(now.getDate() - 1);
+        startEl.value = fmt(yest);
+        endEl.value = fmt(yest);
+    } else if (preset === 'week') {
+        const weekStart = new Date(now);
+        const dayOfWeek = now.getDay();
+        const diffToMon = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+        weekStart.setDate(now.getDate() - diffToMon);
+        startEl.value = fmt(weekStart);
+        endEl.value = todayStr;
+    } else if (preset === 'month') {
+        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        startEl.value = fmt(monthStart);
+        endEl.value = todayStr;
+    }
+}
+
+function triggerCashDynamicExport(format) {
+    const form = document.getElementById('cashDynamicExportForm');
+    const fmtInput = document.getElementById('cashExportFormatInput');
+    if (!form || !fmtInput) return;
+
+    fmtInput.value = format;
+    if (format === 'excel') {
+        form.removeAttribute('target');
+    } else {
+        form.setAttribute('target', '_blank');
+    }
+    form.submit();
+}
+
+function buildCashExportQueryParams(extraParams) {
+    const form = document.getElementById('cashDynamicExportForm');
+    if (!form) return new URLSearchParams();
+    const params = new URLSearchParams(new FormData(form));
+    if (extraParams) {
+        Object.entries(extraParams).forEach(([k, v]) => params.set(k, v));
+    }
+    return params;
+}
+
+function openCashExportPreview() {
+    const form = document.getElementById('cashDynamicExportForm');
+    const frame = document.getElementById('cashExportPreviewFrame');
+    const spinner = document.getElementById('cashExportPreviewSpinner');
+    const summary = document.getElementById('cashPreviewScopeSummary');
+    const openTabBtn = document.getElementById('cashPreviewOpenTabBtn');
+    const exportModalEl = document.getElementById('modalCashDynamicExport');
+    const previewModalEl = document.getElementById('cashExportPreviewModal');
+    if (!form || !frame || !previewModalEl) return;
+
+    const baseAction = form.getAttribute('action') || '';
+    const previewParams = buildCashExportQueryParams({ format: 'pdf', preview: '1' });
+    const fullTabParams = buildCashExportQueryParams({ format: 'pdf' });
+    fullTabParams.delete('preview');
+
+    const startVal = previewParams.get('start_date') || '';
+    const endVal = previewParams.get('end_date') || '';
+    const shiftOpt = document.getElementById('cashExportShiftSelect')?.selectedOptions?.[0]?.textContent?.trim() || 'All Shifts';
+    if (summary) {
+        summary.textContent = `Period: ${startVal} to ${endVal} · ${shiftOpt}`;
+    }
+    if (openTabBtn) {
+        openTabBtn.href = baseAction + '?' + fullTabParams.toString();
+    }
+    if (spinner) spinner.classList.remove('d-none');
+
+    frame.onload = function() {
+        if (spinner) spinner.classList.add('d-none');
+    };
+    frame.src = baseAction + '?' + previewParams.toString();
+
+    if (exportModalEl) {
+        bootstrap.Modal.getOrCreateInstance(exportModalEl).hide();
+    }
+    bootstrap.Modal.getOrCreateInstance(previewModalEl).show();
+}
+
+function printCashPreviewFrame() {
+    const frame = document.getElementById('cashExportPreviewFrame');
+    if (frame && frame.contentWindow) {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+    }
+}
+
+function backToCashExportFilters() {
+    const exportModalEl = document.getElementById('modalCashDynamicExport');
+    const previewModalEl = document.getElementById('cashExportPreviewModal');
+    if (previewModalEl) {
+        bootstrap.Modal.getOrCreateInstance(previewModalEl).hide();
+    }
+    if (exportModalEl) {
+        bootstrap.Modal.getOrCreateInstance(exportModalEl).show();
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const shiftSel = document.getElementById('cashExportShiftSelect');
+    const startEl = document.getElementById('cashExportStartDate');
+    const endEl = document.getElementById('cashExportEndDate');
+    if (shiftSel && startEl && endEl) {
+        shiftSel.addEventListener('change', function() {
+            const opt = shiftSel.options[shiftSel.selectedIndex];
+            if (opt && opt.value) {
+                const od = opt.getAttribute('data-open-date');
+                const cd = opt.getAttribute('data-close-date');
+                if (od) startEl.value = od;
+                if (cd) endEl.value = cd >= od ? cd : od;
+            }
+        });
+    }
+});
+
 let cashLedgerPagination = null;
 document.addEventListener('DOMContentLoaded', function() {
     if (typeof window.initClientPagination === 'function') {

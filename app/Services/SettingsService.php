@@ -210,6 +210,13 @@ class SettingsService {
                 'pos_label_net_amount'       => 'NET AMOUNT',
                 'pos_receipt_header'         => 'TAX INVOICE / RETAIL RECEIPT',
                 'pos_receipt_footer'  => 'Thank you for shopping with us!',
+                'pos_invoice_format'       => 'seq_only',
+                'pos_invoice_prefix'       => '',
+                'pos_invoice_digits'       => '5',
+                'pos_invoice_start_number' => '1',
+                'pos_show_time'            => 'true',
+                'pos_time_format'          => '12h',
+                'pos_time_position'        => 'with_date',
             ],
             'coupons' => [
                 'pos_coupon_enabled'                => 'true',
@@ -599,6 +606,29 @@ class SettingsService {
         $footerText = trim((string)($input['pos_receipt_footer'] ?? $defaults['pos_receipt_footer']));
         $footerText = mb_substr($footerText, 0, 180);
 
+        $invoiceFormat = strtolower(trim((string)($input['pos_invoice_format'] ?? $defaults['pos_invoice_format'])));
+        if (!in_array($invoiceFormat, ['seq_only', 'prefix_seq', 'prefix_year_seq', 'legacy_timestamp'], true)) {
+            $invoiceFormat = 'seq_only';
+        }
+        $invoicePrefixRaw = trim((string)($input['pos_invoice_prefix'] ?? $defaults['pos_invoice_prefix']));
+        $invoicePrefixClean = strtoupper((string)preg_replace('/[^A-Za-z0-9\-_]/', '', $invoicePrefixRaw));
+        $invoicePrefixClean = rtrim(substr($invoicePrefixClean, 0, 12), '-');
+
+        $invoiceDigits = is_numeric($input['pos_invoice_digits'] ?? null) ? (int)$input['pos_invoice_digits'] : (int)$defaults['pos_invoice_digits'];
+        $invoiceDigits = max(3, min(10, $invoiceDigits));
+
+        $invoiceStart = is_numeric($input['pos_invoice_start_number'] ?? null) ? (int)$input['pos_invoice_start_number'] : (int)$defaults['pos_invoice_start_number'];
+        $invoiceStart = max(1, min(99999999, $invoiceStart));
+
+        $timeFormat = strtolower(trim((string)($input['pos_time_format'] ?? $defaults['pos_time_format'])));
+        if (!in_array($timeFormat, ['12h', '12h_sec', '24h', '24h_sec'], true)) {
+            $timeFormat = '12h';
+        }
+        $timePosition = strtolower(trim((string)($input['pos_time_position'] ?? $defaults['pos_time_position'])));
+        if (!in_array($timePosition, ['with_date', 'below_date'], true)) {
+            $timePosition = 'with_date';
+        }
+
         return array_merge([
             'pos_paper_width'            => $paperWidth,
             'pos_font_family'            => $fontFamily,
@@ -635,6 +665,13 @@ class SettingsService {
             'pos_show_sgst_pct'          => $toBoolStr($input['pos_show_sgst_pct'] ?? 'true', 'true'),
             'pos_receipt_header'         => $headerText,
             'pos_receipt_footer'         => $footerText,
+            'pos_invoice_format'         => $invoiceFormat,
+            'pos_invoice_prefix'         => $invoicePrefixClean,
+            'pos_invoice_digits'         => (string)$invoiceDigits,
+            'pos_invoice_start_number'   => (string)$invoiceStart,
+            'pos_show_time'              => $toBoolStr($input['pos_show_time'] ?? 'true', 'true'),
+            'pos_time_format'            => $timeFormat,
+            'pos_time_position'          => $timePosition,
         ], $cleanLabels);
     }
 
@@ -756,6 +793,111 @@ class SettingsService {
             ],
             'header_text'            => $clean['pos_receipt_header'],
             'footer_text'            => $clean['pos_receipt_footer'],
+            'invoice_format'         => $clean['pos_invoice_format'],
+            'invoice_prefix'         => $clean['pos_invoice_prefix'],
+            'invoice_digits'         => (int)$clean['pos_invoice_digits'],
+            'invoice_start_number'   => (int)$clean['pos_invoice_start_number'],
+            'show_time'              => $clean['pos_show_time'] === 'true',
+            'time_format'            => $clean['pos_time_format'],
+            'time_php_format'        => match ($clean['pos_time_format']) {
+                '12h_sec' => 'h:i:s A',
+                '24h'     => 'H:i',
+                '24h_sec' => 'H:i:s',
+                default   => 'h:i A',
+            },
+            'time_position'          => $clean['pos_time_position'],
         ];
+    }
+
+    /**
+     * Resolve effective invoice prefix from POS Terminal config or active concern.
+     */
+    public static function resolvePosInvoicePrefix(array $posCfg, ?array $activeConcern = null): string {
+        $custom = trim((string)($posCfg['invoice_prefix'] ?? ''));
+        if ($custom !== '') {
+            return rtrim($custom, '-');
+        }
+        $concernPrefix = trim((string)($activeConcern['invoice_prefix'] ?? ''));
+        if ($concernPrefix !== '') {
+            return rtrim($concernPrefix, '-');
+        }
+        return 'PB';
+    }
+
+    /**
+     * Format a sequential integer as an invoice number according to POS Terminal settings.
+     */
+    public static function formatPosBillNumber(int $sequence, array $posCfg, ?array $activeConcern = null): string {
+        $digits = max(3, min(10, (int)($posCfg['invoice_digits'] ?? 5)));
+        $format = (string)($posCfg['invoice_format'] ?? 'seq_only');
+        $seqStr = str_pad((string)max(1, $sequence), $digits, '0', STR_PAD_LEFT);
+
+        if ($format === 'seq_only') {
+            return $seqStr;
+        }
+        $prefix = self::resolvePosInvoicePrefix($posCfg, $activeConcern);
+        if ($format === 'prefix_year_seq') {
+            return $prefix . '-' . date('y') . '-' . $seqStr;
+        }
+        return $prefix . '-' . $seqStr;
+    }
+
+    /**
+     * Generate the next unique invoice / bill number using dynamic POS Terminal settings.
+     */
+    public static function generateNextPosBillNumber(?array $activeConcern = null): string {
+        $posCfg = self::getPosReceiptConfig();
+        $format = (string)($posCfg['invoice_format'] ?? 'seq_only');
+        $prefix = self::resolvePosInvoicePrefix($posCfg, $activeConcern);
+
+        if ($format === 'legacy_timestamp') {
+            $candidate = $prefix . '-' . date('Y') . '-' . date('mdHis') . '-' . random_int(10, 99);
+            while (Database::fetchOne("SELECT id FROM production_bills WHERE bill_number = ? LIMIT 1", [$candidate])) {
+                $candidate = $prefix . '-' . date('Y') . '-' . date('mdHis') . '-' . random_int(10, 99);
+            }
+            return $candidate;
+        }
+
+        $startSeq = max(1, (int)($posCfg['invoice_start_number'] ?? 1));
+        $maxSeq = 0;
+
+        if ($format === 'seq_only') {
+            $rows = Database::fetchAll(
+                "SELECT bill_number FROM production_bills WHERE bill_number REGEXP '^[0-9]{1,10}$' ORDER BY id DESC LIMIT 200"
+            ) ?: [];
+            $pattern = '/^(\d{1,10})$/';
+        } elseif ($format === 'prefix_year_seq') {
+            $head = $prefix . '-' . date('y') . '-';
+            $rows = Database::fetchAll(
+                "SELECT bill_number FROM production_bills WHERE bill_number LIKE ? ORDER BY id DESC LIMIT 200",
+                [$head . '%']
+            ) ?: [];
+            $pattern = '/^' . preg_quote($head, '/') . '(\d{1,10})$/i';
+        } else {
+            $head = $prefix . '-';
+            $rows = Database::fetchAll(
+                "SELECT bill_number FROM production_bills WHERE bill_number LIKE ? ORDER BY id DESC LIMIT 200",
+                [$head . '%']
+            ) ?: [];
+            $pattern = '/^' . preg_quote($head, '/') . '(\d{1,10})$/i';
+        }
+
+        foreach ($rows as $row) {
+            $bn = trim((string)($row['bill_number'] ?? ''));
+            if (preg_match($pattern, $bn, $m)) {
+                $val = (int)$m[1];
+                if ($val > $maxSeq && $val < 999999999) {
+                    $maxSeq = $val;
+                }
+            }
+        }
+
+        $nextSeq = max($startSeq, $maxSeq + 1);
+        $candidate = self::formatPosBillNumber($nextSeq, $posCfg, $activeConcern);
+        while (Database::fetchOne("SELECT id FROM production_bills WHERE bill_number = ? LIMIT 1", [$candidate])) {
+            $nextSeq++;
+            $candidate = self::formatPosBillNumber($nextSeq, $posCfg, $activeConcern);
+        }
+        return $candidate;
     }
 }

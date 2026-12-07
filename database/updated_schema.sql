@@ -152,13 +152,15 @@ CREATE TABLE IF NOT EXISTS `assets` (
   `salvage_value` decimal(12,2) NOT NULL DEFAULT 0.00,
   `current_book_value` decimal(12,2) NOT NULL DEFAULT 0.00,
   `last_depreciation_date` date DEFAULT NULL,
-  `status` enum('IN_USE','IDLE','IN_MAINTENANCE','DAMAGED','DISPOSED','WRITTEN_OFF') NOT NULL DEFAULT 'IN_USE',
+  `status` enum('IN_USE','IDLE','IN_MAINTENANCE','DAMAGED','DISPOSED','WRITTEN_OFF','OUTWARDED') NOT NULL DEFAULT 'IN_USE',
   `condition_state` enum('EXCELLENT','GOOD','FAIR','POOR','CRITICAL') NOT NULL DEFAULT 'GOOD',
   `custodian_id` int(10) unsigned DEFAULT NULL,
   `custodian_name` varchar(150) DEFAULT NULL,
   `photo_url` varchar(255) DEFAULT NULL,
   `invoice_file_url` varchar(255) DEFAULT NULL,
   `notes` text DEFAULT NULL,
+  `asset_outward_id` int(10) unsigned DEFAULT NULL,
+  `outward_concern_id` int(10) unsigned DEFAULT NULL,
   `created_by` int(10) unsigned DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime DEFAULT NULL,
@@ -760,6 +762,7 @@ CREATE TABLE IF NOT EXISTS `production_batches` (
   KEY `idx_production_batches_packed_created` (`packed_date`,`created_at`),
   KEY `idx_production_batches_concern_id` (`concern_id`),
   KEY `idx_production_batches_concern` (`concern_id`),
+  KEY `idx_pbat_bill_status` (`production_bill_id`,`status`),
   CONSTRAINT `production_batches_ibfk_1` FOREIGN KEY (`program_id`) REFERENCES `production_programs` (`id`),
   CONSTRAINT `production_batches_ibfk_2` FOREIGN KEY (`qc_batch_id`) REFERENCES `qc_batches` (`id`) ON DELETE SET NULL,
   CONSTRAINT `production_batches_ibfk_3` FOREIGN KEY (`destination_warehouse_id`) REFERENCES `warehouses` (`id`),
@@ -786,6 +789,7 @@ CREATE TABLE IF NOT EXISTS `production_bill_item_tags` (
   KEY `idx_production_bill_tags_bill` (`bill_id`),
   KEY `idx_production_bill_tags_item` (`bill_item_id`),
   KEY `idx_production_bill_tags_qc` (`qc_item_id`),
+  KEY `idx_pbit_tag_code` (`tag_code`,`bill_id`),
   CONSTRAINT `production_bill_tags_ibfk_1` FOREIGN KEY (`bill_id`) REFERENCES `production_bills` (`id`) ON DELETE CASCADE,
   CONSTRAINT `production_bill_tags_ibfk_2` FOREIGN KEY (`bill_item_id`) REFERENCES `production_bill_items` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -816,6 +820,7 @@ CREATE TABLE IF NOT EXISTS `production_bill_items` (
   `gst_percentage` decimal(7,3) NOT NULL DEFAULT 0.000,
   `gst_type` enum('SGST','IGST','CGST','BOTH','EXEMPTED') NOT NULL DEFAULT 'BOTH',
   `tax_input_type` enum('PERCENT','FIXED') NOT NULL DEFAULT 'PERCENT',
+  `tax_treatment` enum('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED',
   `sgst_rate` decimal(7,3) NOT NULL DEFAULT 0.000,
   `cgst_rate` decimal(7,3) NOT NULL DEFAULT 0.000,
   `igst_rate` decimal(7,3) NOT NULL DEFAULT 0.000,
@@ -829,6 +834,7 @@ CREATE TABLE IF NOT EXISTS `production_bill_items` (
   PRIMARY KEY (`id`),
   KEY `idx_production_bill_items_bill` (`bill_id`),
   KEY `idx_production_bill_items_qc` (`qc_item_id`),
+  KEY `idx_pbi_bill_variant` (`bill_id`,`variant_id`),
   CONSTRAINT `production_bill_items_ibfk_1` FOREIGN KEY (`bill_id`) REFERENCES `production_bills` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -867,6 +873,7 @@ CREATE TABLE IF NOT EXISTS `production_bills` (
   `coupon_discount_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `exchange_credit_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `tax_type` enum('CGST_SGST','IGST') NOT NULL DEFAULT 'CGST_SGST',
+  `tax_treatment` enum('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED',
   `cash_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `upi_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `upi_reference` varchar(150) DEFAULT NULL,
@@ -899,6 +906,8 @@ CREATE TABLE IF NOT EXISTS `production_bills` (
   KEY `idx_production_bills_direct` (`is_direct_bill`),
   KEY `idx_prod_bills_source_return` (`source_return_id`),
   KEY `idx_production_bills_concern` (`concern_id`),
+  KEY `idx_pb_concern_date_flags` (`concern_id`,`bill_date`,`is_direct_bill`,`is_exchange_bill`,`buyer_type`,`id`),
+  KEY `idx_pb_company_phone` (`company_phone`),
   CONSTRAINT `production_bills_ibfk_1` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_prod_bills_source_return` FOREIGN KEY (`source_return_id`) REFERENCES `production_returns` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1000,7 +1009,8 @@ CREATE TABLE IF NOT EXISTS `production_expenses` (
   KEY `idx_production_expenses_program` (`program_id`),
   KEY `idx_production_expenses_date` (`expense_date`),
   KEY `idx_production_expenses_concern_id` (`concern_id`),
-  KEY `idx_production_expenses_concern` (`concern_id`)
+  KEY `idx_production_expenses_concern` (`concern_id`),
+  KEY `idx_pe_concern_date_status` (`concern_id`,`expense_date`,`payment_status`,`payment_method`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1375,6 +1385,7 @@ CREATE TABLE IF NOT EXISTS `production_return_items` (
   PRIMARY KEY (`id`),
   KEY `idx_prod_ret_items_return` (`return_id`),
   KEY `idx_prod_ret_items_tag` (`tag_code`),
+  KEY `idx_pri_return_action` (`return_id`,`action_taken`),
   CONSTRAINT `fk_prod_ret_items_return` FOREIGN KEY (`return_id`) REFERENCES `production_returns` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -1419,6 +1430,7 @@ CREATE TABLE IF NOT EXISTS `production_returns` (
   KEY `idx_prod_returns_exchange_bill` (`exchange_bill_id`),
   KEY `idx_prod_returns_date` (`created_at`),
   KEY `idx_production_returns_concern` (`concern_id`),
+  KEY `idx_pr_bill_status` (`bill_id`,`status`,`id`),
   CONSTRAINT `fk_prod_returns_exchange_bill` FOREIGN KEY (`exchange_bill_id`) REFERENCES `production_bills` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -1952,6 +1964,7 @@ CREATE TABLE IF NOT EXISTS `qr_generations` (
   `mrp` decimal(10,2) DEFAULT 0.00,
   `purchase_rate` decimal(12,2) DEFAULT NULL,
   `selling_price` decimal(10,2) DEFAULT 0.00,
+  `tax_treatment` enum('INCLUDED','EXCLUDED') DEFAULT NULL,
   `purchased_date` date DEFAULT NULL,
   `expiry_date` date DEFAULT NULL,
   `quantity` int(11) NOT NULL DEFAULT 1,
@@ -3231,7 +3244,48 @@ CREATE TABLE IF NOT EXISTS `shop_shifts` (
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX `idx_shift_concern_status` (`concern_id`, `status`),
+    INDEX `idx_shift_concern_status_id` (`concern_id`, `status`, `id`),
     INDEX `idx_shift_opened_at` (`opened_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `cash_flow_transactions` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `concern_id` INT UNSIGNED NULL,
+    `shift_id` INT UNSIGNED NULL,
+    `tx_number` VARCHAR(50) NOT NULL UNIQUE,
+    `transaction_type` ENUM('FLOAT_OPEN', 'FLOAT_TOPUP', 'PETTY_EXPENSE', 'BANK_DROP', 'SALE_INFLOW', 'REFUND_OUTFLOW') NOT NULL,
+    `flow` ENUM('INFLOW', 'OUTFLOW') NOT NULL,
+    `payment_mode` VARCHAR(50) NOT NULL DEFAULT 'CASH',
+    `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `source_or_recipient` VARCHAR(255) DEFAULT NULL,
+    `reference_number` VARCHAR(100) DEFAULT NULL,
+    `reason` TEXT DEFAULT NULL,
+    `created_by` INT UNSIGNED NOT NULL,
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_cftx_concern` (`concern_id`),
+    INDEX `idx_cftx_shift` (`shift_id`),
+    INDEX `idx_cftx_type` (`transaction_type`),
+    INDEX `idx_cftx_created` (`created_at`),
+    INDEX `idx_cftx_concern_created` (`concern_id`, `created_at`),
+    INDEX `idx_cftx_shift_type_mode` (`shift_id`, `transaction_type`, `payment_mode`, `amount`),
+    INDEX `idx_cftx_type_ref` (`transaction_type`, `reference_number`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bank_deposits` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `concern_id` INT UNSIGNED NULL,
+    `shift_id` INT UNSIGNED NULL,
+    `deposit_number` VARCHAR(50) NOT NULL UNIQUE,
+    `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `bank_name` VARCHAR(150) NOT NULL,
+    `deposit_date` DATE NOT NULL,
+    `slip_number` VARCHAR(100) DEFAULT NULL,
+    `remarks` TEXT DEFAULT NULL,
+    `created_by` INT UNSIGNED NOT NULL,
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_bd_concern` (`concern_id`),
+    INDEX `idx_bd_shift` (`shift_id`),
+    INDEX `idx_bd_concern_date` (`concern_id`, `deposit_date`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Default dynamic expiry reminder window & POS thermal receipt print settings
@@ -3303,5 +3357,51 @@ SELECT r.id, p.id
 FROM `roles` r
 JOIN `permissions` p ON p.module IN ('reminders', 'qr_finder')
 WHERE r.slug IN ('super-admin', 'super_admin', 'admin') OR r.id IN (1, 2);
+
+--
+-- Table structure for table `asset_outwards`
+--
+
+CREATE TABLE IF NOT EXISTS `asset_outwards` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `outward_number` varchar(50) NOT NULL,
+  `concern_id` int(10) unsigned DEFAULT NULL,
+  `destination_concern_id` int(10) unsigned NOT NULL,
+  `vehicle_number` varchar(60) DEFAULT NULL,
+  `driver_name` varchar(120) DEFAULT NULL,
+  `notes` text DEFAULT NULL,
+  `inward_status` enum('PENDING','RECEIVED') NOT NULL DEFAULT 'PENDING',
+  `inwarded_by` int(10) unsigned DEFAULT NULL,
+  `inwarded_at` datetime DEFAULT NULL,
+  `total_assets` int(11) NOT NULL DEFAULT 0,
+  `total_book_value` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `outward_date` date NOT NULL,
+  `created_by` int(10) unsigned DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_asset_outward_number` (`outward_number`),
+  KEY `idx_asset_outward_concern` (`concern_id`),
+  KEY `idx_asset_outward_dest` (`destination_concern_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `asset_outward_items`
+--
+
+CREATE TABLE IF NOT EXISTS `asset_outward_items` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `asset_outward_id` int(10) unsigned NOT NULL,
+  `asset_id` int(10) unsigned NOT NULL,
+  `asset_code` varchar(50) NOT NULL,
+  `asset_name` varchar(200) NOT NULL,
+  `category_name` varchar(150) DEFAULT NULL,
+  `serial_number` varchar(150) DEFAULT NULL,
+  `book_value` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `prev_status` varchar(30) NOT NULL DEFAULT 'IN_USE',
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_asset_outward_items_parent` (`asset_outward_id`),
+  KEY `idx_asset_outward_asset` (`asset_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

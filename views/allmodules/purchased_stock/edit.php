@@ -106,7 +106,9 @@
                 <tbody>
                     <?php
                         $dateSrc = !empty($stock['purchased_date']) ? $stock['purchased_date'] : (!empty($stock['purchase_date']) ? $stock['purchase_date'] : $stock['stock_added_at']);
-                        $dateLabel = !empty($dateSrc) ? date('m/Y', strtotime($dateSrc)) : '';
+                        $dateLabel = function_exists('formatAlphaNumMonthYear')
+                            ? formatAlphaNumMonthYear((string)$dateSrc)
+                            : (!empty($dateSrc) ? date('m/Y', strtotime($dateSrc)) : '');
                         $brandDisplay = strtoupper((string)($stock['brand_name'] ?: 'GRM GROUP'));
                         $rollColor = $stock['color_name'] ?? '';
                         $rollSize = $stock['size_name'] ?? '';

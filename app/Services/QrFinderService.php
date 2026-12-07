@@ -798,7 +798,9 @@ class QrFinderService {
                         $details['Purchase / Cost Price'] = '₹ ' . number_format($costVal, 2);
                     }
                     if (!empty($purDate) && $purDate !== '0000-00-00') {
-                        $details['Purchased Date'] = function_exists('formatMonthYear') ? (formatMonthYear($purDate) ?: date('m/Y', strtotime($purDate))) : date('m/Y', strtotime($purDate));
+                        $details['Purchased Date'] = function_exists('formatAlphaNumMonthYear')
+                            ? (formatAlphaNumMonthYear($purDate) ?: date('m/Y', strtotime($purDate)))
+                            : (function_exists('formatMonthYear') ? (formatMonthYear($purDate) ?: date('m/Y', strtotime($purDate))) : date('m/Y', strtotime($purDate)));
                     }
                     if (!empty($expDate) && $expDate !== '0000-00-00') {
                         $details['Expiry Date'] = function_exists('formatMonthYear') ? (formatMonthYear($expDate) ?: date('m/Y', strtotime($expDate))) : date('m/Y', strtotime($expDate));
@@ -1439,7 +1441,9 @@ class QrFinderService {
                 $details['QR Batches Generated'] = count($qrBatches) . ' batch(es)';
                 $latestBatch = end($qrBatches);
                 if (empty($details['Purchased Date']) && !empty($latestBatch['purchased_date'])) {
-                    $details['Purchased Date'] = function_exists('formatMonthYear') ? (formatMonthYear($latestBatch['purchased_date']) ?: '') : date('m/Y', strtotime($latestBatch['purchased_date']));
+                    $details['Purchased Date'] = function_exists('formatAlphaNumMonthYear')
+                        ? (formatAlphaNumMonthYear($latestBatch['purchased_date']) ?: '')
+                        : (function_exists('formatMonthYear') ? (formatMonthYear($latestBatch['purchased_date']) ?: '') : date('m/Y', strtotime($latestBatch['purchased_date'])));
                 }
                 if (empty($details['Expiry Date']) && !empty($latestBatch['expiry_date'])) {
                     $details['Expiry Date'] = function_exists('formatMonthYear') ? (formatMonthYear($latestBatch['expiry_date']) ?: '') : date('m/Y', strtotime($latestBatch['expiry_date']));
@@ -1502,7 +1506,9 @@ class QrFinderService {
                 }
                 $mapPurDate = $latestMap['purchased_date'] ?: ($latestMap['invoice_date'] ?? null);
                 if (empty($details['Purchased Date']) && !empty($mapPurDate)) {
-                    $details['Purchased Date'] = function_exists('formatMonthYear') ? (formatMonthYear($mapPurDate) ?: '') : date('m/Y', strtotime($mapPurDate));
+                    $details['Purchased Date'] = function_exists('formatAlphaNumMonthYear')
+                        ? (formatAlphaNumMonthYear($mapPurDate) ?: '')
+                        : (function_exists('formatMonthYear') ? (formatMonthYear($mapPurDate) ?: '') : date('m/Y', strtotime($mapPurDate)));
                 }
                 if (empty($details['Expiry Date']) && !empty($latestMap['expiry_date'])) {
                     $details['Expiry Date'] = function_exists('formatMonthYear') ? (formatMonthYear($latestMap['expiry_date']) ?: '') : date('m/Y', strtotime($latestMap['expiry_date']));

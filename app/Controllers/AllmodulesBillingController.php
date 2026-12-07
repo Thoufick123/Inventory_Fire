@@ -4,6 +4,7 @@ require_once BASE_PATH . '/app/Services/StockService.php';
 require_once BASE_PATH . '/app/Services/VariantService.php';
 require_once BASE_PATH . '/app/Services/CloudinaryService.php';
 require_once BASE_PATH . '/app/Services/CashFlowService.php';
+require_once BASE_PATH . '/app/Services/SettingsService.php';
 
 class AllmodulesBillingController
 {
@@ -13,13 +14,18 @@ class AllmodulesBillingController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v9_exchange_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v12_qr_tax_mode_checked'])) {
             $checked = true;
             return;
         }
         $checked = true;
 
         try {
+            Database::ensureColumn('production_purchase_items', 'tax_treatment', "ENUM('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED' AFTER `tax_input_type`");
+            Database::ensureColumn('third_party_mapping_items', 'gst_mode', "VARCHAR(20) NOT NULL DEFAULT 'EXCLUDED' AFTER `gst_rate`");
+            Database::ensureColumn('qr_generations', 'tax_treatment', "ENUM('INCLUDED','EXCLUDED') DEFAULT NULL AFTER `selling_price`");
+            Database::ensureColumn('production_bills', 'tax_treatment', "ENUM('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED' AFTER `tax_type`");
+            Database::ensureColumn('production_bill_items', 'tax_treatment', "ENUM('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED' AFTER `tax_input_type`");
             Database::ensureColumn('production_bills', 'is_direct_bill', 'TINYINT(1) NOT NULL DEFAULT 0');
             Database::ensureColumn('production_bills', 'is_exchange_bill', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_direct_bill`');
             Database::ensureColumn('production_bills', 'source_return_id', 'INT(10) UNSIGNED DEFAULT NULL AFTER `bill_number`');
@@ -101,10 +107,99 @@ class AllmodulesBillingController
                 StockService::ensureLotSchema();
             }
 
+            // Composite & lookup performance indexes for billing, batches, tags & expenses
+            Database::ensureIndex('production_bills', 'idx_pb_concern_date_flags', 'concern_id, bill_date, is_direct_bill, is_exchange_bill, buyer_type, id');
+            Database::ensureIndex('production_bills', 'idx_pb_company_phone', 'company_phone');
+            Database::ensureIndex('production_bill_items', 'idx_pbi_bill_variant', 'bill_id, variant_id');
+            Database::ensureIndex('production_bill_item_tags', 'idx_pbit_tag_code', 'tag_code, bill_id');
+            Database::ensureIndex('production_batches', 'idx_pbat_bill_status', 'production_bill_id, status');
+            Database::ensureIndex('production_expenses', 'idx_pe_concern_date_status', 'concern_id, expense_date, payment_status, payment_method');
+
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_billing_schema_v9_exchange_checked'] = true;
+                $_SESSION['_allmodules_billing_schema_v12_qr_tax_mode_checked'] = true;
             }
         } catch (\Throwable $e) {}
+    }
+
+    /**
+     * Compute line-item GST amounts for POS Billing supporting both GST INCLUDED and GST EXCLUDED.
+     */
+    public static function calculateBillItemAmounts(array $item, float $mrp): array
+    {
+        $qty = max(1, (int)($item['quantity'] ?? 1));
+        $unitPrice = max(0.0, (float)($item['unit_price'] ?? 0));
+        $taxInputType = strtoupper(trim((string)($item['tax_input_type'] ?? 'PERCENT'))) === 'FIXED' ? 'FIXED' : 'PERCENT';
+        $taxTreatment = strtoupper(trim((string)($item['tax_treatment'] ?? 'INCLUDED'))) === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED';
+
+        $gross = round(max(0.0, $mrp) * $qty, 2);
+        $netLine = round($unitPrice * $qty, 2);
+        $discount = max(0.0, round($gross - $netLine, 2));
+
+        $cgstRate = max(0.0, (float)($item['cgst_rate'] ?? 0));
+        $sgstRate = max(0.0, (float)($item['sgst_rate'] ?? 0));
+        $igstRate = max(0.0, (float)($item['igst_rate'] ?? 0));
+        $totalRate = ($taxInputType === 'PERCENT') ? ($cgstRate + $sgstRate + $igstRate) : 0.0;
+
+        if ($taxInputType === 'PERCENT' && $totalRate > 0) {
+            if ($taxTreatment === 'EXCLUDED') {
+                $taxable = $netLine;
+                $tax = round($taxable * ($totalRate / 100), 2);
+                $lineTotal = round($taxable + $tax, 2);
+            } else {
+                // GST is INCLUSIVE inside selling price
+                $taxable = round($netLine / (1 + ($totalRate / 100)), 2);
+                $tax = round($netLine - $taxable, 2);
+                $lineTotal = $netLine;
+            }
+            if ($igstRate > 0) {
+                $cgst = $cgstRate > 0 ? round($tax * ($cgstRate / $totalRate), 2) : 0.0;
+                $sgst = $sgstRate > 0 ? round($tax * ($sgstRate / $totalRate), 2) : 0.0;
+                $igst = round($tax - ($cgst + $sgst), 2);
+            } elseif ($cgstRate > 0 && $sgstRate > 0) {
+                $cgst = round($tax * ($cgstRate / $totalRate), 2);
+                $sgst = round($tax - $cgst, 2);
+                $igst = 0.0;
+            } elseif ($cgstRate > 0) {
+                $cgst = $tax;
+                $sgst = 0.0;
+                $igst = 0.0;
+            } else {
+                $cgst = 0.0;
+                $sgst = $tax;
+                $igst = 0.0;
+            }
+        } elseif ($taxInputType !== 'PERCENT') {
+            $cgst = round($cgstRate * $qty, 2);
+            $sgst = round($sgstRate * $qty, 2);
+            $igst = round($igstRate * $qty, 2);
+            $tax = round($cgst + $sgst + $igst, 2);
+            if ($taxTreatment === 'EXCLUDED') {
+                $taxable = $netLine;
+                $lineTotal = round($taxable + $tax, 2);
+            } else {
+                $taxable = max(0.0, round($netLine - $tax, 2));
+                $lineTotal = $netLine;
+            }
+        } else {
+            $taxable = $netLine;
+            $tax = 0.0;
+            $cgst = 0.0;
+            $sgst = 0.0;
+            $igst = 0.0;
+            $lineTotal = $netLine;
+        }
+
+        return [
+            'mrp' => max(0.0, $mrp),
+            'discount_percentage' => $gross > 0 ? round(($discount / $gross) * 100, 3) : 0,
+            'discount_amount' => $discount,
+            'taxable_amount' => $taxable,
+            'cgst_amount' => $cgst,
+            'sgst_amount' => $sgst,
+            'igst_amount' => $igst,
+            'tax_amount' => $tax,
+            'total_amount' => $lineTotal,
+        ];
     }
 
     public function billList(): void
@@ -132,15 +227,36 @@ class AllmodulesBillingController
         $whereSql = !empty($whereConditions) ? "WHERE " . implode(" AND ", $whereConditions) : "";
 
         $bills = Database::fetchAll(
-            "SELECT pb.*, c_con.name AS concern_name, c_con.code AS concern_code,
-                    (SELECT COUNT(*) FROM production_bill_items pbi WHERE pbi.bill_id = pb.id) AS line_count,
-                    (SELECT COUNT(*) FROM production_batches pbat WHERE pbat.production_bill_id = pb.id) AS linked_batch_count,
-                    (SELECT COUNT(*) FROM production_batches pbat WHERE pbat.production_bill_id = pb.id AND pbat.status = 'PREPARING') AS preparing_batch_count,
-                    (SELECT COUNT(*) FROM production_batches pbat WHERE pbat.production_bill_id = pb.id AND pbat.status = 'APPROVED') AS approved_batch_count,
-                    (SELECT COUNT(*) FROM production_batches pbat WHERE pbat.production_bill_id = pb.id AND pbat.status = 'DISPATCHED') AS dispatched_batch_count,
-                    (SELECT COUNT(*) FROM production_batches pbat WHERE pbat.production_bill_id = pb.id AND pbat.status = 'RECEIVED') AS received_batch_count
+            "SELECT pb.id, pb.bill_number, pb.bill_date, pb.buyer_type,
+                    pb.customer_name, pb.customer_phone, pb.company_name, pb.company_phone,
+                    pb.total_amount, pb.discount_amount, pb.applied_coupon_code, pb.coupon_discount_amount,
+                    pb.payment_status, pb.paid_amount, pb.remaining_amount,
+                    pb.is_direct_bill, pb.is_exchange_bill, pb.source_return_id, pb.source_return_number,
+                    pb.concern_id, c_con.name AS concern_name, c_con.code AS concern_code,
+                    COALESCE(item_agg.line_count, 0) AS line_count,
+                    COALESCE(batch_agg.linked_batch_count, 0) AS linked_batch_count,
+                    COALESCE(batch_agg.preparing_batch_count, 0) AS preparing_batch_count,
+                    COALESCE(batch_agg.approved_batch_count, 0) AS approved_batch_count,
+                    COALESCE(batch_agg.dispatched_batch_count, 0) AS dispatched_batch_count,
+                    COALESCE(batch_agg.received_batch_count, 0) AS received_batch_count
              FROM production_bills pb
              LEFT JOIN concerns c_con ON c_con.id = COALESCE(pb.concern_id, 1)
+             LEFT JOIN (
+                 SELECT bill_id, COUNT(*) AS line_count
+                 FROM production_bill_items
+                 GROUP BY bill_id
+             ) item_agg ON item_agg.bill_id = pb.id
+             LEFT JOIN (
+                 SELECT production_bill_id,
+                        COUNT(*) AS linked_batch_count,
+                        SUM(CASE WHEN status = 'PREPARING' THEN 1 ELSE 0 END) AS preparing_batch_count,
+                        SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved_batch_count,
+                        SUM(CASE WHEN status = 'DISPATCHED' THEN 1 ELSE 0 END) AS dispatched_batch_count,
+                        SUM(CASE WHEN status = 'RECEIVED' THEN 1 ELSE 0 END) AS received_batch_count
+                 FROM production_batches
+                 WHERE production_bill_id IS NOT NULL
+                 GROUP BY production_bill_id
+             ) batch_agg ON batch_agg.production_bill_id = pb.id
              {$whereSql}
              ORDER BY pb.bill_date DESC, pb.id DESC"
         );
@@ -516,7 +632,7 @@ class AllmodulesBillingController
         }
 
         $coupon = Database::fetchOne(
-            "SELECT * FROM pos_coupons WHERE UPPER(TRIM(coupon_code)) = ? LIMIT 1",
+            "SELECT * FROM pos_coupons WHERE coupon_code = ? LIMIT 1",
             [$code]
         );
         if (!$coupon) {
@@ -603,6 +719,7 @@ class AllmodulesBillingController
 
     public function searchInventory(): void
     {
+        self::ensureSchema();
         if (
             !hasPermission('production_billing', 'create')
             && !hasPermission('production_billing', 'edit')
@@ -629,7 +746,7 @@ class AllmodulesBillingController
         $isVariantLookupNeedle = (bool)preg_match('/^V0*[0-9]+$/i', $needle);
         if (!$isVariantLookupNeedle) {
             $isVariantRow = Database::fetchOne(
-                "SELECT id FROM product_variants WHERE UPPER(TRIM(variant_code)) = ? OR UPPER(TRIM(qr_code)) = ? LIMIT 1",
+                "SELECT id FROM product_variants WHERE variant_code = ? OR qr_code = ? LIMIT 1",
                 [$needle, $needle]
             );
             $isVariantLookupNeedle = !empty($isVariantRow);
@@ -791,12 +908,23 @@ class AllmodulesBillingController
                 // 1. Check if the printed QR code has a recorded stamped price
                 $qrItem = Database::fetchOne(
                     "SELECT COALESCE(NULLIF(qri.mrp, 0), qrg.mrp) AS mrp,
-                            COALESCE(NULLIF(qri.selling_price, 0), qrg.selling_price) AS selling_price
+                            COALESCE(NULLIF(qri.selling_price, 0), qrg.selling_price) AS selling_price,
+                            COALESCE(NULLIF(qrg.tax_treatment, ''), NULLIF(mi.gst_mode, ''), NULLIF(ppi.tax_treatment, ''), NULLIF(mapping_ppi.tax_treatment, '')) AS tax_treatment
                      FROM qr_generation_items qri
                      JOIN qr_generations qrg ON qrg.id = qri.generation_id
-                     WHERE UPPER(TRIM(qri.qr_code)) = ? LIMIT 1",
+                     LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
+                     LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
+                     LEFT JOIN production_purchase_items mapping_ppi ON mapping_ppi.id = mi.purchase_item_id
+                     WHERE qri.qr_code = ? LIMIT 1",
                     [strtoupper(trim($tagCode))]
                 );
+
+                // QR-generated purchase labels inherit the tax treatment saved on their source purchase item.
+                // Legacy/production QR labels without a purchase source keep the bill-level default.
+                $qrTaxTreatment = strtoupper(trim((string)($qrItem['tax_treatment'] ?? '')));
+                if (in_array($qrTaxTreatment, ['INCLUDED', 'EXCLUDED'], true)) {
+                    $it['tax_treatment'] = $qrTaxTreatment;
+                }
 
                 $priceLog = null;
                 if ($vId > 0) {
@@ -2493,6 +2621,10 @@ class AllmodulesBillingController
         $buyerType = strtoupper(trim((string)($input['buyer_type'] ?? 'COMPANY')));
         $billDate = trim((string)($input['bill_date'] ?? date('Y-m-d')));
         $paymentMethod = strtoupper(trim((string)($input['payment_method'] ?? 'CASH')));
+        $billTaxTreatment = strtoupper(trim((string)($input['tax_treatment'] ?? 'INCLUDED')));
+        if (!in_array($billTaxTreatment, ['INCLUDED', 'EXCLUDED'], true)) {
+            $billTaxTreatment = 'INCLUDED';
+        }
         $productionUnitId = (int)($input['production_unit_id'] ?? 0);
         $submittedItems = $input['items'] ?? [];
 
@@ -2784,6 +2916,10 @@ class AllmodulesBillingController
             }
             $gstType = strtoupper(trim((string)($submitted['gst_type'] ?? 'BOTH')));
             $taxInputType = strtoupper(trim((string)($submitted['tax_input_type'] ?? 'PERCENT')));
+            $itemTaxTreatment = strtoupper(trim((string)($submitted['tax_treatment'] ?? $billTaxTreatment)));
+            if (!in_array($itemTaxTreatment, ['INCLUDED', 'EXCLUDED'], true)) {
+                $itemTaxTreatment = $billTaxTreatment;
+            }
             $validGstTypes = ['SGST', 'IGST', 'CGST', 'BOTH', 'EXEMPTED'];
             $validTaxInputTypes = ['PERCENT', 'FIXED'];
             $hasComponentRates = array_key_exists('sgst_rate', $submitted)
@@ -2895,6 +3031,7 @@ class AllmodulesBillingController
                 'hsn_code' => $hsnCode,
                 'gst_type' => $gstType,
                 'tax_input_type' => $taxInputType,
+                'tax_treatment' => $itemTaxTreatment,
                 'sgst_rate' => round((float)$sgstRate, 3),
                 'cgst_rate' => round((float)$cgstRate, 3),
                 'igst_rate' => round((float)$igstRate, 3),
@@ -2913,64 +3050,30 @@ class AllmodulesBillingController
             $stock = $item['stock'];
             $qty = $item['quantity'];
             $mrp = max(0, (float)$stock['mrp']);
-            $unitPrice = $item['unit_price'];
             $gross = round($mrp * $qty, 2);
-            $netLine = round($unitPrice * $qty, 2);
-            $discount = max(0, round($gross - $netLine, 2));
 
-            $totalRate = ($item['tax_input_type'] === 'PERCENT')
-                ? ($item['cgst_rate'] + $item['sgst_rate'] + $item['igst_rate'])
+            $amounts = self::calculateBillItemAmounts($item, $mrp);
+            $item['gst_percentage'] = ($item['tax_input_type'] === 'PERCENT')
+                ? round($item['cgst_rate'] + $item['sgst_rate'] + $item['igst_rate'], 3)
                 : 0.0;
+            $item['amounts'] = $amounts;
 
-            if ($item['tax_input_type'] === 'PERCENT' && $totalRate > 0) {
-                // GST is INCLUSIVE inside selling price
-                $taxable = round($netLine / (1 + ($totalRate / 100)), 2);
-                $tax = round($netLine - $taxable, 2);
-                $cgst = $item['cgst_rate'] > 0 ? round($tax * ($item['cgst_rate'] / $totalRate), 2) : 0.0;
-                $sgst = $item['sgst_rate'] > 0 ? round($tax * ($item['sgst_rate'] / $totalRate), 2) : 0.0;
-                $igst = round($tax - ($cgst + $sgst), 2);
-            } elseif ($item['tax_input_type'] !== 'PERCENT') {
-                $tax = round(($item['cgst_rate'] + $item['sgst_rate'] + $item['igst_rate']) * $qty, 2);
-                $taxable = max(0, round($netLine - $tax, 2));
-                $cgst = round($item['cgst_rate'] * $qty, 2);
-                $sgst = round($item['sgst_rate'] * $qty, 2);
-                $igst = round($item['igst_rate'] * $qty, 2);
-            } else {
-                $taxable = $netLine;
-                $tax = 0.0;
-                $cgst = 0.0;
-                $sgst = 0.0;
-                $igst = 0.0;
-            }
-
-            $lineTotal = $netLine;
-            $gstPercentage = $item['tax_input_type'] === 'PERCENT' ? $totalRate : 0.0;
-            $item['gst_percentage'] = round($gstPercentage, 3);
-            $item['amounts'] = [
-                'mrp' => $mrp,
-                'discount_percentage' => $gross > 0 ? round(($discount / $gross) * 100, 3) : 0,
-                'discount_amount' => $discount,
-                'taxable_amount' => $taxable,
-                'cgst_amount' => $cgst,
-                'sgst_amount' => $sgst,
-                'igst_amount' => $igst,
-                'tax_amount' => $tax,
-                'total_amount' => $lineTotal,
-            ];
             $totals['gross_amount'] += $gross;
-            $totals['discount_amount'] += $discount;
-            $totals['subtotal'] += $taxable;
-            $totals['cgst_amount'] += $cgst;
-            $totals['sgst_amount'] += $sgst;
-            $totals['igst_amount'] += $igst;
-            $totals['tax_amount'] += $tax;
-            $totals['total_amount'] += $lineTotal;
+            $totals['discount_amount'] += $amounts['discount_amount'];
+            $totals['subtotal'] += $amounts['taxable_amount'];
+            $totals['cgst_amount'] += $amounts['cgst_amount'];
+            $totals['sgst_amount'] += $amounts['sgst_amount'];
+            $totals['igst_amount'] += $amounts['igst_amount'];
+            $totals['tax_amount'] += $amounts['tax_amount'];
+            $totals['total_amount'] += $amounts['total_amount'];
         }
         unset($item);
         $taxType = count(array_unique(array_column($itemPayload, 'gst_type'))) === 1
             && $itemPayload[0]['gst_type'] === 'IGST'
             ? 'IGST'
             : 'CGST_SGST';
+        $uniqueTreatments = array_values(array_unique(array_column($itemPayload, 'tax_treatment')));
+        $savedTaxTreatment = count($uniqueTreatments) === 1 ? $uniqueTreatments[0] : $billTaxTreatment;
         foreach ($totals as &$amount) {
             $amount = round($amount, 2);
         }
@@ -2986,7 +3089,7 @@ class AllmodulesBillingController
         $couponDiscountAmount = 0.0;
         if ($appliedCouponCode !== '') {
             $couponRow = Database::fetchOne(
-                "SELECT * FROM pos_coupons WHERE UPPER(TRIM(coupon_code)) = ? LIMIT 1",
+                "SELECT * FROM pos_coupons WHERE coupon_code = ? LIMIT 1",
                 [$appliedCouponCode]
             );
             if (!$couponRow) {
@@ -3193,6 +3296,7 @@ class AllmodulesBillingController
             $paidAmount,
             $remainingAmount,
             $taxType,
+            $savedTaxTreatment,
             $cashAmount,
             $upiAmount,
             $upiReference,
@@ -3228,17 +3332,16 @@ class AllmodulesBillingController
             $billNumber = '';
             if ($billId === null) {
                 $activeConcern = concernById($activeConcernId) ?: currentConcern();
-                $invPrefix = !empty($activeConcern['invoice_prefix']) ? rtrim($activeConcern['invoice_prefix'], '-') . '-' : 'PB-';
-                $billNumber = $invPrefix . date('Y') . '-' . date('mdHis') . '-' . random_int(10, 99);
+                $billNumber = SettingsService::generateNextPosBillNumber($activeConcern);
                 Database::execute(
                     "INSERT INTO production_bills
                      (concern_id, destination_concern_id, bill_number, source_return_id, source_return_number, production_unit_id, buyer_type, company_name, company_address, company_phone, company_email, company_gstin,
                       customer_name, customer_phone, customer_address, customer_city, customer_state, customer_gstin,
-                      bill_date, payment_method, is_direct_bill, is_exchange_bill, payment_status, paid_amount, remaining_amount, tax_type, cash_amount, upi_amount, upi_reference,
+                      bill_date, payment_method, is_direct_bill, is_exchange_bill, payment_status, paid_amount, remaining_amount, tax_type, tax_treatment, cash_amount, upi_amount, upi_reference,
                       upi_payment_screenshot_url,
                       gross_amount, discount_amount, subtotal, cgst_amount, sgst_amount, igst_amount, tax_amount,
                       total_amount, notes, cash_given, change_returned, staff_id, staff_name, applied_coupon_id, applied_coupon_code, coupon_discount_amount, exchange_credit_amount, coupon_apply_mode, created_by)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     array_merge([$activeConcernId, $destinationConcernId, $billNumber, $sourceReturnId, $sourceReturnNumber], $header, [(int)(Auth::id() ?? 0) ?: null])
                 );
                 $billId = (int)Database::lastInsertId();
@@ -3257,7 +3360,7 @@ class AllmodulesBillingController
                      company_gstin = ?, customer_name = ?, customer_phone = ?, customer_address = ?, customer_city = ?,
                      customer_state = ?, customer_gstin = ?, bill_date = ?, payment_method = ?, is_direct_bill = ?, is_exchange_bill = ?, payment_status = ?,
                      paid_amount = ?, remaining_amount = ?,
-                     tax_type = ?, cash_amount = ?, upi_amount = ?, upi_reference = ?, upi_payment_screenshot_url = ?,
+                     tax_type = ?, tax_treatment = ?, cash_amount = ?, upi_amount = ?, upi_reference = ?, upi_payment_screenshot_url = ?,
                      gross_amount = ?, discount_amount = ?,
                      subtotal = ?, cgst_amount = ?, sgst_amount = ?, igst_amount = ?, tax_amount = ?, total_amount = ?, notes = ?,
                      cash_given = ?, change_returned = ?, staff_id = ?, staff_name = ?,
@@ -3280,17 +3383,17 @@ class AllmodulesBillingController
                 Database::execute(
                     "INSERT INTO production_bill_items
                      (bill_id, qc_item_id, variant_id, product_name, sku, size_name, color_name, quantity, mrp,
-                      unit_price, is_complementary, hsn_code, discount_percentage, discount_amount, gst_percentage, gst_type, tax_input_type,
+                      unit_price, is_complementary, hsn_code, discount_percentage, discount_amount, gst_percentage, gst_type, tax_input_type, tax_treatment,
                       sgst_rate, cgst_rate, igst_rate, taxable_amount, cgst_amount, sgst_amount, igst_amount,
                       tax_amount, total_amount)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         $billId, $stock['qc_item_id'], $stock['variant_id'] ?: null,
                         $stock['product_name'], $stock['sku'], $stock['size_name'], $stock['color_name'],
                         $item['quantity'], $amounts['mrp'], $item['unit_price'],
                         $item['is_complementary'] ? 1 : 0, $item['hsn_code'],
                         $amounts['discount_percentage'],
-                        $amounts['discount_amount'], $item['gst_percentage'], $item['gst_type'], $item['tax_input_type'],
+                        $amounts['discount_amount'], $item['gst_percentage'], $item['gst_type'], $item['tax_input_type'], $item['tax_treatment'],
                         $item['sgst_rate'], $item['cgst_rate'], $item['igst_rate'], $amounts['taxable_amount'],
                         $amounts['cgst_amount'], $amounts['sgst_amount'], $amounts['igst_amount'],
                         $amounts['tax_amount'], $amounts['total_amount'],
@@ -3529,6 +3632,267 @@ class AllmodulesBillingController
             Database::rollback();
             throw $e;
         }
+    }
+
+    /**
+     * Dynamic Billing Export (Preview / Printable PDF / Styled Excel .xls / CSV)
+     * Respects active tab (normal, customer, company, exchange, direct, all), dates, status, search & concern.
+     */
+    public function exportDynamic(): void
+    {
+        if (!hasPermission('production_billing', 'view')) {
+            Response::error(403, 'Access denied: You do not have permission to export Billing reports.');
+            return;
+        }
+
+        self::ensureSchema();
+
+        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $isAdminUser = function_exists('isAdmin') && isAdmin();
+        $requestedCid = isset($_GET['concern_id']) && $_GET['concern_id'] !== '' ? (int)$_GET['concern_id'] : null;
+
+        if ($isAdminUser) {
+            $concernId = $requestedCid !== null ? ($requestedCid > 0 ? $requestedCid : null) : ($activeCid ?: null);
+        } else {
+            $concernId = $activeCid ?: null;
+        }
+
+        $tab = strtolower(trim((string)($_GET['tab'] ?? 'direct')));
+        if (!in_array($tab, ['normal', 'customer', 'company', 'exchange', 'direct', 'all'], true)) {
+            $tab = 'all';
+        }
+
+        $startDate = trim((string)($_GET['start_date'] ?? ''));
+        $endDate   = trim((string)($_GET['end_date'] ?? ''));
+        if ($startDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate)) $startDate = '';
+        if ($endDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) $endDate = '';
+        if ($startDate !== '' && $endDate !== '' && $endDate < $startDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+
+        $paymentStatus = strtoupper(trim((string)($_GET['payment_status'] ?? '')));
+        if (!in_array($paymentStatus, ['PAID', 'PENDING', 'COD'], true)) {
+            $paymentStatus = '';
+        }
+
+        $search = trim((string)($_GET['search'] ?? ''));
+
+        $where = [];
+        $params = [];
+
+        if ($concernId) {
+            if ($concernId === 1) {
+                $where[] = "(pb.concern_id = 1 OR pb.concern_id IS NULL)";
+            } else {
+                $where[] = "pb.concern_id = ?";
+                $params[] = $concernId;
+            }
+        }
+
+        if ($tab === 'normal') {
+            $where[] = "COALESCE(pb.is_direct_bill, 0) = 0 AND COALESCE(pb.is_exchange_bill, 0) = 0";
+        } elseif ($tab === 'customer') {
+            $where[] = "COALESCE(pb.is_direct_bill, 0) = 0 AND pb.buyer_type = 'CUSTOMER'";
+        } elseif ($tab === 'company') {
+            $where[] = "COALESCE(pb.is_direct_bill, 0) = 0 AND pb.buyer_type = 'COMPANY'";
+        } elseif ($tab === 'exchange') {
+            $where[] = "COALESCE(pb.is_exchange_bill, 0) = 1";
+        } elseif ($tab === 'direct') {
+            $where[] = "COALESCE(pb.is_direct_bill, 0) = 1";
+        }
+
+        if ($startDate !== '') {
+            $where[] = "pb.bill_date >= ?";
+            $params[] = $startDate;
+        }
+        if ($endDate !== '') {
+            $where[] = "pb.bill_date <= ?";
+            $params[] = $endDate;
+        }
+        if ($paymentStatus !== '') {
+            $where[] = "UPPER(COALESCE(pb.payment_status, 'PAID')) = ?";
+            $params[] = $paymentStatus;
+        }
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $where[] = "(pb.bill_number LIKE ? OR pb.customer_name LIKE ? OR pb.company_name LIKE ? OR pb.customer_phone LIKE ? OR pb.company_phone LIKE ? OR CAST(pb.total_amount AS CHAR) LIKE ?)";
+            array_push($params, $like, $like, $like, $like, $like, $like);
+        }
+
+        $whereSql = !empty($where) ? 'WHERE ' . implode(' AND ', $where) : '';
+
+        $bills = Database::fetchAll(
+            "SELECT pb.id, pb.bill_number, pb.bill_date, pb.created_at, pb.buyer_type,
+                    pb.customer_name, pb.customer_phone, pb.company_name, pb.company_phone,
+                    pb.payment_method, pb.payment_status, pb.is_direct_bill, pb.is_exchange_bill,
+                    pb.source_return_number, pb.cash_amount, pb.upi_amount, pb.upi_reference,
+                    pb.subtotal, pb.tax_amount, pb.discount_amount, pb.coupon_discount_amount,
+                    pb.exchange_credit_amount, pb.total_amount, pb.paid_amount, pb.remaining_amount,
+                    c_con.code AS concern_code, c_con.name AS concern_name,
+                    u.full_name AS created_by_name,
+                    COALESCE(item_agg.line_count, 0) AS line_count,
+                    COALESCE(item_agg.total_qty, 0) AS total_qty
+             FROM production_bills pb
+             LEFT JOIN concerns c_con ON c_con.id = COALESCE(pb.concern_id, 1)
+             LEFT JOIN users u ON u.id = pb.created_by
+             LEFT JOIN (
+                 SELECT bill_id, COUNT(*) AS line_count, COALESCE(SUM(quantity), 0) AS total_qty
+                 FROM production_bill_items
+                 GROUP BY bill_id
+             ) item_agg ON item_agg.bill_id = pb.id
+             {$whereSql}
+             ORDER BY pb.bill_date DESC, pb.id DESC",
+            $params
+        ) ?: [];
+
+        $totals = [
+            'bill_count'     => count($bills),
+            'total_qty'      => 0,
+            'subtotal'       => 0.0,
+            'tax_amount'     => 0.0,
+            'discount'       => 0.0,
+            'total_amount'   => 0.0,
+            'paid_amount'    => 0.0,
+            'remaining'      => 0.0,
+            'cash_paid'      => 0.0,
+            'digital_paid'   => 0.0,
+            'by_method'      => [],
+        ];
+
+        foreach ($bills as &$b) {
+            $qty = (int)($b['total_qty'] ?? 0);
+            $sub = (float)($b['subtotal'] ?? 0);
+            $tax = (float)($b['tax_amount'] ?? 0);
+            $disc = (float)($b['discount_amount'] ?? 0) + (float)($b['coupon_discount_amount'] ?? 0);
+            $tot = (float)($b['total_amount'] ?? 0);
+            $paid = (float)($b['paid_amount'] ?? 0);
+            $rem = (float)($b['remaining_amount'] ?? 0);
+            $pm = strtoupper(trim((string)($b['payment_method'] ?? 'CASH'))) ?: 'CASH';
+            $cashPart = (float)($b['cash_amount'] ?? 0);
+            $upiPart  = (float)($b['upi_amount'] ?? 0);
+            if ($cashPart <= 0 && $upiPart <= 0 && $paid > 0) {
+                if ($pm === 'CASH') $cashPart = $paid;
+                else $upiPart = $paid;
+            }
+            $b['computed_cash'] = $cashPart;
+            $b['computed_digital'] = $upiPart;
+
+            $totals['total_qty']    += $qty;
+            $totals['subtotal']     += $sub;
+            $totals['tax_amount']   += $tax;
+            $totals['discount']     += $disc;
+            $totals['total_amount'] += $tot;
+            $totals['paid_amount']  += $paid;
+            $totals['remaining']    += $rem;
+            $totals['cash_paid']    += $cashPart;
+            $totals['digital_paid'] += $upiPart;
+
+            if (!isset($totals['by_method'][$pm])) {
+                $totals['by_method'][$pm] = ['count' => 0, 'total' => 0.0, 'paid' => 0.0, 'cash' => 0.0, 'digital' => 0.0, 'pending' => 0.0];
+            }
+            $totals['by_method'][$pm]['count']++;
+            $totals['by_method'][$pm]['total']   += $tot;
+            $totals['by_method'][$pm]['paid']    += $paid;
+            $totals['by_method'][$pm]['cash']    += $cashPart;
+            $totals['by_method'][$pm]['digital'] += $upiPart;
+            $totals['by_method'][$pm]['pending'] += $rem;
+        }
+        unset($b);
+
+        $tabLabels = [
+            'normal'   => 'Standard POS Bills',
+            'customer' => 'Customer Bills',
+            'company'  => 'Company (B2B) Bills',
+            'exchange' => 'Exchange Bills',
+            'direct'   => 'Direct Bills (Separated)',
+            'all'      => 'All Production & POS Bills',
+        ];
+        $concernName = 'All Concerns';
+        if ($concernId) {
+            $conRow = Database::fetchOne("SELECT code, name FROM concerns WHERE id = ?", [$concernId]);
+            if ($conRow) {
+                $concernName = trim(($conRow['name'] ?? '') . (!empty($conRow['code']) ? ' (' . $conRow['code'] . ')' : ''));
+            }
+        }
+
+        $sectionsSubmitted = !empty($_GET['sections_submitted']);
+        $report = [
+            'meta' => [
+                'tab'           => $tab,
+                'tab_label'     => $tabLabels[$tab] ?? 'Production Bills',
+                'start_date'    => $startDate,
+                'end_date'      => $endDate,
+                'payment_status'=> $paymentStatus,
+                'search'        => $search,
+                'concern_name'  => $concernName,
+                'generated_at'  => date('d M Y, h:i A'),
+                'generated_by'  => (string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? 'User'),
+                'include_summary'=> $sectionsSubmitted ? !empty($_GET['include_summary']) : true,
+                'include_bills'  => $sectionsSubmitted ? !empty($_GET['include_bills']) : true,
+                'include_totals' => $sectionsSubmitted ? !empty($_GET['include_totals']) : true,
+            ],
+            'bills'  => $bills,
+            'totals' => $totals,
+        ];
+
+        $company = class_exists('SettingsService') ? SettingsService::getGroup('company') : [];
+        $format = strtolower(trim((string)($_GET['format'] ?? 'pdf')));
+
+        if ($format === 'csv') {
+            while (ob_get_level() > 0) @ob_end_clean();
+            $fname = 'billing_' . $tab . '_export_' . date('Ymd_His') . '.csv';
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="' . $fname . '"');
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Bill #', 'Bill Date', 'Time', 'Category', 'Buyer Name', 'Phone', 'Qty', 'Payment Mode', 'Status', 'Taxable (INR)', 'Tax (INR)', 'Cash Paid (INR)', 'Digital/UPI (INR)', 'Total Bill (INR)', 'Collected (INR)', 'Pending (INR)', 'Concern']);
+            foreach ($bills as $b) {
+                $isCust = ($b['buyer_type'] ?? 'CUSTOMER') === 'CUSTOMER';
+                $party = $isCust ? ($b['customer_name'] ?: 'Walk-in Customer') : ($b['company_name'] ?: 'Company');
+                $phone = $isCust ? ($b['customer_phone'] ?: '-') : ($b['company_phone'] ?: '-');
+                $cat = !empty($b['is_direct_bill']) ? 'Direct Bill' : (!empty($b['is_exchange_bill']) ? 'Exchange Bill' : ($isCust ? 'Customer' : 'Company'));
+                fputcsv($out, [
+                    $b['bill_number'],
+                    $b['bill_date'],
+                    !empty($b['created_at']) ? date('h:i A', strtotime($b['created_at'])) : '-',
+                    $cat,
+                    $party,
+                    $phone,
+                    (int)$b['total_qty'],
+                    $b['payment_method'] ?? 'CASH',
+                    $b['payment_status'] ?? 'PAID',
+                    number_format((float)$b['subtotal'], 2, '.', ''),
+                    number_format((float)$b['tax_amount'], 2, '.', ''),
+                    number_format((float)$b['computed_cash'], 2, '.', ''),
+                    number_format((float)$b['computed_digital'], 2, '.', ''),
+                    number_format((float)$b['total_amount'], 2, '.', ''),
+                    number_format((float)$b['paid_amount'], 2, '.', ''),
+                    number_format((float)$b['remaining_amount'], 2, '.', ''),
+                    $b['concern_code'] ?? 'MAIN',
+                ]);
+            }
+            fclose($out);
+            exit;
+        }
+
+        if ($format === 'excel' || $format === 'xls') {
+            while (ob_get_level() > 0) @ob_end_clean();
+            $fname = 'billing_' . $tab . '_export_' . date('Ymd_His') . '.xls';
+            header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $fname . '"');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+            echo "\xEF\xBB\xBF";
+            include BASE_PATH . '/views/allmodules/billing/export_excel.php';
+            exit;
+        }
+
+        Response::viewOnly('allmodules.billing.export_pdf', [
+            'report'    => $report,
+            'company'   => $company,
+            'isPreview' => !empty($_GET['preview']),
+            'autoPrint' => !empty($_GET['autoprint']),
+        ]);
     }
 }
 

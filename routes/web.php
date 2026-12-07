@@ -293,6 +293,8 @@ class Router {
         $this->post('allmodules/cash-flow/bank-drop', 'CashFlowController', 'bankDrop', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'create']]);
         $this->post('allmodules/cash-flow/close-shift', 'CashFlowController', 'closeShift', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'delete']]);
         $this->get('allmodules/cash-flow/export-csv', 'CashFlowController', 'exportCsv', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'view']]);
+        $this->get('allmodules/cash-flow/export', 'CashFlowController', 'exportDynamic', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'view']]);
+        $this->get('shop/cash-flow/export', 'CashFlowController', 'exportDynamic', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'view']]);
         $this->get('allmodules/purchases/mapping/bill/{id}', 'AllmodulesController', 'thirdPartyMappingBill', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchase_mapping', 'edit']]);
         $this->get('allmodules/purchases/mapping/bill/{id}/view', 'AllmodulesController', 'viewThirdPartyMappingBillReadOnly', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchase_mapping', 'view']]);
         $this->post('allmodules/purchases/mapping/bill/variant/{id}/generate-qr', 'AllmodulesController', 'generateThirdPartyBillVariantQr', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchase_mapping', 'edit']]);
@@ -382,6 +384,7 @@ class Router {
         $this->post('allmodules/billing/update/{id}', 'AllmodulesBillingController', 'updateBill', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'edit']]);
         $this->post('allmodules/billing/delete/{id}', 'AllmodulesBillingController', 'deleteBill', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'delete']]);
         $this->get('allmodules/billing/print/{id}', 'AllmodulesBillingController', 'printBill', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);
+        $this->get('allmodules/billing/export', 'AllmodulesBillingController', 'exportDynamic', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);
         $billingSearchPerms = [['production_billing', 'view'], ['production_billing', 'create'], ['production_billing', 'edit'], ['production_returns', 'create']];
         $this->get('api/allmodules/billing/search', 'AllmodulesBillingController', 'searchInventory', ['AuthMiddleware', ['PermissionMiddleware', $billingSearchPerms]]);
         $this->get('api/allmodules/billing/coupon-lookup', 'AllmodulesBillingController', 'lookupCoupon', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);
@@ -440,6 +443,9 @@ class Router {
         $this->post('allmodules/inwards/damage-outward/receive/{id}', 'InwardController', 'receiveDamageOutward', ['AuthMiddleware', ['PermissionMiddleware', [['inward', 'verify'], ['inward', 'create'], ['inward', 'edit']]]]);
         $this->post('allmodules/inwards/damage-outward/update/{id}', 'InwardController', 'updateDamageOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'edit']]);
         $this->post('allmodules/inwards/damage-outward/delete/{id}', 'InwardController', 'deleteDamageOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'delete']]);
+        $this->post('allmodules/inwards/asset-outward/receive/{id}', 'InwardController', 'receiveAssetOutward', ['AuthMiddleware', ['PermissionMiddleware', [['inward', 'verify'], ['inward', 'create'], ['inward', 'edit']]]]);
+        $this->post('allmodules/inwards/asset-outward/update/{id}', 'InwardController', 'updateAssetOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'edit']]);
+        $this->post('allmodules/inwards/asset-outward/delete/{id}', 'InwardController', 'deleteAssetOutward', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'delete']]);
         $this->get('allmodules/inwards/label/{id}', 'InwardController', 'printBatchQRLabel', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'view']]);
         $this->get('allmodules/inwards/gatepass/{id}', 'InwardController', 'printOutwardGatePass', ['AuthMiddleware', ['PermissionMiddleware', 'inward', 'view']]);
 
@@ -672,6 +678,9 @@ class Router {
         // ASSETS MANAGEMENT
         // ==========================================
         $this->get('assets', 'AssetController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'view']]);
+        $this->get('assets/transfers', 'AssetController', 'transfers', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'view']]);
+        $this->post('assets/transfers/store', 'AssetController', 'storeTransfer', ['AuthMiddleware', ['PermissionMiddleware', [['asset_register', 'create'], ['asset_register', 'edit']]]]);
+        $this->post('assets/transfers/delete/{id}', 'AssetController', 'deleteTransfer', ['AuthMiddleware', ['PermissionMiddleware', [['asset_register', 'delete'], ['asset_register', 'edit']]]]);
         $this->get('assets/create', 'AssetController', 'create', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'create']]);
         $this->post('assets/categories/store', 'AssetController', 'ajaxStoreCategory', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'create']]);
         $this->post('assets/store', 'AssetController', 'store', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'create']]);
@@ -680,6 +689,7 @@ class Router {
         $this->post('assets/update/{id}', 'AssetController', 'update', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'edit']]);
         $this->post('assets/delete/{id}', 'AssetController', 'delete', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'delete']]);
         $this->get('assets/print/{id}', 'AssetController', 'printLabel', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'view']]);
+        $this->get('assets/print-batch', 'AssetController', 'printLabelBatch', ['AuthMiddleware', ['PermissionMiddleware', 'asset_register', 'view']]);
         $this->get('assets/maintenance', 'AssetController', 'maintenanceList', ['AuthMiddleware', ['PermissionMiddleware', 'asset_maintenance', 'view']]);
         $this->get('assets/maintenance/create', 'AssetController', 'maintenanceCreate', ['AuthMiddleware', ['PermissionMiddleware', 'asset_maintenance', 'create']]);
         $this->post('assets/maintenance/store', 'AssetController', 'maintenanceStore', ['AuthMiddleware', ['PermissionMiddleware', 'asset_maintenance', 'create']]);

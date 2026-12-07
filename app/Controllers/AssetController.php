@@ -16,6 +16,7 @@ class AssetController {
             Response::error(403, 'Access denied. You do not have permission to view the Asset Register.');
             return;
         }
+        Asset::ensureTransferSchema();
 
         $filters = [
             'search'          => trim($_GET['search'] ?? ''),
@@ -325,6 +326,30 @@ class AssetController {
         ]);
     }
 
+    public function printLabelBatch(): void {
+        if (!hasPermission('asset_register', 'view') && !hasPermission('assets', 'view')) {
+            Response::error(403, 'Access denied.');
+            return;
+        }
+        $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', (string)($_GET['ids'] ?? ''))), static function ($id) {
+            return $id > 0;
+        })));
+        if (!$ids || count($ids) > 200) {
+            Response::error(400, 'Select between 1 and 200 assets to print.');
+            return;
+        }
+        $assets = [];
+        foreach ($ids as $id) {
+            $asset = Asset::find($id);
+            if ($asset) $assets[] = $asset;
+        }
+        if (!$assets) {
+            Response::error(404, 'No selected assets were found.');
+            return;
+        }
+        Response::viewOnly('assets.print_labels', ['assets' => $assets]);
+    }
+
     public function maintenanceList(): void {
         if (!hasPermission('asset_maintenance', 'view') && !hasPermission('assets', 'view')) {
             Response::error(403, 'Access denied.');
@@ -550,6 +575,297 @@ class AssetController {
             Response::redirectWithSuccess('assets/maintenance', "Maintenance log '{$log['log_number']}' deleted successfully.");
         } catch (\Throwable $e) {
             Response::redirectWithError('assets/maintenance', 'Could not delete maintenance log: ' . $e->getMessage());
+        }
+    }
+
+    public function transfers(): void {
+        if (!hasPermission('asset_register', 'view') && !hasPermission('assets', 'view')) {
+            Response::error(403, 'Access denied.');
+            return;
+        }
+        Asset::ensureTransferSchema();
+
+        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $allConcerns = function_exists('allActiveConcerns')
+            ? allActiveConcerns()
+            : (Database::fetchAll("SELECT id, name, code, concern_type FROM concerns WHERE is_active = 1 ORDER BY name ASC") ?: []);
+
+        $destConcerns = array_values(array_filter($allConcerns, static function ($c) use ($activeCid) {
+            return $activeCid === null || (int)$c['id'] !== (int)$activeCid;
+        }));
+
+        $transferableAssets = Asset::getAll(['transferable_only' => true]);
+
+        $aoWhere = $activeCid !== null ? "WHERE COALESCE(ao.concern_id, 1) = ?" : "WHERE 1=1";
+        $aoParams = $activeCid !== null ? [(int)$activeCid] : [];
+        $transfers = Database::fetchAll(
+            "SELECT ao.*,
+                    COALESCE(c_src.name, 'Main Concern') AS source_concern_name,
+                    COALESCE(c_src.code, '') AS source_concern_code,
+                    COALESCE(c_dest.name, 'Destination Concern') AS destination_concern_name,
+                    COALESCE(c_dest.code, '') AS destination_concern_code,
+                    u_rec.full_name AS inwarded_by_name,
+                    u_crt.full_name AS created_by_name
+             FROM asset_outwards ao
+             LEFT JOIN concerns c_src ON c_src.id = COALESCE(ao.concern_id, 1)
+             LEFT JOIN concerns c_dest ON c_dest.id = ao.destination_concern_id
+             LEFT JOIN users u_rec ON u_rec.id = ao.inwarded_by
+             LEFT JOIN users u_crt ON u_crt.id = ao.created_by
+             {$aoWhere}
+             ORDER BY (ao.inward_status = 'PENDING') DESC, ao.id DESC",
+            $aoParams
+        ) ?: [];
+
+        if (!empty($transfers)) {
+            $aoIds = array_column($transfers, 'id');
+            $ph = implode(',', array_fill(0, count($aoIds), '?'));
+            $items = Database::fetchAll(
+                "SELECT * FROM asset_outward_items WHERE asset_outward_id IN ($ph) ORDER BY id ASC",
+                $aoIds
+            ) ?: [];
+            $itemMap = [];
+            foreach ($items as $it) {
+                $itemMap[(int)$it['asset_outward_id']][] = $it;
+            }
+            foreach ($transfers as &$tr) {
+                $tr['items'] = $itemMap[(int)$tr['id']] ?? [];
+            }
+            unset($tr);
+        }
+
+        $pendingCount = 0;
+        $receivedCount = 0;
+        $transferredValue = 0.0;
+        foreach ($transfers as $tr) {
+            if (($tr['inward_status'] ?? 'PENDING') === 'RECEIVED') {
+                $receivedCount++;
+            } else {
+                $pendingCount++;
+            }
+            $transferredValue += (float)($tr['total_book_value'] ?? 0);
+        }
+
+        Response::view('assets.transfers', [
+            'pageTitle'          => 'Assets Transfer (Concern Outward)',
+            'activeModule'       => 'assets',
+            'activeMenu'         => 'assets-transfers',
+            'breadcrumb'         => [
+                ['label' => 'Asset Management', 'url' => url('assets')],
+                ['label' => 'Assets Transfer'],
+            ],
+            'transfers'          => $transfers,
+            'transferableAssets' => $transferableAssets,
+            'allConcerns'        => $allConcerns,
+            'destConcerns'       => $destConcerns,
+            'activeCid'          => $activeCid,
+            'metrics'            => [
+                'total'             => count($transfers),
+                'pending'           => $pendingCount,
+                'received'          => $receivedCount,
+                'transferred_value' => $transferredValue,
+            ],
+        ]);
+    }
+
+    public function storeTransfer(): void {
+        if (!hasPermission('asset_register', 'create') && !hasPermission('asset_register', 'edit') && !hasPermission('assets', 'edit')) {
+            Response::error(403, 'Access denied.');
+            return;
+        }
+        Asset::ensureTransferSchema();
+        if (!CSRF::validateRequest()) {
+            Response::redirect('assets/transfers', 'error', 'Invalid security token. Please try again.');
+            return;
+        }
+
+        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $destConcernId = (int)($_POST['destination_concern_id'] ?? 0);
+        $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
+        $driverName = trim((string)($_POST['driver_name'] ?? ''));
+        $notes = trim((string)($_POST['notes'] ?? ''));
+        $outwardDate = trim((string)($_POST['outward_date'] ?? date('Y-m-d')));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $outwardDate)) {
+            $outwardDate = date('Y-m-d');
+        }
+
+        $rawAssetIds = is_array($_POST['asset_ids'] ?? null) ? $_POST['asset_ids'] : [];
+        $assetIds = array_values(array_unique(array_filter(array_map('intval', $rawAssetIds), static fn($v) => $v > 0)));
+
+        if ($destConcernId <= 0) {
+            Response::redirect('assets/transfers', 'error', 'Please select a Destination Concern.');
+            return;
+        }
+        $destConcern = Database::fetchOne("SELECT id, name, code FROM concerns WHERE id = ? AND is_active = 1", [$destConcernId]);
+        if (!$destConcern) {
+            Response::redirect('assets/transfers', 'error', 'Selected Destination Concern not found or inactive.');
+            return;
+        }
+        if (empty($assetIds)) {
+            Response::redirect('assets/transfers', 'error', 'Please select at least one Asset to transfer.');
+            return;
+        }
+
+        Database::beginTransaction();
+        try {
+            $ph = implode(',', array_fill(0, count($assetIds), '?'));
+            $lockedAssets = Database::fetchAll(
+                "SELECT a.*, COALESCE(c.name, '') AS category_name
+                 FROM assets a
+                 LEFT JOIN asset_categories c ON c.id = a.category_id
+                 WHERE a.id IN ($ph) FOR UPDATE",
+                $assetIds
+            );
+            $assetMap = [];
+            foreach ($lockedAssets as $la) {
+                $assetMap[(int)$la['id']] = $la;
+            }
+
+            $sourceCid = $activeCid;
+            $totalBookValue = 0.0;
+            $validatedAssets = [];
+
+            foreach ($assetIds as $aId) {
+                $asset = $assetMap[$aId] ?? null;
+                if (!$asset) {
+                    throw new \RuntimeException("Asset #{$aId} was not found.");
+                }
+                $aCid = (int)($asset['concern_id'] ?? 1);
+                if ($activeCid !== null && $aCid !== (int)$activeCid) {
+                    throw new \RuntimeException("Asset '{$asset['asset_code']}' does not belong to the active concern.");
+                }
+                if ($sourceCid === null) {
+                    $sourceCid = $aCid;
+                } elseif ((int)$sourceCid !== $aCid) {
+                    throw new \RuntimeException("All assets in a single transfer must belong to the same source concern.");
+                }
+                if ((int)$sourceCid === $destConcernId) {
+                    throw new \RuntimeException("Asset '{$asset['asset_code']}' is already in '{$destConcern['name']}'.");
+                }
+                $st = strtoupper((string)($asset['status'] ?? 'IN_USE'));
+                if ($st === 'OUTWARDED' || !empty($asset['asset_outward_id'])) {
+                    throw new \RuntimeException("Asset '{$asset['asset_code']}' is already in an active outward transfer.");
+                }
+                if (in_array($st, ['DISPOSED', 'WRITTEN_OFF'], true)) {
+                    throw new \RuntimeException("Disposed/written-off asset '{$asset['asset_code']}' cannot be transferred.");
+                }
+                $totalBookValue += (float)($asset['current_book_value'] ?? 0);
+                $validatedAssets[] = $asset;
+            }
+
+            $outwardNum = 'AST-OUT-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(2)));
+            $userId = (int)(Auth::id() ?? 0) ?: null;
+            Database::execute(
+                "INSERT INTO asset_outwards
+                 (outward_number, concern_id, destination_concern_id, vehicle_number, driver_name, notes,
+                  total_assets, total_book_value, outward_date, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    $outwardNum,
+                    (int)$sourceCid,
+                    $destConcernId,
+                    $vehicleNumber !== '' ? $vehicleNumber : null,
+                    $driverName !== '' ? $driverName : null,
+                    $notes !== '' ? $notes : null,
+                    count($validatedAssets),
+                    round($totalBookValue, 2),
+                    $outwardDate,
+                    $userId,
+                ]
+            );
+            $outwardId = (int)Database::lastInsertId();
+
+            foreach ($validatedAssets as $asset) {
+                $prevStatus = strtoupper((string)($asset['status'] ?? 'IN_USE'));
+                Database::execute(
+                    "INSERT INTO asset_outward_items
+                     (asset_outward_id, asset_id, asset_code, asset_name, category_name, serial_number, book_value, prev_status)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        $outwardId,
+                        (int)$asset['id'],
+                        (string)$asset['asset_code'],
+                        (string)$asset['name'],
+                        $asset['category_name'] ?? null,
+                        $asset['serial_number'] ?? null,
+                        (float)($asset['current_book_value'] ?? 0),
+                        $prevStatus,
+                    ]
+                );
+                Database::execute(
+                    "UPDATE assets SET status = 'OUTWARDED', asset_outward_id = ?, outward_concern_id = ?, updated_at = NOW() WHERE id = ?",
+                    [$outwardId, $destConcernId, (int)$asset['id']]
+                );
+            }
+
+            Database::commit();
+            try {
+                AuditService::log('assets', 'transfer_outward', 'asset_outwards', $outwardId, null, [
+                    'outward_number'         => $outwardNum,
+                    'destination_concern_id' => $destConcernId,
+                    'total_assets'           => count($validatedAssets),
+                ]);
+            } catch (\Throwable $e) {}
+            Response::redirect('assets/transfers', 'success', "Asset Transfer {$outwardNum} dispatched to {$destConcern['name']} (" . count($validatedAssets) . " asset(s)). It will move to their Asset Register once received in Inward.");
+        } catch (\Throwable $e) {
+            if (Database::inTransaction()) {
+                Database::rollback();
+            }
+            Response::redirect('assets/transfers', 'error', 'Asset Transfer failed: ' . $e->getMessage());
+        }
+    }
+
+    public function deleteTransfer(string $id): void {
+        if (!hasPermission('asset_register', 'delete') && !hasPermission('asset_register', 'edit') && !hasPermission('assets', 'delete') && !isSuperAdmin()) {
+            Response::error(403, 'Access denied.');
+            return;
+        }
+        Asset::ensureTransferSchema();
+        if (!CSRF::validateRequest()) {
+            Response::redirect('assets/transfers', 'error', 'Invalid security token.');
+            return;
+        }
+        $outwardId = (int)$id;
+        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $row = Database::fetchOne("SELECT * FROM asset_outwards WHERE id = ?", [$outwardId]);
+        if (!$row) {
+            Response::redirect('assets/transfers', 'error', 'Asset transfer record not found.');
+            return;
+        }
+        if ($activeCid !== null && (int)($row['concern_id'] ?? 1) !== (int)$activeCid) {
+            Response::redirect('assets/transfers', 'error', 'You cannot cancel a transfer created by another concern.');
+            return;
+        }
+        if (($row['inward_status'] ?? 'PENDING') === 'RECEIVED') {
+            Response::redirect('assets/transfers', 'error', "Asset Transfer {$row['outward_number']} has already been received by the destination concern.");
+            return;
+        }
+
+        Database::beginTransaction();
+        try {
+            $items = Database::fetchAll("SELECT * FROM asset_outward_items WHERE asset_outward_id = ?", [$outwardId]) ?: [];
+            foreach ($items as $it) {
+                $restoreStatus = strtoupper((string)($it['prev_status'] ?? 'IN_USE'));
+                if ($restoreStatus === 'OUTWARDED' || $restoreStatus === '') {
+                    $restoreStatus = 'IN_USE';
+                }
+                Database::execute(
+                    "UPDATE assets SET status = ?, asset_outward_id = NULL, outward_concern_id = NULL, updated_at = NOW()
+                     WHERE id = ? AND asset_outward_id = ?",
+                    [$restoreStatus, (int)$it['asset_id'], $outwardId]
+                );
+            }
+            Database::execute("DELETE FROM asset_outward_items WHERE asset_outward_id = ?", [$outwardId]);
+            Database::execute("DELETE FROM asset_outwards WHERE id = ?", [$outwardId]);
+            Database::commit();
+            try {
+                AuditService::log('assets', 'DELETE', 'asset_outwards', $outwardId, $row, null);
+            } catch (\Throwable $e) {}
+            Response::redirect('assets/transfers', 'success', "Pending Asset Transfer {$row['outward_number']} cancelled and assets restored.");
+        } catch (\Throwable $e) {
+            if (Database::inTransaction()) {
+                Database::rollback();
+            }
+            Response::redirect('assets/transfers', 'error', 'Could not cancel Asset Transfer: ' . $e->getMessage());
         }
     }
 }

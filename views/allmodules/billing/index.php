@@ -147,17 +147,28 @@
             <i class="bi bi-info-circle-fill text-warning fs-5"></i>
             <span><strong>Direct Bills Tab Active:</strong> Showing only bills marked as Direct Bills. These are handled separately and excluded from normal billing counts and standard exports.</span>
         </div>
-        <a href="<?= url('export/direct-bills-csv') ?>" class="btn btn-sm btn-outline-dark fw-semibold" target="_blank">
-            <i class="bi bi-file-earmark-excel me-1"></i>Export Direct Bills CSV
-        </a>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" onclick="openBillingQuickPreview('direct')">
+                <i class="bi bi-eye me-1"></i>Preview Direct Bills
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-success fw-semibold" onclick="triggerBillingQuickExport('excel', 'direct')">
+                <i class="bi bi-file-earmark-excel me-1"></i>Excel (.xls)
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-danger fw-semibold" onclick="triggerBillingQuickExport('pdf', 'direct')">
+                <i class="bi bi-file-earmark-pdf me-1"></i>PDF
+            </button>
+            <a href="<?= url('export/direct-bills-csv') ?>" class="btn btn-sm btn-outline-dark fw-semibold" target="_blank">
+                <i class="bi bi-filetype-csv me-1"></i>Export Direct Bills CSV
+            </a>
+        </div>
     </div>
 <?php endif; ?>
 
 <div class="card border-0 shadow-sm">
     <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <h6 class="fw-bold text-dark mb-0"><i class="bi bi-receipt-cutoff text-primary me-2"></i>Production Invoices &amp; Bills</h6>
-        <div class="d-flex align-items-center gap-2">
-            <input type="text" id="billingSearchInput" class="form-control form-control-sm" placeholder="🔍 Search bill #, buyer, amount..." style="width: 250px;" oninput="filterBillingLive(this.value)">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <input type="text" id="billingSearchInput" class="form-control form-control-sm" placeholder="🔍 Search bill #, buyer, amount..." style="width: 240px;" oninput="filterBillingLive(this.value)">
         </div>
     </div>
     <div class="table-responsive">
@@ -168,6 +179,8 @@
                     <th>Date</th>
                     <th>Bill To</th>
                     <th class="text-center">Lines</th>
+                    <th class="text-end d-none">Discount</th>
+                    <th class="d-none">Coupon Applied</th>
                     <th class="text-end">Total</th>
                     <th>Status</th>
                     <th>Concern</th>
@@ -209,6 +222,21 @@
                                 <small class="text-muted"><?= htmlspecialchars(($bill['buyer_type'] ?? 'COMPANY') === 'CUSTOMER' ? ($bill['customer_phone'] ?? '') : ($bill['company_phone'] ?? '')) ?></small>
                             </td>
                             <td class="text-center"><?= (int)$bill['line_count'] ?></td>
+                            <td class="text-end d-none">
+                                <?php $discAmt = (float)($bill['discount_amount'] ?? 0); ?>
+                                <?= $discAmt > 0 ? '-' . formatCurrency($discAmt) : '—' ?>
+                            </td>
+                            <td class="d-none">
+                                <?php
+                                $couponCode = trim((string)($bill['applied_coupon_code'] ?? ''));
+                                $couponDisc = (float)($bill['coupon_discount_amount'] ?? 0);
+                                ?>
+                                <?php if ($couponCode !== '' || $couponDisc > 0): ?>
+                                    <?= htmlspecialchars($couponCode !== '' ? $couponCode : 'COUPON') ?><?= $couponDisc > 0 ? ' (-' . formatCurrency($couponDisc) . ')' : '' ?>
+                                <?php else: ?>
+                                    —
+                                <?php endif; ?>
+                            </td>
                             <td class="text-end fw-semibold"><?= formatCurrency((float)((float)$bill['total_amount'])) ?></td>
                             <td>
                                 <?php
@@ -387,3 +415,282 @@ document.addEventListener('DOMContentLoaded', function () {
         </div>
     </div>
 </div>
+
+<!-- Dynamic Billing Export Options Modal -->
+<div class="modal fade" id="modalBillingDynamicExport" tabindex="-1" aria-labelledby="modalBillingDynamicExportLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-bottom bg-light">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="modalBillingDynamicExportLabel">
+                        <i class="bi bi-file-earmark-bar-graph text-primary me-2"></i>Billing &amp; Invoices Export Options
+                    </h5>
+                    <small class="text-muted">Filter by Bill Type / Tab, Date Range, Payment Status, or Search — Preview, Excel (.xls), PDF &amp; CSV</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="billingDynamicExportForm" method="GET" action="<?= url('allmodules/billing/export') ?>" target="_blank">
+                <input type="hidden" name="sections_submitted" value="1">
+                <input type="hidden" name="format" id="billingExportFormatInput" value="pdf">
+                <div class="modal-body p-4">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                        <span class="small fw-semibold text-muted text-uppercase">Quick Date Presets:</span>
+                        <div class="btn-group btn-group-sm" role="group">
+                            <button type="button" class="btn btn-outline-secondary" onclick="setBillingExportPreset('today')">Today</button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="setBillingExportPreset('week')">This Week</button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="setBillingExportPreset('month')">This Month</button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="setBillingExportPreset('all')">All Dates</button>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4 col-sm-6">
+                            <label class="form-label fw-semibold small text-muted">Bill Category / Tab</label>
+                            <select class="form-select form-select-sm" name="tab" id="billingExportTabSelect">
+                                <option value="direct" <?= ($activeTab ?? '') === 'direct' ? 'selected' : '' ?>>Direct Bills (Separated)</option>
+                                <option value="customer" <?= ($activeTab ?? '') === 'customer' ? 'selected' : '' ?>>Customer Bills</option>
+                                <option value="company" <?= ($activeTab ?? '') === 'company' ? 'selected' : '' ?>>Company (B2B) Bills</option>
+                                <option value="exchange" <?= ($activeTab ?? '') === 'exchange' ? 'selected' : '' ?>>Exchange Bills</option>
+                                <option value="normal" <?= ($activeTab ?? 'normal') === 'normal' ? 'selected' : '' ?>>Standard POS Bills</option>
+                                <option value="all" <?= ($activeTab ?? '') === 'all' ? 'selected' : '' ?>>All Bills Combined</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2 col-6">
+                            <label class="form-label fw-semibold small text-muted">Start Date</label>
+                            <input type="date" class="form-control form-control-sm" name="start_date" id="billingExportStartDate">
+                        </div>
+                        <div class="col-md-2 col-6">
+                            <label class="form-label fw-semibold small text-muted">End Date</label>
+                            <input type="date" class="form-control form-control-sm" name="end_date" id="billingExportEndDate">
+                        </div>
+                        <div class="col-md-2 col-6">
+                            <label class="form-label fw-semibold small text-muted">Payment Status</label>
+                            <select class="form-select form-select-sm" name="payment_status" id="billingExportStatusSelect">
+                                <option value="">All Statuses</option>
+                                <option value="PAID">PAID</option>
+                                <option value="PENDING">PENDING</option>
+                                <option value="COD">COD</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2 col-6">
+                            <label class="form-label fw-semibold small text-muted">Search Filter</label>
+                            <input type="text" class="form-control form-control-sm" name="search" id="billingExportSearchField" placeholder="Bill # / Buyer">
+                        </div>
+                    </div>
+
+                    <div class="border rounded p-3 bg-light-subtle">
+                        <div class="fw-semibold small text-dark mb-2">
+                            <i class="bi bi-ui-checks-grid me-1 text-primary"></i>Sections to Include (Excel &amp; PDF):
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="include_summary" value="1" id="billExpSummary" checked>
+                                    <label class="form-check-label small fw-semibold" for="billExpSummary">Payment Mode Summary</label>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="include_bills" value="1" id="billExpList" checked>
+                                    <label class="form-check-label small fw-semibold" for="billExpList">Itemized Invoices List</label>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="include_totals" value="1" id="billExpTotals" checked>
+                                    <label class="form-check-label small fw-semibold" for="billExpTotals">Grand Totals Footer</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top d-flex justify-content-between align-items-center flex-wrap gap-2 bg-light">
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="triggerBillingFormExport('csv')">
+                        <i class="bi bi-filetype-csv me-1"></i>Download CSV
+                    </button>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="openBillingFormPreview()">
+                            <i class="bi bi-eye me-1"></i>Preview
+                        </button>
+                        <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="triggerBillingFormExport('excel')">
+                            <i class="bi bi-file-earmark-excel me-1"></i>Download Excel (.xls)
+                        </button>
+                        <button type="button" class="btn btn-danger btn-sm fw-semibold" onclick="triggerBillingFormExport('pdf')">
+                            <i class="bi bi-file-earmark-pdf me-1"></i>Download / Print PDF
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Live Billing Export Preview Modal -->
+<div class="modal fade" id="billingExportPreviewModal" tabindex="-1" aria-labelledby="billingExportPreviewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 96vw;">
+        <div class="modal-content border-0 shadow-lg" style="height: 90vh;">
+            <div class="modal-header border-bottom bg-white py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2" id="billingExportPreviewModalLabel">
+                        <i class="bi bi-eye-fill text-primary"></i>
+                        <span>Production Billing Export Preview</span>
+                    </h6>
+                    <small class="text-muted" id="billingPreviewScopeSummary">Loading preview...</small>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="triggerBillingFormExport('excel')">
+                        <i class="bi bi-file-earmark-excel me-1"></i>Download Excel (.xls)
+                    </button>
+                    <button type="button" class="btn btn-danger btn-sm fw-semibold" onclick="printBillingPreviewFrame()">
+                        <i class="bi bi-printer me-1"></i>Print / Save PDF
+                    </button>
+                    <a href="#" target="_blank" id="billingPreviewOpenTabBtn" class="btn btn-outline-dark btn-sm fw-semibold">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Open Full Tab
+                    </a>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="backToBillingExportOptions()">
+                        <i class="bi bi-sliders me-1"></i>Options
+                    </button>
+                    <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+            </div>
+            <div class="modal-body p-0 position-relative bg-light flex-grow-1" style="overflow: hidden;">
+                <div id="billingExportPreviewSpinner" class="position-absolute top-50 start-50 translate-middle text-center">
+                    <div class="spinner-border text-primary mb-2" role="status"></div>
+                    <div class="small text-muted fw-semibold">Generating Billing Export Preview...</div>
+                </div>
+                <iframe id="billingExportPreviewFrame" title="Billing Report Preview" style="width: 100%; height: 100%; border: 0; background: #f1f5f9;"></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const BILLING_EXPORT_BASE_URL = <?= json_encode(url('allmodules/billing/export'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+const BILLING_DEFAULT_TAB = <?= json_encode((string)($activeTab ?? 'normal'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+
+function setBillingExportPreset(preset) {
+    const startEl = document.getElementById('billingExportStartDate');
+    const endEl = document.getElementById('billingExportEndDate');
+    if (!startEl || !endEl) return;
+    if (preset === 'all') {
+        startEl.value = '';
+        endEl.value = '';
+        return;
+    }
+    const now = new Date();
+    const fmt = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const todayStr = fmt(now);
+    if (preset === 'today') {
+        startEl.value = todayStr;
+        endEl.value = todayStr;
+    } else if (preset === 'week') {
+        const ws = new Date(now);
+        const dow = now.getDay();
+        ws.setDate(now.getDate() - (dow === 0 ? 6 : dow - 1));
+        startEl.value = fmt(ws);
+        endEl.value = todayStr;
+    } else if (preset === 'month') {
+        startEl.value = fmt(new Date(now.getFullYear(), now.getMonth(), 1));
+        endEl.value = todayStr;
+    }
+}
+
+function buildBillingQuickParams(format, overrideTab, includeLiveSearch) {
+    const params = new URLSearchParams();
+    params.set('tab', overrideTab || document.getElementById('billingExportTabSelect')?.value || BILLING_DEFAULT_TAB);
+    params.set('format', format);
+    if (includeLiveSearch) {
+        const liveQ = (document.getElementById('billingSearchInput')?.value || '').trim();
+        if (liveQ) params.set('search', liveQ);
+    }
+    return params;
+}
+
+function triggerBillingQuickExport(format, overrideTab) {
+    const params = buildBillingQuickParams(format, overrideTab, true);
+    const url = BILLING_EXPORT_BASE_URL + '?' + params.toString();
+    if (format === 'excel' || format === 'csv') {
+        window.location.href = url;
+    } else {
+        window.open(url, '_blank');
+    }
+}
+
+function openBillingQuickPreview(overrideTab) {
+    const tabVal = overrideTab || BILLING_DEFAULT_TAB;
+    const tabSel = document.getElementById('billingExportTabSelect');
+    if (tabSel) tabSel.value = tabVal;
+    const liveQ = (document.getElementById('billingSearchInput')?.value || '').trim();
+    const modalQ = document.getElementById('billingExportSearchField');
+    if (modalQ) modalQ.value = liveQ;
+    openBillingFormPreview();
+}
+
+function triggerBillingFormExport(format) {
+    const form = document.getElementById('billingDynamicExportForm');
+    const fmtInput = document.getElementById('billingExportFormatInput');
+    if (!form || !fmtInput) return;
+    fmtInput.value = format;
+    if (format === 'excel' || format === 'csv') {
+        form.removeAttribute('target');
+    } else {
+        form.setAttribute('target', '_blank');
+    }
+    form.submit();
+}
+
+function openBillingFormPreview() {
+    const form = document.getElementById('billingDynamicExportForm');
+    const frame = document.getElementById('billingExportPreviewFrame');
+    const spinner = document.getElementById('billingExportPreviewSpinner');
+    const summary = document.getElementById('billingPreviewScopeSummary');
+    const openTab = document.getElementById('billingPreviewOpenTabBtn');
+    const optModal = document.getElementById('modalBillingDynamicExport');
+    const prevModal = document.getElementById('billingExportPreviewModal');
+    if (!form || !frame || !prevModal) return;
+
+    const params = new URLSearchParams(new FormData(form));
+    params.set('format', 'pdf');
+    params.set('preview', '1');
+
+    const fullParams = new URLSearchParams(new FormData(form));
+    fullParams.set('format', 'pdf');
+    fullParams.delete('preview');
+
+    const tabText = document.getElementById('billingExportTabSelect')?.selectedOptions?.[0]?.textContent?.trim() || 'Bills';
+    const sd = params.get('start_date') || '';
+    const ed = params.get('end_date') || '';
+    const dateLabel = (sd || ed) ? `${sd || 'Start'} to ${ed || 'Today'}` : 'All Dates';
+    if (summary) summary.textContent = `${tabText} · ${dateLabel}`;
+    if (openTab) openTab.href = BILLING_EXPORT_BASE_URL + '?' + fullParams.toString();
+
+    if (spinner) spinner.classList.remove('d-none');
+    frame.onload = () => { if (spinner) spinner.classList.add('d-none'); };
+    frame.src = BILLING_EXPORT_BASE_URL + '?' + params.toString();
+
+    if (optModal) bootstrap.Modal.getOrCreateInstance(optModal).hide();
+    bootstrap.Modal.getOrCreateInstance(prevModal).show();
+}
+
+function printBillingPreviewFrame() {
+    const frame = document.getElementById('billingExportPreviewFrame');
+    if (frame && frame.contentWindow) {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+    }
+}
+
+function backToBillingExportOptions() {
+    const optModal = document.getElementById('modalBillingDynamicExport');
+    const prevModal = document.getElementById('billingExportPreviewModal');
+    if (prevModal) bootstrap.Modal.getOrCreateInstance(prevModal).hide();
+    if (optModal) bootstrap.Modal.getOrCreateInstance(optModal).show();
+}
+
+document.getElementById('modalBillingDynamicExport')?.addEventListener('show.bs.modal', function () {
+    const liveQ = (document.getElementById('billingSearchInput')?.value || '').trim();
+    const field = document.getElementById('billingExportSearchField');
+    if (field && !field.value) field.value = liveQ;
+});
+</script>

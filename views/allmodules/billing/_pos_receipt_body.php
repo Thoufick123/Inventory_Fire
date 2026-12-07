@@ -68,6 +68,14 @@ $posCfg = class_exists('SettingsService')
         ],
         'header_text'            => 'TAX INVOICE / RETAIL RECEIPT',
         'footer_text'            => 'Thank you for shopping with us!',
+        'invoice_format'         => 'seq_only',
+        'invoice_prefix'         => '',
+        'invoice_digits'         => 5,
+        'invoice_start_number'   => 1,
+        'show_time'              => true,
+        'time_format'            => '12h',
+        'time_php_format'        => 'h:i A',
+        'time_position'          => 'with_date',
     ];
 $totalReceiptQty = 0;
 $sumItemDiscount = 0.0;
@@ -347,10 +355,25 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
                 <div class="mt-1"><?= htmlspecialchars($fieldLabels['selling']) ?>: <?= formatCurrency($billSellingTotal) ?></div>
                 <?php endif; ?>
             </div>
+            <?php
+            $billDateStr = !empty($bill['bill_date']) ? date('d M Y', strtotime($bill['bill_date'])) : date('d M Y');
+            $showBillTime = array_key_exists('show_time', $posCfg) ? !empty($posCfg['show_time']) : true;
+            $billTimePhpFmt = (string)($posCfg['time_php_format'] ?? 'h:i A');
+            $billTimePos = (string)($posCfg['time_position'] ?? 'with_date');
+            $billTimeTs = !empty($bill['created_at']) ? strtotime((string)$bill['created_at']) : (!empty($bill['updated_at']) ? strtotime((string)$bill['updated_at']) : time());
+            $billTimeStr = $billTimeTs ? date($billTimePhpFmt, $billTimeTs) : date($billTimePhpFmt);
+            ?>
             <div class="text-end">
                 <div class="fw-semibold">Inv No:</div>
                 <div><?= htmlspecialchars($bill['bill_number']) ?></div>
-                <div class="mt-1">Date: <?= htmlspecialchars(date('d M Y', strtotime($bill['bill_date']))) ?></div>
+                <?php if ($showBillTime && $billTimePos === 'with_date'): ?>
+                    <div class="mt-1">Date: <?= htmlspecialchars($billDateStr) ?> &middot; <?= htmlspecialchars($billTimeStr) ?></div>
+                <?php else: ?>
+                    <div class="mt-1">Date: <?= htmlspecialchars($billDateStr) ?></div>
+                    <?php if ($showBillTime): ?>
+                        <div class="mt-1">Time: <?= htmlspecialchars($billTimeStr) ?></div>
+                    <?php endif; ?>
+                <?php endif; ?>
                 <?php if ($showTotalQty && $qtyPosition === 'customer_row'): ?>
                 <div class="mt-1">Total Qty: <?= htmlspecialchars($totalQtyLabel) ?></div>
                 <?php endif; ?>

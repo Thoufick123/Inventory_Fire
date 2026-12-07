@@ -153,9 +153,10 @@
         const heightMm = Number(mergedCfg.heightMm || 24);
         const heightDots = Math.round(heightMm * 8);
         const colWidthDots = Math.round(widthMm * 8);
-        const columns = parseInt(mergedCfg.columns || 2, 10) === 2 ? 2 : 1;
+        const columns = Math.max(1, Math.min(4, parseInt(mergedCfg.columns || 2, 10) || 1));
         const gapMm = Number(mergedCfg.gapMm ?? 2);
         const rightShiftDots = parseInt(mergedCfg.col2Shift ?? mergedCfg.rightShiftDots ?? 0, 10);
+        const columnYShiftDots = parseInt(mergedCfg.col2YShift ?? 0, 10);
         const qrX = parseInt(mergedCfg.qrX ?? 16, 10);
         const qrY = parseInt(mergedCfg.qrY ?? 34, 10);
         const qrSize = parseInt(mergedCfg.qrSize ?? 3, 10);
@@ -170,8 +171,8 @@
         const mrpY = parseInt(mergedCfg.mrpY ?? 100, 10);
         const spY = parseInt(mergedCfg.spY ?? 120, 10);
 
-        const totalWidthMm = columns === 2 ? (widthMm * 2 + gapMm) : widthMm;
-        const col2OffsetDots = Math.round((widthMm + gapMm) * 8) + rightShiftDots; // 203 DPI ~ 8 dots/mm
+        const totalWidthMm = widthMm * columns + gapMm * (columns - 1);
+        const columnOffsetDots = Math.round((widthMm + gapMm) * 8); // 203 DPI ~ 8 dots/mm
         const availRightDots = Math.max(84, colWidthDots - 10 - textX);
         const availSubDots = Math.max(54, textX - subX - 6);
 
@@ -189,7 +190,8 @@
                 const item = labels[i + c];
                 if (!item) continue;
 
-                const offsetX = c === 1 ? col2OffsetDots : 0;
+                const offsetX = c * columnOffsetDots + (c > 0 ? rightShiftDots : 0);
+                const offsetY = c > 0 ? columnYShiftDots : 0;
                 const code = sanitizeTsplText(item.code || item.qrCode);
                 if (!code) continue;
                 const rawSubtitle = sanitizeTsplText(item.subtitle || item.vid || code);
@@ -211,54 +213,54 @@
                     if (concernLine && headerY >= 0) {
                         const hdr = fitTsplText(concernLine, colWidthDots - qrX - 10, '1');
                         if (hdr) {
-                            lines.push(`TEXT ${qrX + offsetX},${headerY},"1",0,1,1,"${hdr.text}"`);
+                            lines.push(`TEXT ${qrX + offsetX},${headerY + offsetY},"1",0,1,1,"${hdr.text}"`);
                         }
                     }
-                    lines.push(`QRCODE ${qrX + offsetX},${qrY},M,${qrSize},A,0,"${code}"`);
+                    lines.push(`QRCODE ${qrX + offsetX},${qrY + offsetY},M,${qrSize},A,0,"${code}"`);
 
                     const shortSub = rawSubtitle.replace(/^(?:Pur|Exp):[^-]+\s*-\s*/i, '').trim() || code;
                     const subFit = fitTsplText(shortSub, availSubDots, '1');
                     if (subFit) {
-                        lines.push(`TEXT ${subX + offsetX},${subY},"1",0,1,1,"${subFit.text}"`);
+                        lines.push(`TEXT ${subX + offsetX},${subY + offsetY},"1",0,1,1,"${subFit.text}"`);
                     }
 
                     if (brandOrTitle) {
                         const tFit = fitTsplText(brandOrTitle, availRightDots, font);
                         if (tFit) {
-                            lines.push(`TEXT ${textX + offsetX},${titleY},"${tFit.font}",0,1,1,"${tFit.text}"`);
+                            lines.push(`TEXT ${textX + offsetX},${titleY + offsetY},"${tFit.font}",0,1,1,"${tFit.text}"`);
                         }
                     }
                     if (attrLine) {
                         const aFit = fitTsplText(attrLine, availRightDots, font);
                         if (aFit) {
-                            lines.push(`TEXT ${textX + offsetX},${varY},"${aFit.font}",0,1,1,"${aFit.text}"`);
+                            lines.push(`TEXT ${textX + offsetX},${varY + offsetY},"${aFit.font}",0,1,1,"${aFit.text}"`);
                         }
                     }
                     if (dateLine) {
                         const dFit = fitTsplText(dateLine, availRightDots, '1');
                         if (dFit) {
-                            lines.push(`TEXT ${textX + offsetX},${dateY},"1",0,1,1,"${dFit.text}"`);
+                            lines.push(`TEXT ${textX + offsetX},${dateY + offsetY},"1",0,1,1,"${dFit.text}"`);
                         }
                     }
                     if (mrpRaw) {
                         const mrpText = /^mrp/i.test(mrpRaw) ? mrpRaw : `MRP: ${mrpRaw}`;
                         const mFit = fitTsplText(mrpText, availRightDots, '1');
                         if (mFit) {
-                            lines.push(`TEXT ${textX + offsetX},${mrpY},"1",0,1,1,"${mFit.text}"`);
+                            lines.push(`TEXT ${textX + offsetX},${mrpY + offsetY},"1",0,1,1,"${mFit.text}"`);
                         }
                     }
                     if (spRaw) {
-                        const spText = /^(disc|price)/i.test(spRaw) ? spRaw : `Disc: ${spRaw}`;
+                        const spText = /^(disc|price|cost)/i.test(spRaw) ? spRaw : `Disc: ${spRaw}`;
                         const sFit = fitTsplText(spText, availRightDots, font);
                         if (sFit) {
-                            lines.push(`TEXT ${textX + offsetX},${spY},"${sFit.font}",0,1,1,"${sFit.text}"`);
+                            lines.push(`TEXT ${textX + offsetX},${spY + offsetY},"${sFit.font}",0,1,1,"${sFit.text}"`);
                         }
                     }
                 } else {
-                    lines.push(`QRCODE ${qrX + offsetX},${qrY},M,${qrSize},A,0,"${code}"`);
+                    lines.push(`QRCODE ${qrX + offsetX},${qrY + offsetY},M,${qrSize},A,0,"${code}"`);
                     const rollFit = fitTsplText(rawSubtitle, colWidthDots - subX - 10, font);
                     if (rollFit) {
-                        lines.push(`TEXT ${subX + offsetX},${subY},"${rollFit.font}",0,1,1,"${rollFit.text}"`);
+                        lines.push(`TEXT ${subX + offsetX},${subY + offsetY},"${rollFit.font}",0,1,1,"${rollFit.text}"`);
                     }
                 }
             }

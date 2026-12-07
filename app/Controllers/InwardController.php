@@ -204,8 +204,10 @@ class InwardController {
 
         $incomingCuttingOutwards = [];
         $incomingDamageOutwards = [];
+        $incomingAssetOutwards = [];
         $pendingCuttingOutwardsCount = 0;
         $pendingDamageOutwardsCount = 0;
+        $pendingAssetOutwardsCount = 0;
 
         try {
             $coWhere = $cid !== null ? "WHERE co.destination_concern_id = ?" : "WHERE 1=1";
@@ -311,6 +313,58 @@ class InwardController {
             error_log('InwardController incomingDamageOutwards error: ' . $e->getMessage());
         }
 
+        try {
+            if (!class_exists('Asset') && file_exists(BASE_PATH . '/app/Models/Asset.php')) {
+                require_once BASE_PATH . '/app/Models/Asset.php';
+            }
+            if (class_exists('Asset')) {
+                Asset::ensureTransferSchema();
+            }
+            $aoWhere = $cid !== null ? "WHERE ao.destination_concern_id = ?" : "WHERE 1=1";
+            $aoParams = $cid !== null ? [(int)$cid] : [];
+            $incomingAssetOutwards = Database::fetchAll(
+                "SELECT ao.*,
+                        COALESCE(c_src.name, 'Main Concern') AS source_concern_name,
+                        COALESCE(c_src.code, '') AS source_concern_code,
+                        c_dest.name AS destination_concern_name,
+                        u_rec.full_name AS inwarded_by_name
+                 FROM asset_outwards ao
+                 LEFT JOIN concerns c_src ON c_src.id = COALESCE(ao.concern_id, 1)
+                 LEFT JOIN concerns c_dest ON c_dest.id = ao.destination_concern_id
+                 LEFT JOIN users u_rec ON u_rec.id = ao.inwarded_by
+                 {$aoWhere}
+                 ORDER BY (ao.inward_status = 'PENDING') DESC, ao.id DESC",
+                $aoParams
+            ) ?: [];
+            if (!empty($incomingAssetOutwards)) {
+                $aoIds = array_column($incomingAssetOutwards, 'id');
+                $ph = implode(',', array_fill(0, count($aoIds), '?'));
+                $aoItems = Database::fetchAll(
+                    "SELECT * FROM asset_outward_items WHERE asset_outward_id IN ($ph) ORDER BY id ASC",
+                    $aoIds
+                ) ?: [];
+                $aoItemMap = [];
+                foreach ($aoItems as $ai) {
+                    $aoItemMap[(int)$ai['asset_outward_id']][] = $ai;
+                }
+                foreach ($incomingAssetOutwards as &$aoRow) {
+                    $itemsList = $aoItemMap[(int)$aoRow['id']] ?? [];
+                    $aoRow['items'] = $itemsList;
+                    $summaryParts = [];
+                    foreach ($itemsList as $it) {
+                        $summaryParts[] = trim((string)($it['asset_code'] ?? '')) . ' • ' . trim((string)($it['asset_name'] ?? '')) . ' (₹' . number_format((float)($it['book_value'] ?? 0), 2) . ')';
+                    }
+                    $aoRow['items_summary'] = !empty($summaryParts) ? implode(', ', $summaryParts) : '';
+                    if (($aoRow['inward_status'] ?? 'PENDING') === 'PENDING') {
+                        $pendingAssetOutwardsCount++;
+                    }
+                }
+                unset($aoRow);
+            }
+        } catch (\Throwable $e) {
+            error_log('InwardController incomingAssetOutwards error: ' . $e->getMessage());
+        }
+
         Response::view('allmodules.inwards.index', [
             'pageTitle'                   => 'Inward',
             'activeModule'                => 'production',
@@ -329,8 +383,10 @@ class InwardController {
             'totalReceivedQty'            => $totalReceivedQty,
             'incomingCuttingOutwards'     => $incomingCuttingOutwards,
             'incomingDamageOutwards'      => $incomingDamageOutwards,
+            'incomingAssetOutwards'       => $incomingAssetOutwards,
             'pendingCuttingOutwardsCount' => $pendingCuttingOutwardsCount,
             'pendingDamageOutwardsCount'  => $pendingDamageOutwardsCount,
+            'pendingAssetOutwardsCount'   => $pendingAssetOutwardsCount,
             'breadcrumb'                  => [
                 ['label' => 'All Modules', 'url' => url('purchases')],
                 ['label' => 'Inward'],
@@ -693,6 +749,188 @@ class InwardController {
         } catch (\Throwable $e) {
             Database::rollback();
             Response::redirect('allmodules/inwards', 'error', 'Failed to delete Damage Outward: ' . $e->getMessage());
+        }
+    }
+
+    private function ensureAssetTransferReady(): void {
+        if (!class_exists('Asset') && file_exists(BASE_PATH . '/app/Models/Asset.php')) {
+            require_once BASE_PATH . '/app/Models/Asset.php';
+        }
+        if (class_exists('Asset')) {
+            Asset::ensureTransferSchema();
+        }
+        try {
+            $col = Database::fetchOne("SHOW COLUMNS FROM assets LIKE 'location_type'");
+            if ($col && stripos((string)($col['Type'] ?? ''), 'enum') !== false) {
+                Database::execute("ALTER TABLE assets MODIFY COLUMN location_type VARCHAR(150) NOT NULL DEFAULT 'PRODUCTION'");
+            }
+        } catch (\Throwable $e) {}
+    }
+
+    public function receiveAssetOutward(string $id): void {
+        $this->ensureAssetTransferReady();
+        if (!CSRF::validateRequest()) {
+            Response::redirect('allmodules/inwards?tab=asset-outwards', 'error', 'Invalid security token.');
+            return;
+        }
+        $outwardId = (int)$id;
+        $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $row = Database::fetchOne("SELECT * FROM asset_outwards WHERE id = ?", [$outwardId]);
+        if (!$row) {
+            Response::redirect('allmodules/inwards?tab=asset-outwards', 'error', 'Asset transfer record not found.');
+            return;
+        }
+        if ($cid !== null && (int)$row['destination_concern_id'] !== (int)$cid) {
+            Response::redirect('allmodules/inwards?tab=asset-outwards', 'error', 'This asset transfer is addressed to another concern.');
+            return;
+        }
+        if (($row['inward_status'] ?? 'PENDING') === 'RECEIVED') {
+            Response::redirect('allmodules/inwards?tab=asset-outwards', 'info', "Asset Transfer {$row['outward_number']} has already been received.");
+            return;
+        }
+
+        $destConcernId = (int)$row['destination_concern_id'];
+        $destConcern = Database::fetchOne("SELECT id, name, code FROM concerns WHERE id = ?", [$destConcernId]);
+        $srcConcern = Database::fetchOne("SELECT id, name, code FROM concerns WHERE id = ?", [(int)($row['concern_id'] ?? 1)]);
+        $destLocLabel = $destConcern
+            ? ($destConcern['name'] . (!empty($destConcern['code']) ? ' (' . $destConcern['code'] . ')' : ''))
+            : 'PRODUCTION';
+        $srcConcernName = $srcConcern ? $srcConcern['name'] : 'Source Concern';
+        $userId = (int)(Auth::id() ?? 0) ?: null;
+        $items = Database::fetchAll("SELECT * FROM asset_outward_items WHERE asset_outward_id = ?", [$outwardId]) ?: [];
+
+        Database::beginTransaction();
+        try {
+            Database::execute(
+                "UPDATE asset_outwards SET inward_status = 'RECEIVED', inwarded_by = ?, inwarded_at = NOW() WHERE id = ?",
+                [$userId, $outwardId]
+            );
+
+            $receivedCount = 0;
+            foreach ($items as $aoi) {
+                $assetId = (int)($aoi['asset_id'] ?? 0);
+                if ($assetId <= 0) continue;
+                $asset = Database::fetchOne("SELECT id, status, notes FROM assets WHERE id = ? FOR UPDATE", [$assetId]);
+                if (!$asset) continue;
+
+                $prevStatus = strtoupper((string)($aoi['prev_status'] ?? 'IN_USE'));
+                $newStatus = in_array($prevStatus, ['IN_USE', 'IDLE', 'IN_MAINTENANCE', 'DAMAGED'], true)
+                    ? $prevStatus
+                    : 'IN_USE';
+
+                $existingNotes = trim((string)($asset['notes'] ?? ''));
+                $recvNote = "Received via Asset Transfer {$row['outward_number']} from {$srcConcernName}";
+                $updatedNotes = $existingNotes !== '' ? ($existingNotes . "\n" . $recvNote) : $recvNote;
+
+                Database::execute(
+                    "UPDATE assets
+                     SET concern_id = ?, location_type = ?, status = ?, notes = ?,
+                         asset_outward_id = NULL, outward_concern_id = NULL, updated_at = NOW()
+                     WHERE id = ?",
+                    [$destConcernId, mb_substr($destLocLabel, 0, 150), $newStatus, $updatedNotes, $assetId]
+                );
+                $receivedCount++;
+            }
+
+            Database::commit();
+            try {
+                AuditService::log('inward', 'receive', 'asset_outwards', $outwardId, null, [
+                    'outward_number'  => $row['outward_number'],
+                    'inward_status'   => 'RECEIVED',
+                    'received_assets' => $receivedCount,
+                    'concern_id'      => $destConcernId,
+                ]);
+            } catch (\Throwable $e) {}
+            Response::redirect('allmodules/inwards?tab=asset-outwards', 'success', "Asset Transfer {$row['outward_number']} received and {$receivedCount} asset(s) added to this concern's Asset Register.");
+        } catch (\Throwable $e) {
+            if (Database::inTransaction()) {
+                Database::rollback();
+            }
+            Response::redirect('allmodules/inwards?tab=asset-outwards', 'error', 'Failed to receive Asset Transfer: ' . $e->getMessage());
+        }
+    }
+
+    public function updateAssetOutward(string $id): void {
+        $this->ensureAssetTransferReady();
+        if (!CSRF::validateRequest()) {
+            Response::redirect('allmodules/inwards?tab=asset-outwards', 'error', 'Invalid security token.');
+            return;
+        }
+        $outwardId = (int)$id;
+        $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $row = Database::fetchOne("SELECT * FROM asset_outwards WHERE id = ?", [$outwardId]);
+        if (!$row || ($cid !== null && (int)$row['destination_concern_id'] !== (int)$cid)) {
+            Response::redirect('allmodules/inwards?tab=asset-outwards', 'error', 'Asset transfer record not found for this concern.');
+            return;
+        }
+        $vehicleNumber = trim((string)($_POST['vehicle_number'] ?? ''));
+        $driverName = trim((string)($_POST['driver_name'] ?? ''));
+        $notes = trim((string)($_POST['notes'] ?? ''));
+
+        Database::execute(
+            "UPDATE asset_outwards SET vehicle_number = ?, driver_name = ?, notes = ? WHERE id = ?",
+            [$vehicleNumber ?: null, $driverName ?: null, $notes ?: null, $outwardId]
+        );
+        try {
+            AuditService::log('inward', 'update', 'asset_outwards', $outwardId, $row, [
+                'vehicle_number' => $vehicleNumber ?: null,
+                'driver_name'    => $driverName ?: null,
+                'notes'          => $notes ?: null,
+            ]);
+        } catch (\Throwable $e) {}
+        Response::redirect('allmodules/inwards?tab=asset-outwards', 'success', "Asset Transfer {$row['outward_number']} updated.");
+    }
+
+    public function deleteAssetOutward(string $id): void {
+        $this->ensureAssetTransferReady();
+        if (!CSRF::validateRequest()) {
+            Response::redirect('allmodules/inwards?tab=asset-outwards', 'error', 'Invalid security token.');
+            return;
+        }
+        $outwardId = (int)$id;
+        $cid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $row = Database::fetchOne("SELECT * FROM asset_outwards WHERE id = ?", [$outwardId]);
+        if (!$row || ($cid !== null && (int)$row['destination_concern_id'] !== (int)$cid)) {
+            Response::redirect('allmodules/inwards?tab=asset-outwards', 'error', 'Asset transfer record not found for this concern.');
+            return;
+        }
+
+        Database::beginTransaction();
+        try {
+            $srcConcernId = !empty($row['concern_id']) ? (int)$row['concern_id'] : 1;
+            $srcConcern = Database::fetchOne("SELECT id, name, code FROM concerns WHERE id = ?", [$srcConcernId]);
+            $srcLocLabel = $srcConcern
+                ? ($srcConcern['name'] . (!empty($srcConcern['code']) ? ' (' . $srcConcern['code'] . ')' : ''))
+                : 'PRODUCTION';
+
+            $items = Database::fetchAll("SELECT * FROM asset_outward_items WHERE asset_outward_id = ?", [$outwardId]) ?: [];
+            foreach ($items as $aoi) {
+                $assetId = (int)($aoi['asset_id'] ?? 0);
+                if ($assetId <= 0) continue;
+                $restoreStatus = strtoupper((string)($aoi['prev_status'] ?? 'IN_USE'));
+                if ($restoreStatus === 'OUTWARDED' || $restoreStatus === '') {
+                    $restoreStatus = 'IN_USE';
+                }
+                Database::execute(
+                    "UPDATE assets
+                     SET concern_id = ?, location_type = ?, status = ?,
+                         asset_outward_id = NULL, outward_concern_id = NULL, updated_at = NOW()
+                     WHERE id = ?",
+                    [$srcConcernId, mb_substr($srcLocLabel, 0, 150), $restoreStatus, $assetId]
+                );
+            }
+            Database::execute("DELETE FROM asset_outward_items WHERE asset_outward_id = ?", [$outwardId]);
+            Database::execute("DELETE FROM asset_outwards WHERE id = ?", [$outwardId]);
+            Database::commit();
+            try {
+                AuditService::log('inward', 'delete', 'asset_outwards', $outwardId, $row, null);
+            } catch (\Throwable $e) {}
+            Response::redirect('allmodules/inwards?tab=asset-outwards', 'success', "Asset Transfer {$row['outward_number']} deleted and asset(s) restored to source concern.");
+        } catch (\Throwable $e) {
+            if (Database::inTransaction()) {
+                Database::rollback();
+            }
+            Response::redirect('allmodules/inwards?tab=asset-outwards', 'error', 'Failed to delete Asset Transfer: ' . $e->getMessage());
         }
     }
 

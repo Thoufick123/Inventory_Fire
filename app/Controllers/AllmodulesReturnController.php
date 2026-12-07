@@ -15,7 +15,7 @@ class AllmodulesReturnController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_returns_schema_v2_exchange'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_returns_schema_v3_perf'])) {
             $checked = true;
             return;
         }
@@ -33,13 +33,12 @@ class AllmodulesReturnController
             Database::ensureColumn('production_returns', 'store_credit_generated', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `exchange_net_payable`');
             Database::ensureColumn('production_returns', 'store_credit_code', 'VARCHAR(40) DEFAULT NULL AFTER `store_credit_generated`');
 
-            $idx = Database::fetchOne("SHOW INDEX FROM production_returns WHERE Key_name = 'idx_prod_returns_exchange_bill'");
-            if (!$idx) {
-                Database::execute("ALTER TABLE production_returns ADD INDEX idx_prod_returns_exchange_bill (exchange_bill_id)");
-            }
+            Database::ensureIndex('production_returns', 'idx_prod_returns_exchange_bill', 'exchange_bill_id');
+            Database::ensureIndex('production_returns', 'idx_pr_bill_status', 'bill_id, status, id');
+            Database::ensureIndex('production_return_items', 'idx_pri_return_action', 'return_id, action_taken');
 
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_returns_schema_v2_exchange'] = true;
+                $_SESSION['_allmodules_returns_schema_v3_perf'] = true;
             }
         } catch (\Throwable $e) {
             error_log('AllmodulesReturnController::ensureSchema note: ' . $e->getMessage());
@@ -242,10 +241,32 @@ class AllmodulesReturnController
             if ($lookupType === 'bill' || $lookupType === 'phone') {
                 $where = [];
                 $params = [];
+                $orderBySql = 'pb.id DESC';
+                $orderParams = [];
 
                 if ($lookupType === 'bill') {
-                    $where[] = 'pb.bill_number LIKE ?';
-                    $params[] = '%' . $query . '%';
+                    $cleanBillQ = ltrim(trim($query), '#');
+                    if ($cleanBillQ === '') {
+                        Response::json(['success' => false, 'message' => 'Enter a valid invoice or bill number.']);
+                        return;
+                    }
+                    if (ctype_digit($cleanBillQ)) {
+                        $unpaddedQ = ltrim($cleanBillQ, '0');
+                        if ($unpaddedQ === '') {
+                            $unpaddedQ = '0';
+                        }
+                        $where[] = "(REPLACE(UPPER(TRIM(pb.bill_number)), '#', '') LIKE UPPER(?) OR TRIM(LEADING '0' FROM REPLACE(UPPER(TRIM(pb.bill_number)), '#', '')) = ?)";
+                        $params[] = '%' . $cleanBillQ . '%';
+                        $params[] = $unpaddedQ;
+                        $orderBySql = "CASE WHEN REPLACE(UPPER(TRIM(pb.bill_number)), '#', '') = UPPER(?) THEN 0 WHEN TRIM(LEADING '0' FROM REPLACE(UPPER(TRIM(pb.bill_number)), '#', '')) = ? THEN 1 ELSE 2 END ASC, pb.id DESC";
+                        $orderParams[] = $cleanBillQ;
+                        $orderParams[] = $unpaddedQ;
+                    } else {
+                        $where[] = "REPLACE(UPPER(TRIM(pb.bill_number)), '#', '') LIKE UPPER(?)";
+                        $params[] = '%' . $cleanBillQ . '%';
+                        $orderBySql = "CASE WHEN REPLACE(UPPER(TRIM(pb.bill_number)), '#', '') = UPPER(?) THEN 0 ELSE 1 END ASC, pb.id DESC";
+                        $orderParams[] = $cleanBillQ;
+                    }
                 } else {
                     $phoneDigits = preg_replace('/\D+/', '', $query);
                     if (strlen($phoneDigits) < 7) {
@@ -271,9 +292,9 @@ class AllmodulesReturnController
                              ORDER BY pr.id DESC LIMIT 1) AS active_return_number
                      FROM production_bills pb
                      WHERE " . implode(' AND ', $where) . $concernWhereSql . "
-                     ORDER BY pb.id DESC
+                     ORDER BY {$orderBySql}
                      LIMIT 50",
-                    array_merge($params, $concernParams)
+                    array_merge($params, $concernParams, $orderParams)
                 );
 
                 if (!$billOptions) {
@@ -295,14 +316,15 @@ class AllmodulesReturnController
                     return;
                 }
             } else {
-                // 1. Check if the scanned string is an individual piece tag code in production_bill_item_tags
+                $scanNorm = strtoupper(trim($query));
+                // 1. Check if the scanned string is an individual piece tag code in production_bill_item_tags (hits idx_pbit_tag_code)
                 $tagRow = Database::fetchOne(
                     "SELECT pbit.bill_id, pbit.tag_code, pbit.bill_item_id, pb.bill_number 
                      FROM production_bill_item_tags pbit
                      JOIN production_bills pb ON pbit.bill_id = pb.id
-                     WHERE UPPER(TRIM(pbit.tag_code)) = UPPER(?){$concernWhereSql}
+                     WHERE pbit.tag_code = ?{$concernWhereSql}
                      ORDER BY pb.id DESC LIMIT 1",
-                    array_merge([$query], $concernParams)
+                    array_merge([$scanNorm], $concernParams)
                 );
                 if ($tagRow) {
                     $scannedTag = $tagRow['tag_code'];
@@ -314,9 +336,9 @@ class AllmodulesReturnController
                          FROM production_return_items pri
                          JOIN production_returns pr ON pri.return_id = pr.id
                          JOIN production_bills pb ON pr.bill_id = pb.id
-                         WHERE UPPER(TRIM(pri.tag_code)) = UPPER(?){$concernWhereSql}
+                         WHERE pri.tag_code = ?{$concernWhereSql}
                          ORDER BY pb.id DESC LIMIT 1",
-                        array_merge([$query], $concernParams)
+                        array_merge([$scanNorm], $concernParams)
                     );
                     if ($retTagRow) {
                         $scannedTag = $retTagRow['tag_code'];
@@ -331,24 +353,42 @@ class AllmodulesReturnController
                          FROM production_bill_items pbi
                          JOIN production_bills pb ON pbi.bill_id = pb.id
                          LEFT JOIN product_variants pv ON pbi.variant_id = pv.id
-                         WHERE (UPPER(TRIM(pv.qr_code)) = UPPER(?) 
-                            OR UPPER(TRIM(pv.variant_code)) = UPPER(?)){$concernWhereSql}
+                         WHERE (pv.qr_code = ? OR pv.variant_code = ?){$concernWhereSql}
                          ORDER BY pb.id DESC LIMIT 1",
-                        array_merge([$query, $query], $concernParams)
+                        array_merge([$scanNorm, $scanNorm], $concernParams)
                     );
                     if ($varRow) {
                         $matchedBillId = (int)$varRow['bill_id'];
                     }
                 }
 
-                // 3. Keep exact bill-number scans supported even in scan mode
+                // 3. Keep exact and short-number bill scans supported even in scan mode
                 if (!$matchedBillId) {
+                    $cleanScanBill = ltrim(trim($query), '#');
                     $bill = Database::fetchOne(
                         "SELECT pb.id FROM production_bills pb
-                         WHERE UPPER(TRIM(pb.bill_number)) = UPPER(?){$concernWhereSql}
+                         WHERE pb.bill_number = ?{$concernWhereSql}
                          ORDER BY pb.id DESC LIMIT 1",
-                        array_merge([$query], $concernParams)
+                        array_merge([$cleanScanBill], $concernParams)
                     );
+                    if (!$bill) {
+                        $bill = Database::fetchOne(
+                            "SELECT pb.id FROM production_bills pb
+                             WHERE REPLACE(UPPER(TRIM(pb.bill_number)), '#', '') = UPPER(?){$concernWhereSql}
+                             ORDER BY pb.id DESC LIMIT 1",
+                            array_merge([$cleanScanBill], $concernParams)
+                        );
+                    }
+                    if (!$bill && ctype_digit($cleanScanBill)) {
+                        $unpaddedScan = ltrim($cleanScanBill, '0') ?: '0';
+                        $bill = Database::fetchOne(
+                            "SELECT pb.id FROM production_bills pb
+                             WHERE (TRIM(LEADING '0' FROM REPLACE(pb.bill_number, '#', '')) = ?
+                                    OR pb.bill_number LIKE ?){$concernWhereSql}
+                             ORDER BY pb.id DESC LIMIT 1",
+                            array_merge([$unpaddedScan, '%-' . $cleanScanBill], $concernParams)
+                        );
+                    }
                     if ($bill) {
                         $matchedBillId = (int)$bill['id'];
                     }
@@ -1511,11 +1551,15 @@ class AllmodulesReturnController
         $eligibleTotal = 0.0;
         foreach ($billItems as $bi) {
             $id = (int)$bi['id'];
-            $unitPrice = max(0.0, (float)($bi['unit_price'] ?? 0));
-            $result[$id] = round($unitPrice, 2);
-
             $qty = max(1, (int)($bi['quantity'] ?? 1));
+            $unitPrice = max(0.0, (float)($bi['unit_price'] ?? 0));
             $lineTotal = max(0.0, (float)($bi['total_amount'] ?? ($unitPrice * $qty)));
+            // Use tax-inclusive paid price per unit (so EXCLUDED-tax bills include paid GST in refunds/exchanges)
+            $effectiveUnitPaid = ($lineTotal > 0 && abs($lineTotal - ($unitPrice * $qty)) > 0.01)
+                ? round($lineTotal / $qty, 2)
+                : round($unitPrice, 2);
+            $result[$id] = $effectiveUnitPaid;
+
             $isEligible = ($couponMode === 'PRODUCT_BUY') ? !empty($bi['is_coupon_product']) : true;
             if ($isEligible && $lineTotal > 0) {
                 $eligibleTotal += $lineTotal;
@@ -1533,8 +1577,8 @@ class AllmodulesReturnController
             if (!$isEligible) {
                 continue;
             }
-            $unitPrice = max(0.0, (float)($bi['unit_price'] ?? 0));
-            $result[$id] = round(max(0.0, $unitPrice * (1.0 - $discountRatio)), 2);
+            $basePaid = (float)($result[$id] ?? 0.0);
+            $result[$id] = round(max(0.0, $basePaid * (1.0 - $discountRatio)), 2);
         }
 
         return $result;

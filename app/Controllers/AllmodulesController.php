@@ -29561,6 +29561,21 @@ class AllmodulesController {
                      ON DUPLICATE KEY UPDATE name = VALUES(name), category = VALUES(category), default_rate = VALUES(default_rate)",
                     [$line['item_name'], $category, $line['unit_type'], $line['unit_cost']]
                 );
+
+                // Sync recorded expense outflow into Cash Management ledger (and deduct drawer cash when CASH)
+                if (!class_exists('CashFlowService')) {
+                    require_once BASE_PATH . '/app/Services/CashFlowService.php';
+                }
+                CashFlowService::syncProductionExpenseOutflow(
+                    $activeConcernId > 0 ? (int)$activeConcernId : null,
+                    $expenseNumber,
+                    (float)$paidAmt,
+                    (string)$paymentMethod,
+                    (string)$vendorName,
+                    (string)$line['item_name'],
+                    (string)$category,
+                    (int)$userId
+                );
             }
 
             if (!Database::commit()) {
@@ -29692,6 +29707,21 @@ class AllmodulesController {
                 ]
             );
 
+            if (!class_exists('CashFlowService')) {
+                require_once BASE_PATH . '/app/Services/CashFlowService.php';
+            }
+            $expConcernId = !empty($existing['concern_id']) ? (int)$existing['concern_id'] : resolveSubmittedConcernId();
+            CashFlowService::syncProductionExpenseOutflow(
+                $expConcernId > 0 ? $expConcernId : null,
+                (string)$existing['expense_number'],
+                (float)$paidAmount,
+                (string)$paymentMethod,
+                (string)$vendorName,
+                (string)$itemName,
+                (string)$category,
+                (int)(Session::get('user_id') ?? 1)
+            );
+
             Session::flash('success', "Production expense #{$existing['expense_number']} updated successfully.");
             Response::redirect(url('production/expenses'));
         } catch (\Exception $e) {
@@ -29717,6 +29747,10 @@ class AllmodulesController {
 
         try {
             Database::execute("DELETE FROM production_expenses WHERE id = ?", [$expenseId]);
+            if (!class_exists('CashFlowService')) {
+                require_once BASE_PATH . '/app/Services/CashFlowService.php';
+            }
+            CashFlowService::clearProductionExpenseOutflow((string)$existing['expense_number']);
             AuditService::log('production', 'delete', 'production_expenses', $expenseId, $existing, null);
             Session::flash('success', "Production expense #{$existing['expense_number']} deleted successfully.");
             Response::redirect(url('production/expenses'));
