@@ -698,9 +698,10 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             <?php else: ?>
                                 <?php if (empty($item['qr_generation_id'])): ?>
                                 <?php if ($bill['status'] === 'MOVED' || !empty($bill['purchase_id'])): ?>
-                                    <form method="POST" action="<?= url('purchases/mapping/draft/item/' . (int)$item['id'] . '/generate-qr') ?>" class="d-inline">
+                                    <form method="POST" action="<?= url('purchases/mapping/draft/item/' . (int)$item['id'] . '/generate-qr') ?>" enctype="multipart/form-data" class="d-inline-flex align-items-center gap-1">
                                         <?= CSRF::field() ?>
                                         <input type="hidden" name="mapping_bill_id" value="<?= $mappingBillId ?>">
+                                        <input type="file" name="qr_item_image" accept="image/*" class="form-control form-control-sm" style="width: 135px; font-size: 11px;" title="Optional item image">
                                         <button class="btn btn-xs btn-outline-info" type="submit"><i class="bi bi-qr-code me-1"></i>Generate QR</button>
                                     </form>
                                 <?php else: ?>

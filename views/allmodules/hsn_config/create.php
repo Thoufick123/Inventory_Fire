@@ -61,38 +61,72 @@
                                        value="<?= htmlspecialchars($_POST['gst_percentage'] ?? '') ?>">
                             </div>
 
+                            <?php
+                            $hsnCatalogCats = Database::fetchAll("SELECT id, name FROM categories WHERE is_active = 1 ORDER BY name ASC");
+                            $hsnCatalogSubs = Database::fetchAll("SELECT id, category_id, name FROM subcategories WHERE is_active = 1 ORDER BY name ASC");
+                            $hsnCatalogSubSubs = Database::fetchAll("SELECT id, subcategory_id, name FROM sub_subcategories WHERE is_active = 1 ORDER BY name ASC");
+                            ?>
                             <!-- Field 3: Categories -->
                             <div class="col-md-6">
                                 <label for="categories" class="form-label fw-semibold">Categories</label>
-                                <input type="text"
-                                       class="form-control"
-                                       id="categories"
-                                       name="categories"
-                                       placeholder="e.g. Garments"
-                                       value="<?= htmlspecialchars($_POST['categories'] ?? '') ?>">
+                                <select class="form-select" id="categories" name="categories" onchange="filterHsnSubcategories()">
+                                    <option value="">-- Select Category --</option>
+                                    <?php foreach ($hsnCatalogCats as $cat): ?>
+                                        <option value="<?= htmlspecialchars($cat['name']) ?>" data-id="<?= (int)$cat['id'] ?>" <?= (($_POST['categories'] ?? '') === $cat['name']) ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($cat['name']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
                             </div>
 
                             <!-- Field 4: Subcategories -->
                             <div class="col-md-6">
                                 <label for="subcategories" class="form-label fw-semibold">Subcategories</label>
-                                <input type="text"
-                                       class="form-control"
-                                       id="subcategories"
-                                       name="subcategories"
-                                       placeholder="e.g. Kids Wear"
-                                       value="<?= htmlspecialchars($_POST['subcategories'] ?? '') ?>">
+                                <select class="form-select" id="subcategories" name="subcategories" onchange="filterHsnSubSubcategories()">
+                                    <option value="">-- Select Subcategory --</option>
+                                    <?php foreach ($hsnCatalogSubs as $sub): ?>
+                                        <option value="<?= htmlspecialchars($sub['name']) ?>" data-id="<?= (int)$sub['id'] ?>" data-cat-id="<?= (int)$sub['category_id'] ?>" <?= (($_POST['subcategories'] ?? '') === $sub['name']) ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($sub['name']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
                             </div>
 
                             <!-- Field 5: Sub-subcategories -->
                             <div class="col-md-6">
                                 <label for="sub_subcategories" class="form-label fw-semibold">Sub-subcategories</label>
-                                <input type="text"
-                                       class="form-control"
-                                       id="sub_subcategories"
-                                       name="sub_subcategories"
-                                       placeholder="e.g. Baby Dress"
-                                       value="<?= htmlspecialchars($_POST['sub_subcategories'] ?? '') ?>">
+                                <select class="form-select" id="sub_subcategories" name="sub_subcategories">
+                                    <option value="">-- Select Sub-subcategory --</option>
+                                    <?php foreach ($hsnCatalogSubSubs as $ss): ?>
+                                        <option value="<?= htmlspecialchars($ss['name']) ?>" data-sub-id="<?= (int)$ss['subcategory_id'] ?>" <?= (($_POST['sub_subcategories'] ?? '') === $ss['name']) ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($ss['name']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
                             </div>
+                            <script>
+                            function filterHsnSubcategories() {
+                                const catSel = document.getElementById('categories');
+                                const subSel = document.getElementById('subcategories');
+                                const catId = catSel.options[catSel.selectedIndex]?.dataset?.id || '';
+                                Array.from(subSel.options).forEach((opt, i) => {
+                                    if (i === 0) return;
+                                    opt.hidden = catId !== '' && opt.dataset.catId !== catId;
+                                });
+                                if (subSel.selectedOptions[0]?.hidden) subSel.value = '';
+                                filterHsnSubSubcategories();
+                            }
+                            function filterHsnSubSubcategories() {
+                                const subSel = document.getElementById('subcategories');
+                                const ssSel = document.getElementById('sub_subcategories');
+                                const subId = subSel.options[subSel.selectedIndex]?.dataset?.id || '';
+                                Array.from(ssSel.options).forEach((opt, i) => {
+                                    if (i === 0) return;
+                                    opt.hidden = subId !== '' && opt.dataset.subId !== subId;
+                                });
+                                if (ssSel.selectedOptions[0]?.hidden) ssSel.value = '';
+                            }
+                            </script>
 
                             <!-- Field 6: Product -->
                             <div class="col-md-6">
