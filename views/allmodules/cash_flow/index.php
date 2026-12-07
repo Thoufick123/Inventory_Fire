@@ -1239,13 +1239,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const openVarianceBadge = document.getElementById('openFloatVarianceBadge');
     const hasLastClosedShift = <?= !empty($lastClosedShift) ? 'true' : 'false' ?>;
 
-    function recalculateOpenShiftFloat() {
+    function recalculateOpenShiftFloat(syncFloatFromDenominations) {
         let denomTotal = 0;
-        let anyEntered = false;
         openDenomInputs.forEach(function(input) {
             const count = parseFloat(input.value) || 0;
             const mult = parseFloat(input.dataset.multiplier) || 1;
-            if (count > 0) anyEntered = true;
             denomTotal += (count * mult);
         });
 
@@ -1253,7 +1251,7 @@ document.addEventListener('DOMContentLoaded', function() {
             openDenomBadge.textContent = 'Denom Total: ₹' + denomTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
 
-        if (!hasLastClosedShift && anyEntered && openFloatInput) {
+        if (!hasLastClosedShift && syncFloatFromDenominations && openFloatInput) {
             openFloatInput.value = denomTotal.toFixed(2);
         }
 
@@ -1275,12 +1273,16 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     if (openDenomInputs.length || openFloatInput) {
-        recalculateOpenShiftFloat();
+        recalculateOpenShiftFloat(false);
         openDenomInputs.forEach(function(input) {
-            input.addEventListener('input', recalculateOpenShiftFloat);
+            input.addEventListener('input', function() {
+                recalculateOpenShiftFloat(true);
+            });
         });
         if (openFloatInput) {
-            openFloatInput.addEventListener('input', recalculateOpenShiftFloat);
+            openFloatInput.addEventListener('input', function() {
+                recalculateOpenShiftFloat(false);
+            });
         }
     }
 });
