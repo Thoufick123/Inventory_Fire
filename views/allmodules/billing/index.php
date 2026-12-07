@@ -179,6 +179,8 @@
                     <th>Date</th>
                     <th>Bill To</th>
                     <th class="text-center">Lines</th>
+                    <th class="text-end d-none">Discount</th>
+                    <th class="d-none">Coupon Applied</th>
                     <th class="text-end">Total</th>
                     <th>Status</th>
                     <th>Concern</th>
@@ -220,6 +222,21 @@
                                 <small class="text-muted"><?= htmlspecialchars(($bill['buyer_type'] ?? 'COMPANY') === 'CUSTOMER' ? ($bill['customer_phone'] ?? '') : ($bill['company_phone'] ?? '')) ?></small>
                             </td>
                             <td class="text-center"><?= (int)$bill['line_count'] ?></td>
+                            <td class="text-end d-none">
+                                <?php $discAmt = (float)($bill['discount_amount'] ?? 0); ?>
+                                <?= $discAmt > 0 ? '-' . formatCurrency($discAmt) : '—' ?>
+                            </td>
+                            <td class="d-none">
+                                <?php
+                                $couponCode = trim((string)($bill['applied_coupon_code'] ?? ''));
+                                $couponDisc = (float)($bill['coupon_discount_amount'] ?? 0);
+                                ?>
+                                <?php if ($couponCode !== '' || $couponDisc > 0): ?>
+                                    <?= htmlspecialchars($couponCode !== '' ? $couponCode : 'COUPON') ?><?= $couponDisc > 0 ? ' (-' . formatCurrency($couponDisc) . ')' : '' ?>
+                                <?php else: ?>
+                                    —
+                                <?php endif; ?>
+                            </td>
                             <td class="text-end fw-semibold"><?= formatCurrency((float)((float)$bill['total_amount'])) ?></td>
                             <td>
                                 <?php
