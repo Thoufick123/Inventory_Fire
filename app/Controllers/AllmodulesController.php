@@ -4221,7 +4221,8 @@ class AllmodulesController {
         try {
             $hsnList = Database::fetchAll("
                 SELECT id, hsn_code, description, gst_rate,
-                       NULL AS category_name, NULL AS subcategory_name, NULL AS sub_subcategory_name
+                       NULL AS category_name, NULL AS subcategory_name, NULL AS sub_subcategory_name,
+                       NULL AS product_name
                 FROM hsn_codes
                 UNION
                 SELECT id, hsn_code,
@@ -4229,12 +4230,19 @@ class AllmodulesController {
                        gst_percentage AS gst_rate,
                        categories AS category_name,
                        subcategories AS subcategory_name,
-                       sub_subcategories AS sub_subcategory_name
+                       sub_subcategories AS sub_subcategory_name,
+                       product AS product_name
                 FROM production_hsn_config WHERE is_active = 1
                 ORDER BY hsn_code ASC
             ");
         } catch (\Throwable $e) {
-            $hsnList = Database::fetchAll("SELECT id, hsn_code, description, gst_rate FROM hsn_codes ORDER BY hsn_code ASC");
+            $hsnList = Database::fetchAll("
+                SELECT id, hsn_code, description, gst_rate,
+                       NULL AS category_name, NULL AS subcategory_name, NULL AS sub_subcategory_name,
+                       NULL AS product_name
+                FROM hsn_codes
+                ORDER BY hsn_code ASC
+            ");
         }
 
         $masterSizes = Database::fetchAll("SELECT id, name, code FROM sizes WHERE is_active = 1 ORDER BY name ASC");
