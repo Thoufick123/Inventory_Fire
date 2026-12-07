@@ -7226,9 +7226,7 @@ class AllmodulesController {
         $categories = Database::fetchAll(
             "SELECT id, name, code FROM third_party_categories WHERE is_active = 1 ORDER BY name ASC"
         );
-        $draftConds = [
-            "COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION'"
-        ];
+        $draftConds = [];
         $draftParams = [];
         if ($cid !== null) {
             $draftConds[] = $cid === 1
@@ -7236,7 +7234,7 @@ class AllmodulesController {
                 : 'mb.concern_id = ?';
             $draftParams[] = $cid;
         }
-        $draftWhere = 'WHERE ' . implode(' AND ', $draftConds);
+        $draftWhere = $draftConds ? ('WHERE ' . implode(' AND ', $draftConds)) : '';
         $mappingDrafts = Database::fetchAll(
             "SELECT mb.id, mb.concern_id, mb.seller_id, mb.invoice_number, mb.status, mb.purchase_id, mb.created_at,
                     s.name AS seller_name, s.company AS seller_company, s.phone AS seller_phone,
