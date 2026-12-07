@@ -334,7 +334,7 @@ $activeConcernId = function_exists('currentConcernId') ? (int)(currentConcernId(
                         '<div class="min-w-0">' +
                             '<div class="fw-bold text-dark text-truncate" title="' + escHtml(item.product_name || '') + '">' + escHtml(item.product_name || 'Unnamed Product') + '</div>' +
                             '<div class="d-flex flex-wrap align-items-center gap-1 mt-1">' +
-                                (item.concern_code ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.68rem;">' + escHtml(item.concern_code) + '</span>' : '') +
+                                ((item.concern_name || item.concern_code) ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.68rem;"><i class="bi bi-building me-1"></i>' + escHtml(item.concern_name ? (item.concern_code ? item.concern_name + ' (' + item.concern_code + ')' : item.concern_name) : item.concern_code) + '</span>' : '') +
                                 (item.batch_code ? '<span class="badge bg-light text-dark border font-monospace" style="font-size: 0.68rem;">' + escHtml(item.batch_code) + '</span>' : '') +
                                 (item.brand_name ? '<span class="small text-muted fw-medium">' + escHtml(item.brand_name) + '</span>' : '') +
                             '</div>' +
