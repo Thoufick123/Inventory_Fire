@@ -250,10 +250,10 @@ class Role {
             ['production_purchase_mapping', 'edit', 'Map Products & Edit QR Generations', 'production_purchase_mapping.edit', 'production_purchases'],
             ['production_purchase_mapping', 'delete', 'Remove QR Generations Lines', 'production_purchase_mapping.delete', 'production_purchases'],
 
-            ['cash_flow', 'view', 'View Cash Management', 'cash_flow.view', 'production'],
-            ['cash_flow', 'create', 'Open Shift, Record Inflow/Expense, Top Up & Bank Drop', 'cash_flow.create', 'production'],
-            ['cash_flow', 'edit', 'Edit Cash Flow Entries & Reconcile Till', 'cash_flow.edit', 'production'],
-            ['cash_flow', 'delete', 'Close Shift & Void Cash Flow Transactions', 'cash_flow.delete', 'production'],
+            ['cash_flow', 'view', 'View Cash Management & Denomination Options', 'cash_flow.view', 'production'],
+            ['cash_flow', 'create', 'Open Shift, Add Denominations, Record Inflow/Expense, Top Up & Bank Drop', 'cash_flow.create', 'production'],
+            ['cash_flow', 'edit', 'Edit Denominations, Cash Flow Entries & Reconcile Till', 'cash_flow.edit', 'production'],
+            ['cash_flow', 'delete', 'Delete Denominations, Close Shift & Void Cash Flow Transactions', 'cash_flow.delete', 'production'],
 
             ['production_hsn', 'view', 'View HSN Codes & GST Rates', 'production_hsn.view', 'production'],
             ['production_hsn', 'create', 'Add New HSN Code Configurations', 'production_hsn.create', 'production'],

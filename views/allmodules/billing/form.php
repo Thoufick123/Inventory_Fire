@@ -22,6 +22,7 @@ $existingItems = array_map(static function (array $item) use ($defaultBillTaxTre
         'mrp' => (float)$item['mrp'],
         'unit_price' => (float)$item['unit_price'],
         'is_complementary' => (int)($item['is_complementary'] ?? 0),
+        'source_is_complementary' => (int)($item['is_complementary'] ?? 0),
         'gst_percentage' => (float)$item['gst_percentage'],
         'gst_type' => (string)($item['gst_type'] ?? ((float)$item['gst_percentage'] > 0 ? 'BOTH' : 'EXEMPTED')),
         'tax_input_type' => (string)($item['tax_input_type'] ?? 'PERCENT'),
@@ -1974,6 +1975,51 @@ document.addEventListener('DOMContentLoaded', () => {
             productTitle.textContent = item.product_name;
             productCell.append(productTitle);
 
+            if (canEditBillingPrice && (!Number(item.source_is_complementary || 0) || item.manual_complementary)) {
+                const complementaryLabel = document.createElement('label');
+                complementaryLabel.className = 'form-check form-switch small text-info-emphasis mt-1 mb-0 d-inline-flex align-items-center gap-1';
+                complementaryLabel.style.cursor = 'pointer';
+                const complementaryToggle = document.createElement('input');
+                complementaryToggle.type = 'checkbox';
+                complementaryToggle.className = 'form-check-input mt-0';
+                complementaryToggle.checked = Number(item.is_complementary || 0) === 1;
+                complementaryToggle.setAttribute('aria-label', `Give ${item.product_name} as complimentary`);
+                complementaryToggle.addEventListener('change', () => {
+                    if (complementaryToggle.checked) {
+                        item.pre_complementary_unit_price = Number(item.unit_price || 0);
+                        item.is_complementary = 1;
+                        item.manual_complementary = 1;
+                        item.complementary_charge_mode = 'FREE';
+                        item.unit_price = 0;
+                        item.discount_percentage = 100;
+                    } else {
+                        item.is_complementary = 0;
+                        item.manual_complementary = 0;
+                        delete item.complementary_charge_mode;
+                        item.unit_price = Number(item.pre_complementary_unit_price ?? item.paid_unit_price ?? item.mrp ?? 0);
+                        item.discount_percentage = '';
+                        item.discount_percentage = resolveDiscountPercentage(item);
+                        delete item.pre_complementary_unit_price;
+                    }
+
+                    const couponSuffix = String(itemKey).endsWith('__COUPON') ? '__COUPON' : '';
+                    const nextKey = `${getGroupKey(item)}${couponSuffix}`;
+                    cart.delete(itemKey);
+                    const matchingItem = cart.get(nextKey);
+                    if (matchingItem && matchingItem !== item) {
+                        matchingItem.tags = [...(matchingItem.tags || []), ...(item.tags || [])];
+                    } else {
+                        cart.set(nextKey, item);
+                    }
+                    renderCart();
+                });
+                complementaryLabel.append(
+                    complementaryToggle,
+                    document.createTextNode('Give as complimentary (free)')
+                );
+                productCell.append(complementaryLabel);
+            }
+
             const couponItemWrap = document.createElement('div');
             const isCustomerBuyer = (document.getElementById('buyerType')?.value || 'CUSTOMER') !== 'COMPANY';
             const showCouponCheck = isCustomerBuyer && getSelectedCouponMode() === 'PRODUCT_BUY' && (cart.size >= 2 || index > 0);
@@ -2631,13 +2677,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const modalEl = document.getElementById('complementaryChoiceModal');
         const paidAmount = Math.max(0, Number(item.paid_unit_price || item.mrp || 0));
         if (!modalEl || typeof bootstrap === 'undefined') {
+            const giveFree = window.confirm(
+                `${item.product_name || 'This product'} is marked as complementary.\n\nOK: Give it free (₹0.00)\nCancel: Charge ${money(paidAmount)}`
+            );
             addResult({
                 ...item,
                 source_is_complementary: 1,
-                is_complementary: 1,
-                complementary_charge_mode: 'FREE',
+                is_complementary: giveFree ? 1 : 0,
+                complementary_charge_mode: giveFree ? 'FREE' : 'PAY',
                 complementary_choice_resolved: true,
-                unit_price: 0,
+                unit_price: giveFree ? 0 : paidAmount,
+                discount_percentage: giveFree
+                    ? 100
+                    : resolveDiscountPercentage({ ...item, unit_price: paidAmount, discount_percentage: '' }),
             }, selectedTag);
             return;
         }

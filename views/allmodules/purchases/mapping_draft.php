@@ -381,7 +381,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                             <input type="text" class="form-control form-control-sm mt-1 d-none gen-custom-unit" placeholder="Custom unit...">
                                         </div>
                                         <div class="col-6 col-md" style="min-width: 145px;">
-                                            <label class="form-label small fw-semibold mb-1 text-nowrap">HSN Code</label>
+                                            <label class="form-label small fw-semibold mb-1 text-nowrap">HSN Code (Optional)</label>
                                             <div class="input-group">
                                                 <input type="text" class="form-control form-control-sm gen-hsn font-monospace" placeholder="Type or select HSN" maxlength="20" autocomplete="off">
                                                 <button type="button" class="btn btn-outline-secondary btn-hsn-dropdown-toggle" title="Browse all HSN codes" tabindex="-1" style="border: 2px solid var(--border); border-left: 0; background: #fff;">
@@ -550,9 +550,9 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-num-dec roll-rate" name="rolls[0][rate]" placeholder="150.00" required autocomplete="off">
                             </div>
                             <div class="col-6 col-md" style="min-width: 120px;">
-                                <label class="form-label small fw-semibold mb-1 text-nowrap">HSN Code</label>
+                                <label class="form-label small fw-semibold mb-1 text-nowrap">HSN Code (Optional)</label>
                                 <div class="input-group">
-                                    <input type="text" class="form-control form-control-sm font-monospace gen-hsn" id="draftRollHsnInput" name="rolls[0][hsn_code]" value="5208" placeholder="HSN..." maxlength="20" autocomplete="off">
+                                    <input type="text" class="form-control form-control-sm font-monospace gen-hsn" id="draftRollHsnInput" name="rolls[0][hsn_code]" placeholder="HSN..." maxlength="20" autocomplete="off">
                                     <button type="button" class="btn btn-outline-secondary btn-hsn-dropdown-toggle" title="Browse all HSN codes" tabindex="-1" style="border: 2px solid var(--border); border-left: 0; background: #fff;">
                                         <i class="bi bi-chevron-down"></i>
                                     </button>
@@ -2047,7 +2047,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         form.querySelectorAll('[name$="[brand_name]"]').forEach(el => { el.value = ''; });
                         form.querySelectorAll('.gen-unit-select').forEach(el => { el.value = 'Pieces'; });
                         form.querySelectorAll('.gen-custom-unit').forEach(el => { el.value = ''; el.classList.add('d-none'); });
-                        form.querySelectorAll('.gen-hsn').forEach(el => { el.value = ''; });
+                        form.querySelectorAll('.gen-hsn').forEach(el => {
+                            el.value = '';
+                            delete el.dataset.hsnConfigAutofilled;
+                            delete el.dataset.hsnConfigValue;
+                            delete el.dataset.autoFilled;
+                        });
                         form.querySelectorAll('.gen-gst-type').forEach(el => {
                             el.value = 'BOTH';
                             el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -3075,10 +3080,10 @@ document.addEventListener('DOMContentLoaded', function() {
     if (rollBody) {
         let nextRollIndex = 1;
         const addRolls = function(count) {
-            const hsnVal = defaultRollHsn ? defaultRollHsn.value : '5208';
+            const hsnVal = defaultRollHsn ? defaultRollHsn.value : '';
             const gstVal = defaultRollGst ? defaultRollGst.value : '5';
             const baseHsnSelect = rollBody.querySelector('.roll-hsn-select');
-            const hsnOptionsHtml = baseHsnSelect ? baseHsnSelect.innerHTML : '<option value="5208">5208 (5%)</option>';
+            const hsnOptionsHtml = baseHsnSelect ? baseHsnSelect.innerHTML : '<option value="">Select HSN</option>';
 
             for (let i = 0; i < count; i++) {
                 const tr = document.createElement('tr');
@@ -3338,7 +3343,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             setField('[name="rolls[0][quantity]"]', '1');
                             setField('[name="rolls[0][weight_kg]"]', '');
                             setField('[name="rolls[0][rate]"]', '');
-                            setField('[name="rolls[0][hsn_code]"]', '5208');
+                            setField('[name="rolls[0][hsn_code]"]', '');
                             setField('[name="rolls[0][gst_type]"]', 'BOTH');
                             setField('[name="rolls[0][gst_rate]"]', '5');
                             const excRadio = draftRollsForm.querySelector('#draftRollGstExc');

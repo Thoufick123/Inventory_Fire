@@ -365,7 +365,7 @@ class PurchaseMappingFulfillmentService {
 
         $categoryActiveCondition = $includeInactiveCategories ? '' : ' AND is_active = 1';
         $category = Database::fetchOne(
-            "SELECT id, name, code FROM third_party_categories WHERE id = ?{$categoryActiveCondition}",
+            "SELECT id, name, code, COALESCE(is_complementary, 0) AS is_complementary FROM third_party_categories WHERE id = ?{$categoryActiveCondition}",
             [$categoryId]
         ) ?: Database::fetchOne(
             "SELECT id, name, code FROM categories WHERE id = ?{$categoryActiveCondition}",
@@ -373,6 +373,10 @@ class PurchaseMappingFulfillmentService {
         );
         if (!$category) {
             throw new InvalidArgumentException('Selected category does not exist.');
+        }
+        if (!empty($category['is_complementary'])) {
+            $isComplementary = 1;
+            $variantIsComplementary = 1;
         }
         if (!self::isExternalCatalogHierarchy($categoryId, $subcategoryId, $subSubcategoryId, $includeInactiveCategories)) {
             throw new InvalidArgumentException('Select a valid category hierarchy.');
