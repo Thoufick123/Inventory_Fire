@@ -234,11 +234,11 @@ class PurchaseMappingFulfillmentService {
             Database::execute("ALTER TABLE third_party_mapping_items MODIFY COLUMN item_type ENUM('THIRD_PARTY','FABRIC_ROLL','RAW_MATERIAL') NOT NULL DEFAULT 'THIRD_PARTY'");
         } catch (\Throwable $e) {
         }
-        Database::ensureColumn('third_party_mapping_items', 'brand_name', 'VARCHAR(120) DEFAULT NULL AFTER item_name');
+        Database::ensureColumn('third_party_mapping_items', 'brand_name', 'VARCHAR(120) DEFAULT NULL');
         Database::ensureColumn('third_party_mapping_items', 'roll_code', "VARCHAR(100) DEFAULT NULL AFTER product_code");
         Database::ensureColumn('third_party_mapping_items', 'design_name', 'VARCHAR(120) DEFAULT NULL AFTER color');
-        Database::ensureColumn('third_party_mapping_items', 'gst_mode', "VARCHAR(20) NOT NULL DEFAULT 'EXCLUDED' AFTER gst_rate");
-        Database::ensureColumn('third_party_mapping_items', 'gst_type', "VARCHAR(20) NOT NULL DEFAULT 'BOTH' AFTER gst_mode");
+        Database::ensureColumn('third_party_mapping_items', 'gst_mode', "VARCHAR(20) NOT NULL DEFAULT 'EXCLUDED'");
+        Database::ensureColumn('third_party_mapping_items', 'gst_type', "VARCHAR(20) NOT NULL DEFAULT 'BOTH'");
         Database::ensureColumn('third_party_mapping_items', 'weight_kg', "DECIMAL(10,3) DEFAULT NULL AFTER quantity");
         Database::ensureColumn('third_party_mapping_items', 'meters', "DECIMAL(10,3) DEFAULT NULL AFTER weight_kg");
         Database::ensureColumn('third_party_mapping_bills', 'invoice_date', 'DATE DEFAULT NULL AFTER invoice_number');

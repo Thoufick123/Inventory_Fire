@@ -321,7 +321,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
 
                                 <!-- Row 2: Unit, HSN Code, GST Type, GST %, GST Mode, Generate & Save -->
                                 <div class="col-12 mt-2">
-                                    <div class="row g-2 align-items-end flex-md-nowrap">
+                                    <div class="row g-2 align-items-end">
                                         <div class="col-6 col-md" style="min-width: 115px;">
                                             <label class="form-label small fw-semibold mb-1 text-nowrap">Unit</label>
                                             <select class="form-select form-select-sm gen-unit-select" name="products[0][unit]">
@@ -347,7 +347,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                                 </button>
                                             </div>
                                         </div>
-                                        <div class="col-6 col-md" style="min-width: 155px;">
+                                        <div class="col-6 col-md" style="min-width: 185px;">
                                             <label class="form-label small fw-semibold mb-1 text-nowrap">GST Type</label>
                                             <select class="form-select form-select-sm gen-gst-type">
                                                 <option value="EXEMPTED">Exempted</option>
@@ -358,7 +358,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                             </select>
                                         </div>
                                         <div class="col-6 col-md" style="min-width: 195px;">
-                                            <label class="form-label small fw-semibold mb-1 text-nowrap d-block">GST % <span class="gen-gst-split-preview text-primary fw-normal" style="font-size:0.68rem;">(CGST 2.50% + SGST 2.50%)</span></label>
+                                            <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1 flex-wrap"><span>GST %</span> <span class="gen-gst-split-preview text-primary fw-normal" style="font-size:0.68rem;">(CGST 2.50% + SGST 2.50%)</span></label>
                                             <input type="text" inputmode="decimal" class="form-control form-control-sm gen-gst" value="5">
                                         </div>
                                         <div class="col-6 col-md-auto" style="min-width: 115px;">
@@ -498,16 +498,16 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         </div>
 
                         <!-- Row 2 -->
-                        <div class="row g-2 align-items-end mt-1 flex-md-nowrap">
-                            <div class="col-6 col-md-1" style="min-width: 85px;">
+                        <div class="row g-2 align-items-end mt-1">
+                            <div class="col-6 col-md-1" style="min-width: 95px;">
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">Weight (KG)</label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-num-dec roll-weight" name="rolls[0][weight_kg]" placeholder="22.50" required autocomplete="off">
                             </div>
-                            <div class="col-6 col-md" style="min-width: 105px;">
+                            <div class="col-6 col-md" style="min-width: 130px;">
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">Purchase Rate (₹)</label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-num-dec roll-rate" name="rolls[0][rate]" placeholder="150.00" required autocomplete="off">
                             </div>
-                            <div class="col-6 col-md" style="min-width: 110px;">
+                            <div class="col-6 col-md" style="min-width: 120px;">
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">HSN Code</label>
                                 <div class="input-group">
                                     <input type="text" class="form-control form-control-sm font-monospace gen-hsn" id="draftRollHsnInput" name="rolls[0][hsn_code]" value="5208" placeholder="HSN..." maxlength="20" autocomplete="off">
@@ -516,7 +516,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                     </button>
                                 </div>
                             </div>
-                            <div class="col-6 col-md" style="min-width: 135px;">
+                            <div class="col-6 col-md" style="min-width: 185px;">
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">GST</label>
                                 <select class="form-select form-select-sm" id="draftRollGstType" name="rolls[0][gst_type]">
                                     <option value="EXEMPTED">Exempted</option>
@@ -527,7 +527,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                 </select>
                             </div>
                             <div class="col-6 col-md" style="min-width: 210px;">
-                                <label class="form-label small fw-semibold mb-1 text-nowrap d-block">GST % <span id="draftRollGstSplitPreview" class="text-primary fw-normal" style="font-size:0.68rem;">(CGST 2.50% + SGST 2.50%)</span></label>
+                                <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1 flex-wrap"><span>GST %</span> <span id="draftRollGstSplitPreview" class="text-primary fw-normal" style="font-size:0.68rem;">(CGST 2.50% + SGST 2.50%)</span></label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-gst-input roll-num-dec" id="draftRollGstRate" name="rolls[0][gst_rate]" value="5" autocomplete="off">
                             </div>
                             <div class="col-6 col-md-auto" style="min-width: 108px;">
