@@ -2743,7 +2743,6 @@ CREATE TABLE IF NOT EXISTS `third_party_products` (
   `mrp` decimal(10,2) DEFAULT 0.00,
   `purchase_rate` decimal(12,2) DEFAULT NULL,
   `selling_price` decimal(10,2) DEFAULT 0.00,
-  `purchase_rate` decimal(10,2) DEFAULT 0.00,
   `attributes` text DEFAULT NULL,
   `description` text DEFAULT NULL,
   `is_complementary` tinyint(1) DEFAULT 0,
@@ -3671,56 +3670,64 @@ CREATE TABLE IF NOT EXISTS `asset_outward_items` (
 -- NORMALIZATION & COMPOSITE PERFORMANCE INDEXES
 -- ============================================================
 SET @sql := IF(
-  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'production_bills' AND INDEX_NAME = 'idx_production_bills_applied_coupon_id') = 0,
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'production_bills' AND COLUMN_NAME = 'applied_coupon_id') > 0
+  AND (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'production_bills' AND INDEX_NAME = 'idx_production_bills_applied_coupon_id') = 0,
   'ALTER TABLE `production_bills` ADD INDEX `idx_production_bills_applied_coupon_id` (`applied_coupon_id`)',
   'SELECT 1'
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @sql := IF(
-  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'production_bills' AND INDEX_NAME = 'idx_production_bills_concern_date') = 0,
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'production_bills' AND COLUMN_NAME = 'concern_id') > 0
+  AND (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'production_bills' AND INDEX_NAME = 'idx_production_bills_concern_date') = 0,
   'ALTER TABLE `production_bills` ADD INDEX `idx_production_bills_concern_date` (`concern_id`, `bill_date`)',
   'SELECT 1'
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @sql := IF(
-  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'production_bill_items' AND INDEX_NAME = 'idx_pbi_bill_variant') = 0,
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'production_bill_items' AND COLUMN_NAME = 'product_variant_id') > 0
+  AND (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'production_bill_items' AND INDEX_NAME = 'idx_pbi_bill_variant') = 0,
   'ALTER TABLE `production_bill_items` ADD INDEX `idx_pbi_bill_variant` (`bill_id`, `product_variant_id`)',
   'SELECT 1'
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @sql := IF(
-  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'stock_balances' AND INDEX_NAME = 'idx_stock_balances_concern_variant') = 0,
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'stock_balances' AND COLUMN_NAME = 'concern_id') > 0
+  AND (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'stock_balances' AND COLUMN_NAME = 'product_variant_id') > 0
+  AND (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'stock_balances' AND INDEX_NAME = 'idx_stock_balances_concern_variant') = 0,
   'ALTER TABLE `stock_balances` ADD INDEX `idx_stock_balances_concern_variant` (`concern_id`, `product_variant_id`)',
   'SELECT 1'
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @sql := IF(
-  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'stock_transactions' AND INDEX_NAME = 'idx_stock_tx_concern_created') = 0,
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'stock_transactions' AND COLUMN_NAME = 'concern_id') > 0
+  AND (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'stock_transactions' AND INDEX_NAME = 'idx_stock_tx_concern_created') = 0,
   'ALTER TABLE `stock_transactions` ADD INDEX `idx_stock_tx_concern_created` (`concern_id`, `created_at`)',
   'SELECT 1'
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @sql := IF(
-  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generations' AND INDEX_NAME = 'idx_qr_gen_concern_created') = 0,
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generations' AND COLUMN_NAME = 'concern_id') > 0
+  AND (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generations' AND INDEX_NAME = 'idx_qr_gen_concern_created') = 0,
   'ALTER TABLE `qr_generations` ADD INDEX `idx_qr_gen_concern_created` (`concern_id`, `created_at`)',
   'SELECT 1'
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @sql := IF(
-  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generation_items' AND INDEX_NAME = 'idx_qr_items_gen_variant') = 0,
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generation_items' AND COLUMN_NAME = 'product_variant_id') > 0
+  AND (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qr_generation_items' AND INDEX_NAME = 'idx_qr_items_gen_variant') = 0,
   'ALTER TABLE `qr_generation_items` ADD INDEX `idx_qr_items_gen_variant` (`qr_generation_id`, `product_variant_id`)',
   'SELECT 1'
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @sql := IF(
-  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'warehouse_damages') > 0
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'warehouse_damages' AND COLUMN_NAME = 'concern_id') > 0
   AND (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'warehouse_damages' AND INDEX_NAME = 'idx_warehouse_damages_concern_status') = 0,
   'ALTER TABLE `warehouse_damages` ADD INDEX `idx_warehouse_damages_concern_status` (`concern_id`, `status`, `created_at`)',
   'SELECT 1'
@@ -3728,7 +3735,7 @@ SET @sql := IF(
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @sql := IF(
-  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'damage_outwards') > 0
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'damage_outwards' AND COLUMN_NAME = 'concern_id') > 0
   AND (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'damage_outwards' AND INDEX_NAME = 'idx_damage_outwards_concern') = 0,
   'ALTER TABLE `damage_outwards` ADD INDEX `idx_damage_outwards_concern` (`concern_id`, `created_at`)',
   'SELECT 1'
@@ -3736,7 +3743,8 @@ SET @sql := IF(
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @sql := IF(
-  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND INDEX_NAME = 'idx_users_concern_role') = 0,
+  (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'concern_id') > 0
+  AND (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND INDEX_NAME = 'idx_users_concern_role') = 0,
   'ALTER TABLE `users` ADD INDEX `idx_users_concern_role` (`concern_id`, `role_id`)',
   'SELECT 1'
 );

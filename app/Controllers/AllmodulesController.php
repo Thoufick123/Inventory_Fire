@@ -1438,6 +1438,8 @@ class AllmodulesController {
         }
         $whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
 
+        Database::ensureColumn('third_party_mapping_bills', 'source_module', "VARCHAR(30) DEFAULT 'QR_GENERATION'");
+
         // Explicit column projection (avoiding SELECT *)
         $purchases = Database::fetchAll(
             "SELECT pp.id, pp.concern_id, pp.purchase_number, pp.purchase_type, pp.seller_id, pp.purchase_date,
