@@ -151,6 +151,8 @@ $excelUrl = url('allmodules/billing/export') . '?' . http_build_query($excelQuer
                 <th class="c">Status</th>
                 <th class="r">Taxable</th>
                 <th class="r">Tax</th>
+                <th class="r">Discount</th>
+                <th>Coupon</th>
                 <th class="r">Cash</th>
                 <th class="r">Digital</th>
                 <th class="r">Total Bill</th>
@@ -159,7 +161,7 @@ $excelUrl = url('allmodules/billing/export') . '?' . http_build_query($excelQuer
         </thead>
         <tbody>
             <?php if (empty($bills)): ?>
-                <tr><td colspan="13" class="c">No bills match the selected filters.</td></tr>
+                <tr><td colspan="15" class="c">No bills match the selected filters.</td></tr>
             <?php else: foreach ($bills as $b):
                 $isCust = ($b['buyer_type'] ?? 'CUSTOMER') === 'CUSTOMER';
                 $party = $isCust ? ($b['customer_name'] ?: 'Walk-in') : ($b['company_name'] ?: 'Company');
@@ -176,6 +178,13 @@ $excelUrl = url('allmodules/billing/export') . '?' . http_build_query($excelQuer
                     <td class="c"><?= $esc($b['payment_status'] ?? 'PAID') ?></td>
                     <td class="r"><?= $cur((float)($b['subtotal'] ?? 0)) ?></td>
                     <td class="r"><?= $cur((float)($b['tax_amount'] ?? 0)) ?></td>
+                    <?php
+                    $bDisc = (float)($b['discount_amount'] ?? 0);
+                    $bCouponCode = trim((string)($b['applied_coupon_code'] ?? ''));
+                    $bCouponDisc = (float)($b['coupon_discount_amount'] ?? 0);
+                    ?>
+                    <td class="r"><?= $bDisc > 0 ? '-' . $cur($bDisc) : '—' ?></td>
+                    <td><?= $bCouponCode !== '' || $bCouponDisc > 0 ? $esc($bCouponCode !== '' ? $bCouponCode : 'COUPON') . ($bCouponDisc > 0 ? ' (-' . $cur($bCouponDisc) . ')' : '') : '—' ?></td>
                     <td class="r"><?= $cur((float)($b['computed_cash'] ?? 0)) ?></td>
                     <td class="r"><?= $cur((float)($b['computed_digital'] ?? 0)) ?></td>
                     <td class="r"><strong><?= $cur((float)($b['total_amount'] ?? 0)) ?></strong></td>
@@ -189,6 +198,8 @@ $excelUrl = url('allmodules/billing/export') . '?' . http_build_query($excelQuer
                     <td colspan="2">Due: <?= $cur((float)($totals['remaining'] ?? 0)) ?></td>
                     <td class="r"><?= $cur((float)($totals['subtotal'] ?? 0)) ?></td>
                     <td class="r"><?= $cur((float)($totals['tax_amount'] ?? 0)) ?></td>
+                    <td class="r">—</td>
+                    <td>—</td>
                     <td class="r"><?= $cur((float)($totals['cash_paid'] ?? 0)) ?></td>
                     <td class="r"><?= $cur((float)($totals['digital_paid'] ?? 0)) ?></td>
                     <td class="r"><?= $cur((float)($totals['total_amount'] ?? 0)) ?></td>

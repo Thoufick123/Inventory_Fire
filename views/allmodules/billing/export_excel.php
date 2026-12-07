@@ -92,7 +92,7 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
 
 <?php if (!empty($meta['include_bills'])): ?>
 <table>
-    <tr><td colspan="14" class="sec-hdr">2. ITEMIZED INVOICES &amp; BILLS (<?= count($bills) ?> RECORDS)</td></tr>
+    <tr><td colspan="16" class="sec-hdr">2. ITEMIZED INVOICES &amp; BILLS (<?= count($bills) ?> RECORDS)</td></tr>
     <tr class="tbl-hdr">
         <th>Bill No.</th>
         <th>Date &amp; Time</th>
@@ -104,13 +104,15 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
         <th class="c">Status</th>
         <th class="r">Taxable (INR)</th>
         <th class="r">Tax (INR)</th>
+        <th class="r">Discount (INR)</th>
+        <th>Coupon Applied</th>
         <th class="r">Cash (INR)</th>
         <th class="r">Digital (INR)</th>
         <th class="r">Total Bill (INR)</th>
         <th class="r">Collected (INR)</th>
     </tr>
     <?php if (empty($bills)): ?>
-        <tr><td colspan="14" class="c">No bills match the selected filters.</td></tr>
+        <tr><td colspan="16" class="c">No bills match the selected filters.</td></tr>
     <?php else: foreach ($bills as $b):
         $isCust = ($b['buyer_type'] ?? 'CUSTOMER') === 'CUSTOMER';
         $party = $isCust ? ($b['customer_name'] ?: 'Walk-in Customer') : ($b['company_name'] ?: 'Company');
@@ -129,6 +131,13 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
             <td class="c"><?= $esc($b['payment_status'] ?? 'PAID') ?></td>
             <td class="r"><?= $num((float)($b['subtotal'] ?? 0)) ?></td>
             <td class="r"><?= $num((float)($b['tax_amount'] ?? 0)) ?></td>
+            <?php
+            $bDisc = (float)($b['discount_amount'] ?? 0);
+            $bCouponCode = trim((string)($b['applied_coupon_code'] ?? ''));
+            $bCouponDisc = (float)($b['coupon_discount_amount'] ?? 0);
+            ?>
+            <td class="r"><?= $num($bDisc) ?></td>
+            <td><?= $bCouponCode !== '' || $bCouponDisc > 0 ? $esc($bCouponCode !== '' ? $bCouponCode : 'COUPON') . ($bCouponDisc > 0 ? ' (-' . $num($bCouponDisc) . ')' : '') : '—' ?></td>
             <td class="r"><?= $num((float)($b['computed_cash'] ?? 0)) ?></td>
             <td class="r"><?= $num((float)($b['computed_digital'] ?? 0)) ?></td>
             <td class="r"><strong><?= $num((float)($b['total_amount'] ?? 0)) ?></strong></td>
@@ -142,6 +151,8 @@ $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)
             <td colspan="2">Pending Due: INR <?= $num((float)($totals['remaining'] ?? 0)) ?></td>
             <td class="r"><?= $num((float)($totals['subtotal'] ?? 0)) ?></td>
             <td class="r"><?= $num((float)($totals['tax_amount'] ?? 0)) ?></td>
+            <td class="r">—</td>
+            <td>—</td>
             <td class="r"><?= $num((float)($totals['cash_paid'] ?? 0)) ?></td>
             <td class="r"><?= $num((float)($totals['digital_paid'] ?? 0)) ?></td>
             <td class="r"><?= $num((float)($totals['total_amount'] ?? 0)) ?></td>
