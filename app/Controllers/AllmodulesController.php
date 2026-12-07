@@ -786,7 +786,6 @@ class AllmodulesController {
                  GROUP BY tmi.mapping_bill_id
              ) mi ON mi.mapping_bill_id = mb.id
              WHERE mb.seller_id = ?
-               AND COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION'
                $qrConcernClause
              ORDER BY mb.created_at DESC, mb.id DESC",
             $qrBillParams
@@ -3878,8 +3877,8 @@ class AllmodulesController {
         } catch (\Throwable $e) {}
 
         Database::execute(
-            "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, invoice_date, purchase_id, source_module, created_by)
-             VALUES (?, ?, ?, ?, ?, 'QR_GENERATION', ?)",
+            "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, invoice_date, purchase_id, created_by)
+             VALUES (?, ?, ?, ?, ?, ?)",
             [$cid, $sellerId, $invoiceNumber, $invoiceDate, $linkedPurchaseId, (int)(Session::get('user_id') ?? 0) ?: null]
         );
         $mappingBillId = (int)Database::lastInsertId();
@@ -5721,15 +5720,15 @@ class AllmodulesController {
         try {
             if ($invoiceDate !== '') {
                 Database::execute(
-                    "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, invoice_date, purchase_id, status, source_module, created_by)
-                     VALUES (?, ?, ?, ?, ?, 'DRAFT', ?, ?)",
-                    [$cid, $sellerId, $invoiceNumber, $invoiceDate, ($purchaseId > 0 ? $purchaseId : null), $sourceModule, $userId ?: null]
+                    "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, invoice_date, purchase_id, status, created_by)
+                     VALUES (?, ?, ?, ?, ?, 'DRAFT', ?)",
+                    [$cid, $sellerId, $invoiceNumber, $invoiceDate, ($purchaseId > 0 ? $purchaseId : null), $userId ?: null]
                 );
             } else {
                 Database::execute(
-                    "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, purchase_id, status, source_module, created_by)
-                     VALUES (?, ?, ?, ?, 'DRAFT', ?, ?)",
-                    [$cid, $sellerId, $invoiceNumber, ($purchaseId > 0 ? $purchaseId : null), $sourceModule, $userId ?: null]
+                    "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, purchase_id, status, created_by)
+                     VALUES (?, ?, ?, ?, 'DRAFT', ?)",
+                    [$cid, $sellerId, $invoiceNumber, ($purchaseId > 0 ? $purchaseId : null), $userId ?: null]
                 );
             }
             $newId = (int)Database::lastInsertId();
