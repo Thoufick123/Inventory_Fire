@@ -8,11 +8,12 @@ if (!defined('BASE_PATH')) {
 require_once BASE_PATH . '/app/Helpers/Database.php';
 
 class CashFlowService {
+    private static ?array $denominationSpecsCache = null;
 
     public static function ensureSchema(): void {
         static $initialized = false;
         if ($initialized) return;
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_cash_flow_schema_v2_perf'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_cash_flow_schema_v3_denominations'])) {
             $initialized = true;
             return;
         }
@@ -41,6 +42,16 @@ class CashFlowService {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         Database::ensureColumn('shop_shifts', 'opening_denominations', 'JSON DEFAULT NULL AFTER opening_float');
+
+        Database::execute("CREATE TABLE IF NOT EXISTS cash_flow_custom_denominations (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            label VARCHAR(80) NOT NULL,
+            amount DECIMAL(12,2) NOT NULL,
+            created_by INT UNSIGNED DEFAULT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uniq_cash_denom_label_amount (label, amount),
+            INDEX idx_cash_denom_amount (amount, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         // 2. Cash Flow Transactions Ledger table
         Database::execute("CREATE TABLE IF NOT EXISTS cash_flow_transactions (
@@ -92,7 +103,7 @@ class CashFlowService {
         Database::ensureIndex('bank_deposits', 'idx_bd_concern_date', 'concern_id, deposit_date, id');
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_cash_flow_schema_v2_perf'] = true;
+            $_SESSION['_cash_flow_schema_v3_denominations'] = true;
         }
         $initialized = true;
     }
@@ -204,10 +215,15 @@ class CashFlowService {
     }
 
     /**
-     * Authoritative physical cash denomination specs (notes + ₹20/₹2/₹1 coins).
+     * Physical cash denominations, including user-added currency options.
      */
     public static function getDenominationSpecs(): array {
-        return [
+        self::ensureSchema();
+        if (self::$denominationSpecsCache !== null) {
+            return self::$denominationSpecsCache;
+        }
+
+        $specs = [
             ['key' => 'c500',     'post' => 'denom_500',     'label' => '₹500',     'mult' => 500, 'step' => '1'],
             ['key' => 'c200',     'post' => 'denom_200',     'label' => '₹200',     'mult' => 200, 'step' => '1'],
             ['key' => 'c100',     'post' => 'denom_100',     'label' => '₹100',     'mult' => 100, 'step' => '1'],
@@ -220,6 +236,55 @@ class CashFlowService {
             ['key' => 'c5_coin',  'post' => 'denom_5_coin',  'label' => '₹5 Coin',  'mult' => 5,   'step' => '1'],
             ['key' => 'c2_coin',  'post' => 'denom_2_coin',  'label' => '₹2 Coin',  'mult' => 2,   'step' => '1'],
             ['key' => 'c1_coin',  'post' => 'denom_1_coin',  'label' => '₹1 Coin',  'mult' => 1,   'step' => '1'],
+        ];
+
+        $customSpecs = Database::fetchAll(
+            "SELECT id, label, amount FROM cash_flow_custom_denominations ORDER BY amount DESC, id ASC"
+        ) ?: [];
+        foreach ($customSpecs as $custom) {
+            $id = (int)$custom['id'];
+            $specs[] = [
+                'key' => 'custom_' . $id,
+                'post' => 'denom_custom_' . $id,
+                'label' => (string)$custom['label'],
+                'mult' => (float)$custom['amount'],
+                'step' => '1',
+            ];
+        }
+
+        self::$denominationSpecsCache = $specs;
+        return $specs;
+    }
+
+    public static function addCustomDenomination(string $label, float $amount, ?int $userId = null): array {
+        self::ensureSchema();
+        $label = trim($label);
+        if ($label === '' || mb_strlen($label) > 80) {
+            throw new InvalidArgumentException('Enter a denomination label (up to 80 characters).');
+        }
+        if (!is_finite($amount) || $amount <= 0 || $amount > 1000000 || abs($amount - round($amount, 2)) > 0.000001) {
+            throw new InvalidArgumentException('Enter a valid denomination value greater than ₹0 and up to ₹1,000,000, with no more than two decimal places.');
+        }
+        if (Database::fetchOne(
+            "SELECT id FROM cash_flow_custom_denominations WHERE label = ? AND amount = ? LIMIT 1",
+            [$label, number_format($amount, 2, '.', '')]
+        )) {
+            throw new InvalidArgumentException('That denomination option already exists.');
+        }
+
+        Database::execute(
+            "INSERT INTO cash_flow_custom_denominations (label, amount, created_by) VALUES (?, ?, ?)",
+            [$label, number_format($amount, 2, '.', ''), ($userId ?? 0) > 0 ? $userId : null]
+        );
+        $id = (int)Database::lastInsertId();
+        self::$denominationSpecsCache = null;
+
+        return [
+            'key' => 'custom_' . $id,
+            'post' => 'denom_custom_' . $id,
+            'label' => $label,
+            'mult' => $amount,
+            'step' => '1',
         ];
     }
 

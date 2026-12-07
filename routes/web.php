@@ -287,6 +287,7 @@ class Router {
         // Shop & Production Cash & Cash Flow Management
         $this->get('allmodules/cash-flow', 'CashFlowController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'view']]);
         $this->get('shop/cash-flow', 'CashFlowController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'view']]);
+        $this->post('allmodules/cash-flow/denominations', 'CashFlowController', 'addDenomination', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'create']]);
         $this->post('allmodules/cash-flow/open-shift', 'CashFlowController', 'openShift', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'create']]);
         $this->post('allmodules/cash-flow/top-up', 'CashFlowController', 'topUp', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'create']]);
         $this->post('allmodules/cash-flow/expense', 'CashFlowController', 'recordExpense', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'create']]);

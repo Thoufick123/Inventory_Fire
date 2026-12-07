@@ -185,6 +185,42 @@ class CashFlowController {
         ]);
     }
 
+    public function addDenomination(): void {
+        if (!hasPermission('cash_flow', 'create')) {
+            Response::json(['success' => false, 'message' => 'Access denied.'], 403);
+            return;
+        }
+        if (!CSRF::validateRequest()) {
+            Response::json(['success' => false, 'message' => 'Invalid security token. Please refresh and try again.'], 403);
+            return;
+        }
+
+        $label = trim((string)($_POST['label'] ?? ''));
+        $amountInput = trim((string)($_POST['amount'] ?? ''));
+        if ($amountInput === '' || !is_numeric($amountInput)) {
+            Response::json(['success' => false, 'message' => 'Enter a valid denomination value.'], 422);
+            return;
+        }
+
+        try {
+            $denomination = CashFlowService::addCustomDenomination(
+                $label,
+                (float)$amountInput,
+                Session::userId()
+            );
+            Response::json([
+                'success' => true,
+                'message' => 'Denomination option saved.',
+                'denomination' => $denomination,
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            error_log('Cash denomination save failed: ' . $e->getMessage());
+            Response::json(['success' => false, 'message' => 'Could not save this denomination option. Please try again.'], 500);
+        }
+    }
+
     public function openShift(): void {
         CashFlowService::ensureSchema();
         if (!CSRF::validateRequest()) {
