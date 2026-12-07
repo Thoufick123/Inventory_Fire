@@ -14187,6 +14187,15 @@ class AllmodulesController {
                 return;
             }
 
+            $existingCat = Database::fetchOne(
+                "SELECT id FROM categories WHERE LOWER(TRIM(name)) = LOWER(?) OR slug = ?",
+                [$name, $slug]
+            );
+            if ($existingCat) {
+                Response::json(['success' => false, 'message' => 'Category "' . $name . '" already exists.'], 422);
+                return;
+            }
+
             $maxSort = Database::fetchOne("SELECT MAX(sort_order) as m FROM categories")['m'] ?? 0;
             
             $codeBase = strtoupper(substr(preg_replace('/[^a-zA-Z0-9]/', '', $name), 0, 3));
@@ -14334,8 +14343,12 @@ class AllmodulesController {
                 return;
             }
 
-            $existing = Database::fetchOne("SELECT id, name, is_active FROM subcategories WHERE category_id = ? AND (name = ? OR slug = ?)", [$categoryId, $name, $slug]);
+            $existing = Database::fetchOne("SELECT id, name, is_active FROM subcategories WHERE category_id = ? AND (LOWER(TRIM(name)) = LOWER(?) OR slug = ?)", [$categoryId, $name, $slug]);
             if ($existing) {
+                if ((int)($existing['is_active'] ?? 1) === 1) {
+                    Response::json(['success' => false, 'message' => 'Subcategory "' . $name . '" already exists in this category.'], 422);
+                    return;
+                }
                 Database::execute("UPDATE subcategories SET is_active = 1, name = ?, updated_at = NOW() WHERE id = ?", [$name, $existing['id']]);
                 Response::json(['success' => true, 'id' => (int)$existing['id'], 'name' => $name]);
                 return;
