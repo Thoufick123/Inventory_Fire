@@ -1492,7 +1492,7 @@ class AllmodulesController {
         }
         $metricWhereSql = $metricWhere ? ('WHERE ' . implode(' AND ', $metricWhere)) : '';
 
-        $pendingMappingCond = "accounts_status = 'PENDING_ACCOUNTS' AND (EXISTS (SELECT 1 FROM third_party_mapping_bills mb2 WHERE mb2.purchase_id = production_purchases.id AND COALESCE(mb2.source_module, 'QR_GENERATION') = 'QR_GENERATION') OR COALESCE(notes, '') LIKE '%Mapping Invoice%')";
+        $pendingMappingCond = "accounts_status = 'PENDING_ACCOUNTS' AND (EXISTS (SELECT 1 FROM third_party_mapping_bills mb2 WHERE mb2.purchase_id = production_purchases.id) OR COALESCE(notes, '') LIKE '%Mapping Invoice%')";
         $approvedMetricWhere = array_merge($metricWhere, ["NOT ($pendingMappingCond)"]);
         $approvedMetricWhereSql = 'WHERE ' . implode(' AND ', $approvedMetricWhere);
 
