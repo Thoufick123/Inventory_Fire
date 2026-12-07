@@ -634,7 +634,11 @@ $formatDenomBadges = static function (array $map) use ($denomSpecs): string {
 $hasLastClosed = !empty($lastClosedShift);
 $carriedFloat = $hasLastClosed ? (float)($lastClosedShift['carried_float'] ?? 0) : 0.0;
 $carriedDenoms = $hasLastClosed ? ($lastClosedShift['denominations_map'] ?? []) : [];
-$currentCashierDisplay = (string)(Session::get('full_name') ?? Session::get('user_name') ?? 'Cashier');
+$cashierUser = Session::user() ?? [];
+$currentCashierDisplay = trim((string)($cashierUser['full_name'] ?? ''));
+if ($currentCashierDisplay === '') {
+    $currentCashierDisplay = trim((string)($cashierUser['username'] ?? '')) ?: 'Cashier';
+}
 $defaultOpenNotes = $hasLastClosed
     ? ('Opening float carried from shift ' . ($lastClosedShift['shift_code'] ?? ''))
     : '';

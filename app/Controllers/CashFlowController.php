@@ -193,7 +193,11 @@ class CashFlowController {
             return;
         }
         $cid = currentConcernId();
-        $cashierId = (int)(Session::get('user_id') ?? 1);
+        $cashierId = Session::userId() ?? 0;
+        if ($cashierId <= 0) {
+            Response::error(401, 'Unable to identify the signed-in cashier. Please sign in again.');
+            return;
+        }
         $lastClosedShift = CashFlowService::getLastClosedShift($cid);
         $openingDenoms = CashFlowService::extractDenominationsFromPost($_POST);
         $denomSum = CashFlowService::calculateDenominationTotal($openingDenoms);
