@@ -13,7 +13,7 @@ class CashFlowService {
     public static function ensureSchema(): void {
         static $initialized = false;
         if ($initialized) return;
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_cash_flow_schema_v4_denominations'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_cash_flow_schema_v5_denominations'])) {
             $initialized = true;
             return;
         }
@@ -48,12 +48,14 @@ class CashFlowService {
             label VARCHAR(80) NOT NULL,
             amount DECIMAL(12,2) NOT NULL,
             is_active TINYINT(1) NOT NULL DEFAULT 1,
+            deactivated_at DATETIME DEFAULT NULL,
             created_by INT UNSIGNED DEFAULT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uniq_cash_denom_label_amount (label, amount),
             INDEX idx_cash_denom_amount (amount, id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
         Database::ensureColumn('cash_flow_custom_denominations', 'is_active', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER amount');
+        Database::ensureColumn('cash_flow_custom_denominations', 'deactivated_at', 'DATETIME DEFAULT NULL AFTER is_active');
 
         // 2. Cash Flow Transactions Ledger table
         Database::execute("CREATE TABLE IF NOT EXISTS cash_flow_transactions (
@@ -105,7 +107,7 @@ class CashFlowService {
         Database::ensureIndex('bank_deposits', 'idx_bd_concern_date', 'concern_id, deposit_date, id');
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_cash_flow_schema_v4_denominations'] = true;
+            $_SESSION['_cash_flow_schema_v5_denominations'] = true;
         }
         $initialized = true;
     }
@@ -242,7 +244,7 @@ class CashFlowService {
         ];
 
         $customSpecs = Database::fetchAll(
-            "SELECT id, label, amount, is_active FROM cash_flow_custom_denominations " .
+            "SELECT id, label, amount, is_active, deactivated_at FROM cash_flow_custom_denominations " .
             ($includeInactive ? '' : 'WHERE is_active = 1 ') .
             "ORDER BY amount DESC, id ASC"
         ) ?: [];
@@ -257,6 +259,7 @@ class CashFlowService {
                 'is_custom' => true,
                 'custom_id' => $id,
                 'is_active' => (bool)$custom['is_active'],
+                'deactivated_at' => $custom['deactivated_at'] ?? null,
             ];
         }
 
@@ -283,7 +286,7 @@ class CashFlowService {
         if ($existing) {
             $id = (int)$existing['id'];
             Database::execute(
-                "UPDATE cash_flow_custom_denominations SET is_active = 1 WHERE id = ?",
+                "UPDATE cash_flow_custom_denominations SET is_active = 1, deactivated_at = NULL WHERE id = ?",
                 [$id]
             );
         } else {
@@ -366,11 +369,8 @@ class CashFlowService {
         if ($id <= 0) {
             throw new InvalidArgumentException('Select a valid denomination option.');
         }
-        if (Database::fetchOne("SELECT id FROM shop_shifts WHERE status = 'OPEN' LIMIT 1")) {
-            throw new InvalidArgumentException('Close all active cash shifts before deleting denomination options.');
-        }
         if (Database::execute(
-            "UPDATE cash_flow_custom_denominations SET is_active = 0 WHERE id = ? AND is_active = 1",
+            "UPDATE cash_flow_custom_denominations SET is_active = 0, deactivated_at = NOW() WHERE id = ? AND is_active = 1",
             [$id]
         ) === 0) {
             throw new InvalidArgumentException('This denomination option is no longer available.');

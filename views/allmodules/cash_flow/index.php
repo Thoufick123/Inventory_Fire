@@ -585,10 +585,14 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                         $closeDenomSpecs = $denomSpecs;
                         $activeOpeningDenoms = CashFlowService::normalizeDenominationMap($activeShift['opening_denominations'] ?? null);
                         $activeDenomKeys = array_column($denomSpecs, 'key');
+                        $shiftOpenedAt = strtotime((string)($activeShift['opened_at'] ?? ''));
                         foreach ($allDenomSpecs as $spec) {
+                            $deletedDuringShift = !empty($spec['deactivated_at'])
+                                && $shiftOpenedAt !== false
+                                && strtotime((string)$spec['deactivated_at']) >= $shiftOpenedAt;
                             if (!empty($spec['is_custom']) && empty($spec['is_active'])
                                 && !in_array($spec['key'], $activeDenomKeys, true)
-                                && (int)($activeOpeningDenoms[$spec['key']] ?? 0) > 0) {
+                                && ((int)($activeOpeningDenoms[$spec['key']] ?? 0) > 0 || $deletedDuringShift)) {
                                 $closeDenomSpecs[] = $spec;
                             }
                         }
@@ -629,14 +633,14 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                                     <span class="input-group-text bg-light fw-bold justify-content-center denomination-option-label" style="width: 74px;"><?= e($spec['label']) ?></span>
                                     <input type="text" inputmode="numeric" pattern="^\d+$" class="form-control text-center denom-input numeric-only-input" data-multiplier="<?= number_format((float)$spec['mult'], 2, '.', '') ?>" name="<?= e($spec['post']) ?>" value="0">
                                 </div>
-                                <?php if (!empty($spec['is_custom']) && !empty($spec['is_active']) && empty($activeShift)): ?>
-                                    <?php if (hasPermission('cash_flow', 'edit') || hasPermission('cash_flow', 'delete')): ?>
+                                <?php if (!empty($spec['is_custom']) && !empty($spec['is_active'])): ?>
+                                    <?php if ((hasPermission('cash_flow', 'edit') && empty($activeShift)) || hasPermission('cash_flow', 'delete')): ?>
                                         <div class="d-flex justify-content-end gap-1 mt-1">
-                                            <?php if (hasPermission('cash_flow', 'edit')): ?>
-                                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 edit-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" data-amount="<?= number_format((float)$spec['mult'], 2, '.', '') ?>" title="Edit denomination" aria-label="Edit denomination"><i class="bi bi-pencil"></i></button>
+                                            <?php if (hasPermission('cash_flow', 'edit') && empty($activeShift)): ?>
+                                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 edit-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" data-amount="<?= number_format((float)$spec['mult'], 2, '.', '') ?>" title="Edit denomination" aria-label="Edit denomination"><i class="bi bi-pencil me-1"></i>Edit</button>
                                             <?php endif; ?>
                                             <?php if (hasPermission('cash_flow', 'delete')): ?>
-                                                <button type="button" class="btn btn-outline-danger btn-sm py-0 delete-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" title="Delete denomination" aria-label="Delete denomination"><i class="bi bi-trash"></i></button>
+                                                <button type="button" class="btn btn-outline-danger btn-sm py-0 delete-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" title="Delete denomination" aria-label="Delete denomination"><i class="bi bi-trash me-1"></i>Delete</button>
                                             <?php endif; ?>
                                         </div>
                                     <?php endif; ?>
@@ -842,10 +846,10 @@ foreach ($openDenomSpecs as $spec) {
                                     <?php if (hasPermission('cash_flow', 'edit') || hasPermission('cash_flow', 'delete')): ?>
                                         <div class="d-flex justify-content-end gap-1 mt-1">
                                             <?php if (hasPermission('cash_flow', 'edit')): ?>
-                                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 edit-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" data-amount="<?= number_format((float)$spec['mult'], 2, '.', '') ?>" title="Edit denomination" aria-label="Edit denomination"><i class="bi bi-pencil"></i></button>
+                                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 edit-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" data-amount="<?= number_format((float)$spec['mult'], 2, '.', '') ?>" title="Edit denomination" aria-label="Edit denomination"><i class="bi bi-pencil me-1"></i>Edit</button>
                                             <?php endif; ?>
                                             <?php if (hasPermission('cash_flow', 'delete')): ?>
-                                                <button type="button" class="btn btn-outline-danger btn-sm py-0 delete-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" title="Delete denomination" aria-label="Delete denomination"><i class="bi bi-trash"></i></button>
+                                                <button type="button" class="btn btn-outline-danger btn-sm py-0 delete-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" title="Delete denomination" aria-label="Delete denomination"><i class="bi bi-trash me-1"></i>Delete</button>
                                             <?php endif; ?>
                                         </div>
                                     <?php endif; ?>
@@ -1407,12 +1411,13 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function createDenominationActions(column, denomination) {
-        if (!denomination.is_custom || !denomination.is_active || hasActiveCashShift) return;
-        if (!canEditDenominations && !canDeleteDenominations) return;
+        if (!denomination.is_custom || !denomination.is_active) return;
+        const canEditThisDenomination = canEditDenominations && !hasActiveCashShift;
+        if (!canEditThisDenomination && !canDeleteDenominations) return;
 
         const actions = document.createElement('div');
         actions.className = 'd-flex justify-content-end gap-1 mt-1';
-        if (canEditDenominations) {
+        if (canEditThisDenomination) {
             const edit = document.createElement('button');
             edit.type = 'button';
             edit.className = 'btn btn-outline-secondary btn-sm py-0 edit-denomination-option';
@@ -1421,7 +1426,7 @@ document.addEventListener('DOMContentLoaded', function() {
             edit.dataset.amount = Number(denomination.mult).toFixed(2);
             edit.title = 'Edit denomination';
             edit.setAttribute('aria-label', 'Edit denomination');
-            edit.innerHTML = '<i class="bi bi-pencil"></i>';
+            edit.innerHTML = '<i class="bi bi-pencil me-1"></i>Edit';
             actions.appendChild(edit);
         }
         if (canDeleteDenominations) {
@@ -1432,7 +1437,7 @@ document.addEventListener('DOMContentLoaded', function() {
             remove.dataset.label = denomination.label;
             remove.title = 'Delete denomination';
             remove.setAttribute('aria-label', 'Delete denomination');
-            remove.innerHTML = '<i class="bi bi-trash"></i>';
+            remove.innerHTML = '<i class="bi bi-trash me-1"></i>Delete';
             actions.appendChild(remove);
         }
         column.appendChild(actions);
@@ -1576,15 +1581,25 @@ document.addEventListener('DOMContentLoaded', function() {
         deleteButton.disabled = true;
         try {
             const result = await postDenomination(denominationDeleteUrl, { id: deleteButton.dataset.id || '' });
-            const editor = section ? section.querySelector('.denomination-editor') : null;
-            if (editor && editor.dataset.editId === (deleteButton.dataset.id || '')) {
-                editor.dataset.editId = '';
-                editor.classList.add('d-none');
+            if (hasActiveCashShift) {
+                document.querySelectorAll('.denomination-option').forEach(function(column) {
+                    if (column.dataset.denominationId !== (deleteButton.dataset.id || '')) return;
+                    column.querySelectorAll('.edit-denomination-option, .delete-denomination-option').forEach(function(action) {
+                        action.remove();
+                    });
+                });
+                setManagementMessage(section, 'Removed from future shifts; this shift can still count it before closing.', false);
+            } else {
+                const editor = section ? section.querySelector('.denomination-editor') : null;
+                if (editor && editor.dataset.editId === (deleteButton.dataset.id || '')) {
+                    editor.dataset.editId = '';
+                    editor.classList.add('d-none');
+                }
+                document.querySelectorAll('.denomination-option').forEach(function(column) {
+                    if (column.dataset.denominationId === (deleteButton.dataset.id || '')) column.remove();
+                });
+                setManagementMessage(section, result.message, false);
             }
-            document.querySelectorAll('.denomination-option').forEach(function(column) {
-                if (column.dataset.denominationId === (deleteButton.dataset.id || '')) column.remove();
-            });
-            setManagementMessage(section, result.message, false);
             if (typeof window.cashFlowRecalculateReconciliation === 'function') window.cashFlowRecalculateReconciliation();
             if (typeof window.cashFlowRecalculateOpenShiftFloat === 'function') window.cashFlowRecalculateOpenShiftFloat(false);
         } catch (error) {

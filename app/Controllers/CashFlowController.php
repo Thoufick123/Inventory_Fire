@@ -432,9 +432,13 @@ class CashFlowController {
         $closingNotes = trim((string)($_POST['closing_notes'] ?? ''));
         $denominations = CashFlowService::extractDenominationsFromPost($_POST);
         $openingDenoms = CashFlowService::normalizeDenominationMap($activeShift['opening_denominations'] ?? null);
+        $shiftOpenedAt = strtotime((string)($activeShift['opened_at'] ?? ''));
         foreach (CashFlowService::getDenominationSpecs(true) as $spec) {
+            $deletedDuringShift = !empty($spec['deactivated_at'])
+                && $shiftOpenedAt !== false
+                && strtotime((string)$spec['deactivated_at']) >= $shiftOpenedAt;
             if (!empty($spec['is_custom']) && empty($spec['is_active'])
-                && (int)($openingDenoms[$spec['key']] ?? 0) > 0) {
+                && ((int)($openingDenoms[$spec['key']] ?? 0) > 0 || $deletedDuringShift)) {
                 $denominations[$spec['key']] = max(0, (int)($_POST[$spec['post']] ?? 0));
             }
         }
