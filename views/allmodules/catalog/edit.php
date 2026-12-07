@@ -182,7 +182,7 @@ if (empty($existingColorIds)) {
                                     </button>
                                 </div>
                                 <div class="position-relative" id="hsnSearchContainer">
-                                    <div class="input-group input-group-sm">
+                                    <div class="input-group">
                                         <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
                                         <input type="text" id="hsnSearchInput" class="form-control border-start-0 ps-0" placeholder="Type HSN code or description (e.g. 6109, Shirt, Cotton)..." autocomplete="off" onfocus="openHsnDropdown()" oninput="filterHsnList(this.value)">
                                         <button class="btn btn-outline-secondary" type="button" onclick="toggleHsnDropdown()" title="Toggle HSN list">

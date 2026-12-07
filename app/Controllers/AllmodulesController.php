@@ -13648,7 +13648,7 @@ class AllmodulesController {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OWN_PRODUCTION', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 1)",
             [
                 $name,
-                $code,
+                (!empty($code) ? $code : ('PRD-' . date('ymdHis'))),
                 $categoryId,
                 $subcategoryId,
                 $subSubcategoryId,
@@ -13964,7 +13964,7 @@ class AllmodulesController {
              WHERE id = ?",
             [
                 $name,
-                $code,
+                (!empty($code) ? $code : ('PRD-' . date('ymdHis'))),
                 $categoryId,
                 $subcategoryId,
                 $subSubcategoryId,
