@@ -296,15 +296,14 @@ if (!empty($authUser['production_unit_name'])) {
 
                     <!-- Assets -->
                     <?php
-                    $canViewAssets = $modAssets && (
+                    $canViewAssets = hasPermission('asset_transfers', 'view') || ($modAssets && (
                         hasPermission('asset_register', 'view')
                         || hasPermission('assets', 'view')
                         || hasPermission('asset_register', 'create')
                         || hasPermission('assets', 'create')
                         || hasPermission('asset_maintenance', 'view')
                         || hasPermission('asset_maintenance', 'create')
-                        || hasPermission('asset_transfers', 'view')
-                    );
+                    ));
                     ?>
                     <?php if ($canViewAssets): ?>
                     <li class="nav-divider"></li>
