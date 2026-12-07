@@ -3742,4 +3742,16 @@ SET @sql := IF(
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
+CREATE TABLE IF NOT EXISTS `qr_config_versions` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `concern_id` int(10) unsigned NOT NULL DEFAULT 1,
+  `config_type` varchar(40) NOT NULL DEFAULT 'PRODUCT_QR',
+  `version_number` int(10) unsigned NOT NULL DEFAULT 1,
+  `config_json` longtext NOT NULL,
+  `updated_by` int(10) unsigned DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_qr_cfg_concern_type_ver` (`concern_id`, `config_type`, `version_number`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

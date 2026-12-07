@@ -2816,7 +2816,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const printCards = Array.from({ length: totalToPrint }, (_, i) => cards[i % cards.length]);
             const batchLabels = printCards.map(c => buildMappingTscLabel(c));
 
-            window.TscWebUsb.printDirect(batchLabels, cfg);
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            setTimeout(() => { window.print(); }, 250);
         }, 80);
     });
 
