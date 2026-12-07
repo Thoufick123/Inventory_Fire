@@ -168,20 +168,6 @@
     <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <h6 class="fw-bold text-dark mb-0"><i class="bi bi-receipt-cutoff text-primary me-2"></i>Production Invoices &amp; Bills</h6>
         <div class="d-flex align-items-center flex-wrap gap-2">
-            <div class="btn-group btn-group-sm" role="group" aria-label="Billing Export Options">
-                <button type="button" class="btn btn-outline-primary fw-semibold" onclick="openBillingQuickPreview()">
-                    <i class="bi bi-eye me-1"></i>Preview
-                </button>
-                <button type="button" class="btn btn-outline-success fw-semibold" onclick="triggerBillingQuickExport('excel')">
-                    <i class="bi bi-file-earmark-excel me-1"></i>Excel
-                </button>
-                <button type="button" class="btn btn-outline-danger fw-semibold" onclick="triggerBillingQuickExport('pdf')">
-                    <i class="bi bi-file-earmark-pdf me-1"></i>PDF
-                </button>
-                <button type="button" class="btn btn-outline-secondary fw-semibold" data-bs-toggle="modal" data-bs-target="#modalBillingDynamicExport">
-                    <i class="bi bi-sliders me-1"></i>Export Options
-                </button>
-            </div>
             <input type="text" id="billingSearchInput" class="form-control form-control-sm" placeholder="🔍 Search bill #, buyer, amount..." style="width: 240px;" oninput="filterBillingLive(this.value)">
         </div>
     </div>
@@ -193,8 +179,6 @@
                     <th>Date</th>
                     <th>Bill To</th>
                     <th class="text-center">Lines</th>
-                    <th class="text-end">Discount</th>
-                    <th>Coupon Applied</th>
                     <th class="text-end">Total</th>
                     <th>Status</th>
                     <th>Concern</th>
@@ -203,7 +187,7 @@
             </thead>
             <tbody id="billingTableBody">
                 <?php if (empty($bills)): ?>
-                    <tr><td colspan="10" class="text-center text-muted py-5">No Production Bills have been created.</td></tr>
+                    <tr><td colspan="8" class="text-center text-muted py-5">No Production Bills have been created.</td></tr>
                 <?php else: ?>
                     <?php foreach ($bills as $bill): ?>
                         <tr class="billing-row">
@@ -236,30 +220,6 @@
                                 <small class="text-muted"><?= htmlspecialchars(($bill['buyer_type'] ?? 'COMPANY') === 'CUSTOMER' ? ($bill['customer_phone'] ?? '') : ($bill['company_phone'] ?? '')) ?></small>
                             </td>
                             <td class="text-center"><?= (int)$bill['line_count'] ?></td>
-                            <td class="text-end">
-                                <?php $discAmt = (float)($bill['discount_amount'] ?? 0); ?>
-                                <?php if ($discAmt > 0): ?>
-                                    <span class="text-danger fw-semibold">-<?= formatCurrency($discAmt) ?></span>
-                                <?php else: ?>
-                                    <span class="text-muted">—</span>
-                                <?php endif; ?>
-                            </td>
-                            <td>
-                                <?php
-                                $couponCode = trim((string)($bill['applied_coupon_code'] ?? ''));
-                                $couponDisc = (float)($bill['coupon_discount_amount'] ?? 0);
-                                ?>
-                                <?php if ($couponCode !== '' || $couponDisc > 0): ?>
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace">
-                                        <?= htmlspecialchars($couponCode !== '' ? $couponCode : 'COUPON') ?>
-                                    </span>
-                                    <?php if ($couponDisc > 0): ?>
-                                        <small class="text-success fw-semibold d-block">-<?= formatCurrency($couponDisc) ?></small>
-                                    <?php endif; ?>
-                                <?php else: ?>
-                                    <span class="text-muted">—</span>
-                                <?php endif; ?>
-                            </td>
                             <td class="text-end fw-semibold"><?= formatCurrency((float)((float)$bill['total_amount'])) ?></td>
                             <td>
                                 <?php

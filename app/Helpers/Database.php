@@ -59,6 +59,51 @@ class Database {
     private static array $tableIndexesCache = [];
     private static array $ensuredColumns = [];
     private static array $ensuredIndexes = [];
+    private static bool $schemaCacheLoaded = false;
+
+    private static function getSchemaCachePath(): string {
+        return __DIR__ . '/../../storage/cache/schema_meta.json';
+    }
+
+    private static function loadSchemaCache(): void {
+        if (self::$schemaCacheLoaded) {
+            return;
+        }
+        self::$schemaCacheLoaded = true;
+        $path = self::getSchemaCachePath();
+        if (is_file($path)) {
+            $data = json_decode((string)@file_get_contents($path), true);
+            if (is_array($data)) {
+                self::$ensuredColumns = $data['columns'] ?? [];
+                self::$ensuredIndexes = $data['indexes'] ?? [];
+            }
+        }
+    }
+
+    private static function saveSchemaCache(): void {
+        $path = self::getSchemaCachePath();
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        @file_put_contents(
+            $path,
+            json_encode(['columns' => self::$ensuredColumns, 'indexes' => self::$ensuredIndexes]),
+            LOCK_EX
+        );
+    }
+
+    public static function clearSchemaCache(): void {
+        self::$ensuredColumns = [];
+        self::$ensuredIndexes = [];
+        self::$tableColsCache = [];
+        self::$tableIndexesCache = [];
+        self::$schemaCacheLoaded = false;
+        $path = self::getSchemaCachePath();
+        if (is_file($path)) {
+            @unlink($path);
+        }
+    }
 
     /**
      * Check if currently in a transaction.
@@ -219,6 +264,7 @@ class Database {
      * Ensure a column exists in a table (idempotent schema helper with per-request metadata cache).
      */
     public static function ensureColumn(string $table, string $column, string $definition): void {
+        self::loadSchemaCache();
         if (isset(self::$ensuredColumns[$table][$column])) {
             return;
         }
@@ -237,15 +283,17 @@ class Database {
                 self::$tableColsCache[$table][$column] = true;
             }
             self::$ensuredColumns[$table][$column] = true;
+            self::saveSchemaCache();
         } catch (Throwable $e) {
             error_log("Database::ensureColumn failed for {$table}.{$column}: " . $e->getMessage());
         }
     }
 
     /**
-     * Ensure an index exists on a table (idempotent schema helper with per-request metadata cache).
+     * Ensure an index exists on a table (idempotent schema helper with persistent metadata cache).
      */
     public static function ensureIndex(string $table, string $indexName, string $columnsSql): void {
+        self::loadSchemaCache();
         if (isset(self::$ensuredIndexes[$table][$indexName])) {
             return;
         }
@@ -264,6 +312,7 @@ class Database {
                 self::$tableIndexesCache[$table][$indexName] = true;
             }
             self::$ensuredIndexes[$table][$indexName] = true;
+            self::saveSchemaCache();
         } catch (Throwable $e) {
             error_log("Database::ensureIndex failed for {$table}.{$indexName}: " . $e->getMessage());
         }
