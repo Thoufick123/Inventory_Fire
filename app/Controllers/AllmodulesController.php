@@ -5152,12 +5152,12 @@ class AllmodulesController {
                     // Variant ID is generated only at QR Generation time, not during Purchase creation
                     Database::execute(
                         "INSERT INTO third_party_mapping_items
-                            (mapping_bill_id, item_type, product_id, variant_id, item_name, brand_name, product_code, vendor_sku,
+                            (mapping_bill_id, item_type, product_id, variant_id, item_name, product_code, vendor_sku,
                              roll_code, weight_kg, meters, quantity, unit, unit_price, mrp, selling_price, gst_rate, gst_mode, gst_type, hsn_code, color, design_name, size,
                              category_id, subcategory_id, sub_subcategory_id, purchased_date, expiry_date)
-                         VALUES (?, 'FABRIC_ROLL', ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         VALUES (?, 'FABRIC_ROLL', ?, NULL, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         [
-                            $mappingBillId, $productId, $fabricName, ($itemBrandName !== '' ? $itemBrandName : null), $productCode,
+                            $mappingBillId, $productId, $fabricName, $productCode,
                             $rollCode, ($weightKg > 0 ? $weightKg : null), ($meters > 0 ? $meters : null), $qty, $unit,
                             $rate, round($rate * 1.3, 2), round($rate * 1.2, 2), $gstRate, $gstMode, $gstType, $hsn, $color, ($designName !== '' ? $designName : null),
                             $sizeLabel, $rollCategoryId, $rollSubcategoryId, $rollSubSubcategoryId, $rollPurDate, $rollExpDate
