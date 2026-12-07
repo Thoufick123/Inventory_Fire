@@ -288,6 +288,8 @@ class Router {
         $this->get('allmodules/cash-flow', 'CashFlowController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'view']]);
         $this->get('shop/cash-flow', 'CashFlowController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'view']]);
         $this->post('allmodules/cash-flow/denominations', 'CashFlowController', 'addDenomination', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'create']]);
+        $this->post('allmodules/cash-flow/denominations/update', 'CashFlowController', 'updateDenomination', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'edit']]);
+        $this->post('allmodules/cash-flow/denominations/delete', 'CashFlowController', 'deleteDenomination', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'delete']]);
         $this->post('allmodules/cash-flow/open-shift', 'CashFlowController', 'openShift', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'create']]);
         $this->post('allmodules/cash-flow/top-up', 'CashFlowController', 'topUp', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'create']]);
         $this->post('allmodules/cash-flow/expense', 'CashFlowController', 'recordExpense', ['AuthMiddleware', ['PermissionMiddleware', 'cash_flow', 'create']]);

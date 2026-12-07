@@ -221,6 +221,60 @@ class CashFlowController {
         }
     }
 
+    public function updateDenomination(): void {
+        if (!hasPermission('cash_flow', 'edit')) {
+            Response::json(['success' => false, 'message' => 'Access denied.'], 403);
+            return;
+        }
+        if (!CSRF::validateRequest()) {
+            Response::json(['success' => false, 'message' => 'Invalid security token. Please refresh and try again.'], 403);
+            return;
+        }
+
+        $id = (int)($_POST['id'] ?? 0);
+        $label = trim((string)($_POST['label'] ?? ''));
+        $amountInput = trim((string)($_POST['amount'] ?? ''));
+        if ($amountInput === '' || !is_numeric($amountInput)) {
+            Response::json(['success' => false, 'message' => 'Enter a valid denomination value.'], 422);
+            return;
+        }
+
+        try {
+            $denomination = CashFlowService::updateCustomDenomination($id, $label, (float)$amountInput);
+            Response::json([
+                'success' => true,
+                'message' => 'Denomination option updated.',
+                'denomination' => $denomination,
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            error_log('Cash denomination update failed: ' . $e->getMessage());
+            Response::json(['success' => false, 'message' => 'Could not update this denomination option. Please try again.'], 500);
+        }
+    }
+
+    public function deleteDenomination(): void {
+        if (!hasPermission('cash_flow', 'delete')) {
+            Response::json(['success' => false, 'message' => 'Access denied.'], 403);
+            return;
+        }
+        if (!CSRF::validateRequest()) {
+            Response::json(['success' => false, 'message' => 'Invalid security token. Please refresh and try again.'], 403);
+            return;
+        }
+
+        try {
+            CashFlowService::deleteCustomDenomination((int)($_POST['id'] ?? 0));
+            Response::json(['success' => true, 'message' => 'Denomination option removed.']);
+        } catch (\InvalidArgumentException $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            error_log('Cash denomination delete failed: ' . $e->getMessage());
+            Response::json(['success' => false, 'message' => 'Could not remove this denomination option. Please try again.'], 500);
+        }
+    }
+
     public function openShift(): void {
         CashFlowService::ensureSchema();
         if (!CSRF::validateRequest()) {
@@ -236,6 +290,14 @@ class CashFlowController {
         }
         $lastClosedShift = CashFlowService::getLastClosedShift($cid);
         $openingDenoms = CashFlowService::extractDenominationsFromPost($_POST);
+        if ($lastClosedShift) {
+            $previousDenoms = $lastClosedShift['denominations_map'] ?? [];
+            foreach (CashFlowService::getDenominationSpecs(true) as $spec) {
+                if (!empty($spec['is_custom']) && empty($spec['is_active'])) {
+                    $openingDenoms[$spec['key']] = max(0, (int)($previousDenoms[$spec['key']] ?? 0));
+                }
+            }
+        }
         $denomSum = CashFlowService::calculateDenominationTotal($openingDenoms);
         if ($lastClosedShift) {
             $floatAmount = (float)$lastClosedShift['carried_float'];
@@ -369,6 +431,13 @@ class CashFlowController {
         $actualCash = (float)($_POST['actual_cash'] ?? 0);
         $closingNotes = trim((string)($_POST['closing_notes'] ?? ''));
         $denominations = CashFlowService::extractDenominationsFromPost($_POST);
+        $openingDenoms = CashFlowService::normalizeDenominationMap($activeShift['opening_denominations'] ?? null);
+        foreach (CashFlowService::getDenominationSpecs(true) as $spec) {
+            if (!empty($spec['is_custom']) && empty($spec['is_active'])
+                && (int)($openingDenoms[$spec['key']] ?? 0) > 0) {
+                $denominations[$spec['key']] = max(0, (int)($_POST[$spec['post']] ?? 0));
+            }
+        }
         $userId = (int)(Session::get('user_id') ?? 1);
 
         try {
