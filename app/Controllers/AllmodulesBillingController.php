@@ -229,7 +229,8 @@ class AllmodulesBillingController
         $bills = Database::fetchAll(
             "SELECT pb.id, pb.bill_number, pb.bill_date, pb.buyer_type,
                     pb.customer_name, pb.customer_phone, pb.company_name, pb.company_phone,
-                    pb.total_amount, pb.payment_status, pb.paid_amount, pb.remaining_amount,
+                    pb.total_amount, pb.discount_amount, pb.applied_coupon_code, pb.coupon_discount_amount,
+                    pb.payment_status, pb.paid_amount, pb.remaining_amount,
                     pb.is_direct_bill, pb.is_exchange_bill, pb.source_return_id, pb.source_return_number,
                     pb.concern_id, c_con.name AS concern_name, c_con.code AS concern_code,
                     COALESCE(item_agg.line_count, 0) AS line_count,
