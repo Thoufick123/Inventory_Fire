@@ -72,7 +72,7 @@ class Database {
     }
 
     /**
-     * Begin a database transaction (supports nested calls).
+     * Begin a database transaction (supports nested calls via SAVEPOINT).
      */
     public static function beginTransaction(): bool {
         if (self::$transactionDepth === 0 || !self::inTransaction()) {
@@ -80,15 +80,21 @@ class Database {
             return self::getInstance()->beginTransaction();
         }
         self::$transactionDepth++;
+        $sp = 'sp_' . self::$transactionDepth;
+        self::getInstance()->exec("SAVEPOINT {$sp}");
         return true;
     }
 
     /**
-     * Commit the current transaction (commits on outermost layer).
+     * Commit the current transaction (releases SAVEPOINT on nested calls, commits on outermost layer).
      */
     public static function commit(): bool {
         if (self::$transactionDepth > 1) {
+            $sp = 'sp_' . self::$transactionDepth;
             self::$transactionDepth--;
+            if (self::inTransaction()) {
+                self::getInstance()->exec("RELEASE SAVEPOINT {$sp}");
+            }
             return true;
         }
         self::$transactionDepth = 0;
@@ -99,11 +105,15 @@ class Database {
     }
 
     /**
-     * Roll back the current transaction.
+     * Roll back the current transaction (rolls back to SAVEPOINT on nested calls).
      */
     public static function rollback(): bool {
         if (self::$transactionDepth > 1) {
+            $sp = 'sp_' . self::$transactionDepth;
             self::$transactionDepth--;
+            if (self::inTransaction()) {
+                self::getInstance()->exec("ROLLBACK TO SAVEPOINT {$sp}");
+            }
             return true;
         }
         self::$transactionDepth = 0;
@@ -212,6 +222,10 @@ class Database {
         if (isset(self::$ensuredColumns[$table][$column])) {
             return;
         }
+        if (self::inTransaction()) {
+            error_log("Database::ensureColumn skipped for {$table}.{$column} because a transaction is active.");
+            return;
+        }
         try {
             if (!isset(self::$tableColsCache[$table])) {
                 self::$tableColsCache[$table] = array_flip(
@@ -224,7 +238,7 @@ class Database {
             }
             self::$ensuredColumns[$table][$column] = true;
         } catch (Throwable $e) {
-            // Silently ignore if already exists
+            error_log("Database::ensureColumn failed for {$table}.{$column}: " . $e->getMessage());
         }
     }
 
@@ -233,6 +247,10 @@ class Database {
      */
     public static function ensureIndex(string $table, string $indexName, string $columnsSql): void {
         if (isset(self::$ensuredIndexes[$table][$indexName])) {
+            return;
+        }
+        if (self::inTransaction()) {
+            error_log("Database::ensureIndex skipped for {$table}.{$indexName} because a transaction is active.");
             return;
         }
         try {
@@ -247,7 +265,7 @@ class Database {
             }
             self::$ensuredIndexes[$table][$indexName] = true;
         } catch (Throwable $e) {
-            // Silently ignore if already exists
+            error_log("Database::ensureIndex failed for {$table}.{$indexName}: " . $e->getMessage());
         }
     }
 

@@ -193,6 +193,8 @@
                     <th>Date</th>
                     <th>Bill To</th>
                     <th class="text-center">Lines</th>
+                    <th class="text-end">Discount</th>
+                    <th>Coupon Applied</th>
                     <th class="text-end">Total</th>
                     <th>Status</th>
                     <th>Concern</th>
@@ -201,7 +203,7 @@
             </thead>
             <tbody id="billingTableBody">
                 <?php if (empty($bills)): ?>
-                    <tr><td colspan="8" class="text-center text-muted py-5">No Production Bills have been created.</td></tr>
+                    <tr><td colspan="10" class="text-center text-muted py-5">No Production Bills have been created.</td></tr>
                 <?php else: ?>
                     <?php foreach ($bills as $bill): ?>
                         <tr class="billing-row">
@@ -234,6 +236,30 @@
                                 <small class="text-muted"><?= htmlspecialchars(($bill['buyer_type'] ?? 'COMPANY') === 'CUSTOMER' ? ($bill['customer_phone'] ?? '') : ($bill['company_phone'] ?? '')) ?></small>
                             </td>
                             <td class="text-center"><?= (int)$bill['line_count'] ?></td>
+                            <td class="text-end">
+                                <?php $discAmt = (float)($bill['discount_amount'] ?? 0); ?>
+                                <?php if ($discAmt > 0): ?>
+                                    <span class="text-danger fw-semibold">-<?= formatCurrency($discAmt) ?></span>
+                                <?php else: ?>
+                                    <span class="text-muted">—</span>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <?php
+                                $couponCode = trim((string)($bill['applied_coupon_code'] ?? ''));
+                                $couponDisc = (float)($bill['coupon_discount_amount'] ?? 0);
+                                ?>
+                                <?php if ($couponCode !== '' || $couponDisc > 0): ?>
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace">
+                                        <?= htmlspecialchars($couponCode !== '' ? $couponCode : 'COUPON') ?>
+                                    </span>
+                                    <?php if ($couponDisc > 0): ?>
+                                        <small class="text-success fw-semibold d-block">-<?= formatCurrency($couponDisc) ?></small>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <span class="text-muted">—</span>
+                                <?php endif; ?>
+                            </td>
                             <td class="text-end fw-semibold"><?= formatCurrency((float)((float)$bill['total_amount'])) ?></td>
                             <td>
                                 <?php
