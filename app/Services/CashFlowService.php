@@ -202,6 +202,8 @@ class CashFlowService {
             ['key' => 'c10',      'post' => 'denom_10',      'label' => '₹10',      'mult' => 10,  'step' => '1'],
             ['key' => 'c5',       'post' => 'denom_5',       'label' => '₹5',       'mult' => 5,   'step' => '1'],
             ['key' => 'c20_coin', 'post' => 'denom_20_coin', 'label' => '₹20 Coin', 'mult' => 20,  'step' => '1'],
+            ['key' => 'c10_coin', 'post' => 'denom_10_coin', 'label' => '₹10 Coin', 'mult' => 10,  'step' => '1'],
+            ['key' => 'c5_coin',  'post' => 'denom_5_coin',  'label' => '₹5 Coin',  'mult' => 5,   'step' => '1'],
             ['key' => 'c2_coin',  'post' => 'denom_2_coin',  'label' => '₹2 Coin',  'mult' => 2,   'step' => '1'],
             ['key' => 'c1_coin',  'post' => 'denom_1_coin',  'label' => '₹1 Coin',  'mult' => 1,   'step' => '1'],
         ];

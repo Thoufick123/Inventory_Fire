@@ -480,7 +480,7 @@ $formatDenomBadges = static function (array $map) use ($denomSpecs): string {
                         <label class="form-label fw-semibold small text-muted">Top-Up Amount (₹) <span class="text-danger">*</span></label>
                         <div class="input-group input-group-lg">
                             <span class="input-group-text bg-white border-end-0 fw-bold">₹</span>
-                            <input type="number" step="0.01" min="1" class="form-control border-start-0 fw-bold fs-4" name="top_up_amount" required placeholder="0.00" autofocus>
+                            <input type="text" inputmode="decimal" pattern="^\d+(\.\d{1,2})?$" class="form-control border-start-0 fw-bold fs-4 decimal-only-input" name="top_up_amount" required placeholder="0.00" autofocus>
                         </div>
                     </div>
                     <div class="mb-3">
@@ -518,7 +518,7 @@ $formatDenomBadges = static function (array $map) use ($denomSpecs): string {
                         <label class="form-label fw-semibold small text-muted">Deposit Amount (₹) <span class="text-danger">*</span></label>
                         <div class="input-group input-group-lg">
                             <span class="input-group-text bg-white border-end-0 fw-bold">₹</span>
-                            <input type="number" step="0.01" min="1" class="form-control border-start-0 fw-bold fs-4" name="deposit_amount" required placeholder="0.00" autofocus>
+                            <input type="text" inputmode="decimal" pattern="^\d+(\.\d{1,2})?$" class="form-control border-start-0 fw-bold fs-4 decimal-only-input" name="deposit_amount" required placeholder="0.00" autofocus>
                         </div>
                     </div>
                     <div class="row g-2 mb-3">
@@ -590,7 +590,7 @@ $formatDenomBadges = static function (array $map) use ($denomSpecs): string {
                             <div class="col-md-3 col-6">
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text bg-light fw-bold justify-content-center" style="width: 74px;"><?= e($spec['label']) ?></span>
-                                    <input type="number" min="0" step="<?= e($spec['step']) ?>" class="form-control text-center denom-input" data-multiplier="<?= (int)$spec['mult'] ?>" name="<?= e($spec['post']) ?>" value="0">
+                                    <input type="text" inputmode="numeric" pattern="^\d+$" class="form-control text-center denom-input numeric-only-input" data-multiplier="<?= (int)$spec['mult'] ?>" name="<?= e($spec['post']) ?>" value="0">
                                 </div>
                             </div>
                             <?php endforeach; ?>
@@ -603,7 +603,7 @@ $formatDenomBadges = static function (array $map) use ($denomSpecs): string {
                             <label class="form-label fw-semibold small text-muted">Actual Total Physical Cash Counted (₹) <span class="text-danger">*</span></label>
                             <div class="input-group">
                                 <span class="input-group-text bg-white fw-bold">₹</span>
-                                <input type="number" step="0.01" min="0" class="form-control fw-bold fs-5" name="actual_cash" id="actualCashInput" value="<?= number_format((float)($activeShift['expected_drawer'] ?? 0), 2, '.', '') ?>" required>
+                                <input type="text" inputmode="decimal" pattern="^\d+(\.\d{1,2})?$" class="form-control fw-bold fs-5 decimal-only-input" name="actual_cash" id="actualCashInput" value="<?= number_format((float)($activeShift['expected_drawer'] ?? 0), 2, '.', '') ?>" required>
                             </div>
                         </div>
                         <div class="col-sm-6">
@@ -780,7 +780,7 @@ foreach ($openDenomSpecs as $spec) {
                         <label class="form-label fw-semibold small text-muted">Expense Amount (₹) <span class="text-danger">*</span></label>
                         <div class="input-group input-group-lg">
                             <span class="input-group-text bg-white border-end-0 fw-bold">₹</span>
-                            <input type="number" step="0.01" min="0.5" class="form-control border-start-0 fw-bold fs-4" name="amount" required placeholder="0.00" autofocus>
+                            <input type="text" inputmode="decimal" pattern="^\d+(\.\d{1,2})?$" class="form-control border-start-0 fw-bold fs-4 decimal-only-input" name="amount" required placeholder="0.00" autofocus>
                         </div>
                     </div>
                     <div class="row g-2 mb-3">
@@ -853,6 +853,28 @@ function filterLedgerTable(query) {
 
 // Denomination calculation for End Shift Modal
 document.addEventListener('DOMContentLoaded', function() {
+    // Enforce integer-only input for denomination counts
+    document.querySelectorAll('.numeric-only-input').forEach(function(input) {
+        input.addEventListener('input', function() {
+            this.value = this.value.replace(/[^0-9]/g, '');
+        });
+    });
+
+    // Enforce numeric/decimal-only input (max 2 decimal places) for cash amount fields
+    document.querySelectorAll('.decimal-only-input').forEach(function(input) {
+        input.addEventListener('input', function() {
+            let val = this.value.replace(/[^0-9.]/g, '');
+            const parts = val.split('.');
+            if (parts.length > 2) {
+                val = parts[0] + '.' + parts.slice(1).join('');
+            }
+            if (parts.length === 2 && parts[1].length > 2) {
+                val = parts[0] + '.' + parts[1].slice(0, 2);
+            }
+            this.value = val;
+        });
+    });
+
     const denomInputs = document.querySelectorAll('.denom-input');
     const actualCashInput = document.getElementById('actualCashInput');
     const countedBadge = document.getElementById('denomCountedBadge');
