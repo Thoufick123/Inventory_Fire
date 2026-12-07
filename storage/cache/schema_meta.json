@@ -1,1 +1,1 @@
-{"columns":{"users":{"sidebar_order":true},"third_party_mapping_items":{"item_image_url":true}},"indexes":[]}
+{"columns":{"users":{"sidebar_order":true},"third_party_mapping_items":{"item_image_url":true},"third_party_mapping_bills":{"source_module":true}},"indexes":[]}

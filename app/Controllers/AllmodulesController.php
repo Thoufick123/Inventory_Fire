@@ -5792,15 +5792,15 @@ class AllmodulesController {
         try {
             if ($invoiceDate !== '') {
                 Database::execute(
-                    "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, invoice_date, purchase_id, status, created_by)
-                     VALUES (?, ?, ?, ?, ?, 'DRAFT', ?)",
-                    [$cid, $sellerId, $invoiceNumber, $invoiceDate, ($purchaseId > 0 ? $purchaseId : null), $userId ?: null]
+                    "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, invoice_date, purchase_id, status, source_module, created_by)
+                     VALUES (?, ?, ?, ?, ?, 'DRAFT', ?, ?)",
+                    [$cid, $sellerId, $invoiceNumber, $invoiceDate, ($purchaseId > 0 ? $purchaseId : null), $sourceModule, $userId ?: null]
                 );
             } else {
                 Database::execute(
-                    "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, purchase_id, status, created_by)
-                     VALUES (?, ?, ?, ?, 'DRAFT', ?)",
-                    [$cid, $sellerId, $invoiceNumber, ($purchaseId > 0 ? $purchaseId : null), $userId ?: null]
+                    "INSERT INTO third_party_mapping_bills (concern_id, seller_id, invoice_number, purchase_id, status, source_module, created_by)
+                     VALUES (?, ?, ?, ?, 'DRAFT', ?, ?)",
+                    [$cid, $sellerId, $invoiceNumber, ($purchaseId > 0 ? $purchaseId : null), $sourceModule, $userId ?: null]
                 );
             }
             $newId = (int)Database::lastInsertId();
@@ -7125,8 +7125,9 @@ class AllmodulesController {
         $where = [];
         $params = [];
 
-        // Strictly restrict mapping to Third-Party Products only
+        // Strictly restrict mapping to Third-Party Products only, and exclude standalone Add Purchase bills
         $where[] = "ppi.item_type = 'THIRD_PARTY'";
+        $where[] = "EXISTS (SELECT 1 FROM third_party_mapping_bills tpmb WHERE tpmb.purchase_id = pp.id AND COALESCE(tpmb.source_module, 'QR_GENERATION') = 'QR_GENERATION')";
         if ($cid) {
             $where[] = ($cid === 1) ? "(pp.concern_id = ? OR pp.concern_id IS NULL)" : "pp.concern_id = ?";
             $params[] = $cid;
@@ -7296,7 +7297,7 @@ class AllmodulesController {
         $categories = Database::fetchAll(
             "SELECT id, name, code FROM third_party_categories WHERE is_active = 1 ORDER BY name ASC"
         );
-        $draftConds = [];
+        $draftConds = ["COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION'"];
         $draftParams = [];
         if ($cid !== null) {
             $draftConds[] = $cid === 1

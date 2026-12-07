@@ -61,6 +61,13 @@ if ($selectedSellerLabel === '' && !empty($purchase['seller_name'])) {
                                 <input type="text" class="form-control border-start-0" id="supplierSearchInput" placeholder="Search supplier by name, company, phone..." autocomplete="off">
                             </div>
                             <div class="overflow-auto" id="supplierListContainer" style="max-height: 250px;">
+                            <style>
+                                .supplier-opt-item.active,
+                                .supplier-opt-item.active .text-dark,
+                                .supplier-opt-item.active .text-muted {
+                                    color: #fff !important;
+                                }
+                            </style>
                                 <button type="button" class="dropdown-item py-2 border-bottom supplier-opt-item <?= empty($purchase['seller_id']) ? 'active' : '' ?>" data-id="" data-display="-- Select registered supplier --">
                                     <span class="text-muted">-- Select registered supplier --</span>
                                 </button>

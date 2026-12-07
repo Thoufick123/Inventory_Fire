@@ -709,7 +709,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <td>${esc(it.size || '—')}</td>
                     <td class="font-monospace">${esc(it.hsn_code || '—')}</td>
                     <td class="fw-bold">${Number(it.quantity || 0).toFixed(it.item_type === 'FABRIC_ROLL' ? 2 : 0)}</td>
-                    <td>${esc(it.unit || 'PCS')}</td>
+                    <td>${it.item_type === 'FABRIC_ROLL' ? '—' : esc(it.unit || 'PCS')}</td>
                     <td>₹${Number(it.unit_price || 0).toFixed(2)}</td>
                     <td class="text-end text-nowrap">
                         <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 me-1" onclick="editPmDraftItem(${Number(it.id)})" title="Edit Item">
