@@ -7163,7 +7163,7 @@ class AllmodulesController {
             $fabricRollParams
         );
 
-        $draftRollWhere = ["mi.item_type = 'FABRIC_ROLL'", "mb.status != 'MOVED'", "COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION'"];
+        $draftRollWhere = ["mi.item_type = 'FABRIC_ROLL'", "mb.status != 'MOVED'"];
         $draftRollParams = [];
         if ($cid) {
             $draftRollWhere[] = ($cid === 1)
