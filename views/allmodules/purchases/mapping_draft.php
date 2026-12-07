@@ -350,7 +350,11 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                         <?php foreach (($existingProducts ?? []) as $ep): ?>
                                             <option value="<?= e($ep['name']) ?>"><?= !empty($ep['code']) ? '(' . e($ep['code']) . ')' : '' ?></option>
                                         <?php endforeach; ?>
+                                        <?php foreach (($hsnList ?? []) as $hsnItem): if (!empty($hsnItem['product_name'])): ?>
+                                            <option value="<?= e($hsnItem['product_name']) ?>"></option>
+                                        <?php endif; endforeach; ?>
                                     </datalist>
+                                    <div class="small text-success mt-1 gen-hsn-config-preview d-none" aria-live="polite"></div>
                                 </div>
                                 <div class="col-md-2">
                                     <label class="form-label small fw-semibold mb-1">Brand</label>
@@ -3453,6 +3457,26 @@ document.addEventListener('DOMContentLoaded', function() {
     const draftMasterColors = <?= json_encode(array_values(array_filter(array_map(static fn($c) => trim((string)($c['name'] ?? '')), $masterColors ?? []))), JSON_UNESCAPED_UNICODE) ?>;
     const draftHsnList = <?= json_encode($hsnList ?? [], JSON_UNESCAPED_UNICODE) ?>;
     const draftCategoryHsnMap = <?= json_encode($categoryHsnMap ?? [], JSON_UNESCAPED_UNICODE) ?>;
+    const draftHsnConfigProductsMap = <?= json_encode((static function () use ($hsnList) {
+        $map = [];
+        foreach (($hsnList ?? []) as $hsnItem) {
+            $productName = trim((string)($hsnItem['product_name'] ?? ''));
+            $key = mb_strtolower($productName);
+            if ($key === '') continue;
+
+            $id = (int)($hsnItem['id'] ?? 0);
+            if (isset($map[$key]) && (int)$map[$key]['id'] >= $id) continue;
+            $map[$key] = [
+                'id' => $id,
+                'hsn_code' => (string)($hsnItem['hsn_code'] ?? ''),
+                'gst_rate' => $hsnItem['gst_rate'] ?? null,
+                'category_name' => (string)($hsnItem['category_name'] ?? ''),
+                'subcategory_name' => (string)($hsnItem['subcategory_name'] ?? ''),
+                'sub_subcategory_name' => (string)($hsnItem['sub_subcategory_name'] ?? ''),
+            ];
+        }
+        return $map;
+    })(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
     const draftCatalogProductsMap = <?= json_encode((static function () use ($existingProducts) {
         $map = [];
         foreach (($existingProducts ?? []) as $ep) {
@@ -3700,6 +3724,92 @@ document.addEventListener('DOMContentLoaded', function() {
         hideDraftHsnDropdown();
     }, true);
 
+    function applyDraftHsnConfigToProductCard(input) {
+        const card = input?.closest('.tp-product-card');
+        if (!card) return;
+
+        const productName = String(input.value || '').trim().toLowerCase();
+        const config = draftHsnConfigProductsMap[productName];
+        const preview = card.querySelector('.gen-hsn-config-preview');
+        const hsnInput = card.querySelector('.gen-hsn');
+        const gstInput = card.querySelector('.gen-gst');
+
+        const clearAutoValue = element => {
+            if (!element) return;
+            if (element.dataset.hsnConfigAutofilled === '1' && element.value === element.dataset.hsnConfigValue) {
+                element.value = '';
+            }
+            delete element.dataset.hsnConfigAutofilled;
+            delete element.dataset.hsnConfigValue;
+        };
+        const clearAutoSelect = selector => {
+            const select = card.querySelector(selector);
+            if (!select) return;
+            if (select.dataset.hsnConfigValue && select.value === select.dataset.hsnConfigValue) {
+                select.value = '';
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            delete select.dataset.hsnConfigValue;
+        };
+
+        clearAutoValue(hsnInput);
+        clearAutoValue(gstInput);
+        clearAutoSelect('.gen-category');
+        clearAutoSelect('.gen-subcategory');
+        clearAutoSelect('.gen-subsubcategory');
+
+        if (!config) {
+            if (preview) {
+                preview.textContent = '';
+                preview.classList.add('d-none');
+            }
+            return;
+        }
+
+        const setSelectByName = (selector, value) => {
+            const select = card.querySelector(selector);
+            const target = String(value || '').trim().toLowerCase();
+            if (!select || !target) return;
+            const option = Array.from(select.options).find(opt =>
+                opt.value && opt.textContent.trim().toLowerCase() === target
+            );
+            if (option) {
+                select.value = option.value;
+                select.dataset.hsnConfigValue = option.value;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        };
+
+        setSelectByName('.gen-category', config.category_name);
+        setSelectByName('.gen-subcategory', config.subcategory_name);
+        setSelectByName('.gen-subsubcategory', config.sub_subcategory_name);
+
+        if (hsnInput && config.hsn_code) {
+            hsnInput.value = config.hsn_code;
+            hsnInput.dataset.hsnConfigValue = config.hsn_code;
+            hsnInput.dataset.hsnConfigAutofilled = '1';
+            hsnInput.dataset.autoFilled = '1';
+        }
+        if (gstInput && config.gst_rate !== null && config.gst_rate !== undefined && config.gst_rate !== '') {
+            gstInput.value = String(config.gst_rate);
+            gstInput.dataset.hsnConfigValue = String(config.gst_rate);
+            gstInput.dataset.hsnConfigAutofilled = '1';
+            gstInput.dataset.autoFilled = '1';
+            if (typeof updateDraftGstPreview === 'function') updateDraftGstPreview(card);
+        }
+
+        if (preview) {
+            const categoryParts = [config.category_name, config.subcategory_name, config.sub_subcategory_name].filter(Boolean);
+            const details = [
+                'HSN Code: ' + (config.hsn_code || '—'),
+                'GST: ' + (config.gst_rate === null || config.gst_rate === '' ? '—' : String(config.gst_rate) + '%')
+            ];
+            if (categoryParts.length) details.push('Category: ' + categoryParts.join(' / '));
+            preview.textContent = 'HSN Config matched — ' + details.join(' · ');
+            preview.classList.remove('d-none');
+        }
+    }
+
     document.addEventListener('change', function (e) {
         if (e.target.classList.contains('tp-product-name-input')) {
             const card = e.target.closest('.tp-product-card');
@@ -3735,6 +3845,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     gstInp.value = String(parseFloat(prod.gst_percentage) || 0);
                 }
             }
+            applyDraftHsnConfigToProductCard(e.target);
         } else if (e.target.id === 'fabricNameInput') {
             const roll = draftRollProductsMap[String(e.target.value || '').trim().toLowerCase()];
             if (roll) {
@@ -3839,7 +3950,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     document.addEventListener('input', function (e) {
-        if (e.target.classList.contains('gen-hsn') || e.target.classList.contains('gen-gst')) {
+        if (e.target.classList.contains('tp-product-name-input')) {
+            applyDraftHsnConfigToProductCard(e.target);
+        } else if (e.target.classList.contains('gen-hsn') || e.target.classList.contains('gen-gst')) {
             e.target.dataset.autoFilled = '0';
         }
     });
