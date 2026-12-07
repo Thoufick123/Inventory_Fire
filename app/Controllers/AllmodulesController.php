@@ -5216,7 +5216,7 @@ class AllmodulesController {
                     $gstType = strtoupper(trim((string)($r['gst_type'] ?? ($_POST['gst_type'] ?? 'BOTH'))));
                     if (!in_array($gstType, ['EXEMPTED', 'BOTH', 'SGST', 'CGST', 'IGST'], true)) $gstType = 'BOTH';
                     if ($gstType === 'EXEMPTED') $gstRate = 0.0;
-                    $hsn = trim((string)($r['hsn_code'] ?? '5208'));
+                    $hsn = trim((string)($r['hsn_code'] ?? ''));
                     if ($rollCode === '') {
                         $rollCode = 'R-' . date('ymd') . '-' . sprintf('%03d', $idx + 1);
                     }
