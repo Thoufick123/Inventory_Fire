@@ -49,9 +49,7 @@ class AssetController {
             Response::error(403, 'Access denied.');
             return;
         }
-        if (!CashFlowService::ensureOpenShiftOrBlock('recording an asset purchase / expense')) {
-            return;
-        }
+        // Asset creation is independent of POS/Cash Flow shifts
 
         $categories = AssetCategory::getAll();
         $nextCode = Asset::generateAssetCode();
@@ -116,9 +114,7 @@ class AssetController {
             return;
         }
         $assetCid = function_exists('resolveSubmittedConcernId') ? resolveSubmittedConcernId() : (function_exists('currentConcernId') ? currentConcernId() : null);
-        if (!CashFlowService::ensureOpenShiftOrBlock('recording an asset purchase / expense', $assetCid)) {
-            return;
-        }
+        // Asset storage is independent of POS/Cash Flow shifts
         $this->ensureAssetLocationTypeVarchar();
 
         $name = trim($_POST['name'] ?? '');
@@ -383,9 +379,7 @@ class AssetController {
             Response::error(403, 'Access denied.');
             return;
         }
-        if (!CashFlowService::ensureOpenShiftOrBlock('logging an asset maintenance expense')) {
-            return;
-        }
+        // Asset maintenance is independent of POS/Cash Flow shifts
 
         $assets = Asset::getAll();
         $nextLogNumber = AssetMaintenance::generateLogNumber();
@@ -411,9 +405,7 @@ class AssetController {
             Response::error(403, 'Access denied.');
             return;
         }
-        if (!CashFlowService::ensureOpenShiftOrBlock('logging an asset maintenance expense')) {
-            return;
-        }
+        // Asset maintenance is independent of POS/Cash Flow shifts
 
         $assetId = (int)($_POST['asset_id'] ?? 0);
         if ($assetId <= 0) {

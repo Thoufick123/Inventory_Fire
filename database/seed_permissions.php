@@ -216,6 +216,10 @@ $definitions = array_merge($definitions, [
     ['module' => 'warehouse', 'action' => 'receive', 'desc' => 'Receive warehouse transfer'],
     ['module' => 'stock', 'action' => 'edit', 'desc' => 'Edit warehouse stock prices (MRP and selling price)'],
     ['module' => 'assets', 'action' => 'print', 'desc' => 'Print asset labels'],
+    ['module' => 'asset_transfers', 'action' => 'view', 'desc' => 'View asset transfers'],
+    ['module' => 'asset_transfers', 'action' => 'create', 'desc' => 'Create asset transfers'],
+    ['module' => 'asset_transfers', 'action' => 'edit', 'desc' => 'Edit / receive asset transfers'],
+    ['module' => 'asset_transfers', 'action' => 'delete', 'desc' => 'Delete asset transfers'],
 
     // Product Expiry Reminders (view, create, edit, delete)
     ['module' => 'reminders', 'action' => 'view', 'desc' => 'View Product Expiry Reminders & Remaining Days'],
