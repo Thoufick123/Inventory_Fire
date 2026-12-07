@@ -433,6 +433,9 @@ class CashFlowService {
             - (float)$stats['total_refunds'] - (float)$stats['total_expenses'] - (float)$stats['total_bank_drops'];
 
         $variance = round($actualCash - $expectedCash, 2);
+        if (abs($variance) > 0.009 && trim($closingNotes) === '') {
+            throw new \InvalidArgumentException('A reason / closing note is required when there is a cash mismatch (variance).');
+        }
 
         Database::execute(
             "UPDATE shop_shifts 
