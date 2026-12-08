@@ -189,16 +189,57 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
 }
 </style>
 
-<div class="d-flex align-items-center justify-content-end gap-2 mt-2 mb-3">
-    <a href="<?= url('production/inventory') ?>" class="btn btn-outline-secondary px-3 fw-semibold">
-        <i class="bi bi-arrow-left me-1"></i>Back to Inventory
-    </a>
-    <button type="button" class="btn btn-primary px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#priceChangeLogsModal">
-        <i class="bi bi-clock-history me-1"></i>Price Change Log
-        <?php if (!empty($priceChangeLogs)): ?>
-            <span class="badge bg-white text-primary rounded-pill ms-1"><?= count($priceChangeLogs) ?></span>
-        <?php endif; ?>
-    </button>
+<?php
+$hdrInvNum = $batchInfo['invoice_number'] ?? '';
+$hdrInvDate = $batchInfo['invoice_date'] ?? '';
+$hdrSupName = $batchInfo['seller_name'] ?? '';
+$hdrProgOrBatch = $batchInfo['program_number'] ?? $batchInfo['batch_number'] ?? 'Batch';
+if ($hdrInvNum === '' || $hdrSupName === '' || $hdrInvDate === '') {
+    if ($hdrProgOrBatch !== '') {
+        $hdrPRow = Database::fetchOne(
+            "SELECT pp.invoice_number, pp.purchase_date AS invoice_date, COALESCE(NULLIF(s.company_name, ''), s.name) AS seller_name
+             FROM production_purchases pp
+             LEFT JOIN sellers s ON s.id = pp.seller_id
+             WHERE pp.purchase_number = ? LIMIT 1",
+            [$hdrProgOrBatch]
+        );
+        if ($hdrPRow) {
+            if ($hdrInvNum === '') $hdrInvNum = (string)($hdrPRow['invoice_number'] ?? '');
+            if ($hdrInvDate === '') $hdrInvDate = (string)($hdrPRow['invoice_date'] ?? '');
+            if ($hdrSupName === '') $hdrSupName = (string)($hdrPRow['seller_name'] ?? '');
+        }
+    }
+}
+?>
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2 mb-3">
+    <div>
+        <div class="d-flex align-items-center gap-2">
+            <h2 class="mb-1"><i class="bi bi-qr-code text-primary me-2"></i>Inventory Stock Details: <span class="font-monospace text-primary"><?= e($hdrProgOrBatch) ?></span></h2>
+        </div>
+        <div class="text-muted small d-flex flex-wrap align-items-center gap-2">
+            <?php if ($hdrSupName !== ''): ?>
+                <span>Supplier: <strong class="text-dark"><?= e($hdrSupName) ?></strong></span>
+            <?php endif; ?>
+            <span>&middot; Purchase: <strong class="text-dark font-monospace"><?= e($hdrProgOrBatch) ?></strong></span>
+            <?php if ($hdrInvNum !== ''): ?>
+                <span>&middot; Invoice: <strong class="text-dark font-monospace"><?= e($hdrInvNum) ?></strong></span>
+            <?php endif; ?>
+            <?php if ($hdrInvDate !== ''): ?>
+                <span>&middot; Inv Date: <strong class="text-dark"><?= date('d M Y', strtotime($hdrInvDate)) ?></strong></span>
+            <?php endif; ?>
+        </div>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <a href="<?= url('production/inventory') ?>" class="btn btn-outline-secondary px-3 fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i>Back to Inventory
+        </a>
+        <button type="button" class="btn btn-primary px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#priceChangeLogsModal">
+            <i class="bi bi-clock-history me-1"></i>Price Change Log
+            <?php if (!empty($priceChangeLogs)): ?>
+                <span class="badge bg-white text-primary rounded-pill ms-1"><?= count($priceChangeLogs) ?></span>
+            <?php endif; ?>
+        </button>
+    </div>
 </div>
 
 <!-- Stock by Warehouse Location Banner matching Reference -->
