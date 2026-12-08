@@ -741,6 +741,29 @@ class AllmodulesBillingController
         if ($scopedUnitId !== null) {
             $productionUnitId = (int)$scopedUnitId;
         }
+        $activeConcernId = function_exists('currentConcernId') ? currentConcernId() : null;
+        if ($activeConcernId !== null) {
+            $targetConcernId = (int)$activeConcernId;
+        } elseif (function_exists('isSuperAdmin') && isSuperAdmin()) {
+            $targetConcernId = max(0, (int)($_GET['concern_id'] ?? 0));
+            $selectedConcern = $targetConcernId > 0
+                ? Database::fetchOne("SELECT id, name FROM concerns WHERE id = ? AND is_active = 1", [$targetConcernId])
+                : null;
+            if (!$selectedConcern) {
+                Response::jsonError('Select an active target concern before scanning inventory.', 422);
+                return;
+            }
+        } else {
+            $targetConcernId = (int)(resolveSubmittedConcernId() ?: 1);
+        }
+        $targetConcern = $selectedConcern ?? concernById($targetConcernId);
+        $targetConcernName = (string)($targetConcern['name'] ?? ('Concern ' . $targetConcernId));
+        $concernMismatchMessage = static function (array $owner) use ($targetConcernName): string {
+            $ownerName = htmlspecialchars((string)($owner['product_concern_name'] ?? $owner['concern_name'] ?? 'another concern'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $productName = htmlspecialchars((string)($owner['product_name'] ?? 'This product'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $targetName = htmlspecialchars($targetConcernName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            return "{$productName} belongs to {$ownerName}. The bill is set to {$targetName}; scan a product from the selected concern.";
+        };
         $needle = strtoupper($query);
 
         $isVariantLookupNeedle = (bool)preg_match('/^V0*[0-9]+$/i', $needle);
@@ -753,7 +776,7 @@ class AllmodulesBillingController
         }
 
         if (!$isVariantLookupNeedle) {
-            $activeCidSearch = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+            $activeCidSearch = $targetConcernId;
             $billedTagParams = [$needle];
             $billExclusion = '';
             if ($billId > 0) {
@@ -827,7 +850,7 @@ class AllmodulesBillingController
             return;
         }
 
-        $items = $this->getAvailableInventory($billId, $productionUnitId);
+        $items = $this->getAvailableInventory($billId, $productionUnitId, $targetConcernId);
         $exactAvailableItems = [];
         $cleanNeedle = ltrim($needle, '#');
         $cleanNum = preg_replace('/^V0*|^#0*/i', '', $needle);
@@ -1012,10 +1035,13 @@ class AllmodulesBillingController
         $variantMatch = Database::fetchOne(
             "SELECT pv.*, p.name as product_name, p.hsn_code as prod_hsn, p.gst_percentage as prod_gst,
                     p.is_complementary as prod_is_comp,
+                    COALESCE(p.concern_id, 1) AS product_concern_id,
+                    product_concern.name AS product_concern_name,
                     c.name as category_name, sc.name as subcategory_name,
                     col.name as color_name, d.name as design_name, sz.name as size_name
              FROM product_variants pv
              JOIN products p ON p.id = pv.product_id
+             LEFT JOIN concerns product_concern ON product_concern.id = COALESCE(p.concern_id, 1)
              LEFT JOIN categories c ON c.id = p.category_id
              LEFT JOIN subcategories sc ON sc.id = p.subcategory_id
              LEFT JOIN colors col ON col.id = pv.color_id
@@ -1028,6 +1054,7 @@ class AllmodulesBillingController
                 OR UPPER(TRIM(pv.qr_code)) = ?
                 OR (? > 0 AND pv.id = ?)
              ORDER BY 
+                CASE WHEN COALESCE(p.concern_id, 1) = ? THEN 0 ELSE 1 END ASC,
                 CASE 
                     WHEN UPPER(TRIM(pv.variant_code)) = ? THEN 1
                     WHEN UPPER(TRIM(pv.qr_code)) = ? THEN 2
@@ -1039,10 +1066,44 @@ class AllmodulesBillingController
             [
                 $needle, $needle, $vPadded, $vShort, $vPadded,
                 $variantIdParam, $variantIdParam,
+                $targetConcernId,
                 $needle, $needle, $vPadded,
                 $variantIdParam
             ]
         );
+
+        if ($variantMatch && (int)$variantMatch['product_concern_id'] !== $targetConcernId) {
+            Response::jsonSuccess('Product belongs to another concern.', [
+                'items' => [],
+                'message' => $concernMismatchMessage($variantMatch),
+            ]);
+            return;
+        }
+
+        if (!$variantMatch) {
+            $qrProductMatch = Database::fetchOne(
+                "SELECT COALESCE(p.concern_id, qb.concern_id, pp.concern_id, 1) AS product_concern_id,
+                        pc.name AS product_concern_name,
+                        COALESCE(p.name, pp.name, 'This product') AS product_name
+                 FROM qr_generation_items qri
+                 JOIN qr_generations qrg ON qrg.id = qri.generation_id
+                 LEFT JOIN qc_batches qb ON qb.id = qrg.qc_batch_id
+                 LEFT JOIN production_programs pp ON pp.id = qb.program_id
+                 LEFT JOIN product_variants pv ON pv.id = qri.variant_id
+                 LEFT JOIN products p ON p.id = COALESCE(pv.product_id, pp.product_id)
+                 LEFT JOIN concerns pc ON pc.id = COALESCE(p.concern_id, qb.concern_id, pp.concern_id, 1)
+                 WHERE UPPER(TRIM(qri.qr_code)) = ?
+                 LIMIT 1",
+                [$needle]
+            );
+            if ($qrProductMatch && (int)$qrProductMatch['product_concern_id'] !== $targetConcernId) {
+                Response::jsonSuccess('Product belongs to another concern.', [
+                    'items' => [],
+                    'message' => $concernMismatchMessage($qrProductMatch),
+                ]);
+                return;
+            }
+        }
 
         if ($variantMatch) {
             if ((int)$variantMatch['is_active'] !== 1) {
@@ -1081,13 +1142,13 @@ class AllmodulesBillingController
             // Direct fallback: check QC items belonging to THIS product & variant across active batches
             $cidFilterSql = '';
             $cidFilterParams = [];
-            $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
+            $activeCid = $targetConcernId;
             if ($activeCid) {
                 if ((int)$activeCid === 1) {
-                    $cidFilterSql = ' AND COALESCE(qb.concern_id, pp.concern_id, 1) = 1';
+                    $cidFilterSql = ' AND COALESCE(p.concern_id, 1) = 1 AND COALESCE(qb.concern_id, pp.concern_id, 1) = 1';
                 } else {
-                    $cidFilterSql = ' AND (qb.concern_id = ? OR (qb.concern_id IS NULL AND pp.concern_id = ?))';
-                    $cidFilterParams = [(int)$activeCid, (int)$activeCid];
+                    $cidFilterSql = ' AND COALESCE(p.concern_id, 1) = ? AND (qb.concern_id = ? OR (qb.concern_id IS NULL AND pp.concern_id = ?))';
+                    $cidFilterParams = [(int)$activeCid, (int)$activeCid, (int)$activeCid];
                 }
             }
             $directQcRows = Database::fetchAll("
@@ -1123,7 +1184,7 @@ class AllmodulesBillingController
             ], $cidFilterParams));
 
             if (!empty($directQcRows)) {
-                $activeCidFb = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+                $activeCidFb = $targetConcernId;
                 $fbSql = "SELECT pbit.tag_code FROM production_bill_item_tags pbit JOIN production_bills pb ON pb.id = pbit.bill_id WHERE 1=1";
                 $fbParams = [];
                 if ($billId > 0) { $fbSql .= " AND pbit.bill_id <> ?"; $fbParams[] = $billId; }
@@ -1198,14 +1259,14 @@ class AllmodulesBillingController
             }
 
             // Fallback: check available stock balances scoped to the active concern
-            [$sbConcernSql, $sbConcernParams] = $this->buildStockBalanceConcernFilter('sb');
+            [$sbConcernSql, $sbConcernParams] = $this->buildStockBalanceConcernFilter('sb', $targetConcernId);
             $balance = Database::fetchOne(
                 "SELECT COALESCE(SUM(sb.quantity), 0) AS quantity
                  FROM stock_balances sb
                  WHERE sb.variant_id = ? AND sb.stock_state = 'AVAILABLE'{$sbConcernSql}",
                 array_merge([$varId], $sbConcernParams)
             );
-            $activeCidForBills = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+            $activeCidForBills = $targetConcernId;
             $billConcernSql = $activeCidForBills > 0 ? ' AND COALESCE(pb.concern_id, 1) = ?' : '';
             $billConcernParams = $activeCidForBills > 0 ? [$activeCidForBills] : [];
             $untrackedBilledRow = Database::fetchOne(
@@ -2123,9 +2184,10 @@ class AllmodulesBillingController
      *
      * @return array{0: string, 1: array<int, int>}
      */
-    private function buildStockBalanceConcernFilter(string $alias = 'sb'): array
+    private function buildStockBalanceConcernFilter(string $alias = 'sb', ?int $concernId = null): array
     {
-        $cid = function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0;
+        $activeCid = $concernId ?? (function_exists('currentConcernId') ? currentConcernId() : null);
+        $cid = (int)($activeCid ?: 0);
         if ($cid <= 0) {
             return ['', []];
         }
@@ -2137,15 +2199,22 @@ class AllmodulesBillingController
                 SELECT 1 FROM production_units pu_cf WHERE pu_cf.id = {$alias}.location_id AND COALESCE(pu_cf.concern_id, 1) = ?
             ))
             OR ({$alias}.location_type NOT IN ('WAREHOUSE', 'PRODUCTION_UNIT') AND ? = 1)
+        )
+        AND EXISTS (
+            SELECT 1
+            FROM product_variants pv_cf
+            JOIN products p_cf ON p_cf.id = pv_cf.product_id
+            WHERE pv_cf.id = {$alias}.variant_id
+              AND COALESCE(p_cf.concern_id, 1) = ?
         )";
-        return [$sql, [$cid, $cid, $cid]];
+        return [$sql, [$cid, $cid, $cid, $cid]];
     }
 
-    private function getAvailableInventory(int $excludeBillId = 0, int $productionUnitId = 0): array
+    private function getAvailableInventory(int $excludeBillId = 0, int $productionUnitId = 0, ?int $concernId = null): array
     {
         Database::ensureColumn('products', 'variants_deferred', 'TINYINT(1) NOT NULL DEFAULT 0');
-        $cid = function_exists('currentConcernId') ? currentConcernId() : null;
-        if ($productionUnitId > 0) {
+        $cid = $concernId ?? (function_exists('currentConcernId') ? currentConcernId() : null);
+        if ($concernId === null && $productionUnitId > 0) {
             $unitRow = Database::fetchOne("SELECT concern_id FROM production_units WHERE id = ?", [$productionUnitId]);
             if (!empty($unitRow['concern_id'])) {
                 $cid = (int)$unitRow['concern_id'];
@@ -2155,11 +2224,14 @@ class AllmodulesBillingController
         $concernFilter = '';
         $params = [];
         if ($cid) {
+            $concernFilter = ' AND COALESCE(pv_owner.concern_id, p.concern_id, 1) = ?';
+            $params[] = (int)$cid;
             if ((int)$cid === 1) {
-                $concernFilter = ' AND COALESCE(qb.concern_id, pp.concern_id, 1) = 1';
+                $concernFilter .= ' AND COALESCE(qb.concern_id, pp.concern_id, 1) = 1';
             } else {
-                $concernFilter = ' AND (qb.concern_id = ? OR (qb.concern_id IS NULL AND pp.concern_id = ?))';
-                $params = [(int)$cid, (int)$cid];
+                $concernFilter .= ' AND (qb.concern_id = ? OR (qb.concern_id IS NULL AND pp.concern_id = ?))';
+                $params[] = (int)$cid;
+                $params[] = (int)$cid;
             }
         }
 
@@ -2182,6 +2254,7 @@ class AllmodulesBillingController
              LEFT JOIN production_programs pp ON pp.id = qb.program_id
              LEFT JOIN products p ON p.id = pp.product_id
              LEFT JOIN product_variants pv ON pv.id = qi.variant_id
+             LEFT JOIN products pv_owner ON pv_owner.id = pv.product_id
              LEFT JOIN colors c ON c.id = pv.color_id
              LEFT JOIN sizes sz ON sz.id = pv.size_id
              WHERE qi.passed_qty > 0{$concernFilter}
@@ -2496,8 +2569,9 @@ class AllmodulesBillingController
                      LEFT JOIN sizes s ON pv.size_id = s.id
                      LEFT JOIN colors c ON pv.color_id = c.id
                      WHERE pb.status = 'RECEIVED'
-                       AND (w.concern_id = ? OR (w.concern_id IS NULL AND pb.destination_warehouse_id = ?))",
-                    [$cid, $cid]
+                       AND (w.concern_id = ? OR (w.concern_id IS NULL AND pb.destination_warehouse_id = ?))
+                       AND COALESCE(p.concern_id, pp.concern_id, pb.concern_id, 1) = ?",
+                    [$cid, $cid, $cid]
                 );
 
                 foreach ($inwardBillingRows as $iRow) {
@@ -2606,6 +2680,12 @@ class AllmodulesBillingController
         $sourceReturnNumber = !empty($exchangeMeta['source_return_number']) ? trim((string)$exchangeMeta['source_return_number']) : null;
         $returnCreditTotal = $isExchangeBill ? max(0.0, round((float)($exchangeMeta['return_credit_total'] ?? 0), 2)) : 0.0;
         $overrideConcernId = !empty($exchangeMeta['concern_id']) ? (int)$exchangeMeta['concern_id'] : 0;
+        $existingBillConcern = $billId !== null
+            ? Database::fetchOne("SELECT concern_id FROM production_bills WHERE id = ?", [$billId])
+            : null;
+        $activeConcernId = $overrideConcernId > 0
+            ? $overrideConcernId
+            : ((int)($existingBillConcern['concern_id'] ?? 0) ?: resolveSubmittedConcernId());
 
         $companyName = trim((string)($input['company_name'] ?? ''));
         $companyAddress = trim((string)($input['company_address'] ?? ''));
@@ -2633,15 +2713,23 @@ class AllmodulesBillingController
             $productionUnitId = $scopedUnitId;
         }
         $productionUnit = $productionUnitId > 0
-            ? Database::fetchOne("SELECT id, is_active FROM production_units WHERE id = ?", [$productionUnitId])
+            ? Database::fetchOne("SELECT id, is_active, concern_id FROM production_units WHERE id = ?", [$productionUnitId])
             : null;
-        if (!$productionUnit || (int)$productionUnit['is_active'] !== 1) {
-            $cid = $overrideConcernId > 0 ? $overrideConcernId : (function_exists('currentConcernId') ? currentConcernId() : null);
-            if ($cid) {
-                $productionUnit = Database::fetchOne("SELECT id, is_active FROM production_units WHERE concern_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1", [$cid]);
-            }
-            if (!$productionUnit) {
-                $productionUnit = Database::fetchOne("SELECT id, is_active FROM production_units WHERE is_active = 1 ORDER BY id ASC LIMIT 1");
+        $unitConcernId = (int)($productionUnit['concern_id'] ?? 0);
+        $productionUnitMatchesConcern = $productionUnit
+            && (int)$productionUnit['is_active'] === 1
+            && ($unitConcernId === $activeConcernId || ($unitConcernId === 0 && $activeConcernId === 1));
+        if (!$productionUnitMatchesConcern) {
+            $productionUnit = Database::fetchOne(
+                "SELECT id, is_active, concern_id FROM production_units
+                 WHERE concern_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1",
+                [$activeConcernId]
+            );
+            if (!$productionUnit && $activeConcernId === 1) {
+                $productionUnit = Database::fetchOne(
+                    "SELECT id, is_active, concern_id FROM production_units
+                     WHERE concern_id IS NULL AND is_active = 1 ORDER BY id ASC LIMIT 1"
+                );
             }
             if ($productionUnit) {
                 $productionUnitId = (int)$productionUnit['id'];
@@ -2725,7 +2813,7 @@ class AllmodulesBillingController
         }
 
         $inventory = [];
-        foreach ($this->getAvailableInventory($billId ?? 0, $productionUnitId) as $entry) {
+        foreach ($this->getAvailableInventory($billId ?? 0, $productionUnitId, $activeConcernId) as $entry) {
             $inventory[(int)$entry['qc_item_id']] = $entry;
         }
 
@@ -2754,7 +2842,7 @@ class AllmodulesBillingController
             $lineQty = max(count($tags), $submittedQty);
 
             if ($qcItemId > 0 && !isset($inventory[$qcItemId]) && $productionUnitId > 0) {
-                foreach ($this->getAvailableInventory($billId ?? 0, 0) as $fallbackEntry) {
+                foreach ($this->getAvailableInventory($billId ?? 0, 0, $activeConcernId) as $fallbackEntry) {
                     $inventory[(int)$fallbackEntry['qc_item_id']] = $fallbackEntry;
                 }
             }
@@ -2763,14 +2851,23 @@ class AllmodulesBillingController
                 $varRow = Database::fetchOne(
                     "SELECT pv.*, p.name as product_name, p.hsn_code as prod_hsn, p.gst_percentage as prod_gst,
                             p.is_complementary as prod_is_comp,
+                            COALESCE(p.concern_id, 1) AS product_concern_id,
+                            product_concern.name AS product_concern_name,
                             sz.name as size_name, col.name as color_name
                      FROM product_variants pv
                      JOIN products p ON p.id = pv.product_id
+                     LEFT JOIN concerns product_concern ON product_concern.id = COALESCE(p.concern_id, 1)
                      LEFT JOIN sizes sz ON sz.id = pv.size_id
                      LEFT JOIN colors col ON col.id = pv.color_id
                      WHERE pv.id = ?",
                     [$variantId]
                 );
+                if ($varRow && (int)$varRow['product_concern_id'] !== $activeConcernId) {
+                    $billConcern = concernById($activeConcernId);
+                    $productConcernName = (string)($varRow['product_concern_name'] ?? 'another concern');
+                    $billConcernName = (string)($billConcern['name'] ?? ('Concern ' . $activeConcernId));
+                    throw new \DomainException("{$varRow['product_name']} belongs to {$productConcernName}; this bill is for {$billConcernName}.");
+                }
                 $balRow = Database::fetchOne(
                     "SELECT COALESCE(SUM(quantity), 0) AS quantity
                      FROM stock_balances
@@ -2780,7 +2877,7 @@ class AllmodulesBillingController
                 );
                 $availableVariantQty = (float)($balRow['quantity'] ?? 0);
                 if ($availableVariantQty <= 0) {
-                    [$sbConcernSql, $sbConcernParams] = $this->buildStockBalanceConcernFilter('sb');
+                    [$sbConcernSql, $sbConcernParams] = $this->buildStockBalanceConcernFilter('sb', $activeConcernId);
                     $anyBalRow = Database::fetchOne(
                         "SELECT COALESCE(SUM(sb.quantity), 0) AS quantity
                          FROM stock_balances sb
@@ -2790,7 +2887,7 @@ class AllmodulesBillingController
                     $availableVariantQty = (float)($anyBalRow['quantity'] ?? 0);
                 }
                 if ($availableVariantQty <= 0) {
-                    foreach ($this->getAvailableInventory($billId ?? 0, $productionUnitId) as $availEntry) {
+                    foreach ($this->getAvailableInventory($billId ?? 0, $productionUnitId, $activeConcernId) as $availEntry) {
                         if ((int)($availEntry['variant_id'] ?? 0) === $variantId) {
                             $availableVariantQty += count($availEntry['available_tags'] ?? []);
                         }
@@ -2845,7 +2942,7 @@ class AllmodulesBillingController
             }
 
             // Check against Outward & Dispatch to warehouse (skip batches/QRs received by the active concern itself)
-            $activeCidPersist = $overrideConcernId > 0 ? $overrideConcernId : (function_exists('currentConcernId') ? (int)(currentConcernId() ?: 0) : 0);
+            $activeCidPersist = $activeConcernId;
             $outwardCheckRows = Database::fetchAll(
                 "SELECT po.outward_number, w.name as warehouse_name, w.concern_id as dest_concern_id, pb.status as batch_status, pbi.piece_tags
                  FROM production_batch_items pbi
@@ -3328,7 +3425,6 @@ class AllmodulesBillingController
 
         Database::beginTransaction();
         try {
-            $activeConcernId = $overrideConcernId > 0 ? $overrideConcernId : resolveSubmittedConcernId();
             $billNumber = '';
             if ($billId === null) {
                 $activeConcern = concernById($activeConcernId) ?: currentConcern();
@@ -3429,7 +3525,7 @@ class AllmodulesBillingController
 
                         if ($preferredQrGenId !== null && $preferredQrGenId > 0 && $remainingToDeduct > 0) {
                             StockService::ensureLotSchema();
-                            [$prefCidSql, $prefCidParams] = $this->buildStockBalanceConcernFilter('sb');
+                            [$prefCidSql, $prefCidParams] = $this->buildStockBalanceConcernFilter('sb', $activeConcernId);
                             $prefRows = Database::fetchAll(
                                 "SELECT slb.location_type, slb.location_id,
                                         LEAST(slb.quantity, sb.quantity) AS deductable_qty
@@ -3492,7 +3588,7 @@ class AllmodulesBillingController
                             }
                         }
                         if ($remainingToDeduct > 0) {
-                            [$sbDeductSql, $sbDeductParams] = $this->buildStockBalanceConcernFilter('sb');
+                            [$sbDeductSql, $sbDeductParams] = $this->buildStockBalanceConcernFilter('sb', $activeConcernId);
                             $otherBalances = Database::fetchAll(
                                 "SELECT sb.location_type, sb.location_id, sb.quantity
                                  FROM stock_balances sb
