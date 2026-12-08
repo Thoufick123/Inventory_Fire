@@ -39,6 +39,58 @@ if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('curren
             return !empty($hasStaffAccess);
         }));
     }
+    if (!empty($concernSelectFilterStock) && !empty($adminConcerns) && class_exists('Database')) {
+        $adminConcerns = array_values(array_filter($adminConcerns, function ($ac) {
+            $cid = (int)($ac['id'] ?? 0);
+            if ($cid <= 0) return false;
+            return (bool)Database::fetchOne(
+                "SELECT 1
+                 WHERE EXISTS (
+                     SELECT 1
+                     FROM qc_items qi
+                     JOIN qc_batches qb ON qb.id = qi.qc_batch_id
+                     JOIN production_programs pp ON pp.id = qb.program_id
+                     JOIN products p ON p.id = pp.product_id
+                     JOIN product_variants pv ON pv.id = qi.variant_id
+                     WHERE qi.passed_qty > 0 AND pv.is_active = 1 AND p.is_active = 1
+                       AND pv.product_id = pp.product_id
+                       AND COALESCE(p.concern_id, 1) = ?
+                       AND COALESCE(qb.concern_id, pp.concern_id, 1) = ?
+                 )
+                 OR EXISTS (
+                     SELECT 1
+                     FROM stock_balances sb
+                     JOIN product_variants pv ON pv.id = sb.variant_id
+                     JOIN products p ON p.id = pv.product_id
+                     LEFT JOIN warehouses w ON sb.location_type = 'WAREHOUSE' AND w.id = sb.location_id
+                     LEFT JOIN production_units pu ON sb.location_type = 'PRODUCTION_UNIT' AND pu.id = sb.location_id
+                     WHERE sb.stock_state = 'AVAILABLE' AND sb.quantity > 0
+                       AND pv.is_active = 1 AND p.is_active = 1
+                       AND COALESCE(p.concern_id, 1) = ?
+                       AND (
+                           (sb.location_type = 'WAREHOUSE' AND COALESCE(w.concern_id, 1) = ?)
+                           OR (sb.location_type = 'PRODUCTION_UNIT' AND COALESCE(pu.concern_id, 1) = ?)
+                           OR (sb.location_type NOT IN ('WAREHOUSE', 'PRODUCTION_UNIT') AND ? = 1)
+                       )
+                 )
+                 OR EXISTS (
+                     SELECT 1
+                     FROM production_batch_items pbi
+                     JOIN production_batches pb ON pb.id = pbi.production_batch_id
+                     JOIN warehouses w ON w.id = pb.destination_warehouse_id
+                     LEFT JOIN production_programs pp ON pp.id = pb.program_id
+                     JOIN product_variants pv ON pv.id = pbi.variant_id
+                     JOIN products p ON p.id = pv.product_id
+                     WHERE pb.status = 'RECEIVED' AND pbi.received_qty > 0
+                       AND pv.is_active = 1 AND p.is_active = 1
+                       AND COALESCE(p.concern_id, pp.concern_id, pb.concern_id, 1) = ?
+                       AND COALESCE(w.concern_id, 1) = ?
+                 )
+                 LIMIT 1",
+                [$cid, $cid, $cid, $cid, $cid, $cid, $cid, $cid]
+            );
+        }));
+    }
     if (!empty($adminConcerns)):
         $selectedCid = (int)(function_exists('old') && old('concern_id') !== '' ? old('concern_id') : ($concernSelectValue ?? ($adminConcerns[0]['id'] ?? 1)));
         $colClass = $concernSelectColClass ?? 'col-md-4';
