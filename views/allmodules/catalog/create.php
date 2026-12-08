@@ -1761,10 +1761,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     async function addQuickSize(code, name) {
         const existing = Array.from(sizeContainer.querySelectorAll('.size-checkbox'))
-            .find(input => input.dataset.code.toUpperCase() === code);
+            .find(input => input.dataset.code.toUpperCase() === code || input.dataset.name.toUpperCase() === code);
         if (existing) {
-            existing.checked = true;
-            return;
+            throw new Error(`Size "${code}" already exists.`);
         }
 
         const formData = new FormData();
@@ -1777,6 +1776,9 @@ document.addEventListener('DOMContentLoaded', function() {
         const data = await response.json();
         if (!response.ok || !data.success) {
             throw new Error(data.message || `Could not add size ${code}.`);
+        }
+        if (data.duplicate) {
+            throw new Error(`Size "${code}" already exists.`);
         }
 
         const emptyPrompt = document.getElementById('emptySizePrompt');
@@ -1910,6 +1912,11 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(res => res.json())
         .then(data => {
             if (data.success) {
+                if (data.duplicate) {
+                    alert(`Color "${name}" already exists.`);
+                    return;
+                }
+
                 const emptyPrompt = document.getElementById('emptyColorPrompt');
                 if (emptyPrompt) emptyPrompt.remove();
 

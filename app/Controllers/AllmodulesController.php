@@ -15259,9 +15259,24 @@ class AllmodulesController {
             Response::json(['success' => false, 'message' => 'Size code is required.'], 400);
             return;
         }
+        $existing = Database::fetchOne(
+            "SELECT id, name, code FROM sizes WHERE UPPER(code) = ? OR UPPER(name) = ? LIMIT 1",
+            [$code, $code]
+        );
+        if ($existing) {
+            Database::execute("UPDATE sizes SET is_active = 1 WHERE id = ?", [$existing['id']]);
+            Response::json([
+                'success' => true,
+                'duplicate' => true,
+                'id' => (int)$existing['id'],
+                'code' => $existing['code'],
+                'name' => $existing['name']
+            ]);
+            return;
+        }
         Database::execute("INSERT INTO sizes (name, code, is_active) VALUES (?, ?, 1)", [$name, $code]);
         $id = (int)Database::lastInsertId();
-        Response::json(['success' => true, 'id' => $id, 'code' => $code, 'name' => $name]);
+        Response::json(['success' => true, 'duplicate' => false, 'id' => $id, 'code' => $code, 'name' => $name]);
     }
 
     public function ajaxDeleteSize(int $id): void {
@@ -15277,16 +15292,16 @@ class AllmodulesController {
             return;
         }
         // Check if color already exists (case-insensitive)
-        $existing = Database::fetchOne("SELECT id, name, hex_code FROM colors WHERE name = ?", [$name]);
+        $existing = Database::fetchOne("SELECT id, name, hex_code FROM colors WHERE UPPER(name) = ?", [$name]);
         if ($existing) {
             // Re-activate if inactive and return existing
             Database::execute("UPDATE colors SET is_active = 1, hex_code = ? WHERE id = ?", [$hex, $existing['id']]);
-            Response::json(['success' => true, 'id' => (int)$existing['id'], 'name' => $name, 'hex_code' => $hex]);
+            Response::json(['success' => true, 'duplicate' => true, 'id' => (int)$existing['id'], 'name' => $name, 'hex_code' => $hex]);
             return;
         }
         Database::execute("INSERT INTO colors (name, hex_code, is_active) VALUES (?, ?, 1)", [$name, $hex]);
         $id = (int)Database::lastInsertId();
-        Response::json(['success' => true, 'id' => $id, 'name' => $name, 'hex_code' => $hex]);
+        Response::json(['success' => true, 'duplicate' => false, 'id' => $id, 'name' => $name, 'hex_code' => $hex]);
     }
 
     public function ajaxDeleteColor(int $id): void {
