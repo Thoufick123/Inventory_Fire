@@ -532,6 +532,7 @@ function printSingleQrCard(btn) {
     }]);
 }
 
+</script>
 <!-- Barcode & QR Printer Settings Modal -->
 <div class="modal fade" id="psPrinterSettingsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
