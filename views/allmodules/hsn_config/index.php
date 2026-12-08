@@ -144,6 +144,11 @@
 </div>
 
 <?php if (!empty($items)): ?>
+<style>
+    #hsnTableBody tr.hsn-row[data-hsn-page-hidden="1"] {
+        display: none !important;
+    }
+</style>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const PAGE_SIZE = 6;
@@ -167,7 +172,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const startIdx = (currentPage - 1) * PAGE_SIZE;
         const endIdx = Math.min(startIdx + PAGE_SIZE, total);
 
-        rows.forEach(r => r.classList.add('d-none'));
+        rows.forEach(r => {
+            r.classList.add('d-none');
+            r.removeAttribute('data-hsn-page-hidden');
+        });
 
         if (total === 0) {
             if (noResultsRow) noResultsRow.classList.remove('d-none');
@@ -181,12 +189,14 @@ document.addEventListener('DOMContentLoaded', function () {
         if (noResultsRow) noResultsRow.classList.add('d-none');
         if (paginationFooter) paginationFooter.classList.remove('d-none');
 
-        for (let i = startIdx; i < endIdx; i++) {
-            const row = filteredRows[i];
+        filteredRows.forEach((row, idx) => {
             row.classList.remove('d-none');
             const numCell = row.querySelector('.hsn-row-num');
-            if (numCell) numCell.textContent = String(i + 1);
-        }
+            if (numCell) numCell.textContent = String(idx + 1);
+            if (idx < startIdx || idx >= endIdx) {
+                row.setAttribute('data-hsn-page-hidden', '1');
+            }
+        });
 
         const label = 'Showing ' + (startIdx + 1) + '–' + endIdx + ' of ' + total + ' HSN code' + (total === 1 ? '' : 's');
         if (countInfo) countInfo.textContent = label;
