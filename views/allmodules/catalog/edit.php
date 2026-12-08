@@ -311,6 +311,7 @@ if (empty($existingColorIds)) {
                 </div>
                 <div class="card-body">
                     <input type="hidden" name="attributes_submitted" value="1">
+                    <?php if (!empty($existingSizeIds)): ?>
                     <!-- Size Attributes Multi-Select -->
                     <div class="mb-4">
                         <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
@@ -349,7 +350,9 @@ if (empty($existingColorIds)) {
                             <?php endif; ?>
                         </div>
                     </div>
+                    <?php endif; ?>
 
+                    <?php if (!empty($existingColorIds)): ?>
                     <!-- Color Attributes Multi-Select -->
                     <div class="mb-2">
                         <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
@@ -386,6 +389,7 @@ if (empty($existingColorIds)) {
                             <?php endif; ?>
                         </div>
                     </div>
+                    <?php endif; ?>
 
                     <!-- Dynamic Custom Attributes -->
                     <input type="hidden" name="custom_attributes_json" id="customAttributesJsonInput" value="<?= e(json_encode($existingCustomAttributes, JSON_UNESCAPED_UNICODE)) ?>">
