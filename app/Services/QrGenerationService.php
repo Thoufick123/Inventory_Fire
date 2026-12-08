@@ -1110,6 +1110,7 @@ class QrGenerationService {
         if (strtoupper((string)($item['item_type'] ?? '')) !== $source) {
             throw new InvalidArgumentException('This item does not belong to the selected QR area.');
         }
+        $isFabricRoll = $source === self::SOURCE_FABRIC;
 
         if (!empty($item['qr_generation_id'])) {
             throw new RuntimeException('A QR batch has already been generated for this item.');
@@ -1163,8 +1164,8 @@ class QrGenerationService {
                     'size'          => $item['size'] ?? null,
                     'design_name'   => $item['item_name'] ?? null,
                     'hsn_code'      => $item['hsn_code'] ?: null,
-                    'mrp'           => (float)($item['mrp'] ?? 0),
-                    'selling_price' => (float)($item['selling_price'] ?? 0),
+                    'mrp'           => $isFabricRoll ? 0.0 : (float)($item['mrp'] ?? 0),
+                    'selling_price' => $isFabricRoll ? 0.0 : (float)($item['selling_price'] ?? 0),
                     'unit_price'    => (float)($item['unit_price'] ?? 0),
                 ]);
                 if (!empty($resolvedVariant['id'])) {
@@ -1175,9 +1176,9 @@ class QrGenerationService {
         }
 
         $codes = [];
-        $mrp = (float)($item['mrp'] ?: ($item['variant_mrp'] ?? 0));
+        $mrp = $isFabricRoll ? 0.0 : (float)($item['mrp'] ?: ($item['variant_mrp'] ?? 0));
         $purchaseRate = max(0.0, (float)($data['purchase_rate'] ?? ($item['unit_price'] ?? 0)));
-        $sellingPrice = (float)($item['selling_price'] ?: ($item['variant_selling_price'] ?? ($item['unit_price'] ?? 0)));
+        $sellingPrice = $isFabricRoll ? 0.0 : (float)($item['selling_price'] ?: ($item['variant_selling_price'] ?? ($item['unit_price'] ?? 0)));
 
         if ($source === self::SOURCE_THIRD_PARTY) {
             $qrPrefix = self::catalogPrefix($productId ?: 1, $variantId ?: 1, $brandName);
