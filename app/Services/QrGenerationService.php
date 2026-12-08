@@ -1079,6 +1079,24 @@ class QrGenerationService {
         }
     }
 
+    /** Find a fabric-roll QR batch already assigned to the same variant and concern. */
+    public static function findExistingFabricRollQrBatch(int $variantId, ?int $concernId): ?array {
+        if ($variantId <= 0 || $concernId === null || $concernId <= 0) {
+            return null;
+        }
+
+        return Database::fetchOne(
+            "SELECT qg.id, qg.batch_code
+             FROM qr_generations qg
+             WHERE qg.qr_source = ?
+               AND (qg.variant_id = ? OR qg.source_variant_id = ?)
+               AND COALESCE(qg.concern_id, 1) = ?
+             ORDER BY qg.id ASC
+             LIMIT 1",
+            [self::SOURCE_FABRIC, $variantId, $variantId, $concernId]
+        );
+    }
+
     /**
      * Generate QR code batch directly from a Purchase Item Mapping creation (mapping invoice/items).
      */
@@ -1142,43 +1160,69 @@ class QrGenerationService {
         $subSubcategoryId = !empty($item['sub_subcategory_id']) ? (int)$item['sub_subcategory_id'] : null;
 
         // Ensure product & variant exist
-        if (($variantId <= 0 || $productId <= 0) && class_exists('VariantService')) {
-            try {
-                if ($productId <= 0) {
-                    $prodName = trim((string)($item['item_name'] ?: 'Mapping Item ' . $mappingItemId));
-                    $newProd = Database::fetchOne("SELECT id FROM products WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1", [$prodName]);
-                    if ($newProd) {
-                        $productId = (int)$newProd['id'];
-                    } else {
-                        Database::execute(
-                            "INSERT INTO products (name, code, category_id, subcategory_id, concern_id, is_active, created_at)
-                             VALUES (?, ?, ?, ?, ?, 1, NOW())",
-                            [$prodName, 'MAP-' . $mappingItemId, $categoryId, $subcategoryId, $generationConcernId]
-                        );
-                        $productId = (int)Database::lastInsertId();
-                    }
-                    Database::execute("UPDATE third_party_mapping_items SET product_id = ? WHERE id = ?", [$productId, $mappingItemId]);
+        if ($variantId <= 0 || $productId <= 0) {
+            if (!class_exists('VariantService')) {
+                throw new RuntimeException('Variant service is unavailable for QR generation.');
+            }
+            if ($productId <= 0) {
+                $prodName = trim((string)($item['item_name'] ?: 'Mapping Item ' . $mappingItemId));
+                $newProd = Database::fetchOne("SELECT id FROM products WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1", [$prodName]);
+                if ($newProd) {
+                    $productId = (int)$newProd['id'];
+                } else {
+                    Database::execute(
+                        "INSERT INTO products (name, code, category_id, subcategory_id, concern_id, is_active, created_at)
+                         VALUES (?, ?, ?, ?, ?, 1, NOW())",
+                        [$prodName, 'MAP-' . $mappingItemId, $categoryId, $subcategoryId, $generationConcernId]
+                    );
+                    $productId = (int)Database::lastInsertId();
                 }
-                $resolvedVariant = VariantService::findOrCreateVariantForInward($productId, [
-                    'color'         => $item['color'] ?? null,
-                    'size'          => $item['size'] ?? null,
-                    'design_name'   => $item['item_name'] ?? null,
-                    'hsn_code'      => $item['hsn_code'] ?: null,
-                    'mrp'           => $isFabricRoll ? 0.0 : (float)($item['mrp'] ?? 0),
-                    'selling_price' => $isFabricRoll ? 0.0 : (float)($item['selling_price'] ?? 0),
-                    'unit_price'    => (float)($item['unit_price'] ?? 0),
-                ]);
-                if (!empty($resolvedVariant['id'])) {
-                    $variantId = (int)$resolvedVariant['id'];
-                    Database::execute("UPDATE third_party_mapping_items SET variant_id = ? WHERE id = ?", [$variantId, $mappingItemId]);
-                }
-            } catch (\Throwable $e) {}
+                Database::execute("UPDATE third_party_mapping_items SET product_id = ? WHERE id = ?", [$productId, $mappingItemId]);
+            }
+            $resolvedVariant = VariantService::findOrCreateVariantForInward($productId, [
+                'color'         => $item['color'] ?? null,
+                'size'          => $item['size'] ?? null,
+                'design_name'   => $isFabricRoll ? ($item['design_name'] ?? null) : ($item['item_name'] ?? null),
+                'hsn_code'      => $item['hsn_code'] ?: null,
+                'mrp'           => $isFabricRoll ? 0.0 : (float)($item['mrp'] ?? 0),
+                'selling_price' => $isFabricRoll ? 0.0 : (float)($item['selling_price'] ?? 0),
+                'unit_price'    => (float)($item['unit_price'] ?? 0),
+            ]);
+            $variantId = (int)($resolvedVariant['id'] ?? 0);
+            if ($variantId <= 0) {
+                throw new RuntimeException('Unable to resolve a Variant ID for QR generation.');
+            }
+            Database::execute("UPDATE third_party_mapping_items SET variant_id = ? WHERE id = ?", [$variantId, $mappingItemId]);
         }
 
         $codes = [];
         $mrp = $isFabricRoll ? 0.0 : (float)($item['mrp'] ?: ($item['variant_mrp'] ?? 0));
         $purchaseRate = max(0.0, (float)($data['purchase_rate'] ?? ($item['unit_price'] ?? 0)));
         $sellingPrice = $isFabricRoll ? 0.0 : (float)($item['selling_price'] ?: ($item['variant_selling_price'] ?? ($item['unit_price'] ?? 0)));
+
+        if ($isFabricRoll) {
+            $existingBatch = self::findExistingFabricRollQrBatch($variantId, $generationConcernId);
+            if ($existingBatch) {
+                $generationId = (int)$existingBatch['id'];
+                Database::execute(
+                    "UPDATE third_party_mapping_items
+                     SET variant_id = ?, qr_generation_id = ?
+                     WHERE id = ?",
+                    [$variantId, $generationId, $mappingItemId]
+                );
+                if (!empty($item['purchase_item_id'])) {
+                    Database::execute(
+                        "UPDATE production_purchase_items SET qr_generation_id = ?, qr_batch_code = ? WHERE id = ?",
+                        [$generationId, $existingBatch['batch_code'], (int)$item['purchase_item_id']]
+                    );
+                }
+                return [
+                    'generation_id' => $generationId,
+                    'batch_code' => $existingBatch['batch_code'],
+                    'reused' => true,
+                ];
+            }
+        }
 
         if ($source === self::SOURCE_THIRD_PARTY) {
             $qrPrefix = self::catalogPrefix($productId ?: 1, $variantId ?: 1, $brandName);

@@ -5296,15 +5296,37 @@ class AllmodulesController {
                         $r['expiry_date'] ?? ($_POST['expiry_date'] ?? null)
                     );
 
-                    // Variant ID is generated only at QR Generation time, not during Purchase creation
+                    $variant = VariantService::findOrCreateVariantForInward($productId, [
+                        'color' => $color ?: null,
+                        'size' => $sizeLabel,
+                        'design_name' => $designName ?: null,
+                        'hsn_code' => $hsn ?: null,
+                        'mrp' => 0.0,
+                        'selling_price' => 0.0,
+                        'unit_price' => $rate,
+                        'gst_rate' => $gstRate,
+                        'purchased_date' => $rollPurDate,
+                        'expiry_date' => $rollExpDate,
+                    ]);
+                    $variantId = (int)($variant['id'] ?? 0);
+                    if ($variantId <= 0) {
+                        throw new RuntimeException('Unable to assign a Variant ID to the fabric roll.');
+                    }
+                    $existingQrBatch = QrGenerationService::findExistingFabricRollQrBatch(
+                        $variantId,
+                        !empty($bill['concern_id']) ? (int)$bill['concern_id'] : null
+                    );
+                    $qrGenerationId = !empty($existingQrBatch['id']) ? (int)$existingQrBatch['id'] : null;
+
                     Database::execute(
                         "INSERT INTO third_party_mapping_items
-                            (mapping_bill_id, item_type, product_id, variant_id, item_name, brand_name, product_code, vendor_sku,
+                            (mapping_bill_id, item_type, product_id, variant_id, qr_generation_id, item_name, brand_name, product_code, vendor_sku,
                              roll_code, weight_kg, meters, quantity, unit, unit_price, mrp, selling_price, gst_rate, gst_type, hsn_code, color, design_name, size,
                              category_id, subcategory_id, sub_subcategory_id, purchased_date, expiry_date)
-                         VALUES (?, 'FABRIC_ROLL', ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         VALUES (?, 'FABRIC_ROLL', ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         [
-                            $mappingBillId, $productId, $fabricName, ($itemBrandName !== '' ? $itemBrandName : null), $productCode,
+                            $mappingBillId, $productId, $variantId, $qrGenerationId, $fabricName,
+                            ($itemBrandName !== '' ? $itemBrandName : null), $productCode,
                             $rollCode, ($weightKg > 0 ? $weightKg : null), ($meters > 0 ? $meters : null), $qty, $unit,
                             $rate, 0.0, 0.0, $gstRate, $gstType, $hsn, $color, ($designName !== '' ? $designName : null),
                             $sizeLabel, $rollCategoryId, $rollSubcategoryId, $rollSubSubcategoryId, $rollPurDate, $rollExpDate
@@ -5948,10 +5970,16 @@ class AllmodulesController {
         }
         try {
             $result = $this->generateThirdPartyMappingItemQr((int)$id, currentConcernId());
-            if (!$result['created']) {
-                Session::flash('info', 'A QR batch already exists for this product variant.');
+            $message = !empty($result['reused'])
+                ? "Existing QR batch {$result['batch_code']} reused for this fabric roll."
+                : "QR batch {$result['batch_code']} generated successfully.";
+            if (!empty($result['reused'])) {
+                Session::flash('success', $message);
+            } elseif (!$result['created']) {
+                $message = 'A QR batch already exists for this product variant.';
+                Session::flash('info', $message);
             } else {
-                Session::flash('success', "QR batch {$result['batch_code']} generated successfully.");
+                Session::flash('success', $message);
             }
             $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
                 || (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
@@ -5959,9 +5987,10 @@ class AllmodulesController {
                 Response::json([
                     'success' => true,
                     'created' => $result['created'],
+                    'reused' => !empty($result['reused']),
                     'generation_id' => (int)$result['generation_id'],
                     'batch_code' => $result['batch_code'],
-                    'message' => "QR batch {$result['batch_code']} generated successfully."
+                    'message' => $message
                 ]);
                 return;
             }
@@ -6021,11 +6050,14 @@ class AllmodulesController {
         }
 
         $generatedCount = 0;
+        $reusedCount = 0;
         try {
             foreach ($pendingItems as $pendingItem) {
                 $result = $this->generateThirdPartyMappingItemQr((int)$pendingItem['id'], $cid);
                 if ($result['created']) {
                     $generatedCount++;
+                } elseif (!empty($result['reused'])) {
+                    $reusedCount++;
                 }
             }
         } catch (Throwable $e) {
@@ -6037,7 +6069,7 @@ class AllmodulesController {
             }
             Session::flash(
                 'error',
-                "QR generation stopped after {$generatedCount} variant(s): " . $e->getMessage()
+                "QR generation stopped after {$generatedCount} new batch(es) and {$reusedCount} reused batch(es): " . $e->getMessage()
             );
             Response::redirect(url('purchases/mapping/draft/' . $mappingBillId));
             return;
@@ -6046,15 +6078,20 @@ class AllmodulesController {
         $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
             || (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
         if ($isAjax) {
+            $message = "Generated {$generatedCount} new QR batch(es) and reused {$reusedCount} existing batch(es).";
             Response::json([
                 'success' => true,
-                'message' => "QR batches generated for {$generatedCount} variant(s).",
-                'generated_count' => $generatedCount
+                'message' => $message,
+                'generated_count' => $generatedCount,
+                'reused_count' => $reusedCount
             ]);
             return;
         }
 
-        Session::flash('success', "QR batches generated for {$generatedCount} variant(s).");
+        Session::flash(
+            'success',
+            "Generated {$generatedCount} new QR batch(es) and reused {$reusedCount} existing batch(es)."
+        );
         Response::redirect(url('purchases/mapping/draft/' . $mappingBillId));
     }
 
@@ -6553,9 +6590,10 @@ class AllmodulesController {
                     'notes'          => 'Fabric roll ' . ($item['item_name'] ?? ''),
                 ]);
                 return [
-                    'created'       => true,
+                    'created'       => empty($result['reused']),
                     'generation_id' => (int)$result['generation_id'],
                     'batch_code'    => $result['batch_code'],
+                    'reused'        => !empty($result['reused']),
                 ];
             }
 

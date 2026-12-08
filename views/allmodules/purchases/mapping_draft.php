@@ -2170,7 +2170,12 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 
 <!-- QR Code Modals for Generated Batches (In-Panel View) -->
-<?php if (!empty($items)): foreach ($items as $item): if (!empty($item['qr_generation_id'])): 
+<?php if (!empty($items)):
+    $renderedQrGenerationIds = [];
+    foreach ($items as $item):
+    $modalGenerationId = (int)($item['qr_generation_id'] ?? 0);
+    if ($modalGenerationId > 0 && !isset($renderedQrGenerationIds[$modalGenerationId])):
+    $renderedQrGenerationIds[$modalGenerationId] = true;
     $batchQrItems = $qrItemMap[(int)$item['qr_generation_id']] ?? [];
     $itemVarId = (int)($item['variant_id'] ?? 0);
     $itemVarCode = trim((string)($item['variant_code'] ?? ''));
@@ -2178,6 +2183,13 @@ document.addEventListener('DOMContentLoaded', () => {
         $itemVarCode = 'V' . str_pad((string)$itemVarId, 4, '0', STR_PAD_LEFT);
     }
     $itemVarBadge = $itemVarCode !== '' ? ($itemVarCode . ' (#' . $itemVarId . ')') : ('#' . $itemVarId);
+    $uniqueQrGenerationIds = [];
+    foreach ($items as $batchItem) {
+        $batchGenerationId = (int)($batchItem['qr_generation_id'] ?? 0);
+        if ($batchGenerationId > 0) {
+            $uniqueQrGenerationIds[$batchGenerationId] = true;
+        }
+    }
 ?>
 <style>
 @media print {
@@ -2226,17 +2238,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-3">
-                <?php if (count($items) > 1): ?>
+                <?php if (count($uniqueQrGenerationIds) > 1): ?>
                     <div class="mb-2 p-2 bg-light rounded-3 border">
                         <div class="small fw-bold text-muted mb-1 text-uppercase d-flex justify-content-between align-items-center flex-wrap gap-1" style="font-size: 11px;">
-                            <span><i class="bi bi-collection me-1 text-primary"></i>Switch Variant QRs (<?= count($items) ?> Total Variants):</span>
+                            <span><i class="bi bi-collection me-1 text-primary"></i>Switch Variant QRs (<?= count($uniqueQrGenerationIds) ?> Total Variants):</span>
                             <span class="text-primary fw-semibold"><i class="bi bi-eye me-1"></i>Currently viewing: <?= e($item['item_name']) ?> (<?= e($itemVarCode !== '' ? $itemVarCode : ('VID: #' . $itemVarId)) ?>)</span>
                         </div>
                         <div class="d-flex flex-wrap gap-1">
-                            <?php foreach ($items as $vItem): if (!empty($vItem['qr_generation_id'])): 
-                                $isActiveVariant = ((int)$vItem['id'] === (int)$item['id']);
+                            <?php $shownQrGenerationIds = []; foreach ($items as $vItem):
+                                $vGenId = (int)($vItem['qr_generation_id'] ?? 0);
+                                if ($vGenId > 0 && !isset($shownQrGenerationIds[$vGenId])):
+                                $shownQrGenerationIds[$vGenId] = true;
+                                $isActiveVariant = ($vGenId === $modalGenerationId);
                                 $vCount = count($qrItemMap[(int)$vItem['qr_generation_id']] ?? []);
-                                $vGenId = (int)$vItem['qr_generation_id'];
                                 $vStocked = !empty($vItem['stock_added']);
                                 $vVarId = (int)($vItem['variant_id'] ?? 0);
                                 $vVarCode = trim((string)($vItem['variant_code'] ?? ''));
