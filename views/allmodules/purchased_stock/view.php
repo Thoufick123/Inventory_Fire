@@ -120,6 +120,9 @@
                 </h6>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-secondary fw-semibold shadow-sm" onclick="window.print()">
+                    <i class="bi bi-gear me-1.5"></i> Printer Settings
+                </button>
                 <button type="button" class="btn btn-success fw-bold shadow-sm" onclick="window.print()">
                     <i class="bi bi-printer-fill me-1.5"></i> Print Available Stickers (<?= number_format($remQtyView, 0) ?>)
                 </button>
@@ -134,6 +137,19 @@
             <span class="badge bg-light text-dark border py-2 px-3 rounded-pill fw-normal">
                 <?= count($items) ?> pieces &middot; <strong class="text-success"><?= number_format($remQtyView, 0) ?> available</strong> &middot; <?= number_format($takenQtyView, 0) ?> used/damaged
             </span>
+        </div>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-3 pt-2 border-top">
+            <span class="small text-muted">
+                Showing <strong id="psShowingCount"><?= count($items) ?></strong> piece label(s) &middot; <strong class="text-success"><?= number_format($remQtyView, 0) ?> available pcs</strong>
+            </span>
+            <div class="btn-group btn-group-sm" role="group">
+                <button type="button" class="btn btn-outline-secondary" id="psBtnVariantView" onclick="togglePsView('variant')">
+                    <i class="bi bi-grid-fill me-1"></i> Variant Cards (1)
+                </button>
+                <button type="button" class="btn btn-primary active" id="psBtnPieceView" onclick="togglePsView('piece')">
+                    <i class="bi bi-qr-code me-1"></i> Piece Labels (<?= count($items) ?>)
+                </button>
+            </div>
         </div>
     </div>
     <div class="card-body p-3">
