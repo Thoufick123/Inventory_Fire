@@ -85,7 +85,7 @@ $defaultStaffDisplay = $defaultStaffName
     <input type="hidden" name="production_unit_id" id="productionUnitSelect" value="<?= (int)($bill['production_unit_id'] ?? $prodUnit['id'] ?? 0) ?>">
     <input type="hidden" name="staff_id" id="staffSelect" value="<?= $defaultStaffId ?>">
     <input type="hidden" name="staff_name" id="staffNameInput" value="<?= $escape($defaultStaffName) ?>">
-    <?php if (empty($isEdit)) { $concernSelectWrapCard = true; $concernSelectFilterModule = 'production_billing'; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard, $concernSelectFilterModule); } ?>
+    <?php if (empty($isEdit)) { $concernSelectWrapCard = true; $concernSelectFilterModule = 'retail_pos'; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard, $concernSelectFilterModule); } ?>
     <div class="row g-3">
         <!-- LEFT COLUMN: Buyer, Customer & Invoice Settings -->
         <div class="col-xl-4">
