@@ -106,9 +106,17 @@
                                         $rollSell = (float)($item['selling_price'] ?? 0) > 0 ? (float)$item['selling_price'] : (float)($stock['selling_price'] ?? 0);
                                         $rollRate = (float)($stock['purchase_rate'] ?? 0);
                                     ?>
+                                    <?php
+                                        $rollTs = strtotime((string)($item['created_at'] ?? ($dateSrc ?: 'now')));
+                                        $monthLetters = ['01'=>'a','02'=>'b','03'=>'c','04'=>'d','05'=>'e','06'=>'f','07'=>'g','08'=>'h','09'=>'i','10'=>'j','11'=>'k','12'=>'l'];
+                                        $rollDateCode = ($monthLetters[date('m', $rollTs)] ?? 'a') . date('y', $rollTs);
+                                    ?>
                                     <div class="d-flex justify-content-start align-items-start gap-2 py-1 my-auto w-100">
                                         <div class="d-flex flex-column align-items-center flex-shrink-0" style="width: 84px;">
                                             <div class="qr-canvas-holder p-1 bg-white border rounded shadow-xs" id="qr-canvas-<?= (int)$item['id'] ?>" data-code="<?= e($item['qr_code']) ?>" data-size="72" style="width: 80px; height: 80px; display: flex; align-items: center; justify-content: center;"></div>
+                                            <?php if ($itemVarCode !== ''): ?>
+                                                <div class="font-monospace fw-bold text-dark mt-1 text-center w-100 text-truncate" style="font-size: 10.5px; letter-spacing: 0.3px;"><?= e($itemVarCode) ?></div>
+                                            <?php endif; ?>
                                         </div>
                                         <div class="min-w-0 text-start flex-grow-1 overflow-hidden">
                                             <?php if ($rollFabricName !== ''): ?>
@@ -117,7 +125,7 @@
                                             <?php if (!empty($rollAttrParts)): ?>
                                                 <div class="text-dark fw-semibold text-truncate mt-0.5" style="font-size: 11px;" title="<?= e(implode(' / ', $rollAttrParts)) ?>"><?= e(implode(' / ', $rollAttrParts)) ?></div>
                                             <?php endif; ?>
-                                            <div class="text-muted font-monospace mt-0.5" style="font-size: 10.5px;"><?= e($rollMonthYear) ?> &middot; <span class="text-primary fw-bold"><?= e($rollVarLabel) ?></span></div>
+                                            <div class="text-muted font-monospace fw-bold mt-0.5" style="font-size: 10.5px;"><?= e($rollDateCode) ?></div>
                                             <?php if (!empty($item['is_damaged']) && !empty($item['damage_label'])): ?>
                                                 <div class="text-danger fw-bold mt-1 text-truncate" style="font-size: 10px;" title="<?= e($item['damage_label']) ?>"><?= e($item['damage_label']) ?></div>
                                             <?php elseif (!empty($item['is_used_in_program']) && !empty($item['used_program_label'])): ?>
