@@ -77,7 +77,7 @@
             <div class="col-md-3 col-sm-6">
                 <div class="p-3 rounded-3 border border-primary bg-white shadow-xs">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="fw-bold text-dark small"><?= e(!empty($concernTitle) ? $concernTitle : 'Main Warehouse') ?></span>
+                        <span class="fw-bold text-dark small"><?= e(!empty($concernTitle) ? $concernTitle : 'Main Inventory') ?></span>
                         <span class="badge bg-primary text-white rounded-pill" style="font-size: 10px;">Active View</span>
                     </div>
                     <div class="d-flex justify-content-between align-items-end">
