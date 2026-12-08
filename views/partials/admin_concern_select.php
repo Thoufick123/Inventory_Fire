@@ -21,6 +21,23 @@ if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('curren
             return $hasAny === 0;
         }));
     }
+    if (!empty($concernSelectFilterPermission) && !empty($adminConcerns) && class_exists('Database')) {
+        $permModKey = (string)$concernSelectFilterPermission;
+        $adminConcerns = array_values(array_filter($adminConcerns, function ($ac) use ($permModKey) {
+            $cid = (int)($ac['id'] ?? 0);
+            if ($cid <= 0) return false;
+            $hasStaffAccess = Database::fetchOne(
+                "SELECT 1 FROM users u
+                 INNER JOIN user_concerns uc ON uc.user_id = u.id
+                 INNER JOIN user_permissions up ON up.user_id = u.id
+                 WHERE uc.concern_id = ? AND u.is_active = 1
+                   AND up.module_key = ? AND (up.can_view = 1 OR up.can_create = 1)
+                 LIMIT 1",
+                [$cid, $permModKey]
+            );
+            return !empty($hasStaffAccess);
+        }));
+    }
     if (!empty($adminConcerns)):
         $selectedCid = (int)(function_exists('old') && old('concern_id') !== '' ? old('concern_id') : ($concernSelectValue ?? ($adminConcerns[0]['id'] ?? 1)));
         $colClass = $concernSelectColClass ?? 'col-md-4';
