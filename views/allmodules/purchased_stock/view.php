@@ -11,6 +11,35 @@
             <?php endif; ?>
         </div>
         <?php
+            $psPurchaseId = (int)($stock['source_purchase_id'] ?? ($stock['purchase_id'] ?? 0));
+            $psInvInfo = null;
+            if ($psPurchaseId > 0) {
+                $psInvInfo = Database::fetchOne(
+                    "SELECT pp.purchase_number, pp.invoice_number, pp.purchase_date, COALESCE(NULLIF(s.company_name, ''), s.name) AS seller_name
+                     FROM production_purchases pp
+                     LEFT JOIN sellers s ON s.id = pp.seller_id
+                     WHERE pp.id = ? LIMIT 1",
+                    [$psPurchaseId]
+                );
+            }
+        ?>
+        <?php if ($psInvInfo): ?>
+            <div class="text-muted small mt-1 d-flex flex-wrap align-items-center gap-2">
+                <?php if (!empty($psInvInfo['seller_name'])): ?>
+                    <span>Supplier: <strong class="text-dark"><?= e($psInvInfo['seller_name']) ?></strong></span>
+                <?php endif; ?>
+                <?php if (!empty($psInvInfo['purchase_number'])): ?>
+                    <span>&middot; Purchase: <strong class="text-dark font-monospace"><?= e($psInvInfo['purchase_number']) ?></strong></span>
+                <?php endif; ?>
+                <?php if (!empty($psInvInfo['invoice_number'])): ?>
+                    <span>&middot; Invoice: <strong class="text-dark font-monospace"><?= e($psInvInfo['invoice_number']) ?></strong></span>
+                <?php endif; ?>
+                <?php if (!empty($psInvInfo['purchase_date'])): ?>
+                    <span>&middot; Inv Date: <strong class="text-dark"><?= date('d M Y', strtotime($psInvInfo['purchase_date'])) ?></strong></span>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+        <?php
             $totalQtyView = (float)($stock['purchase_qty'] ?? count($items));
             $usedQtyView = max((float)($progInfo['used_qty'] ?? 0), (float)($progInfo['used_count'] ?? 0));
             $dmgQtyView = max((float)($progInfo['damaged_qty'] ?? 0), (float)($progInfo['damaged_count'] ?? 0));
