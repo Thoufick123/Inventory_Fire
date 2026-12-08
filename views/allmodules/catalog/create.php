@@ -287,85 +287,9 @@
                     </button>
                 </div>
                 <div class="card-body">
-                    <!-- Size Attributes Multi-Select -->
-                    <div class="mb-4">
-                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                            <label class="form-label fw-bold mb-0">
-                                <i class="bi bi-rulers me-1 text-primary"></i> Size Attributes:
-                            </label>
-                            <div class="d-flex gap-2">
-                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalAddSize">
-                                    <i class="bi bi-plus-circle me-1"></i> Add Size
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnSelectAllSizes" onclick="selectAllSizes()">Select All</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnClearSizes" onclick="clearAllSizes()">Clear</button>
-                            </div>
-                        </div>
-                        <div class="p-2 border rounded bg-light d-flex flex-wrap gap-2 align-items-center" id="sizeSelectorContainer" style="min-height: 48px;">
-                            <?php if (empty($sizes)): ?>
-                                <div class="w-100 text-center py-2 text-muted small" id="emptySizePrompt">
-                                    <i class="bi bi-rulers fs-5 text-secondary opacity-50 d-block mb-1"></i>
-                                    No size attributes found. Click <strong>"+ Add Size"</strong> above to create sizes for this category.
-                                </div>
-                            <?php else: ?>
-                                <?php foreach ($sizes as $sz): ?>
-                                    <div class="btn-group btn-group-sm size-chip-group" id="size-chip-<?= $sz['id'] ?>">
-                                        <label class="btn btn-outline-dark size-check-btn d-flex align-items-center gap-1" style="cursor: pointer;">
-                                            <input type="checkbox" name="sizes[]" class="form-check-input me-1 size-checkbox" value="<?= $sz['id'] ?>" data-code="<?= e($sz['code']) ?>" data-name="<?= e($sz['name']) ?>">
-                                            <span class="fw-bold"><?= e($sz['code']) ?></span>
-                                            <?php if ($sz['name'] !== $sz['code']): ?>
-                                                <small class="text-muted">(<?= e($sz['name']) ?>)</small>
-                                            <?php endif; ?>
-                                        </label>
-                                        <button type="button" class="btn btn-outline-danger btn-delete-size p-1 px-2" data-id="<?= $sz['id'] ?>" data-name="<?= e($sz['code']) ?>" title="Delete size attribute">
-                                            <i class="bi bi-trash"></i>
-                                        </button>
-                                    </div>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-
-                    <!-- Color Attributes Multi-Select -->
-                    <div class="mb-2">
-                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                            <label class="form-label fw-bold mb-0">
-                                <i class="bi bi-palette me-1 text-primary"></i> Color Attributes:
-                            </label>
-                            <div class="d-flex gap-2">
-                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalAddColor">
-                                    <i class="bi bi-plus-circle me-1"></i> Add Color
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnSelectAllColors">Select All</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnClearColors">Clear</button>
-                            </div>
-                        </div>
-                        <div class="p-2 border rounded bg-light d-flex flex-wrap gap-2 align-items-center" id="colorSelectorContainer" style="min-height: 48px;">
-                            <?php if (empty($colors)): ?>
-                                <div class="w-100 text-center py-2 text-muted small" id="emptyColorPrompt">
-                                    <i class="bi bi-palette fs-5 text-secondary opacity-50 d-block mb-1"></i>
-                                    No color attributes found. Click <strong>"+ Add Color"</strong> above to create colors for this category.
-                                </div>
-                            <?php else: ?>
-                                <?php foreach ($colors as $clr): ?>
-                                    <div class="btn-group btn-group-sm color-chip-group" id="color-chip-<?= $clr['id'] ?>">
-                                        <label class="btn btn-outline-secondary color-check-btn d-flex align-items-center gap-2" style="cursor: pointer;">
-                                            <input type="checkbox" name="colors[]" class="form-check-input me-1 color-checkbox" value="<?= $clr['id'] ?>" data-name="<?= e($clr['name']) ?>" data-hex="<?= e($clr['hex_code'] ?? '#cccccc') ?>">
-                                            <span style="display:inline-block; width:14px; height:14px; border-radius:50%; background-color:<?= e($clr['hex_code'] ?? '#cccccc') ?>; border:1px solid #ccc;"></span>
-                                            <span><?= e($clr['name']) ?></span>
-                                        </label>
-                                        <button type="button" class="btn btn-outline-danger btn-delete-color p-1 px-2" data-id="<?= $clr['id'] ?>" data-name="<?= e($clr['name']) ?>" title="Delete color attribute">
-                                            <i class="bi bi-trash"></i>
-                                        </button>
-                                    </div>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-
                     <!-- Dynamic Custom Attributes -->
                     <input type="hidden" name="custom_attributes_json" id="customAttributesJsonInput" value="[]">
-                    <div id="customAttributesContainer" class="mt-3 d-flex flex-column gap-3"></div>
+                    <div id="customAttributesContainer" class="d-flex flex-column gap-3"></div>
                 </div>
                 <!-- Card Footer with Action Buttons -->
                 <div class="card-footer bg-white border-top p-3 d-flex justify-content-between align-items-center">
