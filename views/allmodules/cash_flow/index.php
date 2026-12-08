@@ -1658,7 +1658,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 editor.dataset.editId = '';
                 const saveButton = editor.querySelector('.save-denomination-option');
                 if (saveButton) saveButton.innerHTML = '<i class="bi bi-check2 me-1"></i>Save option';
-                if (editingId && !canCreateDenominations) editor.classList.add('d-none');
+                editor.classList.add('d-none');
                 if (message) {
                     message.className = 'small text-success denomination-editor-message';
                     message.textContent = result.message + (editingId ? '' : ' It is now available for opening and closing counts.');
