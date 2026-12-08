@@ -14877,27 +14877,6 @@ class AllmodulesController {
                 $rawAttributes = [];
             }
 
-            // Also check wh_category_attributes and merge any missing category-level specifications
-            try {
-                $whAttributes = Database::fetchAll(
-                    "SELECT * FROM wh_category_attributes WHERE category_id = ? AND is_active = 1",
-                    [$categoryId]
-                );
-                if (!empty($whAttributes)) {
-                    $prodKeys = [];
-                    foreach ($rawAttributes as $pa) {
-                        $pKey = mb_strtoupper(trim($pa['attr_name'])) . '_' . (int)($pa['subcategory_id'] ?? 0) . '_' . (int)($pa['sub_subcategory_id'] ?? 0);
-                        $prodKeys[$pKey] = true;
-                    }
-                    foreach ($whAttributes as $wa) {
-                        $wKey = mb_strtoupper(trim($wa['attr_name'])) . '_' . (int)($wa['subcategory_id'] ?? 0) . '_' . (int)($wa['sub_subcategory_id'] ?? 0);
-                        if (!isset($prodKeys[$wKey])) {
-                            $rawAttributes[] = $wa;
-                        }
-                    }
-                }
-            } catch (\Throwable $e) {}
-
             // Hierarchy matching & override logic:
             // Level 1: Category root (subcategory_id is NULL or 0)
             // Level 2: Subcategory (subcategory_id in $allSubcatIds and (sub_subcategory_id is NULL or 0))
