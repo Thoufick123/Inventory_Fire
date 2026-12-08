@@ -1079,9 +1079,10 @@ class QrGenerationService {
         }
     }
 
-    /** Find a fabric-roll QR batch already assigned to the same variant and concern. */
-    public static function findExistingFabricRollQrBatch(int $variantId, ?int $concernId): ?array {
-        if ($variantId <= 0 || $concernId === null || $concernId <= 0) {
+    /** Find an existing mapping QR batch assigned to the same variant and concern. */
+    public static function findExistingMappingQrBatch(string $source, int $variantId, ?int $concernId): ?array {
+        if (!in_array($source, [self::SOURCE_FABRIC, self::SOURCE_THIRD_PARTY], true)
+            || $variantId <= 0 || $concernId === null || $concernId <= 0) {
             return null;
         }
 
@@ -1093,8 +1094,12 @@ class QrGenerationService {
                AND COALESCE(qg.concern_id, 1) = ?
              ORDER BY qg.id ASC
              LIMIT 1",
-            [self::SOURCE_FABRIC, $variantId, $variantId, $concernId]
+            [$source, $variantId, $variantId, $concernId]
         );
+    }
+
+    public static function findExistingFabricRollQrBatch(int $variantId, ?int $concernId): ?array {
+        return self::findExistingMappingQrBatch(self::SOURCE_FABRIC, $variantId, $concernId);
     }
 
     /**
@@ -1186,6 +1191,7 @@ class QrGenerationService {
                 'hsn_code'      => $item['hsn_code'] ?: null,
                 'mrp'           => $isFabricRoll ? 0.0 : (float)($item['mrp'] ?? 0),
                 'selling_price' => $isFabricRoll ? 0.0 : (float)($item['selling_price'] ?? 0),
+                'identity_include_selling_price' => $source === self::SOURCE_THIRD_PARTY,
                 'unit_price'    => (float)($item['unit_price'] ?? 0),
             ]);
             $variantId = (int)($resolvedVariant['id'] ?? 0);
@@ -1200,8 +1206,8 @@ class QrGenerationService {
         $purchaseRate = max(0.0, (float)($data['purchase_rate'] ?? ($item['unit_price'] ?? 0)));
         $sellingPrice = $isFabricRoll ? 0.0 : (float)($item['selling_price'] ?: ($item['variant_selling_price'] ?? ($item['unit_price'] ?? 0)));
 
-        if ($isFabricRoll) {
-            $existingBatch = self::findExistingFabricRollQrBatch($variantId, $generationConcernId);
+        if ($source === self::SOURCE_FABRIC || $source === self::SOURCE_THIRD_PARTY) {
+            $existingBatch = self::findExistingMappingQrBatch($source, $variantId, $generationConcernId);
             if ($existingBatch) {
                 $generationId = (int)$existingBatch['id'];
                 Database::execute(
@@ -2152,6 +2158,7 @@ class QrGenerationService {
                             'size' => $mappingItem['size'] ?? null,
                             'mrp' => (float)($mappingItem['mrp'] ?? 0),
                             'selling_price' => (float)($mappingItem['selling_price'] ?? 0),
+                            'identity_include_selling_price' => strtoupper((string)($mappingItem['item_type'] ?? '')) === 'THIRD_PARTY',
                             'unit_price' => (float)($mappingItem['unit_price'] ?? 0),
                         ]);
                         if (!empty($resolved['id'])) {
@@ -2249,6 +2256,7 @@ class QrGenerationService {
                 'hsn_code'      => $item['hsn_code'] ?: null,
                 'mrp'           => (float)($batch['mrp'] ?: ($item['mrp'] ?? 0)),
                 'selling_price' => (float)($batch['selling_price'] ?: ($item['selling_price'] ?? 0)),
+                'identity_include_selling_price' => true,
                 'unit_price'    => (float)($item['unit_price'] ?? 0),
             ]);
             $variantId = (int)($variant['id'] ?? 0);

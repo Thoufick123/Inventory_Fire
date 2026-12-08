@@ -658,6 +658,7 @@ class PurchaseMappingFulfillmentService {
                 'hsn_code'      => $item['hsn_code'] ?: null,
                 'mrp'           => (float)($item['mrp'] ?? 0),
                 'selling_price' => (float)($item['selling_price'] ?? 0),
+                'identity_include_selling_price' => true,
                 'unit_price'    => (float)($item['unit_price'] ?? 0),
             ]);
             $variantId = (int)($variant['id'] ?? 0);

@@ -3602,7 +3602,13 @@ document.addEventListener('DOMContentLoaded', function() {
         return $map;
     })(), JSON_UNESCAPED_UNICODE) ?>;
     const savedExistingVariantKeys = new Set(<?= json_encode(array_values(array_map(static function ($it) {
-        return mb_strtolower(trim((string)($it['item_name'] ?? '')) . '|' . trim((string)($it['size'] ?? '')) . '|' . trim((string)($it['color'] ?? '')) . '|' . (int)($it['category_id'] ?? 0));
+        return mb_strtolower(
+            trim((string)($it['item_name'] ?? '')) . '|' .
+            trim((string)($it['size'] ?? '')) . '|' .
+            trim((string)($it['color'] ?? '')) . '|' .
+            (int)($it['category_id'] ?? 0) . '|' .
+            number_format((float)($it['selling_price'] ?? 0), 2, '.', '')
+        );
     }, $items ?? [])), JSON_UNESCAPED_UNICODE) ?>);
 
     const dedupeDraftList = (arr) => {
@@ -4297,14 +4303,15 @@ document.addEventListener('DOMContentLoaded', function() {
             const col = (rEl.dataset.color || '').trim();
             const customLabel = (rEl.dataset.customLabel || '').trim();
             const sz = [rawSz, customLabel].filter(Boolean).join(' / ');
-            const comboKey = `${pName.toLowerCase()}|${sz.toLowerCase()}|${col.toLowerCase()}|${catVal}`;
+            const rowRates = attrRateMap[rEl.dataset.key || ''] || { qty: qtyVal, rate: rateVal, mrp: mrpVal, sp: spVal };
+            const sellingPriceKey = Number(rowRates.sp || 0).toFixed(2);
+            const comboKey = `${pName.toLowerCase()}|${sz.toLowerCase()}|${col.toLowerCase()}|${catVal}|${sellingPriceKey}`;
             if (batchComboKeys.has(comboKey)) continue;
             if (savedExistingVariantKeys.has(comboKey)) {
-                showDraftModernAlert(`Duplicate Variant: "${pName}" (${sz || 'Std'} / ${col || 'Std'}) is already in Saved Product Variants.`);
+                showDraftModernAlert(`Duplicate Variant: "${pName}" (${sz || 'Std'} / ${col || 'Std'} / ${formatCurrency(Number(sellingPriceKey))}) is already in Saved Product Variants.`);
                 return;
             }
             batchComboKeys.add(comboKey);
-            const rowRates = attrRateMap[rEl.dataset.key || ''] || { qty: qtyVal, rate: rateVal, mrp: mrpVal, sp: spVal };
             combos.push({ size: sz, color: col, ...rowRates });
         }
 

@@ -4713,7 +4713,7 @@ class AllmodulesController {
             $params[] = $cid;
         }
         $item = Database::fetchOne(
-            "SELECT mi.*, mb.status AS bill_status
+            "SELECT mi.*, mb.status AS bill_status, mb.concern_id
              FROM third_party_mapping_items mi
              JOIN third_party_mapping_bills mb ON mb.id = mi.mapping_bill_id
              WHERE mi.id = ?{$scope}",
@@ -4784,15 +4784,58 @@ class AllmodulesController {
             return;
         }
 
+        $resolvedVariantId = !empty($item['variant_id']) ? (int)$item['variant_id'] : null;
+        $resolvedQrGenerationId = !empty($item['qr_generation_id']) ? (int)$item['qr_generation_id'] : null;
+        $identityChanged = $color !== trim((string)($item['color'] ?? ''))
+            || $size !== trim((string)($item['size'] ?? ''))
+            || $designName !== trim((string)($item['design_name'] ?? ''))
+            || $sellingPrice !== round((float)($item['selling_price'] ?? 0), 2);
+        if ($isThirdPartyItem && !empty($item['qr_generation_id']) && $identityChanged) {
+            $message = "Remove the existing QR batch before changing this variant's color, design, size, or selling price.";
+            if ($isAjax) {
+                Response::json(['success' => false, 'message' => $message], 422);
+                return;
+            }
+            Session::flash('error', $message);
+            Response::redirect(url('purchases/mapping/draft/' . $mappingBillId));
+            return;
+        }
+
         Database::beginTransaction();
         try {
+            if ($isThirdPartyItem && empty($item['qr_generation_id']) && (int)($item['product_id'] ?? 0) > 0) {
+                $resolvedVariant = VariantService::findOrCreateVariantForInward((int)$item['product_id'], [
+                    'color' => $color ?: null,
+                    'size' => $size ?: null,
+                    'design_name' => $designName ?: null,
+                    'hsn_code' => $hsnCode ?: null,
+                    'mrp' => $mrp,
+                    'selling_price' => $sellingPrice,
+                    'identity_include_selling_price' => true,
+                    'unit_price' => $unitPrice,
+                    'gst_rate' => $gstRate,
+                ]);
+                $resolvedVariantId = (int)($resolvedVariant['id'] ?? 0);
+                if ($resolvedVariantId <= 0) {
+                    throw new RuntimeException('Unable to resolve the updated third-party Variant ID.');
+                }
+                $existingQrBatch = QrGenerationService::findExistingMappingQrBatch(
+                    QrGenerationService::SOURCE_THIRD_PARTY,
+                    $resolvedVariantId,
+                    !empty($item['concern_id']) ? (int)$item['concern_id'] : null
+                );
+                $resolvedQrGenerationId = !empty($existingQrBatch['id']) ? (int)$existingQrBatch['id'] : null;
+            }
+
             Database::execute(
                 "UPDATE third_party_mapping_items
-                 SET item_name = ?, brand_name = ?, color = ?, size = ?, roll_code = ?, design_name = ?, weight_kg = ?,
+                 SET variant_id = ?, qr_generation_id = ?, item_name = ?, brand_name = ?, color = ?, size = ?, roll_code = ?, design_name = ?, weight_kg = ?,
                      hsn_code = ?, unit = ?, quantity = ?, unit_price = ?, mrp = ?, selling_price = ?,
                      gst_type = ?, gst_rate = ?, gst_mode = ?, purchased_date = ?, expiry_date = ?
                  WHERE id = ?",
                 [
+                    $resolvedVariantId,
+                    $resolvedQrGenerationId,
                     $itemName,
                     $brandName !== '' ? $brandName : null,
                     $color !== '' ? $color : null,
@@ -4814,6 +4857,24 @@ class AllmodulesController {
                     $mappingItemId
                 ]
             );
+            if (!empty($item['purchase_item_id'])) {
+                $resolvedQrBatchCode = null;
+                if ($resolvedQrGenerationId !== null) {
+                    $resolvedQrBatch = Database::fetchOne(
+                        "SELECT batch_code FROM qr_generations WHERE id = ?",
+                        [$resolvedQrGenerationId]
+                    );
+                    $resolvedQrBatchCode = $resolvedQrBatch['batch_code'] ?? null;
+                }
+                Database::execute(
+                    "UPDATE production_purchase_items
+                     SET variant_id = COALESCE(?, variant_id),
+                         qr_generation_id = COALESCE(?, qr_generation_id),
+                         qr_batch_code = COALESCE(?, qr_batch_code)
+                     WHERE id = ?",
+                    [$resolvedVariantId, $resolvedQrGenerationId, $resolvedQrBatchCode, (int)$item['purchase_item_id']]
+                );
+            }
             if (!empty($item['qr_generation_id'])) {
                 $qrGenId = (int)$item['qr_generation_id'];
                 $targetLabelCount = max(1, (int)round($qty));
@@ -4940,11 +5001,13 @@ class AllmodulesController {
                     $taxHalfRate = round($gstRate / 2, 3);
                     Database::execute(
                         "UPDATE production_purchase_items
-                         SET item_name = ?, brand_name = ?, color = ?, size = ?, roll_number = ?, design_name = ?, weight_kg = ?,
+                         SET variant_id = COALESCE(?, variant_id),
+                             item_name = ?, brand_name = ?, color = ?, size = ?, roll_number = ?, design_name = ?, weight_kg = ?,
                              hsn_code = ?, unit = ?, quantity = ?, unit_price = ?, mrp = ?, selling_price = ?, total_price = ?,
                              gst_type = ?, tax_treatment = ?, sgst_value = ?, cgst_value = ?, sgst_amount = ?, cgst_amount = ?
                          WHERE id = ?",
                         [
+                            $resolvedVariantId,
                             $itemName,
                             $brandName !== '' ? $brandName : null,
                             $color !== '' ? $color : null,
@@ -5550,9 +5613,10 @@ class AllmodulesController {
                     if (!is_array($variant)) continue;
                     $size = trim((string)($variant['size'] ?? ''));
                     $color = trim((string)($variant['color'] ?? ''));
-                    $combination = mb_strtoupper($size) . "\0" . mb_strtoupper($color);
+                    $sellingPrice = max(0.0, round((float)($variant['selling_price'] ?? 0), 2));
+                    $combination = mb_strtoupper($size) . "\0" . mb_strtoupper($color) . "\0" . number_format($sellingPrice, 2, '.', '');
                     if (isset($seenCombinations[$combination])) {
-                        throw new InvalidArgumentException("Duplicate size and color variant combination for product '{$pName}'.");
+                        throw new InvalidArgumentException("Duplicate size, color, and selling price variant combination for product '{$pName}'.");
                     }
                     $seenCombinations[$combination] = true;
                     $qty = (float)($variant['quantity'] ?? 0);
@@ -5561,7 +5625,6 @@ class AllmodulesController {
                     }
                     $rate = max(0.0, (float)($variant['unit_price'] ?? 0));
                     $mrp = max(0.0, (float)($variant['mrp'] ?? 0));
-                    $sellingPrice = max(0.0, (float)($variant['selling_price'] ?? 0));
                     $gstRate = isset($variant['gst_rate']) ? max(0.0, min(100.0, (float)$variant['gst_rate'])) : 0.0;
                     $gstMode = strtoupper(trim((string)($variant['gst_mode'] ?? ($_POST['gst_mode'] ?? 'EXCLUDED')))) === 'INCLUDED' ? 'INCLUDED' : 'EXCLUDED';
                     $gstType = strtoupper(trim((string)($variant['gst_type'] ?? ($_POST['gst_type'] ?? 'BOTH'))));
@@ -5593,14 +5656,37 @@ class AllmodulesController {
                         $variant['expiry_date'] ?? ($productRow['expiry_date'] ?? ($_POST['expiry_date'] ?? null))
                     );
 
-                    // Variant ID is generated only at QR Generation time, not during Purchase creation
+                    $resolvedVariant = VariantService::findOrCreateVariantForInward($productId, [
+                        'color' => $color ?: null,
+                        'size' => $size ?: null,
+                        'hsn_code' => $hsn ?: null,
+                        'mrp' => $mrp,
+                        'selling_price' => $sellingPrice,
+                        'identity_include_selling_price' => true,
+                        'unit_price' => $rate,
+                        'gst_rate' => $gstRate,
+                        'purchased_date' => $tpPurDate,
+                        'expiry_date' => $tpExpDate,
+                    ]);
+                    $variantId = (int)($resolvedVariant['id'] ?? 0);
+                    if ($variantId <= 0) {
+                        throw new RuntimeException('Unable to assign a Variant ID to the third-party product.');
+                    }
+                    $existingQrBatch = QrGenerationService::findExistingMappingQrBatch(
+                        QrGenerationService::SOURCE_THIRD_PARTY,
+                        $variantId,
+                        !empty($bill['concern_id']) ? (int)$bill['concern_id'] : null
+                    );
+                    $qrGenerationId = !empty($existingQrBatch['id']) ? (int)$existingQrBatch['id'] : null;
+
                     Database::execute(
                         "INSERT INTO third_party_mapping_items
-                            (mapping_bill_id, product_id, variant_id, item_name, brand_name, product_code, vendor_sku,
+                            (mapping_bill_id, product_id, variant_id, qr_generation_id, item_name, brand_name, product_code, vendor_sku,
                              quantity, unit, unit_price, mrp, selling_price, gst_rate, gst_mode, gst_type, hsn_code, color, size,
                              category_id, subcategory_id, sub_subcategory_id, is_complementary, purchased_date, expiry_date)
-                         VALUES (?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        [$mappingBillId, $productId, $pName, ($pBrandName !== '' ? $pBrandName : null), $productCode,
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        [$mappingBillId, $productId, $variantId, $qrGenerationId, $pName,
+                            ($pBrandName !== '' ? $pBrandName : null), $productCode,
                             $qty, $pUnit, $rate, $mrp, $sellingPrice, $gstRate, $gstMode, $gstType, $hsn, $color ?: null,
                             $size ?: null, $categoryId, $subcategoryId, $subSubcategoryId, $isComplementary, $tpPurDate, $tpExpDate]
                     );
@@ -6267,6 +6353,7 @@ class AllmodulesController {
                     'hsn_code'      => $variant['hsn_code'],
                     'mrp'           => (float)$variant['mrp'],
                     'selling_price' => (float)$variant['selling_price'],
+                    'identity_include_selling_price' => true,
                     'unit_price'    => (float)$variant['purchase_rate'],
                 ]);
                 $pvId = (int)($pv['id'] ?? 0);
@@ -6445,6 +6532,7 @@ class AllmodulesController {
                             'hsn_code'      => $var['hsn_code'],
                             'mrp'           => (float)$var['mrp'],
                             'selling_price' => (float)$var['selling_price'],
+                            'identity_include_selling_price' => true,
                             'unit_price'    => (float)$var['purchase_rate'],
                         ]);
                         $pvId = (int)($pv['id'] ?? 0);
@@ -6621,6 +6709,7 @@ class AllmodulesController {
                     'hsn_code'      => $item['hsn_code'] ?: null,
                     'mrp'           => (float)($item['mrp'] ?? 0),
                     'selling_price' => (float)($item['selling_price'] ?? 0),
+                    'identity_include_selling_price' => strtoupper((string)($item['item_type'] ?? '')) === 'THIRD_PARTY',
                     'unit_price'    => (float)($item['unit_price'] ?? 0),
                 ]);
                 $resolvedVariantId = (int)($pv['id'] ?? 0);
@@ -8708,6 +8797,7 @@ class AllmodulesController {
                             'hsn_code'      => $svRow['hsn_code'] ?: $hsnCode,
                             'mrp'           => (float)$svRow['mrp'],
                             'selling_price' => (float)$svRow['selling_price'],
+                            'identity_include_selling_price' => true,
                             'unit_price'    => (float)$svRow['purchase_rate'],
                         ]);
                         if (!empty($pv['id'])) {
