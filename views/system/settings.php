@@ -95,9 +95,10 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                     <tr>
                                         <th>Version</th>
                                         <th>Section / Group</th>
-                                        <th>Saved Values</th>
+                                        <th>Summary</th>
                                         <th>Changed By</th>
                                         <th>Date &amp; Time</th>
+                                        <th class="text-end">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -105,21 +106,31 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                         <?php
                                             $decoded = json_decode((string)($ver['settings_json'] ?? '{}'), true);
                                             if (!is_array($decoded)) $decoded = [];
+                                            $groupLabel = strtoupper(str_replace('_', ' ', (string)$ver['setting_group']));
                                         ?>
                                         <tr>
                                             <td><span class="badge bg-dark font-monospace">v<?= (int)$ver['version_number'] ?></span></td>
-                                            <td class="fw-semibold text-uppercase small"><?= e(str_replace('_', ' ', (string)$ver['setting_group'])) ?></td>
+                                            <td class="fw-semibold text-uppercase small"><?= e($groupLabel) ?></td>
                                             <td>
-                                                <div class="d-flex flex-wrap gap-1">
-                                                    <?php foreach ($decoded as $k => $v): ?>
-                                                        <span class="badge bg-light text-dark border font-monospace" style="font-size: 11px;">
-                                                            <?= e((string)$k) ?>: <?= e(is_scalar($v) ? (string)$v : json_encode($v)) ?>
-                                                        </span>
-                                                    <?php endforeach; ?>
-                                                </div>
+                                                <span class="badge bg-light text-dark border">
+                                                    <?= count($decoded) ?> setting<?= count($decoded) === 1 ? '' : 's' ?> saved
+                                                </span>
                                             </td>
                                             <td class="small"><?= e((string)($ver['changed_by_name'] ?? 'Admin')) ?></td>
                                             <td class="small text-muted"><?= e((string)$ver['created_at']) ?></td>
+                                            <td class="text-end">
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-primary btn-view-version"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#modalVersionDetail"
+                                                        data-version="v<?= (int)$ver['version_number'] ?>"
+                                                        data-group="<?= e($groupLabel) ?>"
+                                                        data-user="<?= e((string)($ver['changed_by_name'] ?? 'Admin')) ?>"
+                                                        data-date="<?= e((string)$ver['created_at']) ?>"
+                                                        data-json="<?= e((string)($ver['settings_json'] ?? '{}')) ?>">
+                                                    <i class="bi bi-eye me-1"></i> View
+                                                </button>
+                                            </td>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>
@@ -127,6 +138,74 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                         </div>
                     <?php endif; ?>
                 </div>
+
+                <!-- Version Detail Modal -->
+                <div class="modal fade" id="modalVersionDetail" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                        <div class="modal-content border-0 shadow-lg">
+                            <div class="modal-header bg-light">
+                                <div>
+                                    <h5 class="modal-title fw-bold mb-0">
+                                        <span class="badge bg-dark font-monospace me-2" id="verModalBadge">v1</span>
+                                        <span id="verModalGroup">SETTINGS</span>
+                                    </h5>
+                                    <small class="text-muted" id="verModalMeta"></small>
+                                </div>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body p-0">
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-striped align-middle mb-0">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th class="ps-3" style="width: 42%;">Setting / Option</th>
+                                                <th class="pe-3">Saved Value</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="verModalBody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="modal-footer bg-light">
+                                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <script>
+                document.addEventListener('DOMContentLoaded', function () {
+                    document.querySelectorAll('.btn-view-version').forEach(function (btn) {
+                        btn.addEventListener('click', function () {
+                            document.getElementById('verModalBadge').textContent = btn.dataset.version || '';
+                            document.getElementById('verModalGroup').textContent = btn.dataset.group || '';
+                            document.getElementById('verModalMeta').textContent = 'Changed by ' + (btn.dataset.user || 'Admin') + ' on ' + (btn.dataset.date || '');
+                            const tbody = document.getElementById('verModalBody');
+                            tbody.innerHTML = '';
+                            let data = {};
+                            try {
+                                data = JSON.parse(btn.dataset.json || '{}');
+                            } catch (e) {}
+                            const entries = Object.entries(data);
+                            if (entries.length === 0) {
+                                tbody.innerHTML = '<tr><td colspan="2" class="text-center py-4 text-muted">No settings recorded.</td></tr>';
+                                return;
+                            }
+                            entries.forEach(function ([key, val]) {
+                                const tr = document.createElement('tr');
+                                const tdKey = document.createElement('td');
+                                tdKey.className = 'ps-3 fw-semibold small text-dark';
+                                tdKey.textContent = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                                const tdVal = document.createElement('td');
+                                tdVal.className = 'pe-3 font-monospace small';
+                                tdVal.textContent = (typeof val === 'object' && val !== null) ? JSON.stringify(val) : String(val);
+                                tr.appendChild(tdKey);
+                                tr.appendChild(tdVal);
+                                tbody.appendChild(tr);
+                            });
+                        });
+                    });
+                });
+                </script>
 
                 <div class="tab-pane fade <?= $activeTab === 'assets_qr' ? 'show active' : '' ?>" id="assets-qr-pane">
                     <form method="POST" action="<?= url('system/settings/update') ?>">
