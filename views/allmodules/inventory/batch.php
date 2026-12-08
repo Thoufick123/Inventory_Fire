@@ -235,7 +235,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
             $invNum = $batchInfo['invoice_number'] ?? '';
             $invDate = $batchInfo['invoice_date'] ?? '';
             $supName = $batchInfo['seller_name'] ?? '';
-            if ($invNum === '' && $supName === '') {
+            if ($invNum === '' || $supName === '' || $invDate === '') {
                 $progOrBatch = $batchInfo['program_number'] ?? $batchInfo['batch_number'] ?? '';
                 if ($progOrBatch !== '') {
                     $pRow = Database::fetchOne(
