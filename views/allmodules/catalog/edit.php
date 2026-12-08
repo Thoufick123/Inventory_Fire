@@ -11,6 +11,10 @@ if (empty($existingColorIds)) {
     $existingColorIds = $savedVariantOptions['color_ids'] ?? [];
 }
 ?>
+<?php
+$catalogQrNotices = Session::getFlash('catalog_qr_notice');
+$catalogQrNotice = $catalogQrNotices[0] ?? null;
+?>
 <div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
     <div>
         <h2 class="mb-1"><i class="bi bi-pencil-square me-2 text-primary"></i>Edit Product Style</h2>
@@ -2157,13 +2161,20 @@ document.addEventListener('DOMContentLoaded', function() {
         editCatalogForm.addEventListener('submit', function(e) {
             if (isQrCodeDuplicate) {
                 e.preventDefault();
-                const qrVal = document.getElementById('qr_code_prefix')?.value || '';
                 const prodName = qrDuplicateDetails?.product?.name || 'an existing style';
-                alert(`⚠️ Already have this code!\n\nThe Whole Code for QR Code "${qrVal}" is already in use by Style "${prodName}".\n\nPlease customize this code before saving.`);
-                document.getElementById('qr_code_prefix')?.focus();
+                const qrVal = document.getElementById('qr_code_prefix')?.value || '';
+                window.showCatalogModernAlert({
+                    title: 'Already Saved',
+                    message: `The Whole Code for QR Code "${qrVal}" is already saved for Style "${prodName}". Please enter a unique code.`
+                });
                 return false;
             }
         });
+    }
+
+    const catalogQrNotice = <?= json_encode($catalogQrNotice, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+    if (catalogQrNotice) {
+        window.showCatalogModernAlert({ title: 'Already Saved', message: catalogQrNotice });
     }
 });
 </script>

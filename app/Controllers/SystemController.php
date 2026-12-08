@@ -136,6 +136,8 @@ class SystemController {
         }
         $groupedSettings = SettingsService::getAllGrouped();
         $backups = ($this->canBackupAction('view') || isAdmin()) ? BackupService::listBackups() : [];
+        $this->ensureVersionSchema();
+        $settingVersions = Database::fetchAll("SELECT * FROM system_setting_versions ORDER BY id DESC LIMIT 100");
 
         Response::view('system.settings', [
             'pageTitle'    => 'Unified System Settings Hub',
@@ -145,9 +147,10 @@ class SystemController {
                 ['label' => 'System', 'url' => url('system/settings')],
                 ['label' => 'Settings'],
             ],
-            'settings'     => $groupedSettings,
-            'themePresets' => SettingsService::getThemePresets(),
-            'backups'      => $backups,
+            'settings'        => $groupedSettings,
+            'themePresets'    => SettingsService::getThemePresets(),
+            'backups'         => $backups,
+            'settingVersions' => $settingVersions,
         ]);
     }
 
@@ -276,12 +279,48 @@ class SystemController {
 
         try {
             SettingsService::updateGroup($group, $settingsData);
+            $this->recordSettingsVersion($group, $settingsData);
             Session::setFlash('success', 'Settings section updated successfully.');
         } catch (Exception $e) {
             Session::setFlash('error', 'Failed to save settings: ' . $e->getMessage());
         }
 
         Response::redirect(url('system/settings?tab=' . $group));
+    }
+
+    private function ensureVersionSchema(): void {
+        Database::execute(
+            "CREATE TABLE IF NOT EXISTS `system_setting_versions` (
+                `id` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `version_number` INT(10) UNSIGNED NOT NULL,
+                `setting_group` VARCHAR(50) NOT NULL,
+                `settings_json` LONGTEXT NOT NULL,
+                `changed_by` INT(10) UNSIGNED DEFAULT NULL,
+                `changed_by_name` VARCHAR(120) DEFAULT NULL,
+                `created_at` DATETIME NOT NULL DEFAULT current_timestamp(),
+                PRIMARY KEY (`id`),
+                KEY `idx_setting_group` (`setting_group`),
+                KEY `idx_version_number` (`version_number`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    }
+
+    private function recordSettingsVersion(string $group, array $settingsData): void {
+        $this->ensureVersionSchema();
+        $nextVer = (int)(Database::fetchOne("SELECT COALESCE(MAX(version_number), 0) AS m FROM system_setting_versions")['m'] ?? 0) + 1;
+        $user = Auth::user();
+        $userName = is_array($user) ? ($user['name'] ?? ($user['username'] ?? 'Admin')) : 'Admin';
+        Database::execute(
+            "INSERT INTO system_setting_versions (version_number, setting_group, settings_json, changed_by, changed_by_name)
+             VALUES (?, ?, ?, ?, ?)",
+            [
+                $nextVer,
+                $group,
+                json_encode($settingsData, JSON_UNESCAPED_UNICODE),
+                Auth::id(),
+                $userName,
+            ]
+        );
     }
 
     public function saveThemePreset(): void {

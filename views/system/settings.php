@@ -1,6 +1,6 @@
 <?php
 // views/system/settings.php
-$allowedTabs = ['inventory', 'security', 'theme', 'backup', 'pos_terminal', 'assets_qr'];
+$allowedTabs = ['inventory', 'security', 'theme', 'backup', 'pos_terminal', 'assets_qr', 'versions'];
 $requestedTab = $_GET['tab'] ?? 'inventory';
 $activeTab = in_array($requestedTab, $allowedTabs, true) ? $requestedTab : 'inventory';
 $canEditSettings = hasPermission('settings', 'edit') || hasPermission('settings', 'create');
@@ -62,10 +62,71 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                         <i class="bi bi-printer me-2"></i>POS Terminal Config
                     </button>
                 </li>
+                <li class="nav-item">
+                    <button class="nav-link fw-semibold py-3 border-0 <?= $activeTab === 'versions' ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="versions-tab" data-bs-toggle="tab" data-bs-target="#versions-pane">
+                        <i class="bi bi-clock-history me-2"></i>Version
+                    </button>
+                </li>
             </ul>
         </div>
         <div class="card-body p-4">
             <div class="tab-content" id="settingsTabContent">
+
+                <div class="tab-pane fade <?= $activeTab === 'versions' ? 'show active' : '' ?>" id="versions-pane">
+                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                        <div>
+                            <h5 class="fw-bold mb-1"><i class="bi bi-clock-history text-primary me-2"></i>Settings &amp; QR Version History</h5>
+                            <p class="text-muted small mb-0">Every time QR, UI, or system configuration values are saved, a new version snapshot is stored here.</p>
+                        </div>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">
+                            <?= count($settingVersions ?? []) ?> Version<?= count($settingVersions ?? []) === 1 ? '' : 's' ?>
+                        </span>
+                    </div>
+
+                    <?php if (empty($settingVersions)): ?>
+                        <div class="text-center py-5 border rounded-3 bg-light">
+                            <i class="bi bi-clock-history fs-1 text-muted"></i>
+                            <p class="text-muted mt-2 mb-0">No versions recorded yet. Save any settings tab (such as Assets QR or Theme) to create Version 1.</p>
+                        </div>
+                    <?php else: ?>
+                        <div class="table-responsive border rounded-3">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Version</th>
+                                        <th>Section / Group</th>
+                                        <th>Saved Values</th>
+                                        <th>Changed By</th>
+                                        <th>Date &amp; Time</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($settingVersions as $ver): ?>
+                                        <?php
+                                            $decoded = json_decode((string)($ver['settings_json'] ?? '{}'), true);
+                                            if (!is_array($decoded)) $decoded = [];
+                                        ?>
+                                        <tr>
+                                            <td><span class="badge bg-dark font-monospace">v<?= (int)$ver['version_number'] ?></span></td>
+                                            <td class="fw-semibold text-uppercase small"><?= e(str_replace('_', ' ', (string)$ver['setting_group'])) ?></td>
+                                            <td>
+                                                <div class="d-flex flex-wrap gap-1">
+                                                    <?php foreach ($decoded as $k => $v): ?>
+                                                        <span class="badge bg-light text-dark border font-monospace" style="font-size: 11px;">
+                                                            <?= e((string)$k) ?>: <?= e(is_scalar($v) ? (string)$v : json_encode($v)) ?>
+                                                        </span>
+                                                    <?php endforeach; ?>
+                                                </div>
+                                            </td>
+                                            <td class="small"><?= e((string)($ver['changed_by_name'] ?? 'Admin')) ?></td>
+                                            <td class="small text-muted"><?= e((string)$ver['created_at']) ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+                </div>
 
                 <div class="tab-pane fade <?= $activeTab === 'assets_qr' ? 'show active' : '' ?>" id="assets-qr-pane">
                     <form method="POST" action="<?= url('system/settings/update') ?>">
