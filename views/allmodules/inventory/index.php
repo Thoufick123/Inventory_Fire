@@ -790,7 +790,6 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                     <input type="checkbox" class="form-check-input" id="thSelectAllPrice" onchange="toggleSelectAllPrice(this)">
                 </th>
                 <th>Variant / Source</th>
-                <th>Program / PO #</th>
                 <th>Product &amp; Category</th>
                 <th>Variant (Size / Color)</th>
                 <th class="text-center">Inward / QC</th>
@@ -936,17 +935,6 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                         <small class="text-muted d-block mt-1"><?= (new DateTime($batch['batch_created_at'] ?? 'now'))->format('d M Y, g:i A') ?></small>
                     </td>
 
-                    <!-- Program / PO # -->
-                    <td>
-                        <?php if (!empty($firstVariantSku)): ?>
-                            <small class="text-muted d-block font-monospace"><?= e($firstVariantSku) ?></small>
-                        <?php elseif (!empty($firstVariantCode)): ?>
-                            <small class="text-muted d-block font-monospace"><?= e($firstVariantCode) ?></small>
-                        <?php else: ?>
-                            <span class="text-muted">—</span>
-                        <?php endif; ?>
-                    </td>
-
                     <!-- Product & Category -->
                     <td>
                         <div class="fw-semibold text-dark"><?= e($batch['product_name']) ?></div>
@@ -974,8 +962,12 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                     </td>
 
                     <!-- Inward / QC Qty -->
+                    <?php
+                        $isInwardOrQc = !empty($batch['is_inward']) || !empty($batch['qc_batch_id']) || !empty($batch['production_batch_id']);
+                        $displayInwardQcQty = $isInwardOrQc ? $totalPassed : 0;
+                    ?>
                     <td class="text-center">
-                        <div class="fw-semibold text-dark"><?= number_format($totalPassed) ?> pcs</div>
+                        <div class="fw-semibold text-dark"><?= number_format($displayInwardQcQty) ?> pcs</div>
                         <?php if ($lotCount > 1): ?>
                             <small class="text-muted d-block" style="font-size: 11px;">Across <?= $lotCount ?> lots</small>
                         <?php endif; ?>
@@ -1072,18 +1064,6 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                                             ], array_filter($batchVariants, static fn($bv) => (int)($bv['variant_id'] ?? 0) > 0))),
                                         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                     <i class="bi bi-pencil-square"></i>
-                                </button>
-                            <?php endif; ?>
-
-                            <?php
-                                $rowProductId = (int)($batch['product_id'] ?? ($batchVariants[0]['product_id'] ?? 0));
-                            ?>
-                            <?php if ($rowProductId > 0 || $primaryVariantId > 0): ?>
-                                <button type="button"
-                                        class="btn btn-outline-info btn-action-icon"
-                                        onclick="openProductMonthlyExportModal(<?= $rowProductId ?>, <?= (int)$primaryVariantId ?>)"
-                                        title="Monthly Stock-In &amp; Bill Details Export / Preview">
-                                    <i class="bi bi-file-earmark-bar-graph"></i>
                                 </button>
                             <?php endif; ?>
 
