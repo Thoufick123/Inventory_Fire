@@ -3815,6 +3815,12 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    document.addEventListener('input', function (e) {
+        if (e.target.classList.contains('tp-product-name-input')) {
+            applyDraftHsnConfigToProductCard(e.target);
+        }
+    });
+
     document.addEventListener('change', function (e) {
         if (e.target.classList.contains('tp-product-name-input')) {
             const card = e.target.closest('.tp-product-card');
@@ -4308,6 +4314,12 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Unit "Other" toggle + custom value on submit
+    document.addEventListener('input', function (e) {
+        if (e.target.classList.contains('tp-product-name-input')) {
+            applyDraftHsnConfigToProductCard(e.target);
+        }
+    });
+
     document.addEventListener('change', function (e) {
         if (e.target.classList.contains('gen-unit-select')) {
             const wrap = e.target.parentElement;
@@ -4766,6 +4778,12 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
         if (docInput) docInput.value = '';
         renderDocumentPreviews();
     };
+
+    document.addEventListener('input', function (e) {
+        if (e.target.classList.contains('tp-product-name-input')) {
+            applyDraftHsnConfigToProductCard(e.target);
+        }
+    });
 
     document.addEventListener('change', function (e) {
         const input = e.target;
