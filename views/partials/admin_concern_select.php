@@ -30,8 +30,9 @@ if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('curren
                 "SELECT 1 FROM users u
                  INNER JOIN user_concerns uc ON uc.user_id = u.id
                  INNER JOIN user_permissions up ON up.user_id = u.id
+                 INNER JOIN permissions p ON p.id = up.permission_id
                  WHERE uc.concern_id = ? AND u.is_active = 1
-                   AND up.module_key = ? AND (up.can_view = 1 OR up.can_create = 1)
+                   AND p.module = ? AND p.action IN ('view', 'create')
                  LIMIT 1",
                 [$cid, $permModKey]
             );
