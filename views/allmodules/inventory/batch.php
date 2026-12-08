@@ -231,9 +231,40 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
             <a href="<?= url('production/inventory') ?>" class="text-primary text-decoration-none small fw-semibold d-inline-flex align-items-center gap-2">
                 <i class="bi bi-globe"></i> View All Inventory Stock Combined (<?= number_format($combinedTotalPieces ?? $inStockPcs) ?> pcs)
             </a>
-            <span class="text-muted small">
-                Program / Batch: <strong class="text-dark font-monospace"><?= e($batchInfo['program_number'] ?? $batchInfo['batch_number'] ?? 'Batch') ?></strong> &nbsp;·&nbsp;
-                <i class="bi bi-calendar3 me-1"></i><?= $batchDate->format('d M Y') ?>
+            <?php
+            $invNum = $batchInfo['invoice_number'] ?? '';
+            $invDate = $batchInfo['invoice_date'] ?? '';
+            $supName = $batchInfo['seller_name'] ?? '';
+            if ($invNum === '' && $supName === '') {
+                $progOrBatch = $batchInfo['program_number'] ?? $batchInfo['batch_number'] ?? '';
+                if ($progOrBatch !== '') {
+                    $pRow = Database::fetchOne(
+                        "SELECT pp.invoice_number, pp.invoice_date, COALESCE(NULLIF(s.company_name, ''), s.name) AS seller_name
+                         FROM production_purchases pp
+                         LEFT JOIN sellers s ON s.id = pp.seller_id
+                         WHERE pp.purchase_number = ? LIMIT 1",
+                        [$progOrBatch]
+                    );
+                    if ($pRow) {
+                        $invNum = (string)($pRow['invoice_number'] ?? '');
+                        $invDate = (string)($pRow['invoice_date'] ?? '');
+                        $supName = (string)($pRow['seller_name'] ?? '');
+                    }
+                }
+            }
+            ?>
+            <span class="text-muted small d-flex flex-wrap align-items-center gap-2">
+                <span>Program / Batch: <strong class="text-dark font-monospace"><?= e($batchInfo['program_number'] ?? $batchInfo['batch_number'] ?? 'Batch') ?></strong></span>
+                <?php if ($supName !== ''): ?>
+                    <span>· Supplier: <strong class="text-dark"><?= e($supName) ?></strong></span>
+                <?php endif; ?>
+                <?php if ($invNum !== ''): ?>
+                    <span>· Invoice: <strong class="text-dark font-monospace"><?= e($invNum) ?></strong></span>
+                <?php endif; ?>
+                <?php if ($invDate !== ''): ?>
+                    <span>· Inv Date: <strong class="text-dark"><?= date('d M Y', strtotime($invDate)) ?></strong></span>
+                <?php endif; ?>
+                <span>· <i class="bi bi-calendar3 me-1"></i><?= $batchDate->format('d M Y') ?></span>
             </span>
         </div>
     </div>
