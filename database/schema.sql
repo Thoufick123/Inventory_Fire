@@ -588,6 +588,9 @@ CREATE TABLE IF NOT EXISTS `product_price_logs` (
   `user_id` int(10) unsigned DEFAULT NULL,
   `user_name` varchar(200) NOT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `dont_affect_old_qr` tinyint(1) DEFAULT 0,
+  `reduced_stock_qty` decimal(10,2) DEFAULT 0.00,
+  `reduced_stock_reason` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_price_logs_variant_created` (`variant_id`,`created_at`),
   KEY `idx_price_logs_product` (`product_id`),
@@ -861,6 +864,8 @@ CREATE TABLE IF NOT EXISTS `production_bills` (
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `concern_id` int(11) DEFAULT NULL,
   `upi_payment_screenshot_url` varchar(500) DEFAULT NULL,
+  `coupon_apply_mode` varchar(20) NOT NULL DEFAULT 'DIRECT',
+  `destination_concern_id` int(11) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_production_bills_number` (`bill_number`),
   KEY `idx_production_bills_date` (`bill_date`),
@@ -1055,6 +1060,10 @@ CREATE TABLE IF NOT EXISTS `production_outwards` (
   `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `driver_contact` varchar(20) DEFAULT NULL,
   `concern_id` int(11) DEFAULT NULL,
+  `production_bill_id` int(11) DEFAULT NULL,
+  `staff_id` int(10) unsigned DEFAULT NULL,
+  `staff_name` varchar(150) DEFAULT NULL,
+  `is_direct_outward` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `outward_number` (`outward_number`),
   KEY `production_batch_id` (`production_batch_id`),
@@ -1195,6 +1204,7 @@ CREATE TABLE IF NOT EXISTS `production_purchase_documents` (
   `file_type` varchar(50) DEFAULT NULL,
   `file_size` int(10) unsigned DEFAULT NULL,
   `created_at` datetime DEFAULT current_timestamp(),
+  `mapping_bill_id` int(10) unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_pp_docs_purchase` (`purchase_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1265,6 +1275,7 @@ CREATE TABLE IF NOT EXISTS `production_purchase_items` (
   `grn_id` int(10) unsigned DEFAULT NULL,
   `grn_number` varchar(50) DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `brand_name` varchar(120) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_production_purchase_seller_roll` (`seller_roll_id`),
   KEY `idx_production_purchase_items_purchase` (`purchase_id`),
@@ -1947,6 +1958,8 @@ CREATE TABLE IF NOT EXISTS `qr_generations` (
   `created_at` datetime DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `concern_id` int(11) DEFAULT NULL,
+  `labels_printed_at` timestamp NULL DEFAULT NULL,
+  `labels_print_count` int(10) unsigned NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `batch_code` (`batch_code`),
   KEY `idx_qrg_brand` (`brand_name`),
@@ -2057,6 +2070,7 @@ CREATE TABLE IF NOT EXISTS `roll_damages` (
   `concern_id` int(11) DEFAULT NULL,
   `damage_outward_id` int(10) unsigned DEFAULT NULL,
   `outward_concern_id` int(10) unsigned DEFAULT NULL,
+  `warehouse_damage_id` int(10) unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_roll_damages_number` (`damage_number`),
   KEY `idx_roll_damages_seller` (`seller_id`),
@@ -2622,6 +2636,7 @@ CREATE TABLE IF NOT EXISTS `third_party_mapping_bills` (
   `created_by` int(10) unsigned DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `source_module` varchar(30) DEFAULT 'QR_GENERATION',
   PRIMARY KEY (`id`),
   KEY `idx_tpmb_supplier_invoice` (`concern_id`,`seller_id`,`invoice_number`),
   KEY `idx_tpmb_match` (`concern_id`,`seller_id`,`status`),
@@ -2667,6 +2682,11 @@ CREATE TABLE IF NOT EXISTS `third_party_mapping_items` (
   `purchased_date` date DEFAULT NULL,
   `expiry_date` date DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `gst_mode` varchar(20) NOT NULL DEFAULT 'EXCLUDED',
+  `gst_type` varchar(20) NOT NULL DEFAULT 'BOTH',
+  `item_image_url` varchar(500) DEFAULT NULL,
+  `brand_name` varchar(120) DEFAULT NULL,
+  `design_name` varchar(120) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_tpmi_bill` (`mapping_bill_id`),
   KEY `idx_tpmi_variant` (`variant_id`),
@@ -3197,6 +3217,46 @@ CREATE TABLE IF NOT EXISTS `wh_category_attributes` (
 --
 -- Dumping routines for database 'grm_inventory'
 --
+
+--
+-- Table structure for table `cash_flow_custom_denominations`
+--
+
+CREATE TABLE IF NOT EXISTS `cash_flow_custom_denominations` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `label` varchar(80) NOT NULL,
+  `amount` decimal(12,2) NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `deactivated_at` datetime DEFAULT NULL,
+  `created_by` int(10) unsigned DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_cash_denom_label_amount` (`label`,`amount`),
+  KEY `idx_cash_denom_amount` (`amount`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `user_concern_permission_overrides`
+--
+
+CREATE TABLE IF NOT EXISTS `user_concern_permission_overrides` (
+  `user_id` int(10) unsigned NOT NULL,
+  `concern_id` int(11) NOT NULL,
+  PRIMARY KEY (`user_id`,`concern_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Table structure for table `user_concern_permissions`
+--
+
+CREATE TABLE IF NOT EXISTS `user_concern_permissions` (
+  `user_id` int(10) unsigned NOT NULL,
+  `concern_id` int(11) NOT NULL,
+  `permission_id` int(10) unsigned NOT NULL,
+  PRIMARY KEY (`user_id`,`concern_id`,`permission_id`),
+  KEY `idx_ucp_user_concern` (`user_id`,`concern_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -3405,6 +3465,7 @@ CREATE TABLE IF NOT EXISTS `pos_coupons` (
   `expires_at` date DEFAULT NULL,
   `created_by` int(10) unsigned DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `show_near_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_pos_coupons_code` (`coupon_code`),
   KEY `idx_pos_coupons_issued_bill` (`issued_bill_id`),
@@ -3432,6 +3493,7 @@ CREATE TABLE IF NOT EXISTS `damage_outwards` (
   `outward_date` date NOT NULL,
   `created_by` int(10) unsigned DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `photo_url` varchar(500) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_damage_outward_number` (`outward_number`),
   KEY `idx_damage_outward_concern` (`concern_id`),
