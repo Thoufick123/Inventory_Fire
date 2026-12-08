@@ -214,7 +214,8 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
             <div class="card border-2 <?= !empty($loc['is_active']) ? 'border-primary' : 'border-light-subtle' ?> shadow-sm" style="min-width: 280px; border-radius: 10px; background: <?= !empty($loc['is_active']) ? '#f6faff' : '#ffffff' ?>;">
                 <div class="card-body p-3">
                     <div class="d-flex align-items-center justify-content-between mb-1">
-                        <span class="fw-bold fs-6 text-dark"><?= e($loc['name'] ?? $loc['warehouse_name'] ?? $loc['location_name'] ?? 'Main Warehouse') ?></span>
+                        <?php $locDisplayName = (string)($loc['name'] ?? $loc['warehouse_name'] ?? $loc['location_name'] ?? 'Main Inventory'); ?>
+                        <span class="fw-bold fs-6 text-dark"><?= e(strcasecmp(trim($locDisplayName), 'Main Warehouse') === 0 ? 'Main Inventory' : $locDisplayName) ?></span>
                         <?php if (!empty($loc['is_active'])): ?>
                             <span class="badge bg-primary rounded-pill px-2.5 py-1 small fw-semibold">Active View</span>
                         <?php endif; ?>
@@ -271,10 +272,10 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
 </div>
 
         <!-- Warehouse Pieces & QR Labels -->
-        <div id="pill-warehouse">
-
+        <div id="pill-warehouse" class="card border shadow-sm mb-4">
+        <div class="card-header bg-white py-3 px-3">
         <!-- Sub-header & Action Buttons matching Reference -->
-        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
             <div>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <i class="bi bi-check-circle-fill text-success fs-5"></i>
