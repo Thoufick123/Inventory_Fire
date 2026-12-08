@@ -4815,12 +4815,62 @@ class AllmodulesController {
             );
             if (!empty($item['qr_generation_id'])) {
                 $qrGenId = (int)$item['qr_generation_id'];
+                $targetLabelCount = max(1, (int)round($qty));
                 Database::execute(
                     "UPDATE qr_generations
-                     SET purchased_date = ?, expiry_date = ?, purchase_rate = ?, mrp = ?, selling_price = ?
+                     SET purchased_date = ?, expiry_date = ?, purchase_rate = ?, mrp = ?, selling_price = ?, quantity = ?
                      WHERE id = ? AND stock_added = 0",
-                    [$purchasedDate, $expiryDate, $unitPrice, $mrp, $sellingPrice, $qrGenId]
+                    [$purchasedDate, $expiryDate, $unitPrice, $mrp, $sellingPrice, $targetLabelCount, $qrGenId]
                 );
+
+                $qrGenRow = Database::fetchOne("SELECT batch_code, variant_id, stock_added FROM qr_generations WHERE id = ?", [$qrGenId]);
+                if ($qrGenRow && empty($qrGenRow['stock_added'])) {
+                    $existingItems = Database::fetchAll(
+                        "SELECT id, qr_code, sequence_num FROM qr_generation_items WHERE generation_id = ? ORDER BY sequence_num ASC, id ASC",
+                        [$qrGenId]
+                    );
+                    $existingCount = count($existingItems);
+
+                    if ($targetLabelCount > $existingCount) {
+                        $maxSeq = 0;
+                        $qrPrefix = '';
+                        foreach ($existingItems as $ex) {
+                            if ((int)$ex['sequence_num'] > $maxSeq) {
+                                $maxSeq = (int)$ex['sequence_num'];
+                            }
+                            if ($qrPrefix === '' && !empty($ex['qr_code'])) {
+                                $lastDash = strrpos($ex['qr_code'], '-');
+                                if ($lastDash !== false) {
+                                    $qrPrefix = substr($ex['qr_code'], 0, $lastDash);
+                                }
+                            }
+                        }
+                        if ($qrPrefix === '') {
+                            $qrPrefix = !empty($qrGenRow['batch_code']) ? $qrGenRow['batch_code'] : ('QR-' . $qrGenId);
+                        }
+                        $currSeq = $maxSeq + 1;
+                        $toAdd = $targetLabelCount - $existingCount;
+                        for ($i = 0; $i < $toAdd; $i++) {
+                            $qrCode = $qrPrefix . '-' . str_pad((string)$currSeq, 4, '0', STR_PAD_LEFT);
+                            while (Database::fetchOne("SELECT id FROM qr_generation_items WHERE qr_code = ?", [$qrCode])) {
+                                $currSeq++;
+                                $qrCode = $qrPrefix . '-' . str_pad((string)$currSeq, 4, '0', STR_PAD_LEFT);
+                            }
+                            Database::execute(
+                                "INSERT INTO qr_generation_items (generation_id, variant_id, qr_code, sequence_num, status) VALUES (?, ?, ?, ?, 'ACTIVE')",
+                                [$qrGenId, $qrGenRow['variant_id'] ?: ($item['variant_id'] ?? null), $qrCode, $currSeq]
+                            );
+                            $currSeq++;
+                        }
+                    } elseif ($targetLabelCount < $existingCount) {
+                        $toRemove = $existingCount - $targetLabelCount;
+                        Database::execute(
+                            "DELETE FROM qr_generation_items WHERE generation_id = ? AND status = 'ACTIVE' ORDER BY sequence_num DESC, id DESC LIMIT " . (int)$toRemove,
+                            [$qrGenId]
+                        );
+                    }
+                }
+
                 Database::execute(
                     "UPDATE qr_generation_items
                      SET size_name = ?, color_name = ?, design_name = ?, mrp = ?, selling_price = ?
