@@ -189,24 +189,66 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
 }
 </style>
 
+<?php
+$hdrInvNum = $batchInfo['invoice_number'] ?? '';
+$hdrInvDate = $batchInfo['invoice_date'] ?? '';
+$hdrSupName = $batchInfo['seller_name'] ?? '';
+$hdrProgOrBatch = $batchInfo['program_number'] ?? $batchInfo['batch_number'] ?? 'Batch';
+if ($hdrInvNum === '' || $hdrSupName === '' || $hdrInvDate === '') {
+    if ($hdrProgOrBatch !== '') {
+        $hdrPRow = Database::fetchOne(
+            "SELECT pp.invoice_number, pp.purchase_date AS invoice_date, COALESCE(NULLIF(s.company_name, ''), s.name) AS seller_name
+             FROM production_purchases pp
+             LEFT JOIN sellers s ON s.id = pp.seller_id
+             WHERE pp.purchase_number = ? LIMIT 1",
+            [$hdrProgOrBatch]
+        );
+        if ($hdrPRow) {
+            if ($hdrInvNum === '') $hdrInvNum = (string)($hdrPRow['invoice_number'] ?? '');
+            if ($hdrInvDate === '') $hdrInvDate = (string)($hdrPRow['invoice_date'] ?? '');
+            if ($hdrSupName === '') $hdrSupName = (string)($hdrPRow['seller_name'] ?? '');
+        }
+    }
+}
+?>
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2 mb-3">
+    <div>
+        <div class="d-flex align-items-center gap-2">
+            <h2 class="mb-1"><i class="bi bi-qr-code text-primary me-2"></i>Inventory Stock Details: <span class="font-monospace text-primary"><?= e($hdrProgOrBatch) ?></span></h2>
+        </div>
+        <div class="text-muted small d-flex flex-wrap align-items-center gap-2">
+            <?php if ($hdrSupName !== ''): ?>
+                <span>Supplier: <strong class="text-dark"><?= e($hdrSupName) ?></strong></span>
+            <?php endif; ?>
+            <span>&middot; Purchase: <strong class="text-dark font-monospace"><?= e($hdrProgOrBatch) ?></strong></span>
+            <?php if ($hdrInvNum !== ''): ?>
+                <span>&middot; Invoice: <strong class="text-dark font-monospace"><?= e($hdrInvNum) ?></strong></span>
+            <?php endif; ?>
+            <?php if ($hdrInvDate !== ''): ?>
+                <span>&middot; Inv Date: <strong class="text-dark"><?= date('d M Y', strtotime($hdrInvDate)) ?></strong></span>
+            <?php endif; ?>
+        </div>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <a href="<?= url('production/inventory') ?>" class="btn btn-outline-secondary px-3 fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i>Back to Inventory
+        </a>
+        <button type="button" class="btn btn-primary px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#priceChangeLogsModal">
+            <i class="bi bi-clock-history me-1"></i>Price Change Log
+            <?php if (!empty($priceChangeLogs)): ?>
+                <span class="badge bg-white text-primary rounded-pill ms-1"><?= count($priceChangeLogs) ?></span>
+            <?php endif; ?>
+        </button>
+    </div>
+</div>
+
 <!-- Stock by Warehouse Location Banner matching Reference -->
-<div class="card border-0 shadow-sm mt-2 mb-4" style="border-radius: 12px;">
+<div class="card border-0 shadow-sm mb-4" style="border-radius: 12px;">
     <div class="card-body p-3">
         <div class="d-flex align-items-center justify-content-between mb-3">
             <div class="d-flex align-items-center gap-2">
                 <i class="bi bi-graph-up-arrow text-primary fs-5"></i>
                 <h5 class="fw-bold mb-0 text-dark">Stock by Inventory Stock Location</h5>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <a href="<?= url('production/inventory') ?>" class="btn btn-outline-primary px-3 fw-semibold">
-                    <i class="bi bi-arrow-left me-1"></i>Back to Inventory
-                </a>
-                <button type="button" class="btn btn-primary px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#priceChangeLogsModal">
-                    <i class="bi bi-clock-history me-1"></i>Price Change Log
-                    <?php if (!empty($priceChangeLogs)): ?>
-                        <span class="badge bg-white text-primary rounded-pill ms-1"><?= count($priceChangeLogs) ?></span>
-                    <?php endif; ?>
-                </button>
             </div>
         </div>
         <div class="d-flex flex-wrap gap-3 align-items-center">
@@ -281,7 +323,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
                     <i class="bi bi-check-circle-fill text-success fs-5"></i>
                     <h5 class="fw-bold mb-0 text-dark">Inventory Stock Pieces (Available &amp; Reserved)</h5>
                 </div>
-                <small class="text-muted d-block mt-1">Reserved allocation pieces remain visible until dispatch; dispatched pieces are removed from warehouse stock.</small>
+
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <button type="button" class="btn btn-outline-secondary fw-semibold shadow-sm" onclick="openPrintSettingsModal()">
@@ -313,11 +355,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
                             <?= $totalPcs ?> pieces &nbsp;·&nbsp; <strong class="text-success"><?= $inStockPcs ?> available</strong> &nbsp;·&nbsp; <?= $soldPcs ?> reserved/sold
                         </span>
                     </div>
-                    <div class="col-lg-2 col-md-3 text-end d-flex align-items-center justify-content-end gap-2">
-                        <span class="badge border border-warning-subtle text-warning-emphasis bg-warning bg-opacity-10 py-2 px-2.5 rounded-pill fw-semibold small">
-                            <i class="bi bi-upc-scan me-1 text-warning"></i> Barcode scanner ready
-                        </span>
-                    </div>
+
                 </div>
             </div>
         </div>
