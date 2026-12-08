@@ -157,7 +157,7 @@ class SystemController {
             return;
         }
         $group = $_POST['group'] ?? 'inventory';
-        $allowedGroups = ['inventory', 'coupons', 'security', 'theme', 'backup', 'pos_terminal'];
+        $allowedGroups = ['inventory', 'coupons', 'security', 'theme', 'backup', 'pos_terminal', 'assets_qr'];
         if (!in_array($group, $allowedGroups, true)) {
             Session::setFlash('error', 'That settings section has been removed.');
             Response::redirect(url('system/settings?tab=inventory'));
@@ -173,6 +173,11 @@ class SystemController {
         }
         if ($group === 'pos_terminal') {
             $settingsData = SettingsService::sanitizePosReceiptInput($settingsData);
+        }
+        if ($group === 'assets_qr') {
+            $settingsData = [
+                'asset_variant_id_enabled' => ($settingsData['asset_variant_id_enabled'] ?? 'false') === 'true' ? 'true' : 'false',
+            ];
         }
         if ($group === 'backup') {
             $freq = strtolower(trim((string)($settingsData['auto_backup_frequency'] ?? 'monthly')));

@@ -173,6 +173,9 @@
                                 <a href="<?= url('assets/view/' . $ast['id']) ?>" class="text-decoration-none">
                                     <?= e($ast['asset_code']) ?>
                                 </a>
+                                <?php if (($ast['qr_type'] ?? '') === 'VARIANT_ID'): ?>
+                                    <small class="d-block text-muted">QR: <?= e($ast['barcode_qr']) ?></small>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <div class="fw-bold text-dark"><?= e($ast['name']) ?></div>

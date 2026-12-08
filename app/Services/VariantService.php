@@ -21,11 +21,19 @@ class VariantService {
     public static function generateNextVariantCode(): string {
         $db = Database::getInstance();
         
-        // Find highest sequence from existing variant_codes
-        $rows = Database::fetchAll("SELECT variant_code FROM product_variants WHERE variant_code IS NOT NULL");
+        // Keep product and asset QR identities in one collision-free Vxxxx sequence.
+        $rows = Database::fetchAll(
+            "SELECT variant_code AS code FROM product_variants WHERE variant_code IS NOT NULL
+             UNION ALL
+             SELECT qr_code AS code FROM product_variants WHERE qr_code IS NOT NULL
+             UNION ALL
+             SELECT barcode_qr AS code FROM assets WHERE barcode_qr IS NOT NULL
+             UNION ALL
+             SELECT asset_code AS code FROM assets WHERE asset_code IS NOT NULL"
+        );
         $maxNum = 0;
         foreach ($rows as $r) {
-            $code = $r['variant_code'];
+            $code = $r['code'];
             if (preg_match('/^V(\d+)$/i', $code, $m)) {
                 $num = (int)$m[1];
                 if ($num > $maxNum) {
@@ -41,7 +49,13 @@ class VariantService {
         // Verify collision-free loop
         do {
             $candidate = 'V' . str_pad((string)$next, 4, '0', STR_PAD_LEFT);
-            $exists = Database::fetchOne("SELECT id FROM product_variants WHERE variant_code = ?", [$candidate]);
+            $exists = Database::fetchOne(
+                "SELECT id FROM product_variants WHERE variant_code = ? OR qr_code = ?
+                 UNION ALL
+                 SELECT id FROM assets WHERE barcode_qr = ? OR asset_code = ?
+                 LIMIT 1",
+                [$candidate, $candidate, $candidate, $candidate]
+            );
             if (!$exists) {
                 return $candidate;
             }
@@ -113,7 +127,13 @@ class VariantService {
 
         // Generate variant_code
         $variantCode = !empty($data['variant_code']) ? strtoupper(trim($data['variant_code'])) : self::generateNextVariantCode();
-        $codeExists = Database::fetchOne("SELECT id FROM product_variants WHERE variant_code = ?", [$variantCode]);
+        $codeExists = Database::fetchOne(
+            "SELECT id FROM product_variants WHERE variant_code = ? OR qr_code = ?
+             UNION ALL
+             SELECT id FROM assets WHERE barcode_qr = ? OR asset_code = ?
+             LIMIT 1",
+            [$variantCode, $variantCode, $variantCode, $variantCode]
+        );
         if ($codeExists) {
             $variantCode = self::generateNextVariantCode();
         }

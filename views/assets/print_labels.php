@@ -9,6 +9,8 @@ foreach ($assets as $asset) {
     $location = array_filter([trim((string)($asset['location_type'] ?? '')), trim((string)($asset['floor_area'] ?? ''))]);
     $qrItems[] = [
         'code' => (string)($asset['barcode_qr'] ?: $asset['asset_code']),
+        'payload' => Asset::getQrPayload($asset),
+        'variantId' => ($asset['qr_type'] ?? '') === 'VARIANT_ID' ? (string)$asset['barcode_qr'] : '',
         'assetCode' => (string)$asset['asset_code'],
         'company' => $companyTitle,
         'brand' => strtoupper(trim((string)($asset['brand'] ?? ''))),
@@ -85,7 +87,11 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
     <?php foreach ($qrItems as $index => $item): ?>
     <article class="asset-sticker" data-qr="<?= e($item['code']) ?>">
         <div class="sticker-company"><?= e($item['company']) ?></div>
-        <div class="sticker-qr"><div class="sticker-qr-box"></div><div class="sticker-code"><?= e($item['assetCode']) ?></div></div>
+        <div class="sticker-qr">
+            <div class="sticker-qr-box"></div>
+            <div class="sticker-code"><?= e($item['variantId'] ?: $item['assetCode']) ?></div>
+            <?php if ($item['variantId'] !== ''): ?><div class="small text-muted">Asset: <?= e($item['assetCode']) ?></div><?php endif; ?>
+        </div>
         <div class="sticker-details">
             <?php if ($item['brand'] !== ''): ?><div class="sticker-brand"><?= e($item['brand']) ?></div><?php endif; ?>
             <div class="fw-semibold"><?= e($item['name']) ?></div>
@@ -138,7 +144,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             const qrBox=card.querySelector('.sticker-qr-box'); qrBox.style.width=Math.min(cfg.heightMm-10,cfg.qrSize*3.5)+'mm';
             const details=card.querySelector('.sticker-details'); details.style.left=cfg.textLeftMm+'mm'; details.style.top=cfg.textTopMm+'mm';
             qrBox.innerHTML='';
-            if(typeof QRCode!=='undefined') new QRCode(qrBox,{text:assetQrItems[index].code,width:Math.round(cfg.qrSize*30),height:Math.round(cfg.qrSize*30),colorDark:'#111827',colorLight:'#fff',correctLevel:QRCode.CorrectLevel.H});
+            if(typeof QRCode!=='undefined') new QRCode(qrBox,{text:assetQrItems[index].payload,width:Math.round(cfg.qrSize*30),height:Math.round(cfg.qrSize*30),colorDark:'#111827',colorLight:'#fff',correctLevel:QRCode.CorrectLevel.H});
             else qrBox.textContent='QR library unavailable';
         });
     }
@@ -153,7 +159,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
     }
     function printAssetStickersDirect() {
         if(!window.TscWebUsb){ alert('Direct printer is unavailable. Use Browser print.'); return; }
-        const labels=assetQrItems.map(item=>({code:item.code,subtitle:item.assetCode,concern:item.company,brand:item.brand,productName:item.name,attributes:item.location,sellingPrice:item.cost>0?'Cost: Rs.'+Math.round(item.cost):''}));
+        const labels=assetQrItems.map(item=>({code:item.payload,subtitle:item.variantId || item.assetCode,concern:item.company,brand:item.brand,productName:item.name,attributes:item.location,sellingPrice:item.cost>0?'Cost: Rs.'+Math.round(item.cost):''}));
         const cfg=buildAssetTsplConfig(); const perSheet=readStickerInputs().printRows*cfg.columns;
         (async()=>{ for(let i=0;i<labels.length;i+=perSheet) { const ok=await window.TscWebUsb.printDirect(labels.slice(i,i+perSheet),cfg); if(ok===false) break; } })();
     }

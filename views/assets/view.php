@@ -1,5 +1,7 @@
 <?php
 // Asset Detail Passport View
+$qrCodeVal = (string)($asset['barcode_qr'] ?: $asset['asset_code']);
+$qrPayload = Asset::getQrPayload($asset);
 ?>
 <div class="container-fluid py-3">
     <div class="d-flex justify-content-between align-items-center mb-3">
@@ -51,6 +53,20 @@
                             <span class="text-muted small d-block">Serial Number</span>
                             <strong class="font-monospace"><?= e($asset['serial_number'] ?: '—') ?></strong>
                         </div>
+                        <?php if (($asset['qr_type'] ?? '') === 'VARIANT_ID'): ?>
+                        <div class="col-md-4">
+                            <span class="text-muted small d-block">Color</span>
+                            <strong><?= e($asset['color_name'] ?: '—') ?></strong>
+                        </div>
+                        <div class="col-md-4">
+                            <span class="text-muted small d-block">Pattern / Design</span>
+                            <strong><?= e($asset['design_name'] ?: '—') ?></strong>
+                        </div>
+                        <div class="col-md-4">
+                            <span class="text-muted small d-block">Size</span>
+                            <strong><?= e($asset['size_name'] ?: '—') ?></strong>
+                        </div>
+                        <?php endif; ?>
 
                         <div class="col-md-4">
                             <span class="text-muted small d-block">Location Unit</span>
@@ -171,6 +187,7 @@
                     <div id="qrcode" class="d-flex justify-content-center mb-3"></div>
                     <div class="font-monospace fw-bold fs-5 text-dark mb-1"><?= e($asset['barcode_qr']) ?></div>
                     <span class="badge bg-secondary-subtle text-secondary small font-monospace"><?= e($asset['asset_code']) ?></span>
+                    <span class="badge <?= ($asset['qr_type'] ?? '') === 'VARIANT_ID' ? 'bg-primary-subtle text-primary' : 'bg-light text-muted' ?> small ms-1"><?= ($asset['qr_type'] ?? '') === 'VARIANT_ID' ? 'Variant ID' : 'Asset QR' ?></span>
 
                     <div class="mt-4 pt-3 border-top">
                         <a href="<?= url('assets/print/' . $asset['id']) ?>" target="_blank" class="btn btn-dark w-100">
@@ -207,7 +224,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     new QRCode(document.getElementById("qrcode"), {
-        text: "<?= addslashes($asset['barcode_qr']) ?>",
+        text: <?= json_encode($qrPayload, JSON_UNESCAPED_SLASHES) ?>,
         width: 160,
         height: 160,
         colorDark : "#111827",

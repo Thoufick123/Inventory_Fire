@@ -218,6 +218,9 @@ class SettingsService {
                 'pos_time_format'          => '12h',
                 'pos_time_position'        => 'with_date',
             ],
+            'assets_qr' => [
+                'asset_variant_id_enabled' => 'false',
+            ],
             'coupons' => [
                 'pos_coupon_enabled'                => 'true',
                 'pos_coupon_min_bill_amount'        => '2000.00',

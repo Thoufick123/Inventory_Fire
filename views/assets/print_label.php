@@ -1,5 +1,6 @@
 <?php
 $qrCodeVal = (string)($asset['barcode_qr'] ?: $asset['asset_code']);
+$qrPayload = Asset::getQrPayload($asset);
 $concernObj = function_exists('currentConcern') ? currentConcern() : null;
 $companyTitle = 'GRM APPARELS';
 if (!empty($concernObj['name']) && strtoupper(trim((string)($concernObj['code'] ?? ''))) !== 'ADMIN') {
@@ -184,7 +185,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             var qrMm = Math.min(cfg.heightMm - 10, cfg.qrSize * 3.5);
             qrBox.style.width = qrMm + 'mm';
             qrBox.style.margin = '0 auto';
-            new QRCode(qrBox, { text: <?= json_encode($qrCodeVal) ?>, width: qrPx, height: qrPx, colorDark: '#111827', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.H });
+            new QRCode(qrBox, { text: <?= json_encode($qrPayload, JSON_UNESCAPED_SLASHES) ?>, width: qrPx, height: qrPx, colorDark: '#111827', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.H });
             qrBox.querySelectorAll('img').forEach(function(im) { im.style.setProperty('display', 'none', 'important'); });
         } else if (qrBox) {
             qrBox.textContent = 'QR library unavailable';
@@ -205,7 +206,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             headerY: 8, titleY: Math.round(assetCfg.textTopMm * 8), varY: Math.round((assetCfg.textTopMm + 4) * 8), dateY: -1, mrpY: -1, spY: Math.round((assetCfg.textTopMm + 11) * 8)
         };
         printer.printDirect([{
-            code: <?= json_encode((string)($qrCodeVal ?? '')) ?>,
+            code: <?= json_encode((string)($qrPayload ?? '')) ?>,
             subtitle: <?= json_encode((string)($qrCodeVal ?? '')) ?>,
             concern: <?= json_encode((string)($companyTitle ?? '')) ?>,
             brand: <?= json_encode((string)($brandTitle ?? '')) ?>,

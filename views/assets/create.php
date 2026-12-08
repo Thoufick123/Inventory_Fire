@@ -77,9 +77,46 @@
                                 <input type="text" name="serial_number" class="form-control font-monospace" placeholder="e.g. SN-89214710">
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold small">Barcode / QR Code String</label>
-                                <input type="text" name="barcode_qr" class="form-control font-monospace" placeholder="Auto-generated if blank" value="<?= e($nextCode) ?>">
+                                <label class="form-label fw-semibold small"><?= !empty($variantIdEnabled) ? 'Variant ID / QR Code' : 'Barcode / QR Code String' ?></label>
+                                <input type="text" name="barcode_qr" class="form-control font-monospace" placeholder="Auto-generated if blank" value="<?= e($nextQrCode ?? $nextCode) ?>" <?= !empty($variantIdEnabled) ? 'readonly' : '' ?>>
                             </div>
+
+                            <?php if (!empty($variantIdEnabled)): ?>
+                            <div class="col-md-12">
+                                <div class="p-3 border rounded-3 bg-light">
+                                    <div class="fw-semibold small mb-2"><i class="bi bi-tags text-primary me-1"></i>Variant Attributes</div>
+                                    <div class="row g-2">
+                                        <div class="col-md-4">
+                                            <label class="form-label small">Color</label>
+                                            <select name="color_id" class="form-select form-select-sm">
+                                                <option value="">-- Select color --</option>
+                                                <?php foreach ($assetColors as $color): ?>
+                                                    <option value="<?= (int)$color['id'] ?>"><?= e($color['name']) ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label small">Pattern / Design</label>
+                                            <select name="design_id" class="form-select form-select-sm">
+                                                <option value="">-- Select pattern/design --</option>
+                                                <?php foreach ($assetDesigns as $design): ?>
+                                                    <option value="<?= (int)$design['id'] ?>"><?= e($design['name']) ?><?= !empty($design['code']) ? ' (' . e($design['code']) . ')' : '' ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label small">Size</label>
+                                            <select name="size_id" class="form-select form-select-sm">
+                                                <option value="">-- Select size --</option>
+                                                <?php foreach ($assetSizes as $size): ?>
+                                                    <option value="<?= (int)$size['id'] ?>"><?= e($size['code']) ?><?= $size['name'] !== $size['code'] ? ' (' . e($size['name']) . ')' : '' ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <?php endif; ?>
 
                             <div class="col-md-12">
                                 <label class="form-label fw-semibold small">Technical Specifications</label>

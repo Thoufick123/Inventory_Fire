@@ -8,6 +8,7 @@ require_once BASE_PATH . '/app/Models/Asset.php';
 require_once BASE_PATH . '/app/Models/AssetCategory.php';
 require_once BASE_PATH . '/app/Models/AssetMaintenance.php';
 require_once BASE_PATH . '/app/Services/CashFlowService.php';
+require_once BASE_PATH . '/app/Services/SettingsService.php';
 
 class AssetController {
 
@@ -51,8 +52,11 @@ class AssetController {
         }
         // Asset creation is independent of POS/Cash Flow shifts
 
+        Asset::ensureTransferSchema();
         $categories = AssetCategory::getAll();
         $nextCode = Asset::generateAssetCode();
+        $variantIdEnabled = SettingsService::get('asset_variant_id_enabled', false) === true;
+        $nextQrCode = $variantIdEnabled ? Asset::generateNextVariantId() : $nextCode;
         $locationConcerns = function_exists('allActiveConcerns') ? allActiveConcerns() : (Database::fetchAll("SELECT id, name, code FROM concerns WHERE is_active = 1 ORDER BY name ASC") ?: []);
 
         Response::view('assets.create', [
@@ -65,6 +69,11 @@ class AssetController {
             ],
             'categories'       => $categories,
             'nextCode'         => $nextCode,
+            'variantIdEnabled' => $variantIdEnabled,
+            'nextQrCode'       => $nextQrCode,
+            'assetColors'      => $variantIdEnabled ? Database::fetchAll("SELECT id, name FROM colors WHERE is_active = 1 ORDER BY name ASC") : [],
+            'assetDesigns'     => $variantIdEnabled ? Database::fetchAll("SELECT id, name, code FROM designs WHERE is_active = 1 ORDER BY name ASC") : [],
+            'assetSizes'       => $variantIdEnabled ? Database::fetchAll("SELECT id, name, code FROM sizes WHERE is_active = 1 ORDER BY sort_order ASC, id ASC") : [],
             'locationConcerns' => $locationConcerns,
         ]);
     }
@@ -126,7 +135,10 @@ class AssetController {
         }
 
         $assetCode = trim($_POST['asset_code'] ?? '') ?: Asset::generateAssetCode();
-        $barcodeQr = trim($_POST['barcode_qr'] ?? '') ?: ($assetCode . '-QR');
+        $variantIdEnabled = SettingsService::get('asset_variant_id_enabled', false) === true;
+        $barcodeQr = $variantIdEnabled
+            ? Asset::generateNextVariantId()
+            : (trim($_POST['barcode_qr'] ?? '') ?: ($assetCode . '-QR'));
 
         $data = [
             'concern_id'         => resolveSubmittedConcernId(),
@@ -140,6 +152,10 @@ class AssetController {
             'model_number'       => trim($_POST['model_number'] ?? ''),
             'serial_number'      => trim($_POST['serial_number'] ?? ''),
             'barcode_qr'         => $barcodeQr,
+            'qr_type'            => $variantIdEnabled ? 'VARIANT_ID' : 'ASSET_CODE',
+            'color_id'           => $variantIdEnabled ? ($_POST['color_id'] ?? null) : null,
+            'design_id'          => $variantIdEnabled ? ($_POST['design_id'] ?? null) : null,
+            'size_id'            => $variantIdEnabled ? ($_POST['size_id'] ?? null) : null,
             'specifications'     => trim($_POST['specifications'] ?? ''),
             'purchase_date'      => trim($_POST['purchase_date'] ?? ''),
             'purchase_cost'      => (float)($_POST['purchase_cost'] ?? 0),
@@ -159,7 +175,7 @@ class AssetController {
 
         try {
             $id = Asset::create($data);
-            Response::redirectWithSuccess('assets', "Asset '{$name}' ({$assetCode}) registered successfully!");
+            Response::redirectWithSuccess('assets', "Asset '{$name}' ({$assetCode}) registered successfully with QR ID '{$barcodeQr}'.");
         } catch (Exception $e) {
             Response::redirectWithError('assets/create', 'Failed to register asset: ' . $e->getMessage());
         }
@@ -192,6 +208,21 @@ class AssetController {
         ]);
     }
 
+    public function resolveQr(string $code): void {
+        if (!hasPermission('asset_register', 'view') && !hasPermission('assets', 'view')) {
+            Response::error(403, 'Access denied.');
+            return;
+        }
+
+        $asset = Asset::findByQr(rawurldecode($code));
+        if (!$asset) {
+            Response::error(404, 'Asset not found for this QR code.');
+            return;
+        }
+
+        Response::redirect(url('assets/view/' . $asset['id']));
+    }
+
     public function edit(string $id): void {
         if (!hasPermission('asset_register', 'edit') && !hasPermission('assets', 'edit')) {
             Response::error(403, 'Access denied.');
@@ -205,6 +236,8 @@ class AssetController {
         }
 
         $categories = AssetCategory::getAll();
+        $showVariantAttributes = SettingsService::get('asset_variant_id_enabled', false) === true
+            || ($asset['qr_type'] ?? '') === 'VARIANT_ID';
         $locationConcerns = function_exists('allActiveConcerns') ? allActiveConcerns() : (Database::fetchAll("SELECT id, name, code FROM concerns WHERE is_active = 1 ORDER BY name ASC") ?: []);
 
         Response::view('assets.edit', [
@@ -218,6 +251,10 @@ class AssetController {
             ],
             'asset'            => $asset,
             'categories'       => $categories,
+            'showVariantAttributes' => $showVariantAttributes,
+            'assetColors'      => $showVariantAttributes ? Database::fetchAll("SELECT id, name FROM colors WHERE is_active = 1 OR id = ? ORDER BY name ASC", [(int)($asset['color_id'] ?? 0)]) : [],
+            'assetDesigns'     => $showVariantAttributes ? Database::fetchAll("SELECT id, name, code FROM designs WHERE is_active = 1 OR id = ? ORDER BY name ASC", [(int)($asset['design_id'] ?? 0)]) : [],
+            'assetSizes'       => $showVariantAttributes ? Database::fetchAll("SELECT id, name, code FROM sizes WHERE is_active = 1 OR id = ? ORDER BY sort_order ASC, id ASC", [(int)($asset['size_id'] ?? 0)]) : [],
             'locationConcerns' => $locationConcerns,
         ]);
     }
@@ -262,6 +299,11 @@ class AssetController {
             'custodian_name'     => trim($_POST['custodian_name'] ?? ''),
             'notes'              => trim($_POST['notes'] ?? ''),
         ];
+        if (array_key_exists('color_id', $_POST) || array_key_exists('design_id', $_POST) || array_key_exists('size_id', $_POST)) {
+            $data['color_id'] = $_POST['color_id'] ?? null;
+            $data['design_id'] = $_POST['design_id'] ?? null;
+            $data['size_id'] = $_POST['size_id'] ?? null;
+        }
 
         try {
             Asset::update($assetId, $data);
@@ -614,13 +656,19 @@ class AssetController {
             'asset' => [
                 'id' => (int)$asset['id'],
                 'asset_code' => (string)$asset['asset_code'],
+                'barcode_qr' => (string)$asset['barcode_qr'],
+                'qr_type' => (string)($asset['qr_type'] ?? 'ASSET_CODE'),
                 'name' => (string)$asset['name'],
                 'category_name' => (string)($asset['category_name'] ?? ''),
                 'serial_number' => (string)($asset['serial_number'] ?? ''),
+                'color_name' => (string)($asset['color_name'] ?? ''),
+                'design_name' => (string)($asset['design_name'] ?? ''),
+                'size_name' => (string)($asset['size_name'] ?? ''),
                 'concern_id' => $assetConcernId,
                 'concern_name' => (string)($concern['name'] ?? 'Current Concern'),
                 'status' => $status,
                 'current_book_value' => (float)($asset['current_book_value'] ?? 0),
+                'view_url' => url('assets/view/' . $asset['id']),
             ],
         ]);
     }

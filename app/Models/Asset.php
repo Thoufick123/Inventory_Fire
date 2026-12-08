@@ -5,6 +5,7 @@
  */
 
 require_once BASE_PATH . '/app/Helpers/Database.php';
+require_once BASE_PATH . '/app/Services/VariantService.php';
 
 class Asset {
 
@@ -20,6 +21,10 @@ class Asset {
             }
             Database::ensureColumn('assets', 'asset_outward_id', 'INT(10) UNSIGNED DEFAULT NULL');
             Database::ensureColumn('assets', 'outward_concern_id', 'INT(10) UNSIGNED DEFAULT NULL');
+            Database::ensureColumn('assets', 'qr_type', "VARCHAR(20) NOT NULL DEFAULT 'ASSET_CODE'");
+            Database::ensureColumn('assets', 'color_id', 'INT(10) UNSIGNED DEFAULT NULL');
+            Database::ensureColumn('assets', 'design_id', 'INT(10) UNSIGNED DEFAULT NULL');
+            Database::ensureColumn('assets', 'size_id', 'INT(10) UNSIGNED DEFAULT NULL');
 
             Database::execute(
                 "CREATE TABLE IF NOT EXISTS `asset_outwards` (
@@ -83,6 +88,56 @@ class Asset {
         return $prefix . str_pad((string)$nextNum, 4, '0', STR_PAD_LEFT);
     }
 
+    public static function generateNextVariantId(): string {
+        self::ensureTransferSchema();
+        $candidate = VariantService::generateNextVariantCode();
+
+        while (true) {
+            $exists = Database::fetchOne(
+                "SELECT id FROM assets WHERE barcode_qr = ? OR asset_code = ?
+                 UNION ALL
+                 SELECT id FROM product_variants WHERE variant_code = ? OR qr_code = ?
+                 LIMIT 1",
+                [$candidate, $candidate, $candidate, $candidate]
+            );
+            if (!$exists) {
+                return $candidate;
+            }
+
+            if (!preg_match('/^V(\d+)$/i', $candidate, $matches)) {
+                throw new RuntimeException('Could not generate a unique asset variant ID.');
+            }
+            $candidate = 'V' . str_pad((string)((int)$matches[1] + 1), 4, '0', STR_PAD_LEFT);
+        }
+    }
+
+    public static function getQrPayload(array $asset): string {
+        $code = (string)($asset['barcode_qr'] ?? $asset['asset_code'] ?? '');
+        return ($asset['qr_type'] ?? '') === 'VARIANT_ID'
+            ? url('assets/qr/' . rawurlencode($code))
+            : $code;
+    }
+
+    private static function validateAttributeId(string $table, $id): ?int {
+        $tables = ['colors', 'designs', 'sizes'];
+        if (!in_array($table, $tables, true)) {
+            throw new InvalidArgumentException('Invalid asset attribute type.');
+        }
+        if ($id !== null && !is_scalar($id)) {
+            throw new InvalidArgumentException('Invalid asset attribute selection.');
+        }
+
+        $attributeId = (int)$id;
+        if ($attributeId <= 0) {
+            return null;
+        }
+        if (!Database::fetchOne("SELECT id FROM `$table` WHERE id = ?", [$attributeId])) {
+            throw new InvalidArgumentException('One of the selected asset attributes no longer exists.');
+        }
+
+        return $attributeId;
+    }
+
     public static function getMetrics(?int $concernId = null): array {
         $db = Database::getInstance();
         $cid = $concernId !== null ? $concernId : (function_exists('currentConcernId') ? currentConcernId() : null);
@@ -109,6 +164,7 @@ class Asset {
     }
 
     public static function getAll(array $filters = []): array {
+        self::ensureTransferSchema();
         $db = Database::getInstance();
         $sql = "SELECT a.*, c.name AS category_name, c.icon AS category_icon, c.code AS category_code,
                        c_con.name AS concern_name, c_con.code AS concern_code
@@ -157,35 +213,58 @@ class Asset {
     }
 
     public static function find(int $id): ?array {
+        self::ensureTransferSchema();
         $db = Database::getInstance();
         $stmt = $db->prepare("SELECT a.*, c.name AS category_name, c.icon AS category_icon, c.code AS category_code,
-                              u.full_name AS creator_name
+                              u.full_name AS creator_name, col.name AS color_name,
+                              d.name AS design_name, sz.name AS size_name, sz.code AS size_code
                               FROM assets a
                               LEFT JOIN asset_categories c ON c.id = a.category_id
                               LEFT JOIN users u ON u.id = a.created_by
+                              LEFT JOIN colors col ON col.id = a.color_id
+                              LEFT JOIN designs d ON d.id = a.design_id
+                              LEFT JOIN sizes sz ON sz.id = a.size_id
                               WHERE a.id = ?");
         $stmt->execute([$id]);
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
     public static function findByQr(string $qr): ?array {
+        self::ensureTransferSchema();
+        $parsedUrl = parse_url($qr);
+        if (is_array($parsedUrl) && !empty($parsedUrl['path'])
+            && preg_match('~/assets/qr/([^/]+)$~', $parsedUrl['path'], $matches)) {
+            $qr = rawurldecode($matches[1]);
+        }
         $db = Database::getInstance();
-        $stmt = $db->prepare("SELECT a.*, c.name AS category_name FROM assets a LEFT JOIN asset_categories c ON c.id = a.category_id WHERE a.barcode_qr = ? OR a.asset_code = ?");
+        $stmt = $db->prepare(
+            "SELECT a.*, c.name AS category_name, col.name AS color_name,
+                    d.name AS design_name, sz.name AS size_name, sz.code AS size_code
+             FROM assets a
+             LEFT JOIN asset_categories c ON c.id = a.category_id
+             LEFT JOIN colors col ON col.id = a.color_id
+             LEFT JOIN designs d ON d.id = a.design_id
+             LEFT JOIN sizes sz ON sz.id = a.size_id
+             WHERE a.barcode_qr = ? OR a.asset_code = ?"
+        );
         $stmt->execute([$qr, $qr]);
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
     public static function create(array $data): int {
+        self::ensureTransferSchema();
         $db = Database::getInstance();
         $sql = "INSERT INTO assets (
             concern_id, asset_code, name, category_id, location_type, location_id, floor_area, brand,
-            model_number, serial_number, barcode_qr, specifications, purchase_date, purchase_cost,
+            model_number, serial_number, barcode_qr, qr_type, color_id, design_id, size_id,
+            specifications, purchase_date, purchase_cost,
             vendor_name, vendor_contact, invoice_number, warranty_expiry, useful_life_years,
             salvage_value, current_book_value, status, condition_state, custodian_name,
             notes, created_by, created_at
         ) VALUES (
             :concern_id, :asset_code, :name, :category_id, :location_type, :location_id, :floor_area, :brand,
-            :model_number, :serial_number, :barcode_qr, :specifications, :purchase_date, :purchase_cost,
+            :model_number, :serial_number, :barcode_qr, :qr_type, :color_id, :design_id, :size_id,
+            :specifications, :purchase_date, :purchase_cost,
             :vendor_name, :vendor_contact, :invoice_number, :warranty_expiry, :useful_life_years,
             :salvage_value, :current_book_value, :status, :condition_state, :custodian_name,
             :notes, :created_by, NOW()
@@ -204,6 +283,10 @@ class Asset {
             ':model_number'       => $data['model_number'] ?? null,
             ':serial_number'      => $data['serial_number'] ?? null,
             ':barcode_qr'         => $data['barcode_qr'],
+            ':qr_type'            => $data['qr_type'] ?? 'ASSET_CODE',
+            ':color_id'           => self::validateAttributeId('colors', $data['color_id'] ?? null),
+            ':design_id'          => self::validateAttributeId('designs', $data['design_id'] ?? null),
+            ':size_id'            => self::validateAttributeId('sizes', $data['size_id'] ?? null),
             ':specifications'     => $data['specifications'] ?? null,
             ':purchase_date'      => !empty($data['purchase_date']) ? $data['purchase_date'] : null,
             ':purchase_cost'      => (float)($data['purchase_cost'] ?? 0),
@@ -225,6 +308,7 @@ class Asset {
     }
 
     public static function update(int $id, array $data): bool {
+        self::ensureTransferSchema();
         $db = Database::getInstance();
         $fields = [];
         $params = [];
@@ -233,14 +317,19 @@ class Asset {
             'name', 'category_id', 'location_type', 'location_id', 'floor_area', 'brand',
             'model_number', 'serial_number', 'specifications', 'purchase_date', 'purchase_cost',
             'vendor_name', 'vendor_contact', 'invoice_number', 'warranty_expiry', 'useful_life_years',
-            'salvage_value', 'current_book_value', 'status', 'condition_state', 'custodian_name',
-            'notes'
+            'salvage_value', 'current_book_value', 'status', 'condition_state', 'custodian_name', 'notes',
+            'color_id', 'design_id', 'size_id'
         ];
 
         foreach ($allowed as $col) {
             if (array_key_exists($col, $data)) {
                 $fields[] = "`$col` = ?";
-                $params[] = $data[$col];
+                $params[] = in_array($col, ['color_id', 'design_id', 'size_id'], true)
+                    ? self::validateAttributeId(
+                        $col === 'color_id' ? 'colors' : ($col === 'design_id' ? 'designs' : 'sizes'),
+                        $data[$col]
+                    )
+                    : $data[$col];
             }
         }
 

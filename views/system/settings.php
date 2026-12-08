@@ -1,6 +1,6 @@
 <?php
 // views/system/settings.php
-$allowedTabs = ['inventory', 'security', 'theme', 'backup', 'pos_terminal'];
+$allowedTabs = ['inventory', 'security', 'theme', 'backup', 'pos_terminal', 'assets_qr'];
 $requestedTab = $_GET['tab'] ?? 'inventory';
 $activeTab = in_array($requestedTab, $allowedTabs, true) ? $requestedTab : 'inventory';
 $canEditSettings = hasPermission('settings', 'edit') || hasPermission('settings', 'create');
@@ -53,6 +53,11 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                 </li>
                 <?php endif; ?>
                 <li class="nav-item">
+                    <button class="nav-link fw-semibold py-3 border-0 <?= $activeTab === 'assets_qr' ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="assets-qr-tab" data-bs-toggle="tab" data-bs-target="#assets-qr-pane">
+                        <i class="bi bi-qr-code me-2"></i>Assets QR
+                    </button>
+                </li>
+                <li class="nav-item">
                     <button class="nav-link fw-semibold py-3 border-0 <?= $activeTab === 'pos_terminal' ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="pos-terminal-tab" data-bs-toggle="tab" data-bs-target="#pos-terminal-pane">
                         <i class="bi bi-printer me-2"></i>POS Terminal Config
                     </button>
@@ -61,6 +66,30 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
         </div>
         <div class="card-body p-4">
             <div class="tab-content" id="settingsTabContent">
+
+                <div class="tab-pane fade <?= $activeTab === 'assets_qr' ? 'show active' : '' ?>" id="assets-qr-pane">
+                    <form method="POST" action="<?= url('system/settings/update') ?>">
+                        <?= CSRF::field() ?>
+                        <input type="hidden" name="group" value="assets_qr">
+                        <fieldset <?= !$canEditSettings ? 'disabled' : '' ?>>
+                            <h5 class="fw-bold text-dark mb-2"><i class="bi bi-qr-code me-2 text-primary"></i>Asset QR &amp; Variant ID</h5>
+                            <p class="text-muted small mb-3">This setting affects new assets only. Standard product QR codes and POS billing remain unchanged.</p>
+                            <div class="form-check form-switch">
+                                <input type="hidden" name="settings[asset_variant_id_enabled]" value="false">
+                                <input class="form-check-input" type="checkbox" name="settings[asset_variant_id_enabled]" value="true" id="assetVariantIdEnabled" <?= ($settings['assets_qr']['asset_variant_id_enabled'] ?? 'false') === 'true' ? 'checked' : '' ?>>
+                                <label class="form-check-label fw-semibold" for="assetVariantIdEnabled">Generate Variant IDs (Vxxxx) for new asset QR codes</label>
+                                <div class="form-text">When enabled, each new asset receives a unique Vxxxx QR ID. Scanning its QR label opens that asset’s details. Color, pattern/design, and size can be selected from the existing masters.</div>
+                            </div>
+                            <div class="mt-4 pt-3 border-top text-end">
+                                <?php if ($canEditSettings): ?>
+                                    <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check-circle me-1"></i>Save Asset QR Settings</button>
+                                <?php else: ?>
+                                    <button type="button" class="btn btn-outline-secondary px-4" disabled><i class="bi bi-lock me-1"></i>Edit Restricted (View Only)</button>
+                                <?php endif; ?>
+                            </div>
+                        </fieldset>
+                    </form>
+                </div>
 
                 <!-- TAB 1: INVENTORY RULES -->
                 <div class="tab-pane fade <?= $activeTab === 'inventory' ? 'show active' : '' ?>" id="inventory-pane">

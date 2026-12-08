@@ -406,6 +406,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const codeCell = document.createElement('td');
         codeCell.className = 'font-monospace fw-semibold text-primary small';
         codeCell.textContent = asset.asset_code || '';
+        if (asset.qr_type === 'VARIANT_ID' && asset.barcode_qr) {
+            const qrId = document.createElement('div');
+            qrId.className = 'text-muted';
+            qrId.style.fontSize = '11px';
+            qrId.textContent = 'QR: ' + asset.barcode_qr;
+            codeCell.appendChild(qrId);
+        }
 
         const nameCell = document.createElement('td');
         const name = document.createElement('div');
@@ -418,6 +425,21 @@ document.addEventListener('DOMContentLoaded', () => {
             serial.style.fontSize = '11px';
             serial.textContent = 'SN: ' + asset.serial_number;
             nameCell.appendChild(serial);
+        }
+        const attributes = [asset.color_name, asset.design_name, asset.size_name].filter(Boolean);
+        if (attributes.length) {
+            const attributesLine = document.createElement('div');
+            attributesLine.className = 'text-muted';
+            attributesLine.style.fontSize = '11px';
+            attributesLine.textContent = attributes.join(' / ');
+            nameCell.appendChild(attributesLine);
+        }
+        if (asset.view_url) {
+            const detailLink = document.createElement('a');
+            detailLink.href = asset.view_url;
+            detailLink.className = 'small';
+            detailLink.textContent = 'Open asset details';
+            nameCell.appendChild(detailLink);
         }
 
         const categoryCell = document.createElement('td');

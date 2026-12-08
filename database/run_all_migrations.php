@@ -857,6 +857,21 @@ if (file_exists($returnExchangePosMigration)) {
     $db->exec(file_get_contents($returnExchangePosMigration));
 }
 
+// Migration 29: Store asset QR type and variant attributes.
+if (tableExists($db, 'assets')) {
+    $assetVariantColumns = [
+        'qr_type' => "varchar(20) NOT NULL DEFAULT 'ASSET_CODE'",
+        'color_id' => 'int(10) unsigned DEFAULT NULL',
+        'design_id' => 'int(10) unsigned DEFAULT NULL',
+        'size_id' => 'int(10) unsigned DEFAULT NULL',
+    ];
+    foreach ($assetVariantColumns as $column => $definition) {
+        if (!columnExists($db, 'assets', $column)) {
+            $db->exec("ALTER TABLE `assets` ADD COLUMN `{$column}` {$definition}");
+        }
+    }
+}
+
 // -------------------------------------------------------------
 // STEP 6: SEED PERMISSIONS & BIND TO SUPER ADMIN
 // -------------------------------------------------------------
