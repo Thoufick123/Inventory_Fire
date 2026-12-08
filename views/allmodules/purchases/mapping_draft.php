@@ -687,8 +687,8 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     <th class="text-end">Qty</th>
                     <th>Uom</th>
                     <th class="text-end">Purchase Rate</th>
-                    <th class="text-end">MRP Rate</th>
-                    <th class="text-end">Sale Rate</th>
+                    <th class="text-end">MRP Rate (Third-Party)</th>
+                    <th class="text-end">Sale Rate (Third-Party)</th>
                     <th class="text-end">Total Amount</th>
                     <th>QR / Stock</th>
                     <th>Image</th>
@@ -711,6 +711,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             $item['sub_subcategory_name'] ?? ''
                         ]);
                         $isFabricRollItem = strtoupper((string)($item['item_type'] ?? '')) === 'FABRIC_ROLL';
+                        $isThirdPartyItem = strtoupper((string)($item['item_type'] ?? '')) === 'THIRD_PARTY';
                         $catLabel = $isFabricRollItem ? 'Fabric Roll' : ($catParts ? implode(' / ', $catParts) : '—');
                         $hierKey = strtolower(trim((string)($item['category_name'] ?? ''))) . '|' . strtolower(trim((string)($item['subcategory_name'] ?? ''))) . '|' . strtolower(trim((string)($item['sub_subcategory_name'] ?? '')));
                         $isCompItem = !$isFabricRollItem && (!empty($item['resolved_is_complementary']) || !empty($item['is_complementary']) || in_array($hierKey, $complementaryCatalogHierarchies ?? [], true));
@@ -745,8 +746,8 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         <td class="text-end font-monospace fw-semibold"><?= number_format((float)$item['quantity'], 2) ?></td>
                         <td><?= e($item['unit'] ?: 'PCS') ?></td>
                         <td class="text-end font-monospace"><?= formatCurrency((float)((float)$item['unit_price'])) ?></td>
-                        <td class="text-end font-monospace text-success fw-semibold"><?= formatCurrency((float)((float)$item['mrp'])) ?></td>
-                        <td class="text-end font-monospace text-success fw-semibold"><?= formatCurrency((float)((float)$item['selling_price'])) ?></td>
+                        <td class="text-end font-monospace text-success fw-semibold"><?= $isThirdPartyItem ? formatCurrency((float)$item['mrp']) : '—' ?></td>
+                        <td class="text-end font-monospace text-success fw-semibold"><?= $isThirdPartyItem ? formatCurrency((float)$item['selling_price']) : '—' ?></td>
                         <?php
                             $itemQty = (float)($item['quantity'] ?? 0);
                             $itemRate = (float)($item['unit_price'] ?? 0);
@@ -844,6 +845,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                             class="btn btn-xs btn-outline-primary btn-edit-saved-item"
                                             title="Edit saved variant"
                                             data-id="<?= (int)$item['id'] ?>"
+                                            data-item-type="<?= e(strtoupper((string)($item['item_type'] ?? ''))) ?>"
                                             data-name="<?= e($item['item_name']) ?>"
                                             data-brand="<?= e($item['brand_name'] ?? '') ?>"
                                             data-color="<?= e($item['color'] ?? '') ?>"
@@ -926,11 +928,11 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         <label class="form-label small fw-semibold mb-1">Purchase Rate <span class="text-danger">*</span></label>
                         <input type="text" inputmode="decimal" name="unit_price" id="editVarRate" class="form-control form-control-sm attr-num-decimal" required>
                     </div>
-                    <div class="col-md">
+                    <div class="col-md edit-var-third-party-pricing">
                         <label class="form-label small fw-semibold mb-1">MRP (₹)</label>
                         <input type="text" inputmode="decimal" name="mrp" id="editVarMrp" class="form-control form-control-sm attr-num-decimal">
                     </div>
-                    <div class="col-md">
+                    <div class="col-md edit-var-third-party-pricing">
                         <label class="form-label small fw-semibold mb-1">Selling Price (₹)</label>
                         <input type="text" inputmode="decimal" name="selling_price" id="editVarSelling" class="form-control form-control-sm attr-num-decimal">
                     </div>
@@ -1397,6 +1399,7 @@ window.renderSavedVariantsTable = function (items) {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const canEdit = <?= (!$viewOnly && hasPermission('production_purchase_mapping', 'edit')) ? 'true' : 'false' ?>;
     const canDelete = <?= (!$viewOnly && hasPermission('production_purchase_mapping', 'delete')) ? 'true' : 'false' ?>;
+    const canUploadImages = <?= $viewOnly ? 'false' : 'true' ?>;
     const isMoved = Boolean(window.__isMovedToPurchase);
     const draftId = Number(window.__currentMappingBillId || <?= (int)$mappingBillId ?>);
 
@@ -1410,6 +1413,16 @@ window.renderSavedVariantsTable = function (items) {
         const vid = Number(item.variant_id || 0);
         const qgId = Number(item.qr_generation_id || 0);
         const stockAdded = Number(item.stock_added || 0) === 1;
+        const isThirdParty = String(item.item_type || '').toUpperCase() === 'THIRD_PARTY';
+        const quantity = Number(item.quantity || 0);
+        const purchaseRate = Number(item.unit_price || 0);
+        const gstRate = String(item.gst_type || '').toUpperCase() === 'EXEMPTED' ? 0 : Number(item.gst_rate || 0);
+        const gstMode = String(item.gst_mode || '').toUpperCase();
+        const baseAmount = quantity * purchaseRate;
+        const totalAmount = gstMode === 'INCLUDED' && gstRate > 0
+            ? baseAmount
+            : baseAmount + (baseAmount * gstRate / 100);
+        const design = item.design_name || item.design || item.pattern || '';
         const searchStr = [
             item.item_name || '', brandVal, 'vid ' + vid, catLabel,
             item.color || '', item.size || '', item.hsn_code || '', item.batch_code || ''
@@ -1426,27 +1439,35 @@ window.renderSavedVariantsTable = function (items) {
                 : '<button class="btn btn-xs btn-outline-secondary" type="button" disabled title="Move to Purchase first to generate QR"><i class="bi bi-lock me-1"></i>Generate QR</button>');
 
         const editBtnHtml = (canEdit && !stockAdded)
-            ? `<button type="button" class="btn btn-xs btn-outline-primary btn-edit-saved-item" title="Edit saved variant" data-id="${Number(item.id)}" data-name="${esc(item.item_name)}" data-brand="${esc(brandVal)}" data-color="${esc(item.color || '')}" data-size="${esc(item.size || '')}" data-hsn="${esc(item.hsn_code || '')}" data-unit="${esc(item.unit || 'Pieces')}" data-qty="${Number(item.quantity || 0)}" data-rate="${Number(item.unit_price || 0)}" data-mrp="${Number(item.mrp || 0)}" data-selling="${Number(item.selling_price || 0)}" data-gst-type="${esc(item.gst_type || 'BOTH')}" data-gst-rate="${Number(item.gst_rate ?? 5)}" data-gst-mode="${esc(item.gst_mode || 'EXCLUDED')}" data-purchased-date="${esc(String(item.purchased_date || item.invoice_date || '').slice(0, 10))}" data-expiry-date="${esc(String(item.expiry_date || '').slice(0, 10))}"><i class="bi bi-pencil"></i></button>`
+            ? `<button type="button" class="btn btn-xs btn-outline-primary btn-edit-saved-item" title="Edit saved variant" data-id="${Number(item.id)}" data-item-type="${esc(item.item_type || '')}" data-name="${esc(item.item_name)}" data-brand="${esc(brandVal)}" data-color="${esc(item.color || '')}" data-size="${esc(item.size || '')}" data-hsn="${esc(item.hsn_code || '')}" data-unit="${esc(item.unit || 'Pieces')}" data-qty="${Number(item.quantity || 0)}" data-rate="${Number(item.unit_price || 0)}" data-mrp="${Number(item.mrp || 0)}" data-selling="${Number(item.selling_price || 0)}" data-gst-type="${esc(item.gst_type || 'BOTH')}" data-gst-rate="${Number(item.gst_rate ?? 5)}" data-gst-mode="${esc(item.gst_mode || 'EXCLUDED')}" data-purchased-date="${esc(String(item.purchased_date || item.invoice_date || '').slice(0, 10))}" data-expiry-date="${esc(String(item.expiry_date || '').slice(0, 10))}"><i class="bi bi-pencil"></i></button>`
             : '';
 
         const delBtnHtml = (canDelete && !stockAdded)
             ? `<form method="POST" action="<?= url('purchases/mapping/draft/item/') ?>${Number(item.id)}/delete" class="d-inline js-draft-confirm-form" data-confirm-title="Delete Saved Product" data-confirm-msg="Delete this product and its unposted QR batch? This cannot be undone." data-confirm-btn="Yes, Delete" data-confirm-class="btn-danger"><input type="hidden" name="_csrf_token" value="${esc(csrfToken)}"><button class="btn btn-xs btn-outline-danger" type="submit" title="Delete product from mapping invoice"><i class="bi bi-trash"></i></button></form>`
             : '';
+        const imageUrl = String(item.item_image_url || '');
+        const imageHtml = `<div class="d-flex align-items-center gap-1 js-item-image-cell" data-item-id="${Number(item.id)}">
+            ${imageUrl ? `<a href="${esc(imageUrl)}" target="_blank" rel="noopener noreferrer" title="View uploaded image"><img src="${esc(imageUrl)}" alt="Item" style="width:32px;height:32px;object-fit:cover;border-radius:4px;border:1px solid #dee2e6;"></a>` : ''}
+            ${canUploadImages ? `<label class="btn btn-xs btn-outline-secondary mb-0 py-0 px-1" style="font-size:11px;cursor:pointer;" title="Upload / Change Image (Auto AVIF)"><i class="bi bi-image"></i><input type="file" accept=".jpg,.jpeg,.png,.webp,.avif" class="d-none js-mapping-item-image-input" data-upload-url="<?= url('purchases/mapping/draft/item/') ?>${Number(item.id)}/upload-image"></label>` : (!imageUrl ? '<span class="text-muted small">—</span>' : '')}
+        </div>`;
 
         return `<tr class="saved-variant-row" data-search="${esc(searchStr)}">
             <td class="text-center text-muted fw-semibold font-monospace">${idx + 1}</td>
             <td title="${esc(catLabel)}">${esc(catShort)}${isComp ? '<div class="mt-1"><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="bi bi-gift-fill me-1"></i>Complementary</span></div>' : ''}</td>
             <td><strong class="text-dark">${esc(item.item_name)}</strong> <span class="badge bg-secondary-subtle text-secondary border font-monospace ms-1">VID: #${vid}</span></td>
             <td>${esc(brandVal || '—')}</td>
+            <td>${esc(design || '—')}</td>
             <td>${esc(item.color || '—')}</td>
             <td>${esc(item.size || '—')}</td>
             <td class="font-monospace">${esc(item.hsn_code || '—')}</td>
-            <td class="text-end font-monospace fw-semibold">${Number(item.quantity || 0).toFixed(2)}</td>
+            <td class="text-end font-monospace fw-semibold">${quantity.toFixed(2)}</td>
             <td>${esc(item.unit || 'PCS')}</td>
-            <td class="text-end font-monospace">${fmtMoney(item.unit_price)}</td>
-            <td class="text-end font-monospace text-success fw-semibold">${fmtMoney(item.mrp)}</td>
-            <td class="text-end font-monospace text-success fw-semibold">${fmtMoney(item.selling_price)}</td>
+            <td class="text-end font-monospace">${fmtMoney(purchaseRate)}</td>
+            <td class="text-end font-monospace text-success fw-semibold">${isThirdParty ? fmtMoney(item.mrp) : '—'}</td>
+            <td class="text-end font-monospace text-success fw-semibold">${isThirdParty ? fmtMoney(item.selling_price) : '—'}</td>
+            <td class="text-end font-monospace fw-bold">${fmtMoney(totalAmount)}</td>
             <td>${qrBadge}</td>
+            <td>${imageHtml}</td>
             <td>${qgId > 0 ? `<input type="text" inputmode="numeric" class="form-control form-control-sm text-center qr-print-count-input" data-generation-id="${qgId}" value="1" style="width: 68px;" title="Customize QR label print count">` : '<span class="text-muted small">—</span>'}</td>
             <td class="text-end">${qrActionHtml} ${editBtnHtml} ${delBtnHtml}</td>
         </tr>`;
@@ -1566,8 +1587,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
             document.getElementById('editVarRate').value = btn.dataset.rate || '0';
-            document.getElementById('editVarMrp').value = btn.dataset.mrp || '0';
-            document.getElementById('editVarSelling').value = btn.dataset.selling || '0';
+            const isThirdPartyItem = (btn.dataset.itemType || '').toUpperCase() === 'THIRD_PARTY';
+            document.querySelectorAll('.edit-var-third-party-pricing').forEach(field => {
+                field.classList.toggle('d-none', !isThirdPartyItem);
+            });
+            document.getElementById('editVarMrp').value = isThirdPartyItem ? (btn.dataset.mrp || '0') : '0';
+            document.getElementById('editVarSelling').value = isThirdPartyItem ? (btn.dataset.selling || '0') : '0';
             const gstT = (btn.dataset.gstType || 'BOTH').toUpperCase();
             if (editVarGstTypeEl) editVarGstTypeEl.value = ['EXEMPTED','BOTH','SGST','CGST','IGST'].includes(gstT) ? gstT : 'BOTH';
             if (editVarGstRateEl) editVarGstRateEl.value = btn.dataset.gstRate || '5';

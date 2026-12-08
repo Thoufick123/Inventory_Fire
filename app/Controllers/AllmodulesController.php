@@ -4751,6 +4751,7 @@ class AllmodulesController {
         $brandName = mb_strtoupper(trim((string)($_POST['brand_name'] ?? ($item['brand_name'] ?? ''))));
         $color = trim((string)($_POST['color'] ?? ''));
         $size = trim((string)($_POST['size'] ?? ''));
+        $isThirdPartyItem = strtoupper((string)($item['item_type'] ?? '')) === 'THIRD_PARTY';
         $rollCode = trim((string)($_POST['roll_code'] ?? ($item['roll_code'] ?? '')));
         $designName = trim((string)($_POST['design_name'] ?? ($item['design_name'] ?? '')));
         $weightKg = isset($_POST['weight_kg']) ? max(0.0, round((float)$_POST['weight_kg'], 3)) : (float)($item['weight_kg'] ?? 0);
@@ -4761,8 +4762,8 @@ class AllmodulesController {
             $qty = 1.0;
         }
         $unitPrice = max(0.0, round((float)($_POST['unit_price'] ?? 0), 2));
-        $mrp = max(0.0, round((float)($_POST['mrp'] ?? 0), 2));
-        $sellingPrice = max(0.0, round((float)($_POST['selling_price'] ?? 0), 2));
+        $mrp = $isThirdPartyItem ? max(0.0, round((float)($_POST['mrp'] ?? 0), 2)) : 0.0;
+        $sellingPrice = $isThirdPartyItem ? max(0.0, round((float)($_POST['selling_price'] ?? 0), 2)) : 0.0;
         $gstType = strtoupper(trim((string)($_POST['gst_type'] ?? ($item['gst_type'] ?? 'BOTH'))));
         if (!in_array($gstType, ['EXEMPTED', 'BOTH', 'SGST', 'CGST', 'IGST'], true)) $gstType = 'BOTH';
         $gstRate = isset($_POST['gst_rate']) ? max(0.0, round((float)$_POST['gst_rate'], 3)) : (float)($item['gst_rate'] ?? 5.0);
@@ -5305,7 +5306,7 @@ class AllmodulesController {
                         [
                             $mappingBillId, $productId, $fabricName, $productCode,
                             $rollCode, ($weightKg > 0 ? $weightKg : null), ($meters > 0 ? $meters : null), $qty, $unit,
-                            $rate, round($rate * 1.3, 2), round($rate * 1.2, 2), $gstRate, $gstType, $hsn, $color, ($designName !== '' ? $designName : null),
+                            $rate, 0.0, 0.0, $gstRate, $gstType, $hsn, $color, ($designName !== '' ? $designName : null),
                             $sizeLabel, $rollCategoryId, $rollSubcategoryId, $rollSubSubcategoryId, $rollPurDate, $rollExpDate
                         ]
                     );
