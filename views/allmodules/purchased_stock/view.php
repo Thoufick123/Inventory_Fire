@@ -100,6 +100,18 @@
                                     <div class="d-flex flex-column align-items-center justify-content-center py-2 my-auto">
                                         <div class="qr-canvas-holder p-1 bg-white border rounded shadow-xs" id="qr-canvas-<?= (int)$item['id'] ?>" data-code="<?= e($item['qr_code']) ?>" data-size="92" style="width: 100px; height: 100px; display: flex; align-items: center; justify-content: center;"></div>
                                         <div class="font-monospace fw-bold text-dark mt-2" style="font-size: 12px; letter-spacing: 0.4px;"><?= e($rollMonthYear) ?> &middot; <span class="text-primary"><?= e($rollVarLabel) ?></span></div>
+                                        <?php
+                                            $rollFabricName = trim((string)($stock['item_name'] ?? ($stock['product_name'] ?? '')));
+                                            $rollColorName = trim((string)($item['color_name'] ?? ($stock['color_name'] ?? ($stock['color'] ?? ''))));
+                                            $rollDesignName = trim((string)($item['design_name'] ?? ($stock['design_name'] ?? '')));
+                                            $rollAttrParts = array_filter([$rollColorName, $rollDesignName]);
+                                        ?>
+                                        <?php if ($rollFabricName !== ''): ?>
+                                            <div class="fw-semibold text-dark mt-1 text-truncate w-100 text-center" style="font-size: 11px;" title="<?= e($rollFabricName) ?>"><?= e($rollFabricName) ?></div>
+                                        <?php endif; ?>
+                                        <?php if (!empty($rollAttrParts)): ?>
+                                            <div class="text-muted text-truncate w-100 text-center" style="font-size: 10.5px;" title="<?= e(implode(' · ', $rollAttrParts)) ?>"><?= e(implode(' · ', $rollAttrParts)) ?></div>
+                                        <?php endif; ?>
                                         <?php if (!empty($item['is_damaged']) && !empty($item['damage_label'])): ?>
                                             <div class="text-danger fw-bold mt-1 text-truncate w-100 text-center" style="font-size: 10px;" title="<?= e($item['damage_label']) ?>"><?= e($item['damage_label']) ?></div>
                                         <?php elseif (!empty($item['is_used_in_program']) && !empty($item['used_program_label'])): ?>
