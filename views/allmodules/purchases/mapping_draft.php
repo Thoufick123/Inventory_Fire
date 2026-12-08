@@ -718,6 +718,8 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         $searchText = strtolower(trim(implode(' ', [
                             $item['item_name'] ?? '',
                             $item['brand_name'] ?? '',
+                            $item['resolved_brand_name'] ?? '',
+                            $item['design_name'] ?? '',
                             'vid ' . (int)$item['variant_id'],
                             $catLabel,
                             $item['color'] ?? '',
@@ -738,8 +740,8 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             <strong class="text-dark"><?= e($item['item_name']) ?></strong>
                             <span class="badge bg-secondary-subtle text-secondary border font-monospace ms-1">VID: #<?= (int)$item['variant_id'] ?></span>
                         </td>
-                        <td><?= e($item['brand_name'] ?: '—') ?></td>
-                        <td><?= e(!empty($item['design']) ? $item['design'] : (!empty($item['pattern']) ? $item['pattern'] : '—')) ?></td>
+                        <td><?= e(($item['resolved_brand_name'] ?? '') ?: (($item['brand_name'] ?? '') ?: '—')) ?></td>
+                        <td><?= e(($item['design_name'] ?? '') ?: ((!empty($item['design']) ? $item['design'] : (!empty($item['pattern']) ? $item['pattern'] : '—')))) ?></td>
                         <td><?= e($item['color'] ?: '—') ?></td>
                         <td><?= e($item['size'] ?: '—') ?></td>
                         <td class="font-monospace"><?= e($item['hsn_code'] ?: '—') ?></td>
@@ -847,7 +849,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                             data-id="<?= (int)$item['id'] ?>"
                                             data-item-type="<?= e(strtoupper((string)($item['item_type'] ?? ''))) ?>"
                                             data-name="<?= e($item['item_name']) ?>"
-                                            data-brand="<?= e($item['brand_name'] ?? '') ?>"
+                                            data-brand="<?= e(($item['resolved_brand_name'] ?? '') ?: ($item['brand_name'] ?? '')) ?>"
                                             data-color="<?= e($item['color'] ?? '') ?>"
                                             data-size="<?= e($item['size'] ?? '') ?>"
                                             data-hsn="<?= e($item['hsn_code'] ?? '') ?>"
@@ -3372,6 +3374,10 @@ document.addEventListener('DOMContentLoaded', function() {
             };
             window.ensureMappingDraftBeforeSubmit(draftRollsForm)
                 .then(function(draftInfo) {
+                    const activeDraftId = Number(draftInfo.id || window.__currentMappingBillId || 0);
+                    if (activeDraftId > 0) {
+                        try { sessionStorage.setItem('mapping_draft_active_tab_' + activeDraftId, 'tabFabricRollsBtn'); } catch (e) {}
+                    }
                     const formData = new FormData(draftRollsForm);
                     return fetch(draftRollsForm.action, {
                         method: 'POST',
@@ -3391,7 +3397,6 @@ document.addEventListener('DOMContentLoaded', function() {
                             if (draftInfo.isNew && draftInfo.id > 0) {
                                 window.__currentMappingBillId = draftInfo.id;
                                 draftRollsForm.action = '<?= url('purchases/mapping/draft/') ?>' + draftInfo.id + '/add-product';
-                                try { sessionStorage.setItem('mapping_draft_active_tab_' + draftInfo.id, 'tabFabricRollsBtn'); } catch (e) {}
                                 if (window.history && typeof window.history.replaceState === 'function') {
                                     window.history.replaceState({}, '', '<?= url('purchases/mapping/draft/') ?>' + draftInfo.id);
                                 }
@@ -3424,6 +3429,9 @@ document.addEventListener('DOMContentLoaded', function() {
                             });
                             const refreshDraftId = (draftInfo && draftInfo.id > 0) ? draftInfo.id : (window.__currentMappingBillId || 0);
                             const refreshUrl = refreshDraftId > 0 ? ('<?= url('purchases/mapping/draft/') ?>' + refreshDraftId) : null;
+                            if (refreshDraftId > 0) {
+                                try { sessionStorage.setItem('mapping_draft_active_tab_' + refreshDraftId, 'tabFabricRollsBtn'); } catch (e) {}
+                            }
                             window.showDraftSuccessAndRefresh('Success: ' + data.message, refreshUrl);
                         } else {
                             resetRollsBtn();
