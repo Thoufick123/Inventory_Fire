@@ -134,7 +134,7 @@ class AssetController {
         $assetCode = trim($_POST['asset_code'] ?? '') ?: Asset::generateAssetCode();
         $variantIdEnabled = SettingsService::get('asset_variant_id_enabled', false) === true;
         $barcodeQr = $variantIdEnabled
-            ? Asset::generateNextVariantId()
+            ? Asset::generateNextVariantId($categoryId, $name)
             : (trim($_POST['barcode_qr'] ?? '') ?: ($assetCode . '-QR'));
 
         $data = [
