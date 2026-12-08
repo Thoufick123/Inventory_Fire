@@ -2388,18 +2388,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div class="input-group input-group-sm" style="max-width: 340px;">
                             <span class="input-group-text bg-light"><i class="bi bi-building me-1"></i>Stock to:</span>
                             <select class="form-select" id="whSelect_<?= (int)$item['qr_generation_id'] ?>">
-                                <?php
-                                $listedConcernIds = [];
-                                foreach (($warehouses ?? []) as $wh):
-                                    if (!empty($wh['concern_id'])) {
-                                        $listedConcernIds[(int)$wh['concern_id']] = true;
-                                    }
-                                ?>
-                                    <option value="wh:<?= (int)$wh['id'] ?>"><?= e($wh['name']) ?><?= !empty($wh['concern_name']) ? ' (' . e($wh['concern_name']) . ')' : '' ?></option>
-                                <?php endforeach; ?>
-                                <?php foreach (($concerns ?? []) as $con):
-                                    if (isset($listedConcernIds[(int)$con['id']])) continue;
-                                ?>
+                                <?php foreach (($concerns ?? []) as $con): ?>
                                     <option value="concern:<?= (int)$con['id'] ?>"><?= e(!empty($con['code']) ? $con['code'] . ' - ' . $con['name'] : $con['name']) ?></option>
                                 <?php endforeach; ?>
                             </select>
