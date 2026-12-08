@@ -85,7 +85,7 @@ $defaultStaffDisplay = $defaultStaffName
     <input type="hidden" name="production_unit_id" id="productionUnitSelect" value="<?= (int)($bill['production_unit_id'] ?? $prodUnit['id'] ?? 0) ?>">
     <input type="hidden" name="staff_id" id="staffSelect" value="<?= $defaultStaffId ?>">
     <input type="hidden" name="staff_name" id="staffNameInput" value="<?= $escape($defaultStaffName) ?>">
-    <?php if (empty($isEdit)) { $concernSelectWrapCard = true; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard); } ?>
+    <?php if (empty($isEdit)) { $concernSelectWrapCard = true; $concernSelectFilterModule = 'production_billing'; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard, $concernSelectFilterModule); } ?>
     <div class="row g-3">
         <!-- LEFT COLUMN: Buyer, Customer & Invoice Settings -->
         <div class="col-xl-4">
@@ -2818,8 +2818,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         search.disabled = true;
         const targetUnitId = unitSelect.value || 0;
+        const targetConcernId = document.getElementById('adminTargetConcernSelect')?.value || 0;
 
-        fetch(`<?= url('api/production/billing/search') ?>?q=${encodeURIComponent(needle)}&bill_id=${billId}&production_unit_id=${targetUnitId}`)
+        fetch(`<?= url('api/production/billing/search') ?>?q=${encodeURIComponent(needle)}&bill_id=${billId}&production_unit_id=${targetUnitId}&concern_id=${targetConcernId}`)
             .then(async res => {
                 if (!res.ok) {
                     const text = await res.text();

@@ -5,6 +5,22 @@
  */
 if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('currentConcernId') && currentConcernId() === null):
     $adminConcerns = function_exists('allActiveConcerns') ? allActiveConcerns() : [];
+    if (!empty($concernSelectFilterModule) && !empty($adminConcerns) && class_exists('Database')) {
+        $filterModKey = (string)$concernSelectFilterModule;
+        $adminConcerns = array_values(array_filter($adminConcerns, function ($ac) use ($filterModKey) {
+            $cid = (int)($ac['id'] ?? 0);
+            if ($cid <= 0) return false;
+            $mod = Database::fetchOne(
+                "SELECT is_enabled FROM concern_modules WHERE concern_id = ? AND module_key = ?",
+                [$cid, $filterModKey]
+            );
+            if (is_array($mod)) {
+                return !empty($mod['is_enabled']);
+            }
+            $hasAny = (int)(Database::fetchOne("SELECT COUNT(*) as cnt FROM concern_modules WHERE concern_id = ?", [$cid])['cnt'] ?? 0);
+            return $hasAny === 0;
+        }));
+    }
     if (!empty($adminConcerns)):
         $selectedCid = (int)(function_exists('old') && old('concern_id') !== '' ? old('concern_id') : ($concernSelectValue ?? ($adminConcerns[0]['id'] ?? 1)));
         $colClass = $concernSelectColClass ?? 'col-md-4';
