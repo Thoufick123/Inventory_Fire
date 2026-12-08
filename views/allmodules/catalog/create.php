@@ -1673,6 +1673,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const sizeContainer = document.getElementById('sizeSelectorContainer');
 
     function checkEmptySizes() {
+        if (!sizeContainer) return;
         if (!sizeContainer.querySelector('.size-chip-group')) {
             sizeContainer.innerHTML = `
                 <div class="w-100 text-center py-2 text-muted small" id="emptySizePrompt">
@@ -1743,7 +1744,7 @@ document.addEventListener('DOMContentLoaded', function() {
         sizeContainer.appendChild(chipGroup);
     }
 
-    document.getElementById('btnSaveQuickSize').addEventListener('click', async function() {
+    document.getElementById('btnSaveQuickSize')?.addEventListener('click', async function() {
         const codes = [...new Set(document.getElementById('modalSizeCode').value
             .split(',')
             .map(code => code.trim().toUpperCase())
@@ -1799,10 +1800,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const modalColorPicker = document.getElementById('modalColorPicker');
     const modalColorHex = document.getElementById('modalColorHex');
 
-    modalColorPicker.addEventListener('input', function() {
-        modalColorHex.value = this.value.toUpperCase();
+    modalColorPicker?.addEventListener('input', function() {
+        if (modalColorHex) modalColorHex.value = this.value.toUpperCase();
     });
-    modalColorHex.addEventListener('input', function() {
+    modalColorHex?.addEventListener('input', function() {
         modalColorPicker.value = this.value;
     });
 
@@ -1817,7 +1818,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    document.getElementById('btnSaveQuickColor').addEventListener('click', function() {
+    document.getElementById('btnSaveQuickColor')?.addEventListener('click', function() {
         const name = document.getElementById('modalColorName').value.trim().toUpperCase();
         const hex = modalColorHex.value.trim().toUpperCase() || '#000000';
         if (!name) {
@@ -1934,6 +1935,23 @@ document.addEventListener('DOMContentLoaded', function() {
                 .map(g => ({ name: g.name, values: g.values.filter(v => v.checked).map(v => v.label) }))
                 .filter(g => g.values.length > 0);
             hiddenInp.value = JSON.stringify(active);
+        }
+
+        const catalogForm = document.getElementById('btnSubmitCatalog')?.closest('form');
+        if (catalogForm) {
+            catalogForm.addEventListener('submit', function (e) {
+                syncHidden();
+                let customAttrs = [];
+                try {
+                    customAttrs = JSON.parse(hiddenInp.value || '[]');
+                } catch (err) {}
+                const hasSizeOrColor = document.querySelectorAll('.size-checkbox:checked, .color-checkbox:checked').length > 0;
+                if ((!Array.isArray(customAttrs) || customAttrs.length === 0) && !hasSizeOrColor) {
+                    e.preventDefault();
+                    alert('Please add and select at least one Product Attribute before saving.');
+                    document.querySelector('[data-bs-target="#modalAddCustomAttribute"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            });
         }
 
         function escHtml(s) {
