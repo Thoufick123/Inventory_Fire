@@ -4814,9 +4814,25 @@ class AllmodulesController {
                 ]
             );
             if (!empty($item['qr_generation_id'])) {
+                $qrGenId = (int)$item['qr_generation_id'];
                 Database::execute(
-                    "UPDATE qr_generations SET purchased_date = ?, expiry_date = ?, purchase_rate = ? WHERE id = ?",
-                    [$purchasedDate, $expiryDate, $unitPrice, (int)$item['qr_generation_id']]
+                    "UPDATE qr_generations
+                     SET purchased_date = ?, expiry_date = ?, purchase_rate = ?, mrp = ?, selling_price = ?
+                     WHERE id = ? AND stock_added = 0",
+                    [$purchasedDate, $expiryDate, $unitPrice, $mrp, $sellingPrice, $qrGenId]
+                );
+                Database::execute(
+                    "UPDATE qr_generation_items
+                     SET size_name = ?, color_name = ?, design_name = ?, mrp = ?, selling_price = ?
+                     WHERE generation_id = ?",
+                    [
+                        $size !== '' ? $size : null,
+                        $color !== '' ? $color : null,
+                        $designName !== '' ? $designName : null,
+                        $mrp,
+                        $sellingPrice,
+                        $qrGenId
+                    ]
                 );
             }
 
