@@ -680,6 +680,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     <th>Category</th>
                     <th>Item Name</th>
                     <th>Brand</th>
+                    <th>Design / Pattern</th>
                     <th>Color</th>
                     <th>Size</th>
                     <th>HSN</th>
@@ -697,7 +698,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
             </thead>
             <tbody>
                 <?php if (!$items): ?>
-                    <tr><td colspan="17" class="text-center text-muted py-4">No products saved yet.</td></tr>
+                    <tr><td colspan="18" class="text-center text-muted py-4">No products saved yet.</td></tr>
                 <?php else:
                     $draftSubtotal = 0.0;
                     $draftTotalTaxes = 0.0;
@@ -737,6 +738,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             <span class="badge bg-secondary-subtle text-secondary border font-monospace ms-1">VID: #<?= (int)$item['variant_id'] ?></span>
                         </td>
                         <td><?= e($item['brand_name'] ?: '—') ?></td>
+                        <td><?= e($item['design'] ?: ($item['pattern'] ?? '—')) ?></td>
                         <td><?= e($item['color'] ?: '—') ?></td>
                         <td><?= e($item['size'] ?: '—') ?></td>
                         <td class="font-monospace"><?= e($item['hsn_code'] ?: '—') ?></td>
@@ -4773,9 +4775,56 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
         }
     };
 
+    const DOCS_STORAGE_KEY = 'purchase_draft_docs_v1';
+
+    function persistSelectedDocFiles() {
+        try {
+            if (!selectedDocFiles || selectedDocFiles.length === 0) {
+                sessionStorage.removeItem(DOCS_STORAGE_KEY);
+                return;
+            }
+            Promise.all(selectedDocFiles.map(file => new Promise(resolve => {
+                const reader = new FileReader();
+                reader.onload = () => resolve({ name: file.name, type: file.type, dataUrl: reader.result });
+                reader.onerror = () => resolve(null);
+                reader.readAsDataURL(file);
+            }))).then(items => {
+                const valid = items.filter(Boolean);
+                try {
+                    sessionStorage.setItem(DOCS_STORAGE_KEY, JSON.stringify(valid));
+                } catch (e) {}
+            });
+        } catch (e) {}
+    }
+
+    if (docInput) {
+        docInput.addEventListener('change', function () {
+            setTimeout(persistSelectedDocFiles, 50);
+        });
+        docInput.closest('form')?.addEventListener('submit', function () {
+            try { sessionStorage.removeItem(DOCS_STORAGE_KEY); } catch (e) {}
+        });
+        try {
+            const rawSaved = sessionStorage.getItem(DOCS_STORAGE_KEY);
+            if (rawSaved) {
+                const parsed = JSON.parse(rawSaved);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    Promise.all(parsed.map(item => fetch(item.dataUrl).then(r => r.blob()).then(b => new File([b], item.name, { type: item.type || b.type })))).then(files => {
+                        selectedDocFiles = files;
+                        const dt = new DataTransfer();
+                        files.forEach(f => dt.items.add(f));
+                        docInput.files = dt.files;
+                        if (typeof renderDocumentPreviews === 'function') renderDocumentPreviews();
+                    }).catch(() => {});
+                }
+            }
+        } catch (e) {}
+    }
+
     window.clearAllSelectedDocumentFiles = function () {
         selectedDocFiles = [];
         if (docInput) docInput.value = '';
+        try { sessionStorage.removeItem(DOCS_STORAGE_KEY); } catch (e) {}
         renderDocumentPreviews();
     };
 

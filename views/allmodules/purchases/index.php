@@ -231,9 +231,6 @@
                                     <a class="btn btn-action-icon btn-outline-primary" href="<?= url('production/purchases/print/' . $purchase['id']) ?>" target="_blank" rel="noopener" title="Print Purchase Invoice">
                                         <i class="bi bi-printer"></i>
                                     </a>
-                                    <button type="button" class="btn btn-action-icon btn-outline-dark" title="Bill Logs &amp; Product Details" onclick="openPurchaseBillLogs(<?= (int)$purchase['id'] ?>, '<?= e(addslashes($purchase['purchase_number'])) ?>')">
-                                        <i class="bi bi-clock-history"></i>
-                                    </button>
                                 <?php endif; ?>
                                 <?php if (hasPermission('production_purchases', 'edit') || hasPermission('sellers', 'edit')): ?>
                                     <a class="btn btn-action-icon btn-outline-primary" href="<?= url('production/purchases/edit/' . $purchase['id']) ?>" title="Edit Purchase">
