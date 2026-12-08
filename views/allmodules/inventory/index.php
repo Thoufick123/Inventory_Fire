@@ -11,7 +11,7 @@ $inventoryVariantCount = array_sum(array_map(
 <div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
     <div>
         <h2 class="mb-1"><i class="bi bi-box2-heart me-2 text-success"></i>Production Inventory &amp; Finished Goods</h2>
-        <span class="text-muted">Production stitching goods, third-party vendor products, and active inventory valuation</span>
+
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
         <button type="button" class="btn btn-outline-success shadow-sm fw-semibold" onclick="openProductMonthlyExportModal(0, 0)">
@@ -122,13 +122,6 @@ $inventoryVariantCount = array_sum(array_map(
     <li class="nav-item">
         <a class="nav-link <?= ($activeTab === 'fabric_rolls') ? 'active bg-primary text-white shadow-sm' : 'bg-white text-dark border' ?> fw-semibold px-4 py-2 rounded-pill" href="<?= url('production/inventory?tab=fabric_rolls' . (!empty($search) ? '&search=' . urlencode($search) : '')) ?>">
             <i class="bi bi-disc me-1"></i> Fabric Rolls (<?= (int)($fabricRollCount ?? 0) ?>)
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link <?= ($activeTab === 'ledger') ? 'active bg-secondary text-white shadow-sm' : 'bg-white text-dark border' ?> fw-semibold px-4 py-2 rounded-pill"
-           href="<?= url('production/inventory?tab=ledger' . (!empty($categoryFilter) ? '&category_id=' . $categoryFilter : '') . (!empty($search) ? '&search=' . urlencode($search) : '')) ?>"
-           onclick="event.preventDefault(); openFloatingStockLedger(0);">
-            <i class="bi bi-journal-text me-1"></i> Stock Ledger (<?= number_format((int)($ledgerTotalCount ?? 0)) ?>)
         </a>
     </li>
 </ul>
@@ -1067,15 +1060,6 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                                             ], array_filter($batchVariants, static fn($bv) => (int)($bv['variant_id'] ?? 0) > 0))),
                                         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                     <i class="bi bi-pencil-square"></i>
-                                </button>
-                            <?php endif; ?>
-
-                            <?php if ($primaryVariantId > 0): ?>
-                                <button type="button"
-                                        class="btn btn-outline-primary btn-action-icon"
-                                        onclick="openFloatingStockLedger(<?= (int)$primaryVariantId ?>)"
-                                        title="View Stock Ledger (+/- Counts)">
-                                    <i class="bi bi-journal-text"></i>
                                 </button>
                             <?php endif; ?>
 
