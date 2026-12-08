@@ -438,8 +438,8 @@ if (!empty($authUser['production_unit_name'])) {
                     $isGlobalActive = (currentConcernId() === null);
                     ?>
                     <div class="dropdown me-1">
-                        <button class="btn btn-sm btn-light border dropdown-toggle d-flex align-items-center gap-2 py-1 px-3 shadow-xs fw-semibold text-dark"
-                                style="height: 38px;"
+                        <button class="btn btn-sm btn-light border dropdown-toggle d-flex align-items-center justify-content-center gap-2 py-1 px-3 shadow-xs fw-semibold text-dark"
+                                style="height: 38px; min-width: 150px;"
                                 type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Switch Business Concern">
                             <?php if ($isGlobalActive): ?>
                                 <i class="bi bi-shield-lock-fill text-warning"></i>
@@ -486,7 +486,7 @@ if (!empty($authUser['production_unit_name'])) {
                     </div>
 
                     <?php if (hasPermission('reminders', 'view')): ?>
-                    <button type="button" id="navbarRemindersBtn" class="btn btn-sm btn-light border <?= $sidebarExpiryAlertCount > 0 ? 'border-danger text-danger' : 'text-dark' ?> py-1 px-3 shadow-xs fw-semibold d-flex align-items-center gap-1.5" style="height: 38px;" data-bs-toggle="offcanvas" data-bs-target="#remindersQuickOffcanvas" aria-controls="remindersQuickOffcanvas" title="Product Expiry Reminders">
+                    <button type="button" id="navbarRemindersBtn" class="btn btn-sm btn-light border <?= $sidebarExpiryAlertCount > 0 ? 'border-danger text-danger' : 'text-dark' ?> py-1 px-3 shadow-xs fw-semibold d-flex align-items-center justify-content-center gap-1.5" style="height: 38px; min-width: 150px;" data-bs-toggle="offcanvas" data-bs-target="#remindersQuickOffcanvas" aria-controls="remindersQuickOffcanvas" title="Product Expiry Reminders">
                         <i class="bi bi-bell-fill"></i>
                         <span class="d-none d-lg-inline">Reminders</span>
                         <?php if ($sidebarExpiryAlertCount > 0): ?>
@@ -496,7 +496,7 @@ if (!empty($authUser['production_unit_name'])) {
                     <?php endif; ?>
 
                     <?php if (hasPermission('qr_finder', 'view')): ?>
-                    <button type="button" class="btn btn-sm btn-light border py-1 px-3 shadow-xs fw-semibold text-dark d-flex align-items-center gap-1.5" style="height: 38px;" data-bs-toggle="modal" data-bs-target="#qrStatusFinderModal">
+                    <button type="button" class="btn btn-sm btn-light border py-1 px-3 shadow-xs fw-semibold text-dark d-flex align-items-center justify-content-center gap-1.5" style="height: 38px; min-width: 150px;" data-bs-toggle="modal" data-bs-target="#qrStatusFinderModal">
                         <i class="bi bi-qr-code-scan text-primary"></i>
                         <span class="d-none d-md-inline">QR Finder</span>
                     </button>
