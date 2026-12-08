@@ -120,7 +120,7 @@
                 </h6>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <button type="button" class="btn btn-outline-secondary fw-semibold shadow-sm" onclick="window.print()">
+                <button type="button" class="btn btn-outline-secondary fw-semibold shadow-sm" onclick="openPsPrinterSettingsModal()">
                     <i class="bi bi-gear me-1.5"></i> Printer Settings
                 </button>
                 <button type="button" class="btn btn-success fw-bold shadow-sm" onclick="window.print()">
@@ -153,6 +153,73 @@
         </div>
     </div>
     <div class="card-body p-3">
+        <!-- Variant Card View (hidden by default, toggled by Variant Cards button) -->
+        <div id="psVariantCardsView" class="d-none">
+            <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-xl-4 g-3">
+                <?php
+                    $firstItem = $items[0] ?? [];
+                    $vcVarId = (int)($firstItem['variant_id'] ?? ($stock['variant_id'] ?? 0));
+                    $vcVarCode = trim((string)($firstItem['variant_code'] ?? ($stock['variant_code'] ?? '')));
+                    if ($vcVarCode === '' && $vcVarId > 0) {
+                        $vcVarCode = 'V' . str_pad((string)$vcVarId, 4, '0', STR_PAD_LEFT);
+                    }
+                    $vcFabric = trim((string)($stock['item_name'] ?? ($stock['product_name'] ?? '')));
+                    $vcColor = trim((string)($firstItem['color_name'] ?? ($stock['color_name'] ?? ($stock['color'] ?? ''))));
+                    $vcDesign = trim((string)($firstItem['design_name'] ?? ($stock['design_name'] ?? '')));
+                    $vcTs = strtotime((string)($firstItem['created_at'] ?? ($dateSrc ?? 'now')));
+                    $vcMonths = ['01'=>'A','02'=>'B','03'=>'C','04'=>'D','05'=>'E','06'=>'F','07'=>'G','08'=>'H','09'=>'I','10'=>'J','11'=>'K','12'=>'L'];
+                    $vcDateCode = ($vcMonths[date('m', $vcTs)] ?? 'A') . date('y', $vcTs);
+                ?>
+                <div class="col">
+                    <div class="card h-100 border border-light-subtle shadow-sm" style="border-radius: 12px; overflow: hidden; background: #fff;">
+                        <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                            <span class="small fw-bold text-secondary">Variant #1 of 1</span>
+                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2.5 py-1 fw-bold" style="font-size: 10.5px;">
+                                <i class="bi bi-check-circle-fill me-1"></i><?= number_format($remQtyView, 0) ?> pcs Available
+                            </span>
+                        </div>
+                        <div class="card-body p-3 d-flex flex-column justify-content-between">
+                            <div>
+                                <div class="text-center fw-bold text-secondary text-uppercase text-truncate mb-2 pb-1 border-bottom" style="font-size: 11.5px; letter-spacing: 0.5px;">
+                                    <?= e(!empty($concernTitle) ? $concernTitle : 'PRODUCTION') ?>
+                                </div>
+                                <div class="d-flex justify-content-start align-items-start gap-2 py-1 my-auto w-100">
+                                    <div class="d-flex flex-column align-items-center flex-shrink-0" style="width: 84px;">
+                                        <div class="qr-canvas-holder p-1 bg-white border rounded shadow-xs" id="qr-canvas-variant-0" data-code="<?= e($firstItem['qr_code'] ?? ($stock['batch_code'] ?? '')) ?>" data-size="72" style="width: 80px; height: 80px; display: flex; align-items: center; justify-content: center;"></div>
+                                        <?php if ($vcVarCode !== ''): ?>
+                                            <div class="font-monospace fw-bold text-dark mt-1 text-center w-100 text-truncate" style="font-size: 10.5px; letter-spacing: 0.3px;"><?= e($vcVarCode) ?></div>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="min-w-0 text-start flex-grow-1 overflow-hidden">
+                                        <?php if ($vcFabric !== ''): ?>
+                                            <div class="fw-bolder text-truncate text-uppercase" style="font-size: 12px; color: #881337;" title="<?= e($vcFabric) ?>"><?= e($vcFabric) ?></div>
+                                        <?php endif; ?>
+                                        <?php if ($vcColor !== ''): ?>
+                                            <div class="text-dark fw-semibold text-truncate mt-0.5" style="font-size: 11px;" title="<?= e($vcColor) ?>"><?= e($vcColor) ?></div>
+                                        <?php endif; ?>
+                                        <?php if ($vcDesign !== ''): ?>
+                                            <div class="text-dark fw-semibold text-truncate mt-0.5" style="font-size: 11px;" title="<?= e($vcDesign) ?>"><?= e($vcDesign) ?></div>
+                                        <?php endif; ?>
+                                        <div class="text-muted font-monospace fw-bold mt-0.5" style="font-size: 10.5px;"><?= e($vcDateCode) ?></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center justify-content-end gap-1 pt-2 mt-2 border-top no-print">
+                                <div class="btn-group btn-group-sm">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="copyQrCode('<?= e($firstItem['qr_code'] ?? '') ?>', this)" title="Copy QR Code">
+                                        <i class="bi bi-clipboard"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="printSingleQrCard(this)" title="Print Label">
+                                        <i class="bi bi-printer"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="psPieceLabelsView">
         <?php if (empty($items)): ?>
             <div class="text-center py-4 text-muted small">No QR items recorded for this batch.</div>
         <?php else: ?>
@@ -463,6 +530,92 @@ function printSingleQrCard(btn) {
         productName: <?= json_encode($defaultProductLine ?? ($stock['item_name'] ?? '')) ?>,
         attributes: <?= json_encode(trim(implode(' / ', array_filter([trim((string)($stock['size_name'] ?? '')), trim((string)($stock['color_name'] ?? ''))])))) ?>
     }]);
+}
+
+<!-- Barcode & QR Printer Settings Modal -->
+<div class="modal fade" id="psPrinterSettingsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold"><i class="bi bi-gear text-primary me-2"></i>Barcode &amp; QR Printer Settings</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small text-dark">Sticker Label Size</label>
+                    <select class="form-select" id="psPrinterLabelSize">
+                        <option value="50x25">50mm &times; 25mm (Standard Barcode/QR)</option>
+                        <option value="40x30">40mm &times; 30mm (Compact Tag)</option>
+                        <option value="38x25">38mm &times; 25mm (Jewelry / Small Apparel)</option>
+                        <option value="100x50">100mm &times; 50mm (Shipping Box / Carton)</option>
+                    </select>
+                </div>
+                <div class="mb-2 fw-semibold small text-dark">Label Content Options</div>
+                <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" id="psShowMrpSwitch" checked>
+                    <label class="form-check-label small" for="psShowMrpSwitch">Show Base MRP (Strikethrough)</label>
+                </div>
+                <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" id="psShowSellSwitch" checked>
+                    <label class="form-check-label small" for="psShowSellSwitch">Show Selling / Discount Price</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="psShowHeaderSwitch" checked>
+                    <label class="form-check-label small" for="psShowHeaderSwitch">Show Warehouse / Concern Header</label>
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-primary fw-semibold" onclick="savePsPrinterSettings()">Save Preferences</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function openPsPrinterSettingsModal() {
+    try {
+        const saved = JSON.parse(localStorage.getItem('ps_printer_settings') || '{}');
+        if (saved.size) document.getElementById('psPrinterLabelSize').value = saved.size;
+        if (typeof saved.showMrp === 'boolean') document.getElementById('psShowMrpSwitch').checked = saved.showMrp;
+        if (typeof saved.showSell === 'boolean') document.getElementById('psShowSellSwitch').checked = saved.showSell;
+        if (typeof saved.showHeader === 'boolean') document.getElementById('psShowHeaderSwitch').checked = saved.showHeader;
+    } catch (e) {}
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('psPrinterSettingsModal')).show();
+}
+
+function savePsPrinterSettings() {
+    const prefs = {
+        size: document.getElementById('psPrinterLabelSize').value,
+        showMrp: document.getElementById('psShowMrpSwitch').checked,
+        showSell: document.getElementById('psShowSellSwitch').checked,
+        showHeader: document.getElementById('psShowHeaderSwitch').checked
+    };
+    localStorage.setItem('ps_printer_settings', JSON.stringify(prefs));
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('psPrinterSettingsModal')).hide();
+}
+
+function togglePsView(mode) {
+    const varView = document.getElementById('psVariantCardsView');
+    const pieceView = document.getElementById('psPieceLabelsView');
+    const btnVar = document.getElementById('psBtnVariantView');
+    const btnPiece = document.getElementById('psBtnPieceView');
+    if (!varView || !pieceView) return;
+    if (mode === 'variant') {
+        varView.classList.remove('d-none');
+        pieceView.classList.add('d-none');
+        btnVar.classList.add('btn-primary', 'active');
+        btnVar.classList.remove('btn-outline-secondary');
+        btnPiece.classList.remove('btn-primary', 'active');
+        btnPiece.classList.add('btn-outline-secondary');
+    } else {
+        varView.classList.add('d-none');
+        pieceView.classList.remove('d-none');
+        btnPiece.classList.add('btn-primary', 'active');
+        btnPiece.classList.remove('btn-outline-secondary');
+        btnVar.classList.remove('btn-primary', 'active');
+        btnVar.classList.add('btn-outline-secondary');
+    }
 }
 
 function filterQrCards(query) {
