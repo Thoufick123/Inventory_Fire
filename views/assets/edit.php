@@ -86,43 +86,6 @@
                                 <input type="text" class="form-control font-monospace bg-light" value="<?= e($asset['barcode_qr'] ?: $asset['asset_code']) ?>" readonly>
                             </div>
 
-                            <?php if (!empty($showVariantAttributes)): ?>
-                            <div class="col-md-12">
-                                <div class="p-3 border rounded-3 bg-light">
-                                    <div class="fw-semibold small mb-2"><i class="bi bi-tags text-primary me-1"></i>Variant Attributes</div>
-                                    <div class="row g-2">
-                                        <div class="col-md-4">
-                                            <label class="form-label small">Color</label>
-                                            <select name="color_id" class="form-select form-select-sm">
-                                                <option value="">-- Select color --</option>
-                                                <?php foreach ($assetColors as $color): ?>
-                                                    <option value="<?= (int)$color['id'] ?>" <?= (int)($asset['color_id'] ?? 0) === (int)$color['id'] ? 'selected' : '' ?>><?= e($color['name']) ?></option>
-                                                <?php endforeach; ?>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label small">Pattern / Design</label>
-                                            <select name="design_id" class="form-select form-select-sm">
-                                                <option value="">-- Select pattern/design --</option>
-                                                <?php foreach ($assetDesigns as $design): ?>
-                                                    <option value="<?= (int)$design['id'] ?>" <?= (int)($asset['design_id'] ?? 0) === (int)$design['id'] ? 'selected' : '' ?>><?= e($design['name']) ?><?= !empty($design['code']) ? ' (' . e($design['code']) . ')' : '' ?></option>
-                                                <?php endforeach; ?>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label small">Size</label>
-                                            <select name="size_id" class="form-select form-select-sm">
-                                                <option value="">-- Select size --</option>
-                                                <?php foreach ($assetSizes as $size): ?>
-                                                    <option value="<?= (int)$size['id'] ?>" <?= (int)($asset['size_id'] ?? 0) === (int)$size['id'] ? 'selected' : '' ?>><?= e($size['code']) ?><?= $size['name'] !== $size['code'] ? ' (' . e($size['name']) . ')' : '' ?></option>
-                                                <?php endforeach; ?>
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <?php endif; ?>
-
                             <div class="col-md-12">
                                 <label class="form-label fw-semibold small">Technical Specifications</label>
                                 <textarea name="specifications" class="form-control form-control-sm" rows="2" placeholder="Motor wattage, RPM, needle size, voltage rating, etc."><?= e($asset['specifications']) ?></textarea>

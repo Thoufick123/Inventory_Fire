@@ -71,9 +71,6 @@ class AssetController {
             'nextCode'         => $nextCode,
             'variantIdEnabled' => $variantIdEnabled,
             'nextQrCode'       => $nextQrCode,
-            'assetColors'      => $variantIdEnabled ? Database::fetchAll("SELECT id, name FROM colors WHERE is_active = 1 ORDER BY name ASC") : [],
-            'assetDesigns'     => $variantIdEnabled ? Database::fetchAll("SELECT id, name, code FROM designs WHERE is_active = 1 ORDER BY name ASC") : [],
-            'assetSizes'       => $variantIdEnabled ? Database::fetchAll("SELECT id, name, code FROM sizes WHERE is_active = 1 ORDER BY sort_order ASC, id ASC") : [],
             'locationConcerns' => $locationConcerns,
         ]);
     }
@@ -137,7 +134,7 @@ class AssetController {
         $assetCode = trim($_POST['asset_code'] ?? '') ?: Asset::generateAssetCode();
         $variantIdEnabled = SettingsService::get('asset_variant_id_enabled', false) === true;
         $barcodeQr = $variantIdEnabled
-            ? Asset::generateNextVariantId()
+            ? Asset::generateNextVariantId($categoryId, $name)
             : (trim($_POST['barcode_qr'] ?? '') ?: ($assetCode . '-QR'));
 
         $data = [
@@ -153,9 +150,6 @@ class AssetController {
             'serial_number'      => trim($_POST['serial_number'] ?? ''),
             'barcode_qr'         => $barcodeQr,
             'qr_type'            => $variantIdEnabled ? 'VARIANT_ID' : 'ASSET_CODE',
-            'color_id'           => $variantIdEnabled ? ($_POST['color_id'] ?? null) : null,
-            'design_id'          => $variantIdEnabled ? ($_POST['design_id'] ?? null) : null,
-            'size_id'            => $variantIdEnabled ? ($_POST['size_id'] ?? null) : null,
             'specifications'     => trim($_POST['specifications'] ?? ''),
             'purchase_date'      => trim($_POST['purchase_date'] ?? ''),
             'purchase_cost'      => (float)($_POST['purchase_cost'] ?? 0),
@@ -251,10 +245,6 @@ class AssetController {
             ],
             'asset'            => $asset,
             'categories'       => $categories,
-            'showVariantAttributes' => $showVariantAttributes,
-            'assetColors'      => $showVariantAttributes ? Database::fetchAll("SELECT id, name FROM colors WHERE is_active = 1 OR id = ? ORDER BY name ASC", [(int)($asset['color_id'] ?? 0)]) : [],
-            'assetDesigns'     => $showVariantAttributes ? Database::fetchAll("SELECT id, name, code FROM designs WHERE is_active = 1 OR id = ? ORDER BY name ASC", [(int)($asset['design_id'] ?? 0)]) : [],
-            'assetSizes'       => $showVariantAttributes ? Database::fetchAll("SELECT id, name, code FROM sizes WHERE is_active = 1 OR id = ? ORDER BY sort_order ASC, id ASC", [(int)($asset['size_id'] ?? 0)]) : [],
             'locationConcerns' => $locationConcerns,
         ]);
     }
@@ -299,11 +289,6 @@ class AssetController {
             'custodian_name'     => trim($_POST['custodian_name'] ?? ''),
             'notes'              => trim($_POST['notes'] ?? ''),
         ];
-        if (array_key_exists('color_id', $_POST) || array_key_exists('design_id', $_POST) || array_key_exists('size_id', $_POST)) {
-            $data['color_id'] = $_POST['color_id'] ?? null;
-            $data['design_id'] = $_POST['design_id'] ?? null;
-            $data['size_id'] = $_POST['size_id'] ?? null;
-        }
 
         try {
             Asset::update($assetId, $data);

@@ -26,6 +26,11 @@ class Asset {
             Database::ensureColumn('assets', 'design_id', 'INT(10) UNSIGNED DEFAULT NULL');
             Database::ensureColumn('assets', 'size_id', 'INT(10) UNSIGNED DEFAULT NULL');
 
+            $uniqueBarcodeIdx = Database::fetchOne("SHOW INDEX FROM assets WHERE Key_name = 'barcode_qr' AND Non_unique = 0");
+            if ($uniqueBarcodeIdx) {
+                Database::execute("ALTER TABLE assets DROP INDEX barcode_qr");
+            }
+
             Database::execute(
                 "CREATE TABLE IF NOT EXISTS `asset_outwards` (
                     `id` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -88,8 +93,25 @@ class Asset {
         return $prefix . str_pad((string)$nextNum, 4, '0', STR_PAD_LEFT);
     }
 
-    public static function generateNextVariantId(): string {
+    public static function generateNextVariantId(?int $categoryId = null, ?string $name = null): string {
         self::ensureTransferSchema();
+
+        if ($categoryId !== null && $categoryId > 0 && trim((string)$name) !== '') {
+            $existing = Database::fetchOne(
+                "SELECT barcode_qr FROM assets
+                 WHERE category_id = ?
+                   AND LOWER(TRIM(name)) = LOWER(TRIM(?))
+                   AND qr_type = 'VARIANT_ID'
+                   AND barcode_qr REGEXP '^V[0-9]+$'
+                 ORDER BY id ASC
+                 LIMIT 1",
+                [$categoryId, trim((string)$name)]
+            );
+            if ($existing && !empty($existing['barcode_qr'])) {
+                return (string)$existing['barcode_qr'];
+            }
+        }
+
         $candidate = VariantService::generateNextVariantCode();
 
         while (true) {
