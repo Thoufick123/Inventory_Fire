@@ -1092,6 +1092,7 @@ class QrGenerationService {
              WHERE qg.qr_source = ?
                AND (qg.variant_id = ? OR qg.source_variant_id = ?)
                AND COALESCE(qg.concern_id, 1) = ?
+               AND COALESCE(qg.stock_added, 0) = 0
              ORDER BY qg.id ASC
              LIMIT 1",
             [$source, $variantId, $variantId, $concernId]
