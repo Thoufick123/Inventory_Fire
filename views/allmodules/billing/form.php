@@ -2810,6 +2810,11 @@ document.addEventListener('DOMContentLoaded', () => {
     function handleScanAdd(query) {
         const needle = (query || '').trim();
         if (!needle) return;
+        if (/^\d+$/.test(needle)) {
+            showStockToast('Invalid Variant ID', 'Please enter or scan the full Variant ID (e.g. <strong>V0006</strong>) or full Piece QR tag.');
+            search.focus();
+            return;
+        }
 
         search.disabled = true;
         const targetUnitId = unitSelect.value || 0;
