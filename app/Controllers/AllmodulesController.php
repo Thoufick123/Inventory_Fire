@@ -4823,7 +4823,7 @@ class AllmodulesController {
                     [$purchasedDate, $expiryDate, $unitPrice, $mrp, $sellingPrice, $targetLabelCount, $qrGenId]
                 );
 
-                $qrGenRow = Database::fetchOne("SELECT batch_code, variant_id, stock_added FROM qr_generations WHERE id = ?", [$qrGenId]);
+                $qrGenRow = Database::fetchOne("SELECT batch_code, source_variant_id, stock_added FROM qr_generations WHERE id = ?", [$qrGenId]);
                 if ($qrGenRow && empty($qrGenRow['stock_added'])) {
                     $existingItems = Database::fetchAll(
                         "SELECT id, qr_code, sequence_num FROM qr_generation_items WHERE generation_id = ? ORDER BY sequence_num ASC, id ASC",
@@ -4858,7 +4858,7 @@ class AllmodulesController {
                             }
                             Database::execute(
                                 "INSERT INTO qr_generation_items (generation_id, variant_id, qr_code, sequence_num, status) VALUES (?, ?, ?, ?, 'ACTIVE')",
-                                [$qrGenId, $qrGenRow['variant_id'] ?: ($item['variant_id'] ?? null), $qrCode, $currSeq]
+                                [$qrGenId, $qrGenRow['source_variant_id'] ?: ($item['variant_id'] ?? null), $qrCode, $currSeq]
                             );
                             $currSeq++;
                         }

@@ -414,7 +414,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                         </div>
                                         <div class="col-6 col-md" style="min-width: 135px;">
                                             <label class="form-label small fw-semibold mb-1 text-nowrap">Purchased Date</label>
-                                            <input type="date" class="form-control form-control-sm gen-purchased-date" value="<?= e($currentInvoiceDateVal) ?>">
+                                            <input type="date" class="form-control form-control-sm gen-purchased-date" value="">
                                         </div>
                                         <div class="col-6 col-md" style="min-width: 135px;">
                                             <label class="form-label small fw-semibold mb-1 text-nowrap">Expiry Date <span class="text-muted fw-normal">(Opt.)</span></label>
@@ -583,7 +583,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             </div>
                             <div class="col-6 col-md" style="min-width: 130px;">
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">Purchased Date</label>
-                                <input type="date" class="form-control form-control-sm" name="rolls[0][purchased_date]" value="<?= e($currentInvoiceDateVal) ?>">
+                                <input type="date" class="form-control form-control-sm" name="rolls[0][purchased_date]" value="">
                             </div>
                             <div class="col-6 col-md" style="min-width: 130px;">
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">Expiry Date</label>
@@ -873,26 +873,23 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     </tr>
                 <?php endforeach; endif; ?>
             </tbody>
-            <?php if (!empty($items)): ?>
-            <tfoot class="table-light">
-                <tr>
-                    <td colspan="12" class="text-end fw-bold" style="border-top: 2px solid #cbd5e1 !important;">Subtotal</td>
-                    <td class="text-end font-monospace fw-bold" style="border-top: 2px solid #cbd5e1 !important;"><?= formatCurrency($draftSubtotal) ?></td>
-                    <td colspan="4" style="border-top: 2px solid #cbd5e1 !important;"></td>
-                </tr>
-                <tr>
-                    <td colspan="12" class="text-end text-muted fw-semibold">Total Taxes</td>
-                    <td class="text-end font-monospace text-muted fw-semibold"><?= formatCurrency($draftTotalTaxes) ?></td>
-                    <td colspan="4"></td>
-                </tr>
-                <tr>
-                    <td colspan="12" class="text-end fw-bold fs-6">Overall Total</td>
-                    <td class="text-end font-monospace fw-bold fs-6 text-success"><?= formatCurrency($draftOverallTotal) ?></td>
-                    <td colspan="4"></td>
-                </tr>
-            </tfoot>
-            <?php endif; ?>
         </table>
+    </div>
+    <div class="bg-light-subtle border-top px-4 py-3">
+        <div class="d-flex flex-column align-items-end gap-1">
+            <div class="d-flex justify-content-end align-items-center gap-4">
+                <span class="small fw-semibold text-muted">Subtotal</span>
+                <span class="fw-semibold text-dark font-monospace text-end" style="min-width: 110px;" id="draftSavedSubtotalAmount"><?= formatCurrency($draftSubtotal ?? 0) ?></span>
+            </div>
+            <div class="d-flex justify-content-end align-items-center gap-4">
+                <span class="small fw-semibold text-muted">Total Taxes</span>
+                <span class="fw-semibold text-dark font-monospace text-end" style="min-width: 110px;" id="draftSavedTaxAmount"><?= formatCurrency($draftTotalTaxes ?? 0) ?></span>
+            </div>
+            <div class="d-flex justify-content-end align-items-center gap-4 pt-1 border-top">
+                <span class="fw-bold text-dark">Overall Total</span>
+                <span class="fs-5 fw-bold text-success font-monospace text-end" style="min-width: 110px;" id="draftSavedTotalAmount"><?= formatCurrency($draftOverallTotal ?? 0) ?></span>
+            </div>
+        </div>
     </div>
 </div>
 <!-- Edit Saved Variant Modal -->
@@ -1304,6 +1301,27 @@ window.reindexSavedVariantsTable = function () {
 };
 
 window.__isMovedToPurchase = <?= ($bill['status'] === 'MOVED' || !empty($bill['purchase_id'])) ? 'true' : 'false' ?>;
+
+(function () {
+    const docInput = document.getElementById('purchaseDocuments');
+    const headerForm = document.getElementById('mappingInvoiceHeaderForm');
+    const draftId = <?= (int)($mappingBillId ?? 0) ?>;
+    if (docInput && headerForm && draftId > 0 && <?= empty($viewOnly) ? 'true' : 'false' ?>) {
+        docInput.addEventListener('change', function () {
+            if (!docInput.files || docInput.files.length === 0) return;
+            const fd = new FormData(headerForm);
+            fetch(headerForm.action, {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            }).then(function (res) {
+                if (res.ok) {
+                    window.location.reload();
+                }
+            }).catch(function () {});
+        });
+    }
+})();
 
 window.autoMoveMappingToPurchase = function (draftId, latestItems) {
     if (!draftId || draftId <= 0 || <?= !empty($viewOnly) ? 'true' : 'false' ?>) {
