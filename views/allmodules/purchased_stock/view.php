@@ -106,12 +106,12 @@
                                         $rollSell = (float)($item['selling_price'] ?? 0) > 0 ? (float)$item['selling_price'] : (float)($stock['selling_price'] ?? 0);
                                         $rollRate = (float)($stock['purchase_rate'] ?? 0);
                                     ?>
-                                    <div class="d-flex justify-content-center align-items-center gap-3 py-1 my-auto">
-                                        <div class="d-flex flex-column align-items-center flex-shrink-0">
-                                            <div class="qr-canvas-holder p-1 bg-white border rounded shadow-xs" id="qr-canvas-<?= (int)$item['id'] ?>" data-code="<?= e($item['qr_code']) ?>" data-size="76" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
-                                            <div class="font-monospace fw-bold text-dark mt-1 text-center" style="font-size: 10.5px; letter-spacing: 0.3px;"><?= e($item['qr_code']) ?></div>
+                                    <div class="d-flex justify-content-start align-items-start gap-2 py-1 my-auto w-100">
+                                        <div class="d-flex flex-column align-items-center flex-shrink-0" style="width: 84px;">
+                                            <div class="qr-canvas-holder p-1 bg-white border rounded shadow-xs" id="qr-canvas-<?= (int)$item['id'] ?>" data-code="<?= e($item['qr_code']) ?>" data-size="72" style="width: 80px; height: 80px; display: flex; align-items: center; justify-content: center;"></div>
+                                            <div class="font-monospace fw-bold text-dark mt-1 text-center w-100 text-truncate" style="font-size: 9.5px; letter-spacing: 0.2px;" title="<?= e($item['qr_code']) ?>"><?= e($item['qr_code']) ?></div>
                                         </div>
-                                        <div class="min-w-0 text-start flex-grow-1">
+                                        <div class="min-w-0 text-start flex-grow-1 overflow-hidden">
                                             <?php if ($rollFabricName !== ''): ?>
                                                 <div class="fw-bolder text-truncate text-uppercase" style="font-size: 12px; color: #881337;" title="<?= e($rollFabricName) ?>"><?= e($rollFabricName) ?></div>
                                             <?php endif; ?>
