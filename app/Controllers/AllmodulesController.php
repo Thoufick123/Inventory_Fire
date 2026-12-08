@@ -13634,7 +13634,7 @@ class AllmodulesController {
                 [$qrCodePrefix]
             );
             if ($existingQr) {
-                Session::flash('error', "The Whole Code for QR Code '{$qrCodePrefix}' already exists for Style '{$existingQr['name']}'. Please customize this code to make it unique.");
+                Session::flash('catalog_qr_notice', "The Whole Code for QR Code '{$qrCodePrefix}' is already saved for Style '{$existingQr['name']}'. Please enter a unique code.");
                 Response::redirect(url('production/catalog/create'));
                 return;
             }
@@ -13950,7 +13950,7 @@ class AllmodulesController {
                 [$qrCodePrefix, $id]
             );
             if ($existingQr) {
-                Session::flash('error', "The Whole Code for QR Code '{$qrCodePrefix}' already exists for Style '{$existingQr['name']}'. Please customize this code to make it unique.");
+                Session::flash('catalog_qr_notice', "The Whole Code for QR Code '{$qrCodePrefix}' is already saved for Style '{$existingQr['name']}'. Please enter a unique code.");
                 Response::redirect(url('production/catalog/edit/' . $id));
                 return;
             }

@@ -88,6 +88,7 @@
         const titleEl = document.getElementById('modernConfirmTitle');
         const msgEl = document.getElementById('modernConfirmMessage');
         const okBtn = document.getElementById('modernConfirmOkBtn');
+        const cancelBtn = document.getElementById('modernConfirmCancelBtn');
         const btnTextEl = document.getElementById('modernConfirmBtnText');
         const btnIconEl = document.getElementById('modernConfirmBtnIcon');
         const iconWrapper = document.getElementById('modernConfirmIconWrapper');
@@ -96,6 +97,7 @@
         if (titleEl) titleEl.textContent = title;
         if (msgEl) msgEl.textContent = message;
         if (btnTextEl) btnTextEl.textContent = btnText;
+        if (cancelBtn) cancelBtn.classList.remove('d-none');
 
         if (isDelete) {
             iconWrapper.className = 'confirm-icon-pulse mb-3 mx-auto d-flex align-items-center justify-content-center rounded-circle';
@@ -114,7 +116,7 @@
             okBtn.className = 'btn btn-success px-4 py-2 rounded-pill fw-semibold shadow-sm';
             btnIconEl.className = (options.btnIconClass || 'bi bi-box-arrow-in-right') + ' me-1.5';
         } else {
-            iconWrapper.className = 'confirm-icon-pulse confirm-icon-warning mb-3 mx-auto d-flex align-items-center justify-content-center rounded-circle';
+            iconWrapper.className = 'mb-3 mx-auto d-flex align-items-center justify-content-center rounded-circle';
             iconWrapper.style.background = '#fef3c7';
             iconWrapper.style.color = '#d97706';
             iconWrapper.style.border = '4px solid #fde68a';
@@ -126,6 +128,41 @@
         pendingConfirmCallback = options.onConfirm || null;
         const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
         bsModal.show();
+    };
+
+    window.showCatalogModernAlert = function(options) {
+        options = options || {};
+        const modalEl = document.getElementById('globalModernConfirmModal');
+        if (!modalEl) {
+            console.error('Modern alert modal is unavailable.');
+            return;
+        }
+
+        const titleEl = document.getElementById('modernConfirmTitle');
+        const msgEl = document.getElementById('modernConfirmMessage');
+        const cancelBtn = document.getElementById('modernConfirmCancelBtn');
+        const okBtn = document.getElementById('modernConfirmOkBtn');
+        const btnTextEl = document.getElementById('modernConfirmBtnText');
+        const btnIconEl = document.getElementById('modernConfirmBtnIcon');
+        const iconWrapper = document.getElementById('modernConfirmIconWrapper');
+        const iconEl = document.getElementById('modernConfirmIcon');
+
+        if (titleEl) titleEl.textContent = options.title || 'Notice';
+        if (msgEl) msgEl.textContent = options.message || '';
+        if (cancelBtn) cancelBtn.classList.add('d-none');
+        if (btnTextEl) btnTextEl.textContent = options.btnText || 'Got it';
+        if (iconWrapper) {
+            iconWrapper.className = 'confirm-icon-pulse confirm-icon-warning mb-3 mx-auto d-flex align-items-center justify-content-center rounded-circle';
+            iconWrapper.style.background = '#dbeafe';
+            iconWrapper.style.color = '#2563eb';
+            iconWrapper.style.border = '4px solid #bfdbfe';
+        }
+        if (iconEl) iconEl.className = options.iconClass || 'bi bi-info-circle-fill';
+        if (okBtn) okBtn.className = 'btn btn-primary px-4 py-2 rounded-pill fw-semibold shadow-sm';
+        if (btnIconEl) btnIconEl.className = 'bi bi-check2-circle me-1.5';
+
+        pendingConfirmCallback = null;
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
     };
 
     document.addEventListener('DOMContentLoaded', function() {
