@@ -112,15 +112,28 @@
 
 <!-- Generated QR Items Grid Card -->
 <div class="card border shadow-sm mb-4">
-    <div class="card-header bg-white py-3 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div>
-            <h6 class="mb-0 fw-bold text-dark">
-                <i class="bi bi-grid-3x3-gap-fill text-primary me-2"></i>Generated QR Items (<?= count($items) ?>)
-            </h6>
-            <span class="small text-muted">All individual QR barcodes generated for this stock line</span>
+    <div class="card-header bg-white py-3 px-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h6 class="mb-0 fw-bold text-dark">
+                    <i class="bi bi-check-circle-fill text-success me-2"></i>Generated QR Items (<?= count($items) ?>)
+                </h6>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" class="btn btn-success fw-bold shadow-sm" onclick="window.print()">
+                    <i class="bi bi-printer-fill me-1.5"></i> Print Available Stickers (<?= number_format($remQtyView, 0) ?>)
+                </button>
+            </div>
         </div>
-        <div class="d-flex align-items-center gap-2">
-            <input type="text" id="qrSearchInput" class="form-control form-control-sm" placeholder="Filter QR codes..." style="max-width: 220px;" oninput="filterQrCards(this.value)">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <div class="input-group" style="max-width: 480px;">
+                <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                <input type="text" id="qrSearchInput" class="form-control border-start-0" placeholder="Find product by piece tag code, Variant ID, size, color..." oninput="filterQrCards(this.value)">
+                <button type="button" class="btn btn-outline-secondary" onclick="document.getElementById('qrSearchInput').value=''; filterQrCards('');" title="Clear">&times;</button>
+            </div>
+            <span class="badge bg-light text-dark border py-2 px-3 rounded-pill fw-normal">
+                <?= count($items) ?> pieces &middot; <strong class="text-success"><?= number_format($remQtyView, 0) ?> available</strong> &middot; <?= number_format($takenQtyView, 0) ?> used/damaged
+            </span>
         </div>
     </div>
     <div class="card-body p-3">
