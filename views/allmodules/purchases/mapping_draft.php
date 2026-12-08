@@ -738,7 +738,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             <span class="badge bg-secondary-subtle text-secondary border font-monospace ms-1">VID: #<?= (int)$item['variant_id'] ?></span>
                         </td>
                         <td><?= e($item['brand_name'] ?: '—') ?></td>
-                        <td><?= e($item['design'] ?: ($item['pattern'] ?? '—')) ?></td>
+                        <td><?= e(!empty($item['design']) ? $item['design'] : (!empty($item['pattern']) ? $item['pattern'] : '—')) ?></td>
                         <td><?= e($item['color'] ?: '—') ?></td>
                         <td><?= e($item['size'] ?: '—') ?></td>
                         <td class="font-monospace"><?= e($item['hsn_code'] ?: '—') ?></td>
