@@ -65,6 +65,51 @@
     </div>
 </div>
 
+<!-- Stock by Inventory Stock Location -->
+<div class="card border shadow-sm mb-4">
+    <div class="card-body p-3 p-md-4">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <h5 class="fw-bold mb-0 text-dark">
+                <i class="bi bi-graph-up-arrow text-primary me-2"></i>Stock by Inventory Stock Location
+            </h5>
+        </div>
+        <div class="row g-3">
+            <div class="col-md-3 col-sm-6">
+                <div class="p-3 rounded-3 border border-primary bg-white shadow-xs">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold text-dark small"><?= e(!empty($concernTitle) ? $concernTitle : 'Main Warehouse') ?></span>
+                        <span class="badge bg-primary text-white rounded-pill" style="font-size: 10px;">Active View</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-end">
+                        <div>
+                            <span class="fs-3 fw-bold text-dark"><?= number_format($remQtyView, 0) ?></span>
+                            <span class="text-muted small ms-1">pcs</span>
+                        </div>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold" style="font-size: 10px;">AVAILABLE</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="mt-3 pt-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <a href="<?= e($listUrl) ?>" class="text-primary text-decoration-none small fw-semibold d-inline-flex align-items-center gap-2">
+                <i class="bi bi-globe"></i> View All Inventory Stock Combined (<?= number_format($remQtyView, 0) ?> pcs)
+            </a>
+            <span class="text-muted small d-flex flex-wrap align-items-center gap-2">
+                <span>Program / Batch: <strong class="text-dark font-monospace"><?= e($psInvInfo['purchase_number'] ?? $stock['batch_code']) ?></strong></span>
+                <?php if (!empty($psInvInfo['seller_name'])): ?>
+                    <span>&middot; Supplier: <strong class="text-dark"><?= e($psInvInfo['seller_name']) ?></strong></span>
+                <?php endif; ?>
+                <?php if (!empty($psInvInfo['invoice_number'])): ?>
+                    <span>&middot; Invoice: <strong class="text-dark font-monospace"><?= e($psInvInfo['invoice_number']) ?></strong></span>
+                <?php endif; ?>
+                <?php if (!empty($psInvInfo['purchase_date'])): ?>
+                    <span>&middot; Inv Date: <strong class="text-dark"><?= date('d M Y', strtotime($psInvInfo['purchase_date'])) ?></strong></span>
+                <?php endif; ?>
+            </span>
+        </div>
+    </div>
+</div>
+
 <!-- Generated QR Items Grid Card -->
 <div class="card border shadow-sm mb-4">
     <div class="card-header bg-white py-3 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
