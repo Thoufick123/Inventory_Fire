@@ -239,7 +239,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
                 $progOrBatch = $batchInfo['program_number'] ?? $batchInfo['batch_number'] ?? '';
                 if ($progOrBatch !== '') {
                     $pRow = Database::fetchOne(
-                        "SELECT pp.invoice_number, pp.invoice_date, COALESCE(NULLIF(s.company_name, ''), s.name) AS seller_name
+                        "SELECT pp.invoice_number, pp.purchase_date AS invoice_date, COALESCE(NULLIF(s.company_name, ''), s.name) AS seller_name
                          FROM production_purchases pp
                          LEFT JOIN sellers s ON s.id = pp.seller_id
                          WHERE pp.purchase_number = ? LIMIT 1",
