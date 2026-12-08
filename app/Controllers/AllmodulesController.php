@@ -4818,7 +4818,7 @@ class AllmodulesController {
                 $targetLabelCount = max(1, (int)round($qty));
                 Database::execute(
                     "UPDATE qr_generations
-                     SET purchased_date = ?, expiry_date = ?, purchase_rate = ?, mrp = ?, selling_price = ?, total_quantity = ?
+                     SET purchased_date = ?, expiry_date = ?, purchase_rate = ?, mrp = ?, selling_price = ?, quantity = ?
                      WHERE id = ? AND stock_added = 0",
                     [$purchasedDate, $expiryDate, $unitPrice, $mrp, $sellingPrice, $targetLabelCount, $qrGenId]
                 );
