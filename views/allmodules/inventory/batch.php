@@ -282,7 +282,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
                     <i class="bi bi-check-circle-fill text-success fs-5"></i>
                     <h5 class="fw-bold mb-0 text-dark">Inventory Stock Pieces (Available &amp; Reserved)</h5>
                 </div>
-                <small class="text-muted d-block mt-1">Reserved allocation pieces remain visible until dispatch; dispatched pieces are removed from warehouse stock.</small>
+
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <button type="button" class="btn btn-outline-secondary fw-semibold shadow-sm" onclick="openPrintSettingsModal()">
@@ -314,11 +314,7 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
                             <?= $totalPcs ?> pieces &nbsp;·&nbsp; <strong class="text-success"><?= $inStockPcs ?> available</strong> &nbsp;·&nbsp; <?= $soldPcs ?> reserved/sold
                         </span>
                     </div>
-                    <div class="col-lg-2 col-md-3 text-end d-flex align-items-center justify-content-end gap-2">
-                        <span class="badge border border-warning-subtle text-warning-emphasis bg-warning bg-opacity-10 py-2 px-2.5 rounded-pill fw-semibold small">
-                            <i class="bi bi-upc-scan me-1 text-warning"></i> Barcode scanner ready
-                        </span>
-                    </div>
+
                 </div>
             </div>
         </div>
