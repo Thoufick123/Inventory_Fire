@@ -963,7 +963,10 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
 
                     <!-- Inward / QC Qty -->
                     <?php
-                        $isInwardOrQc = !empty($batch['is_inward']) || !empty($batch['qc_batch_id']) || !empty($batch['production_batch_id']);
+                        $isThirdPartyRow = !empty($batch['is_third_party'])
+                            || strtoupper((string)($batch['source_type'] ?? '')) === 'THIRD_PARTY'
+                            || stripos((string)($batch['category_name'] ?? ''), 'Third-Party') !== false;
+                        $isInwardOrQc = !$isThirdPartyRow && (!empty($batch['is_inward']) || !empty($batch['qc_batch_id']) || !empty($batch['production_batch_id']));
                         $displayInwardQcQty = $isInwardOrQc ? $totalPassed : 0;
                     ?>
                     <td class="text-center">
