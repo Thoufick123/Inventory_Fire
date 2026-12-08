@@ -250,13 +250,25 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
             </tbody>
         </table>
     </div>
+    <div class="bg-light-subtle border-top px-4 py-3">
+        <div class="d-flex flex-column align-items-end gap-1">
+            <div class="d-flex justify-content-end align-items-center gap-4">
+                <span class="small fw-semibold text-muted">Subtotal</span>
+                <span class="fw-semibold text-dark font-monospace text-end" style="min-width: 110px;" id="pmSavedSubtotalAmount">₹0.00</span>
+            </div>
+            <div class="d-flex justify-content-end align-items-center gap-4">
+                <span class="small fw-semibold text-muted">Total Taxes</span>
+                <span class="fw-semibold text-dark font-monospace text-end" style="min-width: 110px;" id="pmSavedTaxAmount">₹0.00</span>
+            </div>
+            <div class="d-flex justify-content-end align-items-center gap-4 pt-1 border-top">
+                <span class="fw-bold text-dark">Overall Total</span>
+                <span class="fs-5 fw-bold text-success font-monospace text-end" style="min-width: 110px;" id="pmSavedTotalAmount">₹0.00</span>
+            </div>
+        </div>
+    </div>
     <div class="card-footer bg-white d-flex justify-content-between align-items-center py-3 px-4 border-top flex-wrap gap-2">
         <a href="<?= url('purchases') ?>" class="btn btn-outline-secondary px-4">Cancel</a>
         <div class="d-flex align-items-center gap-3 ms-auto">
-            <div class="text-end">
-                <span class="small text-muted fw-semibold text-uppercase d-block" style="font-size: 0.72rem; line-height: 1.1;">Total Amount</span>
-                <span class="fs-5 fw-bold text-success font-monospace" id="pmSavedTotalAmount">₹0.00</span>
-            </div>
             <button type="submit" id="savePurchaseSubmitBtn" class="btn btn-primary px-4">
                 <i class="bi bi-check-circle me-1"></i><?= $pmPurchaseId > 0 ? 'Save Purchase Changes' : 'Save Purchase' ?>
             </button>
@@ -683,17 +695,27 @@ document.addEventListener('DOMContentLoaded', function () {
         if (savedCountBadge) {
             savedCountBadge.textContent = `${list.length} variant${list.length === 1 ? '' : 's'}`;
         }
+        const subtotalAmtEl = document.getElementById('pmSavedSubtotalAmount');
+        const taxAmtEl = document.getElementById('pmSavedTaxAmount');
         const totalAmtEl = document.getElementById('pmSavedTotalAmount');
-        if (totalAmtEl) {
-            const grandTotal = list.reduce((sum, it) => {
+        if (totalAmtEl || subtotalAmtEl || taxAmtEl) {
+            let subtotal = 0;
+            let totalTax = 0;
+            let grandTotal = 0;
+            list.forEach((it) => {
                 const qty = Number(it.quantity || 0);
                 const rate = Number(it.unit_price || 0);
                 const gst = Number(it.gst_rate || 0);
                 const base = qty * rate;
                 const tax = base * (gst / 100);
-                return sum + Math.round((base + tax) * 100) / 100;
-            }, 0);
-            totalAmtEl.textContent = '₹' + grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                subtotal += Math.round(base * 100) / 100;
+                totalTax += Math.round(tax * 100) / 100;
+                grandTotal += Math.round((base + tax) * 100) / 100;
+            });
+            const fmt = (v) => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (subtotalAmtEl) subtotalAmtEl.textContent = fmt(subtotal);
+            if (taxAmtEl) taxAmtEl.textContent = fmt(totalTax);
+            if (totalAmtEl) totalAmtEl.textContent = fmt(grandTotal);
         }
         if (!list.length) {
             savedBody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No products saved yet.</td></tr>';

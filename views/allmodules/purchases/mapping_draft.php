@@ -97,7 +97,7 @@ $variantRow = static function (int $pIndex = 0, int $vIndex = 0) use ($categorie
 </div>
 
 <?php
-$invoiceLocked = !empty($viewOnly) || (!$isCreateMode && ($bill['status'] ?? 'DRAFT') !== 'DRAFT');
+$invoiceLocked = !empty($viewOnly);
 $currentSellerIdVal = (int)($selectedSellerId ?? ($bill['seller_id'] ?? 0));
 $currentInvoiceNumVal = (string)($invoiceNumber ?? ($bill['invoice_number'] ?? ''));
 $currentInvoiceDateVal = !empty($bill['invoice_date'])
@@ -1306,7 +1306,7 @@ window.reindexSavedVariantsTable = function () {
 window.__isMovedToPurchase = <?= ($bill['status'] === 'MOVED' || !empty($bill['purchase_id'])) ? 'true' : 'false' ?>;
 
 window.autoMoveMappingToPurchase = function (draftId, latestItems) {
-    if (!draftId || draftId <= 0 || window.__isMovedToPurchase) {
+    if (!draftId || draftId <= 0 || <?= !empty($viewOnly) ? 'true' : 'false' ?>) {
         return Promise.resolve(false);
     }
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
