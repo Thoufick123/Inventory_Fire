@@ -31,6 +31,18 @@
 
     <!-- Table Card -->
     <div class="card shadow-sm">
+        <?php if (!empty($items)): ?>
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="input-group" style="max-width: 360px;">
+                <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                <input type="text" id="hsnSearchInput" class="form-control border-start-0 ps-0" placeholder="Search HSN code, product, category, GST %...">
+                <button type="button" id="hsnSearchClear" class="btn btn-outline-secondary d-none" title="Clear search">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+            <div class="text-muted small" id="hsnCountInfo"></div>
+        </div>
+        <?php endif; ?>
         <div class="card-body p-0">
             <?php if (!empty($items)): ?>
             <div class="table-responsive">
@@ -48,10 +60,20 @@
                             <th class="text-end">Actions</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="hsnTableBody">
                         <?php foreach ($items as $i => $item): ?>
-                        <tr>
-                            <td class="text-muted small"><?= $i + 1 ?></td>
+                        <?php
+                            $searchBlob = strtolower(implode(' ', [
+                                $item['hsn_code'] ?? '',
+                                number_format((float)$item['gst_percentage'], 2),
+                                $item['categories'] ?? '',
+                                $item['subcategories'] ?? '',
+                                $item['sub_subcategories'] ?? '',
+                                $item['product'] ?? '',
+                            ]));
+                        ?>
+                        <tr class="hsn-row" data-search="<?= htmlspecialchars($searchBlob) ?>">
+                            <td class="text-muted small hsn-row-num"><?= $i + 1 ?></td>
                             <td class="fw-semibold font-monospace"><?= htmlspecialchars($item['hsn_code']) ?></td>
                             <td><?= number_format((float)$item['gst_percentage'], 2) ?>%</td>
                             <td><?= htmlspecialchars($item['categories'] ?? '—') ?></td>
@@ -90,6 +112,11 @@
                             </td>
                         </tr>
                         <?php endforeach; ?>
+                        <tr id="hsnNoResultsRow" class="d-none">
+                            <td colspan="9" class="text-center py-4 text-muted">
+                                <i class="bi bi-search me-1"></i> No matching HSN codes found.
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -105,8 +132,140 @@
             </div>
             <?php endif; ?>
         </div>
+        <?php if (!empty($items)): ?>
+        <div class="card-footer bg-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" id="hsnPaginationFooter">
+            <small class="text-muted" id="hsnPageInfo"></small>
+            <nav aria-label="HSN pagination">
+                <ul class="pagination pagination-sm mb-0" id="hsnPaginationList"></ul>
+            </nav>
+        </div>
+        <?php endif; ?>
     </div>
 </div>
+
+<?php if (!empty($items)): ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const PAGE_SIZE = 6;
+    const searchInput = document.getElementById('hsnSearchInput');
+    const searchClear = document.getElementById('hsnSearchClear');
+    const rows = Array.from(document.querySelectorAll('#hsnTableBody tr.hsn-row'));
+    const noResultsRow = document.getElementById('hsnNoResultsRow');
+    const countInfo = document.getElementById('hsnCountInfo');
+    const pageInfo = document.getElementById('hsnPageInfo');
+    const paginationList = document.getElementById('hsnPaginationList');
+    const paginationFooter = document.getElementById('hsnPaginationFooter');
+
+    let currentPage = 1;
+    let filteredRows = rows;
+
+    function render() {
+        const total = filteredRows.length;
+        const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+        if (currentPage > totalPages) currentPage = totalPages;
+
+        const startIdx = (currentPage - 1) * PAGE_SIZE;
+        const endIdx = Math.min(startIdx + PAGE_SIZE, total);
+
+        rows.forEach(r => r.classList.add('d-none'));
+
+        if (total === 0) {
+            if (noResultsRow) noResultsRow.classList.remove('d-none');
+            if (countInfo) countInfo.textContent = '0 results';
+            if (pageInfo) pageInfo.textContent = '';
+            if (paginationList) paginationList.innerHTML = '';
+            if (paginationFooter) paginationFooter.classList.add('d-none');
+            return;
+        }
+
+        if (noResultsRow) noResultsRow.classList.add('d-none');
+        if (paginationFooter) paginationFooter.classList.remove('d-none');
+
+        for (let i = startIdx; i < endIdx; i++) {
+            const row = filteredRows[i];
+            row.classList.remove('d-none');
+            const numCell = row.querySelector('.hsn-row-num');
+            if (numCell) numCell.textContent = String(i + 1);
+        }
+
+        const label = 'Showing ' + (startIdx + 1) + '–' + endIdx + ' of ' + total + ' HSN code' + (total === 1 ? '' : 's');
+        if (countInfo) countInfo.textContent = label;
+        if (pageInfo) pageInfo.textContent = 'Page ' + currentPage + ' of ' + totalPages;
+
+        renderPagination(totalPages);
+    }
+
+    function renderPagination(totalPages) {
+        if (!paginationList) return;
+        paginationList.innerHTML = '';
+        if (totalPages <= 1) return;
+
+        const addItem = (label, page, disabled, active) => {
+            const li = document.createElement('li');
+            li.className = 'page-item' + (disabled ? ' disabled' : '') + (active ? ' active' : '');
+            const a = document.createElement('a');
+            a.className = 'page-link';
+            a.href = '#';
+            a.textContent = label;
+            a.addEventListener('click', function (e) {
+                e.preventDefault();
+                if (disabled || active) return;
+                currentPage = page;
+                render();
+            });
+            li.appendChild(a);
+            paginationList.appendChild(li);
+        };
+
+        addItem('Prev', currentPage - 1, currentPage === 1, false);
+
+        const pages = [];
+        for (let p = 1; p <= totalPages; p++) {
+            if (p === 1 || p === totalPages || (p >= currentPage - 1 && p <= currentPage + 1)) {
+                pages.push(p);
+            } else if (pages[pages.length - 1] !== '...') {
+                pages.push('...');
+            }
+        }
+        pages.forEach(p => {
+            if (p === '...') {
+                const li = document.createElement('li');
+                li.className = 'page-item disabled';
+                li.innerHTML = '<span class="page-link">...</span>';
+                paginationList.appendChild(li);
+            } else {
+                addItem(String(p), p, false, p === currentPage);
+            }
+        });
+
+        addItem('Next', currentPage + 1, currentPage === totalPages, false);
+    }
+
+    function applyFilter() {
+        const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        if (searchClear) searchClear.classList.toggle('d-none', q === '');
+        filteredRows = q === ''
+            ? rows
+            : rows.filter(r => (r.dataset.search || '').includes(q));
+        currentPage = 1;
+        render();
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener('input', applyFilter);
+    }
+    if (searchClear) {
+        searchClear.addEventListener('click', function () {
+            searchInput.value = '';
+            applyFilter();
+            searchInput.focus();
+        });
+    }
+
+    render();
+});
+</script>
+<?php endif; ?>
 
 <!-- Import HSN PDF Modal -->
 <div class="modal fade" id="modalImportHsnPdf" tabindex="-1" aria-hidden="true">
