@@ -2152,6 +2152,40 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     $itemVarBadge = $itemVarCode !== '' ? ($itemVarCode . ' (#' . $itemVarId . ')') : ('#' . $itemVarId);
 ?>
+<style>
+@media print {
+    body:has([id^="modalQrBatch_"].show) > *:not([id^="modalQrBatch_"].show) {
+        display: none !important;
+    }
+    body:has([id^="modalQrBatch_"].show) .modal-backdrop {
+        display: none !important;
+    }
+    [id^="modalQrBatch_"].show {
+        position: static !important;
+        display: block !important;
+        overflow: visible !important;
+        background: #fff !important;
+    }
+    [id^="modalQrBatch_"].show .modal-dialog {
+        max-width: 100% !important;
+        width: 100% !important;
+        margin: 0 !important;
+        transform: none !important;
+    }
+    [id^="modalQrBatch_"].show .modal-content {
+        border: none !important;
+        box-shadow: none !important;
+    }
+    [id^="modalQrBatch_"].show .modal-header,
+    [id^="modalQrBatch_"].show .modal-footer {
+        display: none !important;
+    }
+    [id^="modalQrBatch_"].show .modal-body {
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+}
+</style>
 <div class="modal fade" id="modalQrBatch_<?= (int)$item['qr_generation_id'] ?>" tabindex="-1" aria-labelledby="modalQrBatchLabel_<?= (int)$item['qr_generation_id'] ?>" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable" style="max-width: min(96vw, 1280px);">
         <div class="modal-content">
