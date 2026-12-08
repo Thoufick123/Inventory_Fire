@@ -109,7 +109,6 @@
                                     <div class="d-flex justify-content-start align-items-start gap-2 py-1 my-auto w-100">
                                         <div class="d-flex flex-column align-items-center flex-shrink-0" style="width: 84px;">
                                             <div class="qr-canvas-holder p-1 bg-white border rounded shadow-xs" id="qr-canvas-<?= (int)$item['id'] ?>" data-code="<?= e($item['qr_code']) ?>" data-size="72" style="width: 80px; height: 80px; display: flex; align-items: center; justify-content: center;"></div>
-                                            <div class="font-monospace fw-bold text-dark mt-1 text-center w-100 text-truncate" style="font-size: 9.5px; letter-spacing: 0.2px;" title="<?= e($item['qr_code']) ?>"><?= e($item['qr_code']) ?></div>
                                         </div>
                                         <div class="min-w-0 text-start flex-grow-1 overflow-hidden">
                                             <?php if ($rollFabricName !== ''): ?>
@@ -119,18 +118,6 @@
                                                 <div class="text-dark fw-semibold text-truncate mt-0.5" style="font-size: 11px;" title="<?= e(implode(' / ', $rollAttrParts)) ?>"><?= e(implode(' / ', $rollAttrParts)) ?></div>
                                             <?php endif; ?>
                                             <div class="text-muted font-monospace mt-0.5" style="font-size: 10.5px;"><?= e($rollMonthYear) ?> &middot; <span class="text-primary fw-bold"><?= e($rollVarLabel) ?></span></div>
-                                            <?php if ($rollMrp > 0 || $rollSell > 0): ?>
-                                                <div class="mt-1" style="font-size: 11px;">
-                                                    <?php if ($rollMrp > 0): ?>
-                                                        <span class="text-muted text-decoration-line-through me-1">MRP: ₹<?= number_format($rollMrp, 0) ?></span>
-                                                    <?php endif; ?>
-                                                    <?php if ($rollSell > 0): ?>
-                                                        <span class="fw-bold text-success">₹<?= number_format($rollSell, 0) ?></span>
-                                                    <?php endif; ?>
-                                                </div>
-                                            <?php elseif ($rollRate > 0): ?>
-                                                <div class="mt-1 fw-bold text-dark" style="font-size: 11px;">Rate: ₹<?= number_format($rollRate, 2) ?></div>
-                                            <?php endif; ?>
                                             <?php if (!empty($item['is_damaged']) && !empty($item['damage_label'])): ?>
                                                 <div class="text-danger fw-bold mt-1 text-truncate" style="font-size: 10px;" title="<?= e($item['damage_label']) ?>"><?= e($item['damage_label']) ?></div>
                                             <?php elseif (!empty($item['is_used_in_program']) && !empty($item['used_program_label'])): ?>
