@@ -189,24 +189,25 @@ $movementsList = $movementLogs ?? ($outwards ?? []);
 }
 </style>
 
+<div class="d-flex align-items-center justify-content-end gap-2 mt-2 mb-3">
+    <a href="<?= url('production/inventory') ?>" class="btn btn-outline-secondary px-3 fw-semibold">
+        <i class="bi bi-arrow-left me-1"></i>Back to Inventory
+    </a>
+    <button type="button" class="btn btn-primary px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#priceChangeLogsModal">
+        <i class="bi bi-clock-history me-1"></i>Price Change Log
+        <?php if (!empty($priceChangeLogs)): ?>
+            <span class="badge bg-white text-primary rounded-pill ms-1"><?= count($priceChangeLogs) ?></span>
+        <?php endif; ?>
+    </button>
+</div>
+
 <!-- Stock by Warehouse Location Banner matching Reference -->
-<div class="card border-0 shadow-sm mt-2 mb-4" style="border-radius: 12px;">
+<div class="card border-0 shadow-sm mb-4" style="border-radius: 12px;">
     <div class="card-body p-3">
         <div class="d-flex align-items-center justify-content-between mb-3">
             <div class="d-flex align-items-center gap-2">
                 <i class="bi bi-graph-up-arrow text-primary fs-5"></i>
                 <h5 class="fw-bold mb-0 text-dark">Stock by Inventory Stock Location</h5>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <a href="<?= url('production/inventory') ?>" class="btn btn-outline-primary px-3 fw-semibold">
-                    <i class="bi bi-arrow-left me-1"></i>Back to Inventory
-                </a>
-                <button type="button" class="btn btn-primary px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#priceChangeLogsModal">
-                    <i class="bi bi-clock-history me-1"></i>Price Change Log
-                    <?php if (!empty($priceChangeLogs)): ?>
-                        <span class="badge bg-white text-primary rounded-pill ms-1"><?= count($priceChangeLogs) ?></span>
-                    <?php endif; ?>
-                </button>
             </div>
         </div>
         <div class="d-flex flex-wrap gap-3 align-items-center">
