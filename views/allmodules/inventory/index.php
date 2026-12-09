@@ -594,13 +594,13 @@ $inventoryVariantCount = array_sum(array_map(
                     <td><?= renderConcernBadge($fr) ?></td>
                     <td class="text-end text-nowrap">
                         <div class="action-btns-group justify-content-end">
-                            <?php if (hasPermission('purchased_stock', 'view')): ?>
+                            <?php if (hasPermission('purchased_stock', 'view') || hasPermission('inventory', 'view') || hasPermission('production_inventory', 'view')): ?>
                                 <a href="<?= url('allmodules/purchased-stock/view/' . $frGenId) ?>"
                                    class="btn btn-outline-secondary btn-action-icon" title="View QR Batch">
                                     <i class="bi bi-eye"></i>
                                 </a>
                             <?php endif; ?>
-                            <?php if (hasPermission('purchased_stock', 'delete')): ?>
+                            <?php if (hasPermission('purchased_stock', 'delete') || hasPermission('inventory', 'delete') || hasPermission('production_inventory', 'delete')): ?>
                                 <button type="button"
                                         class="btn btn-outline-danger btn-action-icon"
                                         title="Delete Fabric Roll Stock"
