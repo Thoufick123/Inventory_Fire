@@ -1775,7 +1775,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Delegated delete for sizes
-    sizeContainer.addEventListener('click', function(e) {
+    sizeContainer?.addEventListener('click', function(e) {
         const delBtn = e.target.closest('.btn-delete-size');
         if (!delBtn) return;
         const sizeId = delBtn.dataset.id;
@@ -1876,7 +1876,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Delegated delete for colors
-    colorContainer.addEventListener('click', function(e) {
+    colorContainer?.addEventListener('click', function(e) {
         const delBtn = e.target.closest('.btn-delete-color');
         if (!delBtn) return;
         const colorId = delBtn.dataset.id;
