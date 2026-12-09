@@ -1410,6 +1410,15 @@ function saveNewTailor() {
         return;
     }
 
+    if (phone !== '' && !/^[0-9]{10}$/.test(phone)) {
+        if (alertBox) {
+            alertBox.innerText = 'Phone number must be exactly 10 numeric digits.';
+            alertBox.classList.remove('d-none');
+        }
+        phoneInput?.focus();
+        return;
+    }
+
     if (alertBox) alertBox.classList.add('d-none');
     if (saveBtn) {
         saveBtn.disabled = true;
@@ -1437,15 +1446,25 @@ function saveNewTailor() {
         }
 
         if (data.success) {
-            const select = document.getElementById('workerSelect') || document.querySelector('select[name="worker_id"]');
-            if (select) {
-                const opt = document.createElement('option');
-                opt.value = data.id;
-                opt.textContent = data.name;
-                opt.selected = true;
-                select.appendChild(opt);
-                select.value = data.id;
-                select.dispatchEvent(new Event('change'));
+            const listContainer = document.getElementById('tailorListContainer');
+            if (listContainer) {
+                const lbl = document.createElement('label');
+                lbl.className = 'dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2 tailor-check-item';
+                lbl.style.cursor = 'pointer';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'form-check-input mt-0 tailor-checkbox';
+                cb.name = 'worker_ids[]';
+                cb.value = String(data.id);
+                cb.dataset.name = data.name;
+                cb.checked = true;
+                const span = document.createElement('span');
+                span.className = 'tailor-name-text';
+                span.textContent = data.name;
+                lbl.appendChild(cb);
+                lbl.appendChild(span);
+                listContainer.appendChild(lbl);
+                cb.dispatchEvent(new Event('change', { bubbles: true }));
             }
 
             const modalEl = document.getElementById('addTailorModal');
@@ -1595,7 +1614,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Phone Number (Optional)</label>
-                    <input type="text" id="newTailorPhone" class="form-control" placeholder="e.g. 9876543210" onkeydown="if(event.key==='Enter'){event.preventDefault();saveNewTailor();}">
+                    <input type="text" id="newTailorPhone" class="form-control" placeholder="e.g. 9876543210" maxlength="10" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10)" onkeydown="if(event.key==='Enter'){event.preventDefault();saveNewTailor();}">
                 </div>
             </div>
             <div class="modal-footer bg-light py-2 px-4 justify-content-between">

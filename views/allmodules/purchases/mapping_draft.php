@@ -345,15 +345,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label small fw-semibold mb-1">Product / Style Name <span class="text-danger">*</span></label>
-                                    <input class="form-control form-control-sm tp-product-name-input" name="products[0][product_name]" list="tpProductSuggestions" required maxlength="255" placeholder="e.g. Shirt, Pant..." autocomplete="off">
-                                    <datalist id="tpProductSuggestions">
-                                        <?php foreach (($existingProducts ?? []) as $ep): ?>
-                                            <option value="<?= e($ep['name']) ?>"><?= !empty($ep['code']) ? '(' . e($ep['code']) . ')' : '' ?></option>
-                                        <?php endforeach; ?>
-                                        <?php foreach (($hsnList ?? []) as $hsnItem): if (!empty($hsnItem['product_name'])): ?>
-                                            <option value="<?= e($hsnItem['product_name']) ?>"></option>
-                                        <?php endif; endforeach; ?>
-                                    </datalist>
+                                    <input class="form-control form-control-sm tp-product-name-input" name="products[0][product_name]" required maxlength="255" placeholder="e.g. Shirt, Pant..." autocomplete="off">
                                     <div class="small text-success mt-1 gen-hsn-config-preview d-none" aria-live="polite"></div>
                                 </div>
                                 <div class="col-md-2">
@@ -3745,7 +3737,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const rect = (input.closest('.input-group') || input).getBoundingClientRect();
         draftHsnDropdown.style.top = `${rect.bottom + 2}px`;
         draftHsnDropdown.style.left = `${Math.min(rect.left, window.innerWidth - 310)}px`;
-        draftHsnDropdown.style.width = `${Math.max(rect.width, 290)}px`;
+        draftHsnDropdown.style.width = `${Math.max(rect.width, 420)}px`;
         draftHsnDropdown.style.maxHeight = '240px';
         draftHsnDropdown.style.overflowY = 'auto';
         draftHsnDropdown.innerHTML = '';

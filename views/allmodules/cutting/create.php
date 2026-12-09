@@ -1612,6 +1612,15 @@ function saveNewOperator() {
         return;
     }
 
+    if (phone !== '' && !/^[0-9]{10}$/.test(phone)) {
+        if (alertBox) {
+            alertBox.innerText = 'Phone number must be exactly 10 numeric digits.';
+            alertBox.classList.remove('d-none');
+        }
+        phoneInput?.focus();
+        return;
+    }
+
     if (alertBox) alertBox.classList.add('d-none');
     if (saveBtn) {
         saveBtn.disabled = true;
@@ -1705,7 +1714,7 @@ function saveNewOperator() {
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Phone Number (Optional)</label>
-                    <input type="text" id="newOperatorPhone" class="form-control" placeholder="e.g. 9876543210">
+                    <input type="text" id="newOperatorPhone" class="form-control" placeholder="e.g. 9876543210" maxlength="10" inputmode="numeric" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10)">
                 </div>
             </div>
             <div class="modal-footer bg-light py-2 px-4 justify-content-between">
