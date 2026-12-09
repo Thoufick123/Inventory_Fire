@@ -79,7 +79,7 @@ input[type=number] {
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">Stitching Date</label>
-                            <input type="date" name="stitching_date" id="stitchingDate" class="form-control" value="<?= date('Y-m-d') ?>">
+                            <input type="date" name="stitching_date" id="stitchingDate" class="form-control" value="">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label required fw-semibold">Status</label>
@@ -199,12 +199,26 @@ input[type=number] {
                                 <i class="bi bi-plus-circle me-1"></i>+ Add Tailor
                             </button>
                         </div>
-                        <select name="worker_id" id="workerSelect" class="form-select">
-                            <option value="">Select Tailor / Stitching Master</option>
-                            <?php foreach ($users as $u): ?>
-                                <option value="<?= $u['id'] ?>"><?= e($u['full_name']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
+                        <input type="hidden" name="worker_id" id="workerSelect" value="">
+                        <div class="dropdown w-100" id="tailorMultiDropdown">
+                            <button class="form-select text-start d-flex justify-content-between align-items-center" type="button" id="tailorMultiDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <span id="tailorMultiLabel" class="text-truncate text-muted">Select Tailor / Stitching Master</span>
+                            </button>
+                            <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 280px; overflow-y: auto;">
+                                <div class="d-flex gap-1 mb-2">
+                                    <input type="text" class="form-control form-control-sm" id="tailorSearchInput" placeholder="Search tailor..." autocomplete="off">
+                                    <button type="button" class="btn btn-sm btn-outline-danger text-nowrap" id="clearAllTailorsBtn">Clear All</button>
+                                </div>
+                                <div id="tailorListContainer">
+                                    <?php foreach ($users as $u): ?>
+                                        <label class="dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2 tailor-check-item" style="cursor: pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 tailor-checkbox" name="worker_ids[]" value="<?= $u['id'] ?>" data-name="<?= e($u['full_name']) ?>">
+                                            <span class="tailor-name-text"><?= e($u['full_name']) ?></span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="mb-3">
@@ -1511,6 +1525,54 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
     toggleStitchingQrSetup();
+
+    const tailorSearch = document.getElementById('tailorSearchInput');
+    const clearTailorsBtn = document.getElementById('clearAllTailorsBtn');
+    const tailorList = document.getElementById('tailorListContainer');
+    const tailorLabel = document.getElementById('tailorMultiLabel');
+    const workerHidden = document.getElementById('workerSelect');
+
+    function syncTailorSelection() {
+        if (!tailorList) return;
+        const checked = Array.from(tailorList.querySelectorAll('.tailor-checkbox:checked'));
+        if (workerHidden) {
+            workerHidden.value = checked.length > 0 ? checked[0].value : '';
+        }
+        if (tailorLabel) {
+            if (checked.length === 0) {
+                tailorLabel.textContent = 'Select Tailor / Stitching Master';
+                tailorLabel.classList.add('text-muted');
+            } else {
+                tailorLabel.textContent = checked.map(cb => cb.dataset.name || cb.value).join(', ');
+                tailorLabel.classList.remove('text-muted');
+            }
+        }
+    }
+
+    if (tailorSearch && tailorList) {
+        tailorSearch.addEventListener('input', function () {
+            const q = this.value.trim().toLowerCase();
+            tailorList.querySelectorAll('.tailor-check-item').forEach(item => {
+                const txt = (item.querySelector('.tailor-name-text')?.textContent || '').toLowerCase();
+                item.classList.toggle('d-none', q !== '' && !txt.includes(q));
+            });
+        });
+    }
+
+    if (clearTailorsBtn && tailorList) {
+        clearTailorsBtn.addEventListener('click', function () {
+            tailorList.querySelectorAll('.tailor-checkbox').forEach(cb => { cb.checked = false; });
+            syncTailorSelection();
+        });
+    }
+
+    if (tailorList) {
+        tailorList.addEventListener('change', function (e) {
+            if (e.target.classList.contains('tailor-checkbox')) {
+                syncTailorSelection();
+            }
+        });
+    }
 });
 </script>
 

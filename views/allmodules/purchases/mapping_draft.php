@@ -407,20 +407,25 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                             <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1 flex-wrap"><span>GST %</span> <span class="gen-gst-split-preview text-primary fw-normal" style="font-size:0.68rem;">(CGST 2.50% + SGST 2.50%)</span></label>
                                             <input type="text" inputmode="decimal" class="form-control form-control-sm gen-gst" value="5">
                                         </div>
+                                    </div>
+                                </div>
+                                <!-- Row 3: GST Mode, Purchased Date, Expiry Date -->
+                                <div class="col-12 mt-2">
+                                    <div class="row g-2 align-items-end">
                                         <div class="col-6 col-md-auto" style="min-width: 115px;">
                                             <label class="form-label small fw-semibold mb-1 text-nowrap">GST Mode</label>
-                                            <div class="btn-group w-100 gen-gst-mode-group" role="group">
+                                            <div class="btn-group btn-group-sm w-100 gen-gst-mode-group" role="group" style="height: 38px;">
                                                 <input type="radio" class="btn-check gen-gst-mode" name="gen_gst_mode_0" id="gstInc0" value="INCLUDED" autocomplete="off">
-                                                <label class="btn btn-outline-primary fw-semibold" for="gstInc0">Incl.</label>
+                                                <label class="btn btn-outline-primary fw-semibold d-flex align-items-center justify-content-center" for="gstInc0">Incl.</label>
                                                 <input type="radio" class="btn-check gen-gst-mode" name="gen_gst_mode_0" id="gstExc0" value="EXCLUDED" autocomplete="off" checked>
-                                                <label class="btn btn-outline-primary fw-semibold" for="gstExc0">Excl.</label>
+                                                <label class="btn btn-outline-primary fw-semibold d-flex align-items-center justify-content-center" for="gstExc0">Excl.</label>
                                             </div>
                                         </div>
-                                        <div class="col-6 col-md" style="min-width: 135px;">
+                                        <div class="col-6 col-md-3">
                                             <label class="form-label small fw-semibold mb-1 text-nowrap">Purchased Date</label>
                                             <input type="date" class="form-control form-control-sm gen-purchased-date" value="">
                                         </div>
-                                        <div class="col-6 col-md" style="min-width: 135px;">
+                                        <div class="col-6 col-md-3">
                                             <label class="form-label small fw-semibold mb-1 text-nowrap">Expiry Date <span class="text-muted fw-normal">(Opt.)</span></label>
                                             <input type="date" class="form-control form-control-sm gen-expiry-date" value="">
                                         </div>
@@ -542,7 +547,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">Purchase Rate (₹)</label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-num-dec roll-rate" name="rolls[0][rate]" placeholder="150.00" required autocomplete="off">
                             </div>
-                            <div class="col-6 col-md" style="min-width: 120px;">
+                            <div class="col-6 col-md" style="min-width: 150px;">
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">HSN Code (Optional)</label>
                                 <div class="input-group">
                                     <input type="text" class="form-control form-control-sm font-monospace gen-hsn" id="draftRollHsnInput" name="rolls[0][hsn_code]" placeholder="HSN..." maxlength="20" autocomplete="off">
@@ -569,20 +574,23 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                 <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1 flex-wrap"><span>GST %</span> <span id="draftRollGstSplitPreview" class="text-primary fw-normal" style="font-size:0.68rem;">(CGST 2.50% + SGST 2.50%)</span></label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-gst-input roll-num-dec" id="draftRollGstRate" name="rolls[0][gst_rate]" value="5" autocomplete="off">
                             </div>
-                            <div class="col-6 col-md-auto" style="min-width: 108px;">
+                        </div>
+                        <!-- Row 3: GST Mode, Purchased Date, Expiry Date, Generate & Save -->
+                        <div class="row g-2 align-items-end mt-1">
+                            <div class="col-6 col-md-auto" style="min-width: 115px;">
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">GST Mode</label>
-                                <div class="btn-group w-100" role="group">
+                                <div class="btn-group btn-group-sm w-100" role="group" style="height: 38px;">
                                     <input type="radio" class="btn-check" name="rolls[0][gst_mode]" id="draftRollGstInc" value="INCLUDED" autocomplete="off">
-                                    <label class="btn btn-outline-primary fw-semibold" for="draftRollGstInc">Incl.</label>
+                                    <label class="btn btn-outline-primary fw-semibold d-flex align-items-center justify-content-center" for="draftRollGstInc">Incl.</label>
                                     <input type="radio" class="btn-check" name="rolls[0][gst_mode]" id="draftRollGstExc" value="EXCLUDED" autocomplete="off" checked>
-                                    <label class="btn btn-outline-primary fw-semibold" for="draftRollGstExc">Excl.</label>
+                                    <label class="btn btn-outline-primary fw-semibold d-flex align-items-center justify-content-center" for="draftRollGstExc">Excl.</label>
                                 </div>
                             </div>
-                            <div class="col-6 col-md" style="min-width: 130px;">
+                            <div class="col-6 col-md-3">
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">Purchased Date</label>
                                 <input type="date" class="form-control form-control-sm" name="rolls[0][purchased_date]" value="">
                             </div>
-                            <div class="col-6 col-md" style="min-width: 130px;">
+                            <div class="col-6 col-md-3">
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">Expiry Date</label>
                                 <input type="date" class="form-control form-control-sm" name="rolls[0][expiry_date]" value="">
                             </div>
