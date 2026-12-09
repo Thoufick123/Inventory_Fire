@@ -231,7 +231,7 @@
                             <select name="assigned_to" id="programSupervisorSelect" class="form-select">
                                 <option value="">Select Supervisor / Staff</option>
                                 <?php foreach ($users as $u): ?>
-                                    <option value="<?= $u['id'] ?>" data-concern-ids="<?= e($u['concern_ids'] ?? '') ?>" data-default-concern-id="<?= (int)($u['default_concern_id'] ?? 0) ?>"><?= e($u['full_name']) ?></option>
+                                    <option value="<?= $u['id'] ?>" data-concern-ids="<?= e($u['concern_ids'] ?? '') ?>" data-default-concern-id="<?= (int)($u['default_concern_id'] ?? 0) ?>" <?= ((int)(Auth::id() ?? 0) === (int)$u['id']) ? 'selected' : '' ?>><?= e($u['full_name']) ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>

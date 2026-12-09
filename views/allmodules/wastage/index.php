@@ -493,17 +493,44 @@
                             <input type="text" name="buyer_company" id="newBuyerCompany" class="form-control" placeholder="e.g. Sri Waste Recycling Mills" required>
                         </div>
 
-                        <!-- Wastage Category (Required) -->
+                        <!-- Wastage Category (Required, Multi-Select + Quick Add) -->
                         <div class="col-md-6">
                             <label class="form-label fw-bold text-dark">Wastage Category <span class="text-danger">*</span></label>
-                            <select name="wastage_type" id="newWastageType" class="form-select" required>
-                                <option value="">-- Select Wastage Category * --</option>
-                                <option value="CUTTING_END_BITS" selected>Cutting End-Bits (Short length ends &amp; trims)</option>
-                                <option value="FABRIC_SCRAP">Fabric Scrap (General Mixed Fabric)</option>
-                                <option value="DEFECTIVE_FABRIC_SCRAP">Defective Fabric Scrap (Oil/Torn reject)</option>
-                                <option value="BULK_COTTON_WASTE">Bulk Cotton Waste (Pure cotton bits)</option>
-                                <option value="OTHER">Other Production Scrap</option>
-                            </select>
+                            <input type="hidden" name="wastage_type" id="newWastageType" value="CUTTING_END_BITS" required>
+                            <div class="dropdown w-100" id="newWastageTypeDropdown">
+                                <button class="form-select text-start d-flex justify-content-between align-items-center" type="button" id="newWastageTypeBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                    <span id="newWastageTypeLabel" class="text-truncate">Cutting End-Bits (Short length ends &amp; trims)</span>
+                                </button>
+                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 280px; overflow-y: auto;">
+                                    <div class="d-flex gap-1 mb-2">
+                                        <input type="text" class="form-control form-control-sm" id="addNewWastageCatInput" placeholder="Add new category..." autocomplete="off">
+                                        <button type="button" class="btn btn-sm btn-primary text-nowrap" id="btnAddNewWastageCat">Save</button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger text-nowrap" id="btnClearAllWastageCat">Clear All</button>
+                                    </div>
+                                    <div id="newWastageCatList">
+                                        <label class="dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 wastage-cat-cb" value="CUTTING_END_BITS" data-label="Cutting End-Bits (Short length ends & trims)" checked>
+                                            <span>Cutting End-Bits (Short length ends &amp; trims)</span>
+                                        </label>
+                                        <label class="dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 wastage-cat-cb" value="FABRIC_SCRAP" data-label="Fabric Scrap (General Mixed Fabric)">
+                                            <span>Fabric Scrap (General Mixed Fabric)</span>
+                                        </label>
+                                        <label class="dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 wastage-cat-cb" value="DEFECTIVE_FABRIC_SCRAP" data-label="Defective Fabric Scrap (Oil/Torn reject)">
+                                            <span>Defective Fabric Scrap (Oil/Torn reject)</span>
+                                        </label>
+                                        <label class="dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 wastage-cat-cb" value="BULK_COTTON_WASTE" data-label="Bulk Cotton Waste (Pure cotton bits)">
+                                            <span>Bulk Cotton Waste (Pure cotton bits)</span>
+                                        </label>
+                                        <label class="dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 wastage-cat-cb" value="OTHER" data-label="Other Production Scrap">
+                                            <span>Other Production Scrap</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Selling Price Maintenance Box (Manual Entry & Two-Way Auto-Calculation) -->
@@ -1767,5 +1794,83 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }
     }
+
+    const wastageCatList = document.getElementById('newWastageCatList');
+    const wastageCatHidden = document.getElementById('newWastageType');
+    const wastageCatLabel = document.getElementById('newWastageTypeLabel');
+    const addWastageCatInput = document.getElementById('addNewWastageCatInput');
+    const btnAddWastageCat = document.getElementById('btnAddNewWastageCat');
+
+    function syncWastageCategories() {
+        if (!wastageCatList) return;
+        const checked = Array.from(wastageCatList.querySelectorAll('.wastage-cat-cb:checked'));
+        if (wastageCatHidden) {
+            wastageCatHidden.value = checked.map(cb => cb.value).join(', ');
+        }
+        if (wastageCatLabel) {
+            wastageCatLabel.textContent = checked.length
+                ? checked.map(cb => cb.dataset.label || cb.value).join(', ')
+                : '-- Select Wastage Category * --';
+        }
+    }
+
+    wastageCatList?.addEventListener('change', (e) => {
+        if (e.target.classList.contains('wastage-cat-cb')) syncWastageCategories();
+    });
+
+    document.getElementById('btnClearAllWastageCat')?.addEventListener('click', () => {
+        wastageCatList?.querySelectorAll('.wastage-cat-cb').forEach(cb => { cb.checked = false; });
+        syncWastageCategories();
+    });
+
+    function appendCustomWastageCategory(code, name, checkIt = false) {
+        if (!wastageCatList || wastageCatList.querySelector(`.wastage-cat-cb[value="${CSS.escape(code)}"]`)) return;
+        const lbl = document.createElement('label');
+        lbl.className = 'dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2';
+        lbl.style.cursor = 'pointer';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'form-check-input mt-0 wastage-cat-cb';
+        cb.value = code;
+        cb.dataset.label = name;
+        cb.checked = checkIt;
+        const span = document.createElement('span');
+        span.textContent = name;
+        lbl.appendChild(cb);
+        lbl.appendChild(span);
+        wastageCatList.appendChild(lbl);
+
+        const editSel = document.getElementById('editWastageType');
+        if (editSel && !editSel.querySelector(`option[value="${CSS.escape(code)}"]`)) {
+            const opt = document.createElement('option');
+            opt.value = code;
+            opt.textContent = name;
+            editSel.appendChild(opt);
+        }
+    }
+
+    try {
+        const savedCats = JSON.parse(localStorage.getItem('grm_custom_wastage_categories') || '[]');
+        if (Array.isArray(savedCats)) {
+            savedCats.forEach(c => { if (c && c.code && c.name) appendCustomWastageCategory(c.code, c.name, false); });
+        }
+    } catch (e) {}
+
+    btnAddWastageCat?.addEventListener('click', () => {
+        const name = (addWastageCatInput?.value || '').trim();
+        if (!name || !wastageCatList) return;
+        const code = name.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '') || name;
+        appendCustomWastageCategory(code, name, true);
+        try {
+            const savedCats = JSON.parse(localStorage.getItem('grm_custom_wastage_categories') || '[]');
+            const list = Array.isArray(savedCats) ? savedCats : [];
+            if (!list.some(c => c.code === code)) {
+                list.push({ code, name });
+                localStorage.setItem('grm_custom_wastage_categories', JSON.stringify(list));
+            }
+        } catch (e) {}
+        if (addWastageCatInput) addWastageCatInput.value = '';
+        syncWastageCategories();
+    });
 });
 </script>

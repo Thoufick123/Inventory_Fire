@@ -530,17 +530,44 @@
                             <input type="text" name="buyer_company" id="newStwBuyerCompany" class="form-control" placeholder="e.g. Tirupur Recycled Cotton Co." required>
                         </div>
 
-                        <!-- Waste Category (Required) -->
+                        <!-- Waste Category (Required, Multi-Select + Quick Add) -->
                         <div class="col-md-6">
                             <label class="form-label fw-bold text-dark">Stitching Waste Category <span class="text-danger">*</span></label>
-                            <select name="waste_type" id="newStwWasteType" class="form-select" required>
-                                <option value="">-- Select Stitching Waste Category * --</option>
-                                <option value="THREAD_WASTE" selected>Thread Waste (Spool &amp; sewing end threads)</option>
-                                <option value="SEAM_TRIMMINGS">Seam &amp; Overlock Edge Trimmings</option>
-                                <option value="REJECTED_PANEL_SCRAP">Rejected Panel / Cut Bits Scrap</option>
-                                <option value="STITCHING_LINE_WASTE">Stitching Floor / Line Waste</option>
-                                <option value="OTHER">Other Sewing Waste</option>
-                            </select>
+                            <input type="hidden" name="waste_type" id="newStwWasteType" value="THREAD_WASTE" required>
+                            <div class="dropdown w-100" id="newStwWasteTypeDropdown">
+                                <button class="form-select text-start d-flex justify-content-between align-items-center" type="button" id="newStwWasteTypeBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                    <span id="newStwWasteTypeLabel" class="text-truncate">Thread Waste (Spool &amp; sewing end threads)</span>
+                                </button>
+                                <div class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 280px; overflow-y: auto;">
+                                    <div class="d-flex gap-1 mb-2">
+                                        <input type="text" class="form-control form-control-sm" id="addNewStwCatInput" placeholder="Add new category..." autocomplete="off">
+                                        <button type="button" class="btn btn-sm btn-primary text-nowrap" id="btnAddNewStwCat">Save</button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger text-nowrap" id="btnClearAllStwCat">Clear All</button>
+                                    </div>
+                                    <div id="newStwCatList">
+                                        <label class="dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 stw-cat-cb" value="THREAD_WASTE" data-label="Thread Waste (Spool & sewing end threads)" checked>
+                                            <span>Thread Waste (Spool &amp; sewing end threads)</span>
+                                        </label>
+                                        <label class="dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 stw-cat-cb" value="SEAM_TRIMMINGS" data-label="Seam & Overlock Edge Trimmings">
+                                            <span>Seam &amp; Overlock Edge Trimmings</span>
+                                        </label>
+                                        <label class="dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 stw-cat-cb" value="REJECTED_PANEL_SCRAP" data-label="Rejected Panel / Cut Bits Scrap">
+                                            <span>Rejected Panel / Cut Bits Scrap</span>
+                                        </label>
+                                        <label class="dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 stw-cat-cb" value="STITCHING_LINE_WASTE" data-label="Stitching Floor / Line Waste">
+                                            <span>Stitching Floor / Line Waste</span>
+                                        </label>
+                                        <label class="dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2" style="cursor:pointer;">
+                                            <input type="checkbox" class="form-check-input mt-0 stw-cat-cb" value="OTHER" data-label="Other Sewing Waste">
+                                            <span>Other Sewing Waste</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Selling Price Maintenance Box (Manual Entry & Two-Way Auto-Calculation) -->
@@ -1872,5 +1899,83 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
     }
+
+    const stwCatList = document.getElementById('newStwCatList');
+    const stwCatHidden = document.getElementById('newStwWasteType');
+    const stwCatLabel = document.getElementById('newStwWasteTypeLabel');
+    const addStwCatInput = document.getElementById('addNewStwCatInput');
+    const btnAddStwCat = document.getElementById('btnAddNewStwCat');
+
+    function syncStwCategories() {
+        if (!stwCatList) return;
+        const checked = Array.from(stwCatList.querySelectorAll('.stw-cat-cb:checked'));
+        if (stwCatHidden) {
+            stwCatHidden.value = checked.map(cb => cb.value).join(', ');
+        }
+        if (stwCatLabel) {
+            stwCatLabel.textContent = checked.length
+                ? checked.map(cb => cb.dataset.label || cb.value).join(', ')
+                : '-- Select Stitching Waste Category * --';
+        }
+    }
+
+    stwCatList?.addEventListener('change', (e) => {
+        if (e.target.classList.contains('stw-cat-cb')) syncStwCategories();
+    });
+
+    document.getElementById('btnClearAllStwCat')?.addEventListener('click', () => {
+        stwCatList?.querySelectorAll('.stw-cat-cb').forEach(cb => { cb.checked = false; });
+        syncStwCategories();
+    });
+
+    function appendCustomStwCategory(code, name, checkIt = false) {
+        if (!stwCatList || stwCatList.querySelector(`.stw-cat-cb[value="${CSS.escape(code)}"]`)) return;
+        const lbl = document.createElement('label');
+        lbl.className = 'dropdown-item d-flex align-items-center gap-2 rounded py-1.5 px-2';
+        lbl.style.cursor = 'pointer';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'form-check-input mt-0 stw-cat-cb';
+        cb.value = code;
+        cb.dataset.label = name;
+        cb.checked = checkIt;
+        const span = document.createElement('span');
+        span.textContent = name;
+        lbl.appendChild(cb);
+        lbl.appendChild(span);
+        stwCatList.appendChild(lbl);
+
+        const editSel = document.getElementById('editStwWasteType');
+        if (editSel && !editSel.querySelector(`option[value="${CSS.escape(code)}"]`)) {
+            const opt = document.createElement('option');
+            opt.value = code;
+            opt.textContent = name;
+            editSel.appendChild(opt);
+        }
+    }
+
+    try {
+        const savedCats = JSON.parse(localStorage.getItem('grm_custom_stw_categories') || '[]');
+        if (Array.isArray(savedCats)) {
+            savedCats.forEach(c => { if (c && c.code && c.name) appendCustomStwCategory(c.code, c.name, false); });
+        }
+    } catch (e) {}
+
+    btnAddStwCat?.addEventListener('click', () => {
+        const name = (addStwCatInput?.value || '').trim();
+        if (!name || !stwCatList) return;
+        const code = name.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '') || name;
+        appendCustomStwCategory(code, name, true);
+        try {
+            const savedCats = JSON.parse(localStorage.getItem('grm_custom_stw_categories') || '[]');
+            const list = Array.isArray(savedCats) ? savedCats : [];
+            if (!list.some(c => c.code === code)) {
+                list.push({ code, name });
+                localStorage.setItem('grm_custom_stw_categories', JSON.stringify(list));
+            }
+        } catch (e) {}
+        if (addStwCatInput) addStwCatInput.value = '';
+        syncStwCategories();
+    });
 });
 </script>

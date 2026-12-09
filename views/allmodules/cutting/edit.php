@@ -159,7 +159,7 @@ $canDeleteCutting = hasPermission('cutting', 'delete');
                             <span class="fw-bold text-danger fs-6" id="dispTotalWastageCostSum">Total Cost: <?= formatCurrency((float)($wCost)) ?></span>
                         </div>
                         <div class="input-group">
-                            <input type="text" inputmode="decimal" pattern="^\d+(\.\d{1,2})?$" name="wastage_weight" id="wastageWeight" class="form-control bg-white text-danger fw-bold" value="<?= number_format((float)$batch['wastage_weight'], 2, '.', '') ?>" oninput="let v=this.value.replace(/[^0-9.]/g,'');let d=v.indexOf('.');if(d!==-1){v=v.slice(0,d+1)+v.slice(d+1).replace(/\./g,'').slice(0,2);}if(this.value!==v)this.value=v; handleManualTotalWastageInput(this.value)" required>
+                            <input type="text" inputmode="decimal" name="wastage_weight" id="wastageWeight" class="form-control bg-light text-danger fw-bold" value="<?= number_format((float)$batch['wastage_weight'], 2, '.', '') ?>" readonly required>
                             <span class="input-group-text bg-white text-muted fw-bold">kg</span>
                         </div>
                         <small class="text-muted">Total end cuts, scraps & defective cloth remaining across all selected rolls.</small>
@@ -716,9 +716,10 @@ function renderRollWastageRows() {
                 <div class="col-6 col-md-7">
                     <small class="text-danger fw-semibold d-block" style="font-size: 11px;">Wastage Weight (kg)</small>
                     <div class="input-group">
-                        <input type="text" inputmode="decimal" name="rolls[${idx}][wastage_weight]" id="roll_wastage_input_${idx}" data-row-id="${row.id}" data-rate="${rate}" data-weight="${weight}" class="form-control text-end bg-white roll-wastage-input fw-bold text-danger" value="${savedVal}" oninput="let v=this.value.replace(/[^0-9.]/g,'');let d=v.indexOf('.');if(d!==-1){v=v.slice(0,d+1)+v.slice(d+1).replace(/\./g,'').slice(0,2);}if(this.value!==v)this.value=v; calculateMetrics()" placeholder="0.00">
+                        <input type="text" inputmode="decimal" name="rolls[${idx}][wastage_weight]" id="roll_wastage_input_${idx}" data-row-id="${row.id}" data-rate="${rate}" data-weight="${weight}" class="form-control text-end bg-white roll-wastage-input fw-bold text-danger" value="${savedVal}" oninput="let v=this.value.replace(/[^0-9.]/g,'');let d=v.indexOf('.');if(d!==-1){v=v.slice(0,d+1)+v.slice(d+1).replace(/\./g,'').slice(0,2);}const maxW=parseFloat(this.dataset.weight||'0')||0;const fb=this.closest('.col-md-7')?.querySelector('.roll-wastage-fb');if(maxW>=0 && parseFloat(v||'0')>maxW){v='';if(fb)fb.classList.remove('d-none');}else{if(fb)fb.classList.add('d-none');}if(this.value!==v)this.value=v; calculateMetrics()" placeholder="0.00">
                         <span class="input-group-text bg-white text-muted">kg</span>
                     </div>
+                    <div class="small text-danger mt-1 d-none roll-wastage-fb">Max allowed: ${weight.toFixed(2)} kg (roll weight)</div>
                 </div>
             </div>
         `;

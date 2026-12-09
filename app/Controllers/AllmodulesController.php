@@ -30403,7 +30403,6 @@ class AllmodulesController {
                 'Batch Number'    => $batch['batch_number'] ?? '—',
                 'Program'         => $batch['program_number'] ?? ($batch['program_name'] ?? '—'),
                 'Product'         => $batch['product_name'] ?? '—',
-                'Production Unit' => $batch['unit_name'] ?? '—',
                 'Operator'        => $batch['operator_name'] ?? '—',
                 'Status'          => $batch['status'] ?? '—',
                 'Planned Quantity'=> number_format((int)($batch['planned_qty'] ?? 0)),
