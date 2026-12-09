@@ -261,9 +261,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 </div>
 
                 <div class="mb-3">
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
-                        <input type="text" class="form-control" placeholder="Search staff by name, role, department or username..." oninput="filterModalStaff(<?= $c['id'] ?>, this.value)">
+                    <div class="input-group input-group-sm align-items-stretch">
+                        <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                        <input type="text" class="form-control form-control-sm border-start-0 ps-0" placeholder="Search staff by name, role, department or username..." oninput="filterModalStaff(<?= $c['id'] ?>, this.value)">
                     </div>
                 </div>
 

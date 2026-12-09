@@ -74,13 +74,13 @@ $trendSubtitle = $analytics['trendSubtitle'] ?? 'Monthly Total Purchase vs Selli
                 <label for="dashboardFromDate" class="form-label small fw-semibold text-uppercase text-muted mb-1">
                     <i class="bi bi-calendar-event me-1 text-primary"></i>From Date
                 </label>
-                <input type="date" id="dashboardFromDate" class="form-control shadow-xs" value="<?= e($fromDate) ?>">
+                <input type="date" id="dashboardFromDate" class="form-control shadow-xs" value="<?= e($_GET['from_date'] ?? '') ?>">
             </div>
             <div class="col-sm-6 col-md-3 col-lg-2">
                 <label for="dashboardToDate" class="form-label small fw-semibold text-uppercase text-muted mb-1">
                     <i class="bi bi-calendar-check me-1 text-primary"></i>To Date
                 </label>
-                <input type="date" id="dashboardToDate" class="form-control shadow-xs" value="<?= e($toDate) ?>">
+                <input type="date" id="dashboardToDate" class="form-control shadow-xs" value="<?= e($_GET['to_date'] ?? '') ?>">
             </div>
             <div class="col-md-2 col-lg-4 d-flex align-items-center justify-content-md-end flex-wrap gap-2">
                 <div id="dashboardLoadingIndicator" class="d-none text-primary small fw-semibold">
