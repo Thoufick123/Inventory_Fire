@@ -70,16 +70,8 @@ $STANDARD_MODULES = [
                         <div class="fw-semibold text-dark"><?= e($concern['legal_name'] ?: '—') ?></div>
                     </div>
                     <div class="col-sm-6">
-                        <div class="text-muted small fw-semibold text-uppercase mb-1">Concern Type</div>
-                        <span class="badge <?= $typeBadge[0] ?> border"><?= $typeBadge[1] ?></span>
-                    </div>
-                    <div class="col-sm-6">
                         <div class="text-muted small fw-semibold text-uppercase mb-1">GST Number</div>
                         <div class="font-monospace fw-semibold text-dark"><?= e($concern['gst_number'] ?: '—') ?></div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="text-muted small fw-semibold text-uppercase mb-1">PAN Number</div>
-                        <div class="font-monospace fw-semibold text-dark"><?= e($concern['pan_number'] ?: '—') ?></div>
                     </div>
                     <div class="col-12">
                         <div class="text-muted small fw-semibold text-uppercase mb-1">Registered Address</div>
@@ -91,22 +83,10 @@ $STANDARD_MODULES = [
                         <div class="text-dark"><?= e($concern['state']) ?></div>
                     </div>
                     <?php endif; ?>
-                    <?php if (!empty($concern['pincode'])): ?>
-                    <div class="col-sm-6">
-                        <div class="text-muted small fw-semibold text-uppercase mb-1">Pincode</div>
-                        <div class="text-dark font-monospace"><?= e($concern['pincode']) ?></div>
-                    </div>
-                    <?php endif; ?>
                     <?php if (!empty($concern['email'])): ?>
                     <div class="col-sm-6">
                         <div class="text-muted small fw-semibold text-uppercase mb-1">Email</div>
                         <div class="text-dark"><?= e($concern['email']) ?></div>
-                    </div>
-                    <?php endif; ?>
-                    <?php if (!empty($concern['phone'])): ?>
-                    <div class="col-sm-6">
-                        <div class="text-muted small fw-semibold text-uppercase mb-1">Phone</div>
-                        <div class="text-dark"><?= e($concern['phone']) ?></div>
                     </div>
                     <?php endif; ?>
                 </div>

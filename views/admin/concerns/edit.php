@@ -91,7 +91,8 @@
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">GSTIN (15-Digit Goods &amp; Services Tax Number)</label>
-                            <input type="text" name="gst_number" class="form-control text-uppercase font-monospace" value="<?= e($concern['gst_number'] ?? '') ?>" maxlength="15">
+                            <input type="text" name="gst_number" id="concernGstin" class="form-control text-uppercase font-monospace" value="<?= e($concern['gst_number'] ?? '') ?>" maxlength="15" placeholder="e.g. 33AAAAA0000A1Z5">
+                            <div class="invalid-feedback">Enter a valid 15-character GSTIN (e.g. 33AAAAA0000A1Z5).</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Permanent Account Number (PAN)</label>
@@ -116,7 +117,7 @@
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Official Email <span class="text-danger">*</span></label>
                             <input type="email" name="email" id="concernEmail" class="form-control" value="<?= e($concern['email'] ?? '') ?>" required>
-                            <div class="invalid-feedback">Enter a valid email address (e.g. billing@company.com).</div>
+                            <div class="invalid-feedback">Enter a valid email address ending with .com or .in (e.g. billing@company.com).</div>
                         </div>
                         <div class="col-md-12">
                             <label class="form-label fw-semibold">Registered Physical Address <span class="text-danger">*</span></label>
@@ -297,6 +298,11 @@ function toggleRemoveLogo() {
 
     const rules = [
         {
+            id: 'concernGstin',
+            live: true,
+            check: v => v === '' || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(v.toUpperCase())
+        },
+        {
             id: 'concernPhone',
             live: true,
             check: v => /^[0-9]{10}$/.test(v)
@@ -304,7 +310,7 @@ function toggleRemoveLogo() {
         {
             id: 'concernEmail',
             live: false,
-            check: v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
+            check: v => /^[^\s@]+@[^\s@]+\.(com|in)$/i.test(v)
         },
         {
             id: 'concernAddress',

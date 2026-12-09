@@ -310,6 +310,18 @@ class ConcernController {
             return;
         }
 
+        if ($gstNumber !== '' && !preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/', $gstNumber)) {
+            Session::flash('error', 'GSTIN must be a valid 15-character format (e.g. 33AAAAA0000A1Z5).');
+            Response::redirect(url('admin/concerns/create'));
+            return;
+        }
+
+        if ($gstNumber !== '' && !preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/', $gstNumber)) {
+            Session::flash('error', 'GSTIN must be a valid 15-character format (e.g. 33AAAAA0000A1Z5).');
+            Response::redirect(url("admin/concerns/edit/{$concernId}"));
+            return;
+        }
+
         if ($contactError = $this->validateConcernContactFields($phone, $email, $address, $city, $state, $pincode)) {
             Session::flash('error', $contactError);
             Response::redirect(url('admin/concerns/create'));
@@ -488,6 +500,18 @@ class ConcernController {
 
         if (empty($code)) {
             Session::flash('error', 'Concern Code is required.');
+            Response::redirect(url("admin/concerns/edit/{$concernId}"));
+            return;
+        }
+
+        if ($gstNumber !== '' && !preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/', $gstNumber)) {
+            Session::flash('error', 'GSTIN must be a valid 15-character format (e.g. 33AAAAA0000A1Z5).');
+            Response::redirect(url('admin/concerns/create'));
+            return;
+        }
+
+        if ($gstNumber !== '' && !preg_match('/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/', $gstNumber)) {
+            Session::flash('error', 'GSTIN must be a valid 15-character format (e.g. 33AAAAA0000A1Z5).');
             Response::redirect(url("admin/concerns/edit/{$concernId}"));
             return;
         }
@@ -1034,8 +1058,8 @@ class ConcernController {
             return 'Official Phone / Mobile must be exactly 10 numeric digits.';
         }
 
-        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return 'Please enter a valid Official Email address.';
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || !preg_match('/\.(com|in)$/i', $email)) {
+            return 'Please enter a valid Official Email address ending with .com or .in.';
         }
 
         $addrLen = function_exists('mb_strlen') ? mb_strlen($address) : strlen($address);

@@ -14927,20 +14927,20 @@ class AllmodulesController {
             if (!empty($allSubSubcatIds)) {
                 $subSubPlaceholders = implode(',', array_fill(0, count($allSubSubcatIds), '?'));
                 $matchingProducts = Database::fetchAll(
-                    "SELECT id, name, code FROM products WHERE sub_subcategory_id IN ($subSubPlaceholders) AND is_active = 1 AND COALESCE(is_third_party, 0) = 0 ORDER BY id DESC",
+                    "SELECT id, name, code FROM products WHERE sub_subcategory_id IN ($subSubPlaceholders) AND is_active = 1 AND source_type = 'OWN_PRODUCTION' ORDER BY id DESC",
                     array_values($allSubSubcatIds)
                 );
             }
             if (empty($matchingProducts) && !empty($allSubcatIds)) {
                 $subPlaceholders = implode(',', array_fill(0, count($allSubcatIds), '?'));
                 $matchingProducts = Database::fetchAll(
-                    "SELECT id, name, code FROM products WHERE subcategory_id IN ($subPlaceholders) AND is_active = 1 AND COALESCE(is_third_party, 0) = 0 ORDER BY id DESC",
+                    "SELECT id, name, code FROM products WHERE subcategory_id IN ($subPlaceholders) AND is_active = 1 AND source_type = 'OWN_PRODUCTION' ORDER BY id DESC",
                     array_values($allSubcatIds)
                 );
             }
             if (empty($matchingProducts)) {
                 $matchingProducts = Database::fetchAll(
-                    "SELECT id, name, code FROM products WHERE category_id = ? AND is_active = 1 AND COALESCE(is_third_party, 0) = 0 ORDER BY id DESC",
+                    "SELECT id, name, code FROM products WHERE category_id = ? AND is_active = 1 AND source_type = 'OWN_PRODUCTION' ORDER BY id DESC",
                     [$categoryId]
                 );
             }
