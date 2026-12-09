@@ -238,7 +238,7 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                     <th>SIZE</th>
                     <th style="width: 90px;">HSN</th>
                     <th style="width: 80px;">QTY</th>
-                    <th style="width: 90px;">UOM</th>
+                    <th style="width: 90px;">UNIT</th>
                     <th style="width: 130px;">PURCHASE RATE</th>
                     <th class="text-end" style="width: 100px;">ACTION</th>
                 </tr>
@@ -741,7 +741,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <td>${esc(it.design_name || it.design || it.pattern || '—')}</td>
                     <td>${Number(it.weight_kg || it.weight || 0) > 0 ? Number(it.weight_kg || it.weight).toFixed(2) + ' kg' : '—'}</td>
                     <td>${esc(it.color || '—')}</td>
-                    <td>${esc(it.size || '—')}</td>
+                    <td>${it.item_type === 'FABRIC_ROLL' ? '—' : esc(it.size || '—')}</td>
                     <td class="font-monospace">${esc(it.hsn_code || '—')}</td>
                     <td class="fw-bold">${Number(it.quantity || 0).toFixed(it.item_type === 'FABRIC_ROLL' ? 2 : 0)}</td>
                     <td>${it.item_type === 'FABRIC_ROLL' ? '—' : esc(it.unit || 'PCS')}</td>

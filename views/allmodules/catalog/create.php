@@ -1047,7 +1047,7 @@ document.addEventListener('DOMContentLoaded', function() {
         validateMainCatInput(this.value);
     });
 
-    document.getElementById('btnSaveQuickMainCat').addEventListener('click', function() {
+    document.getElementById('btnSaveQuickMainCat')?.addEventListener('click', function() {
         const name = document.getElementById('modalMainCatName').value.trim().toUpperCase();
         if (!name) {
             alert('Please enter a Main Category name.');
@@ -1295,7 +1295,7 @@ document.addEventListener('DOMContentLoaded', function() {
         validateSubcatInput(this.value);
     });
 
-    document.getElementById('btnSaveQuickSubcat').addEventListener('click', function() {
+    document.getElementById('btnSaveQuickSubcat')?.addEventListener('click', function() {
         const catId = categorySelect.value;
         const name = document.getElementById('modalSubcatName').value.trim().toUpperCase();
         if (!catId || !name) {
@@ -1547,7 +1547,7 @@ document.addEventListener('DOMContentLoaded', function() {
         validateSubSubcatInput(this.value);
     });
 
-    document.getElementById('btnSaveQuickSubSubcat').addEventListener('click', function() {
+    document.getElementById('btnSaveQuickSubSubcat')?.addEventListener('click', function() {
         const subcatId = subcategorySelect.value;
         const name = document.getElementById('modalSubSubcatName').value.trim().toUpperCase();
         if (!subcatId || !name) {
