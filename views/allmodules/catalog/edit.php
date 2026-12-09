@@ -1154,7 +1154,7 @@ document.addEventListener('DOMContentLoaded', function() {
         validateMainCatInput(this.value);
     });
 
-    document.getElementById('btnSaveQuickMainCat').addEventListener('click', function() {
+    document.getElementById('btnSaveQuickMainCat')?.addEventListener('click', function() {
         const name = document.getElementById('modalMainCatName').value.trim().toUpperCase();
         if (!name) {
             alert('Please enter a Main Category name.');
@@ -1402,7 +1402,7 @@ document.addEventListener('DOMContentLoaded', function() {
         validateSubcatInput(this.value);
     });
 
-    document.getElementById('btnSaveQuickSubcat').addEventListener('click', function() {
+    document.getElementById('btnSaveQuickSubcat')?.addEventListener('click', function() {
         const catId = categorySelect.value;
         const name = document.getElementById('modalSubcatName').value.trim().toUpperCase();
         if (!catId || !name) {
@@ -1654,7 +1654,7 @@ document.addEventListener('DOMContentLoaded', function() {
         validateSubSubcatInput(this.value);
     });
 
-    document.getElementById('btnSaveQuickSubSubcat').addEventListener('click', function() {
+    document.getElementById('btnSaveQuickSubSubcat')?.addEventListener('click', function() {
         const subcatId = subcategorySelect.value;
         const name = document.getElementById('modalSubSubcatName').value.trim().toUpperCase();
         if (!subcatId || !name) {
@@ -1854,7 +1854,7 @@ document.addEventListener('DOMContentLoaded', function() {
         sizeContainer.appendChild(chipGroup);
     }
 
-    document.getElementById('btnSaveQuickSize').addEventListener('click', async function() {
+    document.getElementById('btnSaveQuickSize')?.addEventListener('click', async function() {
         const codes = [...new Set(document.getElementById('modalSizeCode').value
             .split(',')
             .map(code => code.trim().toUpperCase())
@@ -1881,7 +1881,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Delegated delete for sizes
-    sizeContainer.addEventListener('click', function(e) {
+    sizeContainer?.addEventListener('click', function(e) {
         const delBtn = e.target.closest('.btn-delete-size');
         if (!delBtn) return;
         const sizeId = delBtn.dataset.id;
@@ -1928,7 +1928,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    document.getElementById('btnSaveQuickColor').addEventListener('click', function() {
+    document.getElementById('btnSaveQuickColor')?.addEventListener('click', function() {
         const name = document.getElementById('modalColorName').value.trim().toUpperCase();
         const hex = modalColorHex.value.trim().toUpperCase() || '#000000';
         if (!name) {
@@ -1982,7 +1982,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Delegated delete for colors
-    colorContainer.addEventListener('click', function(e) {
+    colorContainer?.addEventListener('click', function(e) {
         const delBtn = e.target.closest('.btn-delete-color');
         if (!delBtn) return;
         const colorId = delBtn.dataset.id;
