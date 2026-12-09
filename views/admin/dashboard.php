@@ -756,8 +756,8 @@ $expThresh = (int)($expRem['threshold_days'] ?? 30);
                     const hasAll = Array.from(concernSelect.options).some(opt => opt.value === 'all');
                     concernSelect.value = hasAll ? 'all' : (concernSelect.options[0]?.value || 'all');
                 }
-                if (fromInput) fromInput.value = initialAnalytics.fromDate || '';
-                if (toInput) toInput.value = initialAnalytics.toDate || '';
+                if (fromInput) fromInput.value = '';
+                if (toInput) toInput.value = '';
                 fetchAndUpdateDashboard();
             });
         }
