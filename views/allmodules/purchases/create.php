@@ -92,6 +92,7 @@
                 <div class="col-md-4">
                     <label class="form-label" for="invoiceNumber">Invoice / Bill Number</label>
                     <input type="text" class="form-control" name="invoice_number" id="invoiceNumber" maxlength="100">
+                    <div class="invalid-feedback" id="invoiceNumberFeedback">This Invoice / Bill Number is already saved.</div>
                 </div>
                 <div class="col-md-6 mt-3">
                     <div class="d-flex justify-content-between align-items-center mb-1">
@@ -424,5 +425,51 @@
         if (docInput) docInput.value = '';
         renderDocumentPreviews();
     };
+
+    const invInput = document.getElementById('invoiceNumber');
+    const invFeedback = document.getElementById('invoiceNumberFeedback');
+    let invDuplicate = false;
+    let invTimer = null;
+
+    async function checkInvoiceDuplicate() {
+        if (!invInput) return false;
+        const val = invInput.value.trim();
+        if (!val) {
+            invDuplicate = false;
+            invInput.classList.remove('is-invalid');
+            return false;
+        }
+        try {
+            const url = '<?= url("api/purchases/mapping/check-invoice") ?>?invoice_number=' + encodeURIComponent(val);
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+            invDuplicate = Boolean(data && (data.exists || data.duplicate));
+            invInput.classList.toggle('is-invalid', invDuplicate);
+            if (invDuplicate && invFeedback) {
+                invFeedback.textContent = data.message || 'This Invoice / Bill Number is already saved.';
+            }
+        } catch (e) {
+            invDuplicate = false;
+        }
+        return invDuplicate;
+    }
+
+    if (invInput) {
+        invInput.addEventListener('input', () => {
+            clearTimeout(invTimer);
+            invTimer = setTimeout(checkInvoiceDuplicate, 350);
+        });
+        invInput.addEventListener('blur', checkInvoiceDuplicate);
+        const purchaseForm = invInput.closest('form');
+        if (purchaseForm) {
+            purchaseForm.addEventListener('submit', async (e) => {
+                if (invDuplicate || await checkInvoiceDuplicate()) {
+                    e.preventDefault();
+                    invInput.focus();
+                    invInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            });
+        }
+    }
 })();
 </script>

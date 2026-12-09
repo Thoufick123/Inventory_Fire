@@ -4,35 +4,9 @@
     </div>
     <div class="d-flex align-items-center gap-2">
         <?php if (hasPermission('production_purchases', 'create') || hasPermission('sellers', 'create')): ?>
-        <div class="btn-group shadow-sm">
-            <a href="<?= url('purchases/create') ?>" class="btn btn-primary fw-semibold">
-                <i class="bi bi-plus-circle me-1"></i> Purchases
-                </a>
-                <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false">
-                    <span class="visually-hidden">Toggle Dropdown</span>
-                </button>
-            <ul class="dropdown-menu dropdown-menu-end shadow border-0">
-                <li><h6 class="dropdown-header text-uppercase small fw-bold">Quick Purchase Entry</h6></li>
-                <li>
-                    <a class="dropdown-item py-2" href="<?= url('purchases/create?type=FABRIC_ROLL') ?>">
-                        <i class="bi bi-vinyl text-primary me-2"></i><strong>1. Fabric Rolls</strong>
-                        <small class="d-block text-muted ps-4">Thermal scannable roll QR tags</small>
-                    </a>
-                </li>
-                <li>
-                    <a class="dropdown-item py-2" href="<?= url('purchases/create?type=RAW_MATERIAL') ?>">
-                        <i class="bi bi-boxes text-warning me-2"></i><strong>2. Raw Materials</strong>
-                        <small class="d-block text-muted ps-4">Yarn, sewing threads, trims</small>
-                    </a>
-                </li>
-                <li>
-                    <a class="dropdown-item py-2" href="<?= url('purchases/create?type=THIRD_PARTY') ?>">
-                        <i class="bi bi-shop text-info me-2"></i><strong>3. Third-Party Products</strong>
-                        <small class="d-block text-muted ps-4">Ready-to-sell SKU items</small>
-                    </a>
-                </li>
-            </ul>
-        </div>
+        <a href="<?= url('purchases/create') ?>" class="btn btn-primary fw-semibold shadow-sm">
+            <i class="bi bi-plus-circle me-1"></i> Purchases
+        </a>
         <?php endif; ?>
     </div>
 </div>

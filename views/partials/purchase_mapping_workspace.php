@@ -232,6 +232,8 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                     <th style="width: 65px;">SL. NO</th>
                     <th>ITEM NAME</th>
                     <th>BRAND</th>
+                    <th>DESIGN</th>
+                    <th>WEIGHT</th>
                     <th>COLOR</th>
                     <th>SIZE</th>
                     <th style="width: 90px;">HSN</th>
@@ -244,7 +246,7 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
             <tbody id="pmSavedVariantsBody">
                 <?php if (empty($pmItems)): ?>
                     <tr>
-                        <td colspan="10" class="text-center text-muted py-4">No products saved yet.</td>
+                        <td colspan="12" class="text-center text-muted py-4">No products saved yet.</td>
                     </tr>
                 <?php endif; ?>
             </tbody>
@@ -718,7 +720,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (totalAmtEl) totalAmtEl.textContent = fmt(grandTotal);
         }
         if (!list.length) {
-            savedBody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No products saved yet.</td></tr>';
+            savedBody.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-4">No products saved yet.</td></tr>';
             return;
         }
         savedBody.innerHTML = list.map((it, idx) => {
@@ -727,6 +729,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     <td>${idx + 1}</td>
                     <td class="fw-semibold">${esc(it.item_name)}</td>
                     <td>${esc(it.resolved_brand_name || it.brand_name || '—')}</td>
+                    <td>${esc(it.design || it.pattern || '—')}</td>
+                    <td>${Number(it.weight || 0) > 0 ? Number(it.weight).toFixed(2) + ' kg' : '—'}</td>
                     <td>${esc(it.color || '—')}</td>
                     <td>${esc(it.size || '—')}</td>
                     <td class="font-monospace">${esc(it.hsn_code || '—')}</td>

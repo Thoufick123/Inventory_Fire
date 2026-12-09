@@ -2340,17 +2340,15 @@ class AllmodulesController {
 
             $submittedMappingBillId = !empty($_POST['mapping_bill_id']) ? (int)$_POST['mapping_bill_id'] : 0;
 
-            // Delete removed items (only when using legacy items_payload, NOT when using mapping workspace)
-            if ($submittedMappingBillId <= 0) {
-                foreach ($existingItems as $existingItem) {
-                    $existingId = (int)$existingItem['id'];
-                    if (!isset($seenIds[$existingId])) {
-                        Database::execute("DELETE FROM production_purchase_items WHERE id = ? AND purchase_id = ?", [$existingId, $purchaseId]);
-                        if (!empty($existingItem['seller_roll_id'])) {
-                            $inProgram = Database::fetchOne("SELECT id FROM production_program_rolls WHERE seller_roll_id = ? LIMIT 1", [(int)$existingItem['seller_roll_id']]);
-                            if (!$inProgram) {
-                                Database::execute("DELETE FROM seller_rolls WHERE id = ?", [(int)$existingItem['seller_roll_id']]);
-                            }
+            // Delete removed items
+            foreach ($existingItems as $existingItem) {
+                $existingId = (int)$existingItem['id'];
+                if (!isset($seenIds[$existingId])) {
+                    Database::execute("DELETE FROM production_purchase_items WHERE id = ? AND purchase_id = ?", [$existingId, $purchaseId]);
+                    if (!empty($existingItem['seller_roll_id'])) {
+                        $inProgram = Database::fetchOne("SELECT id FROM production_program_rolls WHERE seller_roll_id = ? LIMIT 1", [(int)$existingItem['seller_roll_id']]);
+                        if (!$inProgram) {
+                            Database::execute("DELETE FROM seller_rolls WHERE id = ?", [(int)$existingItem['seller_roll_id']]);
                         }
                     }
                 }
