@@ -49,14 +49,14 @@
                 <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-grid-3x3-gap me-1 text-primary"></i> Registered Business Concerns</h6>
                 <div class="small text-muted">Switch context anytime from the top navigation bar dropdown.</div>
             </div>
-            <form method="GET" action="<?= url('admin/concerns') ?>" class="d-flex gap-2">
+            <form method="GET" action="<?= url('admin/concerns') ?>" class="d-flex align-items-stretch gap-2">
                 <div class="btn-group btn-group-sm">
                     <a href="<?= url('admin/concerns') ?>" class="btn <?= empty($statusFilter) ? 'btn-primary' : 'btn-outline-secondary' ?>">All</a>
                     <a href="<?= url('admin/concerns?status=active') ?>" class="btn <?= ($statusFilter === 'active') ? 'btn-success text-white' : 'btn-outline-secondary' ?>">Active</a>
                     <a href="<?= url('admin/concerns?status=inactive') ?>" class="btn <?= ($statusFilter === 'inactive') ? 'btn-danger text-white' : 'btn-outline-secondary' ?>">Inactive</a>
                 </div>
                 <div class="input-group input-group-sm" style="width: 250px;">
-                    <input type="text" name="search" class="form-control" placeholder="Search name, code, GSTIN..." value="<?= e($search) ?>">
+                    <input type="text" name="search" class="form-control form-control-sm border-secondary fw-medium" placeholder="Search name, code, GSTIN..." value="<?= e($search) ?>">
                     <button class="btn btn-outline-secondary" type="submit"><i class="bi bi-search"></i></button>
                 </div>
             </form>
