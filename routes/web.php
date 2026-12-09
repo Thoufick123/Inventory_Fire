@@ -322,9 +322,9 @@ class Router {
 
         // Purchased Stock Sub-Module (Fabric Rolls, Raw Materials, Third-Party)
         $purchasedStockViewPerms   = [['purchased_stock', 'view']];
-        $purchasedStockItemViewPerms = [['purchased_stock', 'view'], ['reminders', 'view']];
-        $purchasedStockEditPerms   = [['purchased_stock', 'edit'], ['reminders', 'edit']];
-        $purchasedStockDeletePerms = [['purchased_stock', 'delete']];
+        $purchasedStockItemViewPerms = [['purchased_stock', 'view'], ['reminders', 'view'], ['inventory', 'view'], ['production_inventory', 'view']];
+        $purchasedStockEditPerms   = [['purchased_stock', 'edit'], ['reminders', 'edit'], ['inventory', 'edit'], ['production_inventory', 'edit']];
+        $purchasedStockDeletePerms = [['purchased_stock', 'delete'], ['inventory', 'delete'], ['production_inventory', 'delete']];
         $this->get('allmodules/purchased-stock/view/{id}', 'AllmodulesController', 'purchasedStockView', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockViewPerms]]);
         $this->get('allmodules/purchased-stock/edit/{id}', 'AllmodulesController', 'purchasedStockEdit', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockEditPerms]]);
         $this->post('allmodules/purchased-stock/edit/{id}', 'AllmodulesController', 'purchasedStockUpdate', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockEditPerms]]);
