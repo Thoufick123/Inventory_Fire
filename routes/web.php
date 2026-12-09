@@ -331,6 +331,8 @@ class Router {
         $this->get('allmodules/purchased-stock/details/{id}', 'AllmodulesController', 'ajaxPurchasedStockDetails', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockViewPerms]]);
         $this->post('allmodules/purchased-stock/update/{id}', 'AllmodulesController', 'ajaxPurchasedStockUpdate', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockEditPerms]]);
         $this->post('allmodules/purchased-stock/delete/{id}', 'AllmodulesController', 'ajaxPurchasedStockDelete', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockDeletePerms]]);
+        $this->get('allmodules/inventory/fabric-roll/view/{id}', 'AllmodulesController', 'purchasedStockView', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockItemViewPerms]]);
+        $this->post('allmodules/inventory/fabric-roll/delete/{id}', 'AllmodulesController', 'ajaxPurchasedStockDelete', ['AuthMiddleware', ['PermissionMiddleware', $purchasedStockDeletePerms]]);
 
         // Common Purchases Clean Aliases
         $this->get('purchases', 'AllmodulesController', 'productionPurchaseList', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchases', 'view']]);

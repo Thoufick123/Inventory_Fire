@@ -595,7 +595,7 @@ $inventoryVariantCount = array_sum(array_map(
                     <td class="text-end text-nowrap">
                         <div class="action-btns-group justify-content-end">
                             <?php if (hasPermission('purchased_stock', 'view') || hasPermission('inventory', 'view') || hasPermission('production_inventory', 'view')): ?>
-                                <a href="<?= url('allmodules/purchased-stock/view/' . $frGenId) ?>"
+                                <a href="<?= url('allmodules/inventory/fabric-roll/view/' . $frGenId) ?>"
                                    class="btn btn-outline-secondary btn-action-icon" title="View QR Batch">
                                     <i class="bi bi-eye"></i>
                                 </a>
@@ -684,7 +684,7 @@ function deleteFabricRollFromInventory(genId, batchCode) {
     const doDelete = function() {
         const fd = new FormData();
         fd.append('_csrf_token', FABRIC_ROLL_CSRF);
-        fetch('<?= url('allmodules/purchased-stock/delete/') ?>' + genId, {
+        fetch('<?= url('allmodules/inventory/fabric-roll/delete/') ?>' + genId, {
             method: 'POST',
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
             body: fd
