@@ -119,6 +119,9 @@
         $rawColors = $decodedAttrs['colors'] ?? ($pvo['colors'] ?? []);
         $sizesList = is_array($rawSizes) ? array_filter($rawSizes, fn($v) => !is_array($v) && trim((string)$v) !== '') : [];
         $colorsList = is_array($rawColors) ? array_filter($rawColors, fn($v) => !is_array($v) && trim((string)$v) !== '') : [];
+        $customAttrs = is_array($decodedAttrs['custom_attributes'] ?? null)
+            ? $decodedAttrs['custom_attributes']
+            : (is_array($pvo['custom_attributes'] ?? null) ? $pvo['custom_attributes'] : []);
         ?>
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-white py-3 border-bottom">
@@ -127,9 +130,23 @@
                 </h5>
             </div>
             <div class="card-body p-4">
-                <?php if (empty($sizesList) && empty($colorsList) && empty($decodedAttrs)): ?>
+                <?php if (empty($sizesList) && empty($colorsList) && empty($customAttrs)): ?>
                     <p class="text-muted mb-0 small">No product attributes configured.</p>
                 <?php else: ?>
+                    <?php foreach ($customAttrs as $grp):
+                        $gName = trim((string)($grp['name'] ?? ''));
+                        $gVals = is_array($grp['values'] ?? null) ? array_filter($grp['values'], fn($v) => trim((string)$v) !== '') : [];
+                        if ($gName === '' || empty($gVals)) continue;
+                    ?>
+                        <div class="mb-3">
+                            <div class="text-muted small fw-semibold mb-2"><?= e($gName) ?>:</div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <?php foreach ($gVals as $gv): ?>
+                                    <span class="badge bg-light text-dark border px-3 py-2"><?= e((string)$gv) ?></span>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
                     <?php if (!empty($sizesList)): ?>
                         <div class="mb-3">
                             <div class="text-muted small fw-semibold mb-2">Sizes:</div>
