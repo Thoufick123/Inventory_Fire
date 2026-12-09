@@ -15000,9 +15000,9 @@ class AllmodulesController {
                     $hasSizeAttr = true;
                     $attr['attr_name'] = 'SIZE';
 
-                    // Merge catalog product sizes WITH user-defined/configured sizes so newly added sizes are preserved!
+                    // Use catalog product sizes when available; otherwise fall back to configured sizes
                     $userOpts = !empty($attr['attr_options']) ? array_map('trim', explode(',', $attr['attr_options'])) : [];
-                    $mergedOpts = array_values(array_unique(array_filter(array_merge($catalogSizes, $userOpts))));
+                    $mergedOpts = !empty($catalogSizes) ? $catalogSizes : $userOpts;
                     if (empty($mergedOpts)) {
                         $mergedOpts = $defaultSizeCodes;
                     }
