@@ -48,63 +48,64 @@
     </div>
 </div>
 
-<!-- Key Info Cards -->
+<!-- Key Info Container -->
 <div class="card shadow-sm border-0 mb-4">
-    <div class="card-body p-3">
+    <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
+        <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-info-circle text-primary me-2"></i>Program Overview</h6>
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle"><?= !empty($programRolls) ? count($programRolls) : 1 ?> Roll(s)</span>
+    </div>
+    <div class="card-body p-4">
         <div class="row g-3">
-    <!-- Raw Material Roll Info -->
-    <div class="col-md-3">
-        <div class="card p-3 bg-light border h-100">
-            <div class="small text-muted mb-1 d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-layers text-primary me-1"></i>Assigned Fabric Rolls</span>
-                <span class="badge bg-primary-subtle text-primary border"><?= !empty($programRolls) ? count($programRolls) : 1 ?> Roll(s)</span>
+            <!-- Raw Material Roll Info -->
+            <div class="col-12 border-bottom pb-3">
+                <div class="small text-muted fw-semibold text-uppercase mb-1" style="font-size: 11px;">
+                    <i class="bi bi-layers text-primary me-1"></i>Assigned Fabric Rolls
+                </div>
+                <?php if (!empty($programRolls) && count($programRolls) > 1): ?>
+                    <div class="fw-bold fs-6 text-dark"><?= count($programRolls) ?> Rolls Assigned</div>
+                    <div class="small text-muted">
+                        <?= e(implode(', ', array_map(fn($r) => $r['roll_number'] ?: ('Roll #' . $r['seller_roll_id']), $programRolls))) ?>
+                    </div>
+                <?php else: ?>
+                    <div class="fw-bold fs-6 text-dark"><?= e($program['roll_number'] ?: ('Roll #' . ($program['seller_roll_id'] ?? '-'))) ?></div>
+                    <div class="small text-muted">
+                        <?= e($program['seller_name'] ?? 'Supplier') ?>
+                        <?php if (!empty($program['roll_color'])): ?>
+                            &bull; <?= e($program['roll_color']) ?>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
             </div>
-            <?php if (!empty($programRolls) && count($programRolls) > 1): ?>
-                <div class="fw-bold fs-6 text-dark"><?= count($programRolls) ?> Rolls Assigned</div>
-                <div class="small text-muted text-truncate" title="<?= e(implode(', ', array_map(fn($r) => $r['roll_number'] ?: ('Roll #' . $r['seller_roll_id']), $programRolls))) ?>">
-                    <?= e(implode(', ', array_map(fn($r) => $r['roll_number'] ?: ('Roll #' . $r['seller_roll_id']), $programRolls))) ?>
+
+            <!-- Roll Weight & Price -->
+            <div class="col-12 border-bottom pb-3">
+                <div class="small text-muted fw-semibold text-uppercase mb-1" style="font-size: 11px;">
+                    <i class="bi bi-speedometer2 text-success me-1"></i>Total Weight &amp; Price
                 </div>
-            <?php else: ?>
-                <div class="fw-bold fs-6 text-dark"><?= e($program['roll_number'] ?: ('Roll #' . ($program['seller_roll_id'] ?? '-'))) ?></div>
-                <div class="small text-muted">
-                    <?= e($program['seller_name'] ?? 'Supplier') ?>
-                    <?php if (!empty($program['roll_color'])): ?>
-                        &bull; <?= e($program['roll_color']) ?>
-                    <?php endif; ?>
+                <div class="fw-bold fs-6 text-dark"><?= number_format((float)($program['roll_weight'] ?? 0), 2) ?> kg</div>
+                <div class="small text-success fw-semibold"><?= formatCurrency((float)($program['roll_price'] ?? 0)) ?></div>
+            </div>
+
+            <!-- Timeline / Dates -->
+            <div class="col-12 border-bottom pb-3">
+                <div class="small text-muted fw-semibold text-uppercase mb-1" style="font-size: 11px;">
+                    <i class="bi bi-calendar-range text-info me-1"></i>Schedule Timeline
                 </div>
-            <?php endif; ?>
-        </div>
-    </div>
+                <div class="small"><span class="text-muted">Start:</span> <strong class="text-dark"><?= !empty($program['start_date']) ? formatDate($program['start_date']) : '-' ?></strong></div>
+                <div class="small"><span class="text-muted">End:</span> <strong class="text-dark"><?= !empty($program['end_date']) ? formatDate($program['end_date']) : (!empty($program['target_date']) ? formatDate($program['target_date']) : '-') ?></strong></div>
+            </div>
 
-    <!-- Roll Weight & Price -->
-    <div class="col-md-3">
-        <div class="card p-3 bg-light border h-100">
-            <div class="small text-muted mb-1"><i class="bi bi-speedometer2 text-primary me-1"></i>Total Weight & Price</div>
-            <div class="fw-bold fs-6 text-dark"><?= number_format((float)($program['roll_weight'] ?? 0), 2) ?> kg</div>
-            <div class="small text-success fw-semibold"><?= formatCurrency((float)($program['roll_price'] ?? 0)) ?></div>
-        </div>
-    </div>
-
-    <!-- Timeline / Dates -->
-    <div class="col-md-3">
-        <div class="card p-3 bg-light border h-100">
-            <div class="small text-muted mb-1"><i class="bi bi-calendar-range text-primary me-1"></i>Schedule Timeline</div>
-            <div class="small"><span class="text-muted">Start:</span> <strong><?= !empty($program['start_date']) ? formatDate($program['start_date']) : '-' ?></strong></div>
-            <div class="small"><span class="text-muted">End:</span> <strong><?= !empty($program['end_date']) ? formatDate($program['end_date']) : (!empty($program['target_date']) ? formatDate($program['target_date']) : '-') ?></strong></div>
-        </div>
-    </div>
-
-    <!-- Supervisor & Unit -->
-    <div class="col-md-3">
-        <div class="card p-3 bg-light border h-100">
-            <div class="small text-muted mb-1"><i class="bi bi-person-badge text-primary me-1"></i>Supervisor & Unit</div>
-            <div class="fw-bold fs-6 text-dark"><?= e($program['assigned_to_name'] ?? 'Unassigned') ?></div>
-            <div class="small text-muted"><?= e($program['unit_name'] ?? 'No unit assigned') ?></div>
-            <?php if (!empty($program['person_name'])): ?>
-                <div class="small text-primary fw-semibold mt-1"><i class="bi bi-person-fill me-1"></i>Planner: <?= e($program['person_name']) ?></div>
-            <?php endif; ?>
-        </div>
-    </div>
+            <!-- Supervisor & Unit -->
+            <div class="col-12">
+                <div class="small text-muted fw-semibold text-uppercase mb-1" style="font-size: 11px;">
+                    <i class="bi bi-person-badge text-warning me-1"></i>Supervisor &amp; Unit
+                </div>
+                <div class="fw-bold fs-6 text-dark"><?= e($program['assigned_to_name'] ?? 'Unassigned') ?></div>
+                <div class="small text-muted"><?= e($program['unit_name'] ?? 'No unit assigned') ?></div>
+                <?php if (!empty($program['person_name'])): ?>
+                    <div class="small text-primary fw-semibold mt-1"><i class="bi bi-person-fill me-1"></i>Planner: <?= e($program['person_name']) ?></div>
+                <?php endif; ?>
+            </div>
         </div>
     </div>
 </div>

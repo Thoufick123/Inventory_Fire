@@ -14855,10 +14855,6 @@ class AllmodulesController {
      */
     public function ajaxGetCategoryAttributes(int $categoryId): void {
         try {
-            if (strtoupper(trim((string)($_GET['catalog_source'] ?? ''))) === 'THIRD_PARTY') {
-                Response::json(['success' => true, 'attributes' => []]);
-                return;
-            }
             $this->ensureProductionCategoryAttributesTable();
             $subcategoryId = !empty($_GET['subcategory_id']) ? (int)$_GET['subcategory_id'] : null;
             $subSubcategoryId = !empty($_GET['sub_subcategory_id']) ? (int)$_GET['sub_subcategory_id'] : null;

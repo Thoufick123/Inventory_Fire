@@ -360,14 +360,14 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                     <label class="form-label small fw-semibold mb-1">Brand</label>
                                     <input class="form-control form-control-sm" name="products[0][brand_name]" placeholder="E.G. GRM..." maxlength="120" autocomplete="off">
                                 </div>
-                                <div class="col-md-2">
-                                    <label class="form-label small fw-semibold mb-1">Image (Optional)</label>
-                                    <input type="file" accept="image/*" class="form-control form-control-sm tp-item-image-input" id="tpItemImageInput">
-                                </div>
 
-                                <!-- Row 2: Unit, HSN Code, GST Type, GST %, GST Mode, Generate & Save -->
+                                <!-- Row 2: Image, Unit, HSN Code, GST Type, GST %, GST Mode, Generate & Save -->
                                 <div class="col-12 mt-2">
                                     <div class="row g-2 align-items-end">
+                                        <div class="col-6 col-md-2">
+                                            <label class="form-label small fw-semibold mb-1 text-nowrap">Image (Optional)</label>
+                                            <input type="file" accept="image/*" class="form-control form-control-sm tp-item-image-input" id="tpItemImageInput">
+                                        </div>
                                         <div class="col-6 col-md" style="min-width: 115px;">
                                             <label class="form-label small fw-semibold mb-1 text-nowrap">Unit</label>
                                             <select class="form-select form-select-sm gen-unit-select" name="products[0][unit]">
@@ -512,18 +512,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label small fw-semibold mb-1">Fabric / Material Name</label>
-                                <input type="text" class="form-control form-control-sm" name="fabric_name" id="fabricNameInput" list="rollProductSuggestions" required maxlength="255" placeholder="e.g. Cotton Single Jersey 180 GSM..." autocomplete="off">
-                                <datalist id="rollProductSuggestions">
-                                    <?php foreach (($existingRollProducts ?? []) as $rp): ?>
-                                        <option value="<?= e($rp['name']) ?>"><?= !empty($rp['code']) ? '(' . e($rp['code']) . ')' : '' ?></option>
-                                    <?php endforeach; ?>
-                                    <option value="100% COMBED COTTON 30S SINGLE JERSEY (160 GSM)">
-                                    <option value="100% COTTON 24S SINGLE JERSEY (180 GSM)">
-                                    <option value="95% COTTON 5% SPANDEX/LYCRA (190 GSM)">
-                                    <option value="100% COTTON FRENCH TERRY (240 GSM)">
-                                    <option value="COTTON-POLYESTER BLEND 60/40 (180 GSM)">
-                                    <option value="RAYON / VISCOSE PRINTED FABRIC">
-                                </datalist>
+                                <input type="text" class="form-control form-control-sm" name="fabric_name" id="fabricNameInput" required maxlength="255" placeholder="e.g. Cotton Single Jersey 180 GSM..." autocomplete="off">
                             </div>
                             <div class="col-md-2">
                                 <label class="form-label small fw-semibold mb-1">Brand</label>
@@ -698,6 +687,8 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     <th class="text-end tp-rate-col">MRP Rate (Third-Party)</th>
                     <th class="text-end tp-rate-col">Sale Rate (Third-Party)</th>
                     <th class="text-end">Total Amount</th>
+                    <th>Purchased Date</th>
+                    <th>Expiry Date</th>
                     <th>QR / Stock</th>
                     <th>Image</th>
                     <th>QR Count</th>
@@ -706,7 +697,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
             </thead>
             <tbody>
                 <?php if (!$items): ?>
-                    <tr><td colspan="18" class="text-center text-muted py-4">No products saved yet.</td></tr>
+                    <tr><td colspan="20" class="text-center text-muted py-4">No products saved yet.</td></tr>
                 <?php else:
                     $draftSubtotal = 0.0;
                     $draftTotalTaxes = 0.0;
@@ -778,6 +769,8 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             $draftOverallTotal += $lineTotal;
                         ?>
                         <td class="text-end font-monospace fw-bold"><?= formatCurrency($lineTotal) ?></td>
+                        <td class="small text-nowrap"><?= !empty($item['purchased_date']) ? e(formatDate($item['purchased_date'])) : '—' ?></td>
+                        <td class="small text-nowrap"><?= !empty($item['expiry_date']) ? e(formatDate($item['expiry_date'])) : '—' ?></td>
                         <td>
                             <?php if (!empty($item['qr_generation_id'])): ?>
                                 <span class="qr-status-badge-<?= (int)$item['qr_generation_id'] ?>"><?php if (!empty($item['stock_added'])): ?><span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Stocked</span><?php else: ?><span class="badge bg-warning text-dark"><i class="bi bi-clock me-1"></i>Not stocked</span><?php endif; ?></span>
@@ -1476,6 +1469,8 @@ window.renderSavedVariantsTable = function (items) {
             <td class="text-end font-monospace text-success fw-semibold tp-rate-col">${isThirdParty ? fmtMoney(item.mrp) : '—'}</td>
             <td class="text-end font-monospace text-success fw-semibold tp-rate-col">${isThirdParty ? fmtMoney(item.selling_price) : '—'}</td>
             <td class="text-end font-monospace fw-bold">${fmtMoney(totalAmount)}</td>
+            <td class="small text-nowrap">${item.purchased_date ? esc(item.purchased_date) : '—'}</td>
+            <td class="small text-nowrap">${item.expiry_date ? esc(item.expiry_date) : '—'}</td>
             <td>${qrBadge}</td>
             <td>${imageHtml}</td>
             <td>${qgId > 0 ? `<input type="text" inputmode="numeric" class="form-control form-control-sm text-center qr-print-count-input" data-generation-id="${qgId}" value="1" style="width: 68px;" title="Customize QR label print count">` : '<span class="text-muted small">—</span>'}</td>
@@ -4370,10 +4365,17 @@ document.addEventListener('DOMContentLoaded', function() {
     const syncTpRateCols = (isTp) => {
         document.querySelectorAll('.tp-rate-col').forEach(el => el.classList.toggle('d-none', !isTp));
     };
+    const savedActiveTab = sessionStorage.getItem('mapping_draft_active_tab');
+    if (savedActiveTab === 'tabFabricRollsBtn' && tabFrBtn && typeof bootstrap !== 'undefined') {
+        bootstrap.Tab.getOrCreateInstance(tabFrBtn).show();
+    } else if (savedActiveTab === 'tabThirdPartyBtn' && tabTpBtn && typeof bootstrap !== 'undefined') {
+        bootstrap.Tab.getOrCreateInstance(tabTpBtn).show();
+    }
     if (tabFrBtn?.classList.contains('active')) syncTpRateCols(false);
     [tabTpBtn, tabFrBtn].forEach(btn => {
         btn?.addEventListener('shown.bs.tab', function () {
             const isTp = (this.id === 'tabThirdPartyBtn');
+            try { sessionStorage.setItem('mapping_draft_active_tab', this.id); } catch (e) {}
             if (tabTpBtn) tabTpBtn.className = isTp ? 'btn btn-primary fw-semibold active' : 'btn btn-outline-primary fw-semibold';
             if (tabFrBtn) tabFrBtn.className = !isTp ? 'btn btn-primary fw-semibold active' : 'btn btn-outline-primary fw-semibold';
             syncTpRateCols(isTp);
