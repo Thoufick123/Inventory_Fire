@@ -211,12 +211,6 @@ input[type=number] {
                         <small class="text-muted">Set distinct Base Price &amp; Discount Price per Catalog</small>
                     </div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" onclick="copyCutQtyToStitchingQty()" title="Copy all Cut Qty values into Stitching Qty inputs">
-                            <i class="bi bi-arrow-down-circle me-1"></i>Copy Cut Qty
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-success fw-semibold" onclick="toggleQuickPriceSetter()" title="Set Base & Discount Price per Catalog in bulk">
-                            <i class="bi bi-cash-stack me-1"></i>Set Prices by Catalog
-                        </button>
                         <?php 
                             $calcTotalCut = 0;
                             foreach ($items as $itItem) {
@@ -259,6 +253,16 @@ input[type=number] {
                                     <?php endforeach; ?>
                                 <?php endif; ?>
                             </select>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="input-group input-group-sm shadow-sm pricing-input-group" style="width: 185px;">
+                                <span class="input-group-text bg-light text-dark fw-bold border-end-0 px-2.5">
+                                    <i class="bi bi-cart-fill text-secondary me-1"></i>Purchase ₹
+                                </span>
+                                <input type="number" id="quickBulkPurchasePrice" 
+                                       class="form-control form-control-sm text-center fw-bold no-spinner" 
+                                       placeholder="0.00" min="0" step="0.01" title="Purchase Price (₹)">
+                            </div>
                         </div>
                         <div class="d-flex align-items-center gap-2">
                             <div class="input-group input-group-sm shadow-sm pricing-input-group" style="width: 175px;">
@@ -332,6 +336,10 @@ input[type=number] {
                                     </div>
                                     <div class="d-flex align-items-center gap-2 flex-wrap">
                                         <div class="d-flex align-items-center gap-1">
+                                            <label class="small text-muted fw-semibold mb-0">Purchase ₹:</label>
+                                            <input type="number" id="quickPurchasePrice_<?= $cIdx ?>" class="form-control form-control-sm text-center fw-bold" style="width: 100px;" placeholder="Purch ₹" min="0" step="0.01">
+                                        </div>
+                                        <div class="d-flex align-items-center gap-1">
                                             <label class="small text-muted fw-semibold mb-0">Base ₹:</label>
                                             <input type="number" id="quickBasePrice_<?= $cIdx ?>" class="form-control form-control-sm text-center fw-bold" style="width: 100px;" placeholder="Base ₹" min="0.01" step="0.01">
                                         </div>
@@ -359,6 +367,7 @@ input[type=number] {
                                     <th style="width: 96px;" class="text-center">Stitching Qty <span class="text-danger">*</span></th>
                                     <th style="width: 96px;" class="text-center">Per Pc Wt <span class="text-danger">*</span></th>
                                     <th style="width: 96px;" class="text-center">Total Wt <span class="text-danger">*</span></th>
+                                    <th style="width: 96px;" class="text-center">Purchase ₹</th>
                                     <th style="width: 96px;" class="text-center">Base ₹ <span class="text-danger">*</span></th>
                                     <th style="width: 96px;" class="text-center">Disc ₹ <span class="text-danger">*</span></th>
                                 </tr>
@@ -433,6 +442,11 @@ input[type=number] {
                                                 oninput="onRowTotalWeightChange(this.closest('tr'))" onchange="onRowTotalWeightChange(this.closest('tr'))">
                                             <input type="hidden" name="items[<?= $idx ?>][rejected_qty]" value="<?= e($it['rejected_qty'] ?? 0) ?>">
                                             <input type="hidden" name="items[<?= $idx ?>][rework_qty]" value="<?= e($it['rework_qty'] ?? 0) ?>">
+                                        </td>
+                                        <td>
+                                            <input type="number" name="items[<?= $idx ?>][purchase_price]" 
+                                                class="form-control form-control-sm text-center stitching-purchase-price-input" 
+                                                min="0" step="0.01" value="<?= isset($it['purchase_price']) && (float)$it['purchase_price'] > 0 ? number_format((float)$it['purchase_price'], 2, '.', '') : '' ?>" placeholder="0.00">
                                         </td>
                                         <td>
                                             <input type="number" name="items[<?= $idx ?>][base_price]" 
@@ -800,9 +814,11 @@ function validateStitchingPricePair(row) {
 function applyQuickPricesFromBar() {
     const catSelect = document.getElementById('quickPriceCatalogSelect');
     const targetCatalog = catSelect ? catSelect.value : 'ALL';
+    const purchInp = document.getElementById('quickBulkPurchasePrice');
     const baseInp = document.getElementById('quickBulkBasePrice');
     const discInp = document.getElementById('quickBulkDiscPrice');
 
+    let purchVal = parseFloat(purchInp?.value) || 0;
     let baseVal = parseFloat(baseInp?.value) || 0;
     let discVal = parseFloat(discInp?.value) || 0;
 
@@ -827,8 +843,12 @@ function applyQuickPricesFromBar() {
     document.querySelectorAll('#variantsTableBody tr.variant-item-row').forEach(tr => {
         const rowCat = tr.getAttribute('data-catalog') || '';
         if (targetCatalog === 'ALL' || rowCat === targetCatalog) {
+            const pInp = tr.querySelector('.stitching-purchase-price-input');
             const bInp = tr.querySelector('.stitching-base-price-input');
             const dInp = tr.querySelector('.stitching-discount-price-input');
+            if (pInp && purchInp && purchInp.value.trim() !== '') {
+                pInp.value = purchVal.toFixed(2);
+            }
             if (bInp) {
                 bInp.value = baseVal.toFixed(2);
                 bInp.classList.remove('is-invalid', 'border-danger');

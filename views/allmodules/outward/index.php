@@ -705,10 +705,10 @@ function openCdOutwardEditModal(btn) {
                                 <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
                                 <input type="text" id="directOutwardSearchInput" class="form-control" autocomplete="off" placeholder="Scan QR tag, enter Variant ID (e.g. V0009), or search product name...">
                                 <button type="button" class="btn btn-primary fw-semibold" id="directOutwardAddBtn" onclick="searchDirectOutwardProducts(true)">
-                                    <i class="bi bi-plus-lg me-1"></i>Find / Add
+                                    <i class="bi bi-qr-code-scan me-1"></i>Scan
                                 </button>
                             </div>
-                            <div id="directOutwardSearchResults" class="list-group position-absolute w-100 shadow-sm mt-1 d-none" style="z-index: 1060; max-height: 220px; overflow-y: auto;"></div>
+                            <div id="directOutwardSearchResults" class="list-group position-absolute w-100 shadow-sm mt-1 d-none" style="display: none !important; z-index: 1060; max-height: 220px; overflow-y: auto;"></div>
                         </div>
 
                         <div class="table-responsive border rounded-2">
