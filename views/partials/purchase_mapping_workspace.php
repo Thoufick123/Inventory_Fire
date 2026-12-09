@@ -255,6 +255,10 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
     <div class="bg-light-subtle border-top px-4 py-3">
         <div class="d-flex flex-column align-items-end gap-1">
             <div class="d-flex justify-content-end align-items-center gap-4">
+                <span class="small fw-semibold text-muted">Overall Weight</span>
+                <span class="fw-semibold text-dark font-monospace text-end" style="min-width: 110px;" id="pmSavedTotalWeight">0.00 kg</span>
+            </div>
+            <div class="d-flex justify-content-end align-items-center gap-4">
                 <span class="small fw-semibold text-muted">Subtotal</span>
                 <span class="fw-semibold text-dark font-monospace text-end" style="min-width: 110px;" id="pmSavedSubtotalAmount">₹0.00</span>
             </div>
@@ -697,24 +701,29 @@ document.addEventListener('DOMContentLoaded', function () {
         if (savedCountBadge) {
             savedCountBadge.textContent = `${list.length} variant${list.length === 1 ? '' : 's'}`;
         }
+        const totalWeightEl = document.getElementById('pmSavedTotalWeight');
         const subtotalAmtEl = document.getElementById('pmSavedSubtotalAmount');
         const taxAmtEl = document.getElementById('pmSavedTaxAmount');
         const totalAmtEl = document.getElementById('pmSavedTotalAmount');
-        if (totalAmtEl || subtotalAmtEl || taxAmtEl) {
+        if (totalWeightEl || totalAmtEl || subtotalAmtEl || taxAmtEl) {
+            let totalWeight = 0;
             let subtotal = 0;
             let totalTax = 0;
             let grandTotal = 0;
             list.forEach((it) => {
                 const qty = Number(it.quantity || 0);
+                const wKg = Number(it.weight_kg || it.weight || 0);
                 const rate = Number(it.unit_price || 0);
                 const gst = Number(it.gst_rate || 0);
                 const base = qty * rate;
                 const tax = base * (gst / 100);
+                totalWeight += wKg > 0 ? wKg : 0;
                 subtotal += Math.round(base * 100) / 100;
                 totalTax += Math.round(tax * 100) / 100;
                 grandTotal += Math.round((base + tax) * 100) / 100;
             });
             const fmt = (v) => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (totalWeightEl) totalWeightEl.textContent = totalWeight.toFixed(2) + ' kg';
             if (subtotalAmtEl) subtotalAmtEl.textContent = fmt(subtotal);
             if (taxAmtEl) taxAmtEl.textContent = fmt(totalTax);
             if (totalAmtEl) totalAmtEl.textContent = fmt(grandTotal);
@@ -729,8 +738,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     <td>${idx + 1}</td>
                     <td class="fw-semibold">${esc(it.item_name)}</td>
                     <td>${esc(it.resolved_brand_name || it.brand_name || '—')}</td>
-                    <td>${esc(it.design || it.pattern || '—')}</td>
-                    <td>${Number(it.weight || 0) > 0 ? Number(it.weight).toFixed(2) + ' kg' : '—'}</td>
+                    <td>${esc(it.design_name || it.design || it.pattern || '—')}</td>
+                    <td>${Number(it.weight_kg || it.weight || 0) > 0 ? Number(it.weight_kg || it.weight).toFixed(2) + ' kg' : '—'}</td>
                     <td>${esc(it.color || '—')}</td>
                     <td>${esc(it.size || '—')}</td>
                     <td class="font-monospace">${esc(it.hsn_code || '—')}</td>
