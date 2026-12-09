@@ -358,7 +358,11 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                 </div>
                                 <div class="col-md-2">
                                     <label class="form-label small fw-semibold mb-1">Brand</label>
-                                    <input type="text" class="form-control form-control-sm text-uppercase" name="products[0][brand_name]" placeholder="e.g. GRM...">
+                                    <input class="form-control form-control-sm" name="products[0][brand_name]" placeholder="E.G. GRM..." maxlength="120" autocomplete="off">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label small fw-semibold mb-1">Image (Optional)</label>
+                                    <input type="file" accept="image/*" class="form-control form-control-sm tp-item-image-input" id="tpItemImageInput">
                                 </div>
 
                                 <!-- Row 2: Unit, HSN Code, GST Type, GST %, GST Mode, Generate & Save -->
@@ -558,6 +562,10 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                     </button>
                                 </div>
                             </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small fw-semibold mb-1 text-nowrap">Image (Optional)</label>
+                                <input type="file" accept="image/*" class="form-control form-control-sm roll-item-image-input" id="rollItemImageInput">
+                            </div>
                             <div class="col-6 col-md" style="min-width: 185px;">
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">GST</label>
                                 <select class="form-select form-select-sm" id="draftRollGstType" name="rolls[0][gst_type]">
@@ -687,8 +695,8 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     <th class="text-end">Qty</th>
                     <th>Uom</th>
                     <th class="text-end">Purchase Rate</th>
-                    <th class="text-end">MRP Rate (Third-Party)</th>
-                    <th class="text-end">Sale Rate (Third-Party)</th>
+                    <th class="text-end tp-rate-col">MRP Rate (Third-Party)</th>
+                    <th class="text-end tp-rate-col">Sale Rate (Third-Party)</th>
                     <th class="text-end">Total Amount</th>
                     <th>QR / Stock</th>
                     <th>Image</th>
@@ -748,8 +756,8 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         <td class="text-end font-monospace fw-semibold"><?= number_format((float)$item['quantity'], 2) ?></td>
                         <td><?= e($item['unit'] ?: 'PCS') ?></td>
                         <td class="text-end font-monospace"><?= formatCurrency((float)((float)$item['unit_price'])) ?></td>
-                        <td class="text-end font-monospace text-success fw-semibold"><?= $isThirdPartyItem ? formatCurrency((float)$item['mrp']) : '—' ?></td>
-                        <td class="text-end font-monospace text-success fw-semibold"><?= $isThirdPartyItem ? formatCurrency((float)$item['selling_price']) : '—' ?></td>
+                        <td class="text-end font-monospace text-success fw-semibold tp-rate-col"><?= $isThirdPartyItem ? formatCurrency((float)$item['mrp']) : '—' ?></td>
+                        <td class="text-end font-monospace text-success fw-semibold tp-rate-col"><?= $isThirdPartyItem ? formatCurrency((float)$item['selling_price']) : '—' ?></td>
                         <?php
                             $itemQty = (float)($item['quantity'] ?? 0);
                             $itemRate = (float)($item['unit_price'] ?? 0);
@@ -1465,8 +1473,8 @@ window.renderSavedVariantsTable = function (items) {
             <td class="text-end font-monospace fw-semibold">${quantity.toFixed(2)}</td>
             <td>${esc(item.unit || 'PCS')}</td>
             <td class="text-end font-monospace">${fmtMoney(purchaseRate)}</td>
-            <td class="text-end font-monospace text-success fw-semibold">${isThirdParty ? fmtMoney(item.mrp) : '—'}</td>
-            <td class="text-end font-monospace text-success fw-semibold">${isThirdParty ? fmtMoney(item.selling_price) : '—'}</td>
+            <td class="text-end font-monospace text-success fw-semibold tp-rate-col">${isThirdParty ? fmtMoney(item.mrp) : '—'}</td>
+            <td class="text-end font-monospace text-success fw-semibold tp-rate-col">${isThirdParty ? fmtMoney(item.selling_price) : '—'}</td>
             <td class="text-end font-monospace fw-bold">${fmtMoney(totalAmount)}</td>
             <td>${qrBadge}</td>
             <td>${imageHtml}</td>
@@ -4359,11 +4367,16 @@ document.addEventListener('DOMContentLoaded', function() {
     // Sync btn-group tab styling for Third-Party Products & Fabric Rolls
     const tabTpBtn = document.getElementById('tabThirdPartyBtn');
     const tabFrBtn = document.getElementById('tabFabricRollsBtn');
+    const syncTpRateCols = (isTp) => {
+        document.querySelectorAll('.tp-rate-col').forEach(el => el.classList.toggle('d-none', !isTp));
+    };
+    if (tabFrBtn?.classList.contains('active')) syncTpRateCols(false);
     [tabTpBtn, tabFrBtn].forEach(btn => {
         btn?.addEventListener('shown.bs.tab', function () {
             const isTp = (this.id === 'tabThirdPartyBtn');
             if (tabTpBtn) tabTpBtn.className = isTp ? 'btn btn-primary fw-semibold active' : 'btn btn-outline-primary fw-semibold';
             if (tabFrBtn) tabFrBtn.className = !isTp ? 'btn btn-primary fw-semibold active' : 'btn btn-outline-primary fw-semibold';
+            syncTpRateCols(isTp);
         });
     });
 
