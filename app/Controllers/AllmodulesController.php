@@ -14931,25 +14931,48 @@ class AllmodulesController {
             if (!empty($allSubSubcatIds)) {
                 $subSubPlaceholders = implode(',', array_fill(0, count($allSubSubcatIds), '?'));
                 $matchingProducts = Database::fetchAll(
-                    "SELECT id, name, code FROM products WHERE sub_subcategory_id IN ($subSubPlaceholders) AND is_active = 1 AND source_type = 'OWN_PRODUCTION' ORDER BY id DESC",
+                    "SELECT id, name, code, attributes FROM products WHERE sub_subcategory_id IN ($subSubPlaceholders) AND is_active = 1 AND source_type = 'OWN_PRODUCTION' ORDER BY id DESC",
                     array_values($allSubSubcatIds)
                 );
             }
             if (empty($matchingProducts) && !empty($allSubcatIds)) {
                 $subPlaceholders = implode(',', array_fill(0, count($allSubcatIds), '?'));
                 $matchingProducts = Database::fetchAll(
-                    "SELECT id, name, code FROM products WHERE subcategory_id IN ($subPlaceholders) AND is_active = 1 AND source_type = 'OWN_PRODUCTION' ORDER BY id DESC",
+                    "SELECT id, name, code, attributes FROM products WHERE subcategory_id IN ($subPlaceholders) AND is_active = 1 AND source_type = 'OWN_PRODUCTION' ORDER BY id DESC",
                     array_values($allSubcatIds)
                 );
             }
             if (empty($matchingProducts)) {
                 $matchingProducts = Database::fetchAll(
-                    "SELECT id, name, code FROM products WHERE category_id = ? AND is_active = 1 AND source_type = 'OWN_PRODUCTION' ORDER BY id DESC",
+                    "SELECT id, name, code, attributes FROM products WHERE category_id = ? AND is_active = 1 AND source_type = 'OWN_PRODUCTION' ORDER BY id DESC",
                     [$categoryId]
                 );
             }
 
             if (!empty($matchingProducts)) {
+                foreach ($matchingProducts as $mp) {
+                    if (empty($mp['attributes'])) continue;
+                    $mpAttrs = is_array($mp['attributes']) ? $mp['attributes'] : json_decode((string)$mp['attributes'], true);
+                    if (!is_array($mpAttrs)) continue;
+                    $customList = $mpAttrs['custom_attributes'] ?? ($mpAttrs['production_variant_options']['custom_attributes'] ?? []);
+                    if (is_array($customList)) {
+                        foreach ($customList as $grp) {
+                            $gName = strtoupper(trim((string)($grp['name'] ?? '')));
+                            $gVals = is_array($grp['values'] ?? null) ? $grp['values'] : [];
+                            if (in_array($gName, ['SIZE', 'SIZES'], true)) {
+                                foreach ($gVals as $gv) {
+                                    $gv = trim((string)$gv);
+                                    if ($gv !== '' && !in_array($gv, $catalogSizes, true)) $catalogSizes[] = $gv;
+                                }
+                            } elseif (in_array($gName, ['COLOR', 'COLORS'], true)) {
+                                foreach ($gVals as $gv) {
+                                    $gv = trim((string)$gv);
+                                    if ($gv !== '' && !in_array($gv, $catalogColors, true)) $catalogColors[] = $gv;
+                                }
+                            }
+                        }
+                    }
+                }
                 $pIds = array_column($matchingProducts, 'id');
                 $pPlaceholders = implode(',', array_fill(0, count($pIds), '?'));
                 $pvRows = Database::fetchAll(
