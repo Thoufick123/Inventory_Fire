@@ -5654,7 +5654,7 @@ class AllmodulesController {
                             (mapping_bill_id, product_id, variant_id, qr_generation_id, item_name, brand_name, product_code, vendor_sku,
                              quantity, unit, unit_price, mrp, selling_price, gst_rate, gst_mode, gst_type, hsn_code, color, size,
                              category_id, subcategory_id, sub_subcategory_id, is_complementary, purchased_date, expiry_date)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         [$mappingBillId, $productId, $variantId, $qrGenerationId, $pName,
                             ($pBrandName !== '' ? $pBrandName : null), $productCode,
                             $qty, $pUnit, $rate, $mrp, $sellingPrice, $gstRate, $gstMode, $gstType, $hsn, $color ?: null,

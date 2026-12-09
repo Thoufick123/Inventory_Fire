@@ -427,12 +427,12 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                     </div>
                                 </div>
 
-                                <div class="col-md-6 d-none gen-attributes-col">
+                                <div class="col-md-6 d-none gen-attributes-col" style="display:none !important;">
                                     <label class="form-label small fw-semibold mb-1">Sizes <span class="text-muted fw-normal">(auto-loaded from Category)</span></label>
                                     <div class="d-flex flex-wrap gap-1 mb-1 gen-size-chips"></div>
                                     <input type="hidden" class="gen-sizes-input">
                                 </div>
-                                <div class="col-md-6 d-none gen-attributes-col">
+                                <div class="col-md-6 d-none gen-attributes-col" style="display:none !important;">
                                     <label class="form-label small fw-semibold mb-1">Colors <span class="text-muted fw-normal">(auto-loaded from Category)</span></label>
                                     <div class="d-flex flex-wrap gap-1 mb-1 gen-color-chips"></div>
                                     <input type="hidden" class="gen-colors-input">
