@@ -96,7 +96,6 @@
                     <th>Product Style Name</th>
                     <th>Category Hierarchy</th>
                     <th>HSN &amp; GST</th>
-                    <th class="text-center">Variants</th>
                     <th class="text-center">Status</th>
                     <th>Concern</th>
                     <th class="text-end">Actions</th>
@@ -104,7 +103,7 @@
             </thead>
             <tbody id="catalogTableBody">
                 <tr id="emptyCatalogLiveStateTable" style="display: none;">
-                    <td colspan="9" class="text-center py-5 text-muted">
+                    <td colspan="8" class="text-center py-5 text-muted">
                         <i class="bi bi-search fs-2 opacity-50 mb-2 d-block"></i>
                         <h6 class="fw-bold">No Matching Product Styles Found</h6>
                         <p class="small mb-0">Try adjusting your search keywords or choosing another category filter.</p>
@@ -112,7 +111,7 @@
                 </tr>
                 <?php if (empty($products)): ?>
                     <tr id="noProductsServerStateTable">
-                        <td colspan="9" class="text-center py-5 text-muted">
+                        <td colspan="8" class="text-center py-5 text-muted">
                             <i class="bi bi-journal-plus fs-2 text-primary opacity-75 mb-2 d-block"></i>
                             <h6 class="fw-bold text-dark">No In-House Production Styles Found</h6>
                             <p class="small mb-2">Start by adding your manufactured garment styles.</p>
@@ -174,23 +173,6 @@
                                 <?php else: ?>
                                     <span class="text-muted small">—</span>
                                 <?php endif; ?>
-                            </td>
-                            <td class="text-center">
-                                <?php
-                                    $vCnt = (int)($p['variant_count'] ?? 0);
-                                    if ($vCnt > 0) {
-                                        echo '<span class="badge bg-light text-dark border fw-bold">' . $vCnt . ' active</span>';
-                                    } else {
-                                        $attrs = !empty($p['attributes']) ? (is_array($p['attributes']) ? $p['attributes'] : json_decode((string)$p['attributes'], true)) : [];
-                                        $pvo = is_array($attrs['production_variant_options'] ?? null) ? $attrs['production_variant_options'] : [];
-                                        $szCnt = is_array($pvo['sizes'] ?? null) ? count(array_filter($pvo['sizes'], fn($v) => trim((string)$v) !== '')) : 0;
-                                        $clCnt = is_array($pvo['colors'] ?? null) ? count(array_filter($pvo['colors'], fn($v) => trim((string)$v) !== '')) : 0;
-                                        $cfgCnt = ($szCnt > 0 && $clCnt > 0) ? ($szCnt * $clCnt) : max($szCnt, $clCnt);
-                                        echo $cfgCnt > 0
-                                            ? '<span class="badge bg-light text-primary border fw-bold">' . $cfgCnt . ' configured</span>'
-                                            : '<span class="badge bg-light text-dark border fw-bold">0 active</span>';
-                                    }
-                                ?>
                             </td>
                             <td class="text-center">
                                 <span class="badge bg-success-subtle text-success border">In-House</span>
