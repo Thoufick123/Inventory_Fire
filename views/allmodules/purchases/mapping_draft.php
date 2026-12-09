@@ -85,7 +85,7 @@ $variantRow = static function (int $pIndex = 0, int $vIndex = 0) use ($categorie
                 <span class="mx-1">·</span> Invoice: <strong class="font-monospace"><?= e($bill['invoice_number']) ?></strong>
                 <span class="mx-1">·</span>
                 <span class="badge <?= $bill['status'] === 'MOVED' ? 'bg-success' : ($bill['status'] === 'READY' ? 'bg-info text-dark' : 'bg-secondary') ?>"><?= e($bill['status']) ?></span>
-                <?php if (!empty($bill['purchase_number'])): ?>
+                <?php if ($bill['status'] === 'MOVED' && !empty($bill['purchase_number'])): ?>
                     <span class="ms-1">Purchase <a href="<?= url('purchases/view/' . (int)$bill['purchase_id']) ?>"><?= e($bill['purchase_number']) ?></a></span>
                 <?php endif; ?>
             </div>
@@ -823,7 +823,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                 <?php endif; ?>
                             <?php else: ?>
                                 <?php if (empty($item['qr_generation_id'])): ?>
-                                <?php if ($bill['status'] === 'MOVED' || !empty($bill['purchase_id'])): ?>
+                                <?php if ($bill['status'] === 'MOVED'): ?>
                                     <form method="POST" action="<?= url('purchases/mapping/draft/item/' . (int)$item['id'] . '/generate-qr') ?>" class="d-inline-flex align-items-center gap-1">
                                         <?= CSRF::field() ?>
                                         <input type="hidden" name="mapping_bill_id" value="<?= $mappingBillId ?>">
@@ -1306,7 +1306,7 @@ window.reindexSavedVariantsTable = function () {
     }
 };
 
-window.__isMovedToPurchase = <?= ($bill['status'] === 'MOVED' || !empty($bill['purchase_id'])) ? 'true' : 'false' ?>;
+window.__isMovedToPurchase = <?= $bill['status'] === 'MOVED' ? 'true' : 'false' ?>;
 
 (function () {
     const docInput = document.getElementById('purchaseDocuments');
@@ -1664,7 +1664,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <i class="bi bi-check-circle-fill me-1"></i>Moved to Purchase <?= e($bill['purchase_number'] ?? ('#' . $bill['purchase_id'])) ?>
                         </div>
                     <?php else: ?>
-                        <form method="POST" action="<?= url('purchases/mapping/draft/' . $mappingBillId . '/move') ?>" class="m-0 js-draft-confirm-form js-move-to-purchase-form" data-confirm-title="Move to Purchases" data-confirm-msg="Move this mapping invoice to Purchases? It will automatically save your invoice details and create or link the purchase order." data-confirm-btn="Move to Purchase" data-confirm-class="btn-success">
+                        <form method="POST" action="<?= url('purchases/mapping/draft/' . $mappingBillId . '/move') ?>" class="m-0 js-draft-confirm-form js-move-to-purchase-form" data-confirm-title="Move to Purchases" data-confirm-msg="Create a new purchase bill for this mapping invoice? Stock will remain unchanged until you click Add to Stock." data-confirm-btn="Move to Purchase" data-confirm-class="btn-success">
                             <?= CSRF::field() ?>
                             <button class="btn btn-success w-100 py-2 fw-semibold" type="submit" <?= !$items ? 'disabled' : '' ?>>
                                 <i class="bi bi-box-arrow-in-right me-1"></i>Move to Purchase
@@ -1674,7 +1674,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             </div>
 
-            <?php $isMovedToPurchase = ($bill['status'] === 'MOVED' || !empty($bill['purchase_id'])); ?>
+            <?php $isMovedToPurchase = ($bill['status'] === 'MOVED'); ?>
             <!-- OPTION 2: QR Generations & In-Panel Inventory Addition -->
             <div class="col-lg-4 col-md-6">
                 <div class="border rounded-3 p-3 h-100 bg-light-subtle d-flex flex-column justify-content-between shadow-sm <?= !$isMovedToPurchase ? 'opacity-75' : '' ?>">
@@ -1721,7 +1721,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             </div>
 
-            <!-- OPTION 3: Waiting for Purchase Bill / Link to Bill -->
+            <!-- OPTION 3: Purchase Bill Status -->
             <div class="col-lg-4 col-md-12">
                 <div class="border rounded-3 p-3 h-100 bg-light-subtle d-flex flex-column justify-content-between shadow-sm <?= !$isMovedToPurchase ? 'opacity-75' : '' ?>">
                     <div>
@@ -1735,63 +1735,20 @@ document.addEventListener('DOMContentLoaded', () => {
                             <?php if ($bill['status'] === 'MOVED'): ?>
                                 <span class="badge bg-success mb-1">Status: MOVED</span><br>
                                 Linked to Purchase Order <strong><?= e($bill['purchase_number'] ?? ('#' . $bill['purchase_id'])) ?></strong>.
-                            <?php elseif (!empty($bill['purchase_id'])): ?>
-                                <span class="badge bg-info text-dark mb-1">Status: MATCHED</span><br>
-                                Matched with existing Purchase Order <strong><?= e($bill['purchase_number'] ?? ('#' . $bill['purchase_id'])) ?></strong>.
                             <?php else: ?>
                                 <span class="badge bg-warning text-dark mb-1">Status: WAITING FOR PURCHASE BILL</span><br>
-                                Move this mapping to Purchase first to enable Purchase Bill Status &amp; linking for invoice <strong class="font-monospace"><?= e($bill['invoice_number']) ?></strong>.
+                                Move this mapping to Purchase first to create its purchase bill for invoice <strong class="font-monospace"><?= e($bill['invoice_number']) ?></strong>.
                             <?php endif; ?>
                         </p>
                     </div>
-                    <?php if ($bill['status'] !== 'MOVED' && !empty($candidatePurchases)): ?>
-                        <button type="button" class="btn btn-outline-primary w-100 py-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#linkExistingPurchaseModal" <?= (!$isMovedToPurchase || !$items) ? 'disabled' : '' ?>>
-                            <i class="bi <?= $isMovedToPurchase ? 'bi-link-45deg' : 'bi-lock' ?> me-1"></i>Link to Existing Purchase Bill
-                        </button>
-                    <?php else: ?>
-                        <div class="bg-white border rounded p-2 text-center small text-muted">
-                            <i class="bi <?= $isMovedToPurchase ? 'bi-info-circle' : 'bi-lock' ?> me-1"></i><?= $bill['status'] === 'MOVED' ? 'Synchronization complete' : 'Move to Purchase first to unlock' ?>
-                        </div>
-                    <?php endif; ?>
+                    <div class="bg-white border rounded p-2 text-center small text-muted">
+                        <i class="bi <?= $isMovedToPurchase ? 'bi-info-circle' : 'bi-lock' ?> me-1"></i><?= $isMovedToPurchase ? 'Synchronization complete' : 'Move to Purchase first to unlock' ?>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
     <?php endif; ?>
-
-    <?php if (!$viewOnly && $bill['status'] !== 'MOVED' && !empty($candidatePurchases)): ?>
-<div class="modal fade" id="linkExistingPurchaseModal" tabindex="-1" aria-labelledby="linkExistingPurchaseModalLabel" aria-hidden="true">
-    <div class="modal-dialog">
-        <form method="POST" action="<?= url('purchases/mapping/draft/' . $mappingBillId . '/move') ?>" class="js-move-to-purchase-form">
-            <?= CSRF::field() ?>
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="linkExistingPurchaseModalLabel"><i class="bi bi-link-45deg me-1 text-primary"></i>Link to Existing Purchase</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="small text-muted mb-3">Select an existing purchase order from <strong><?= e($bill['seller_company'] ?: $bill['seller_name']) ?></strong> to attach these mapped products to:</p>
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Existing Purchase Order</label>
-                        <select name="target_purchase_id" class="form-select" required>
-                            <option value="">-- Choose Purchase Order --</option>
-                            <?php foreach ($candidatePurchases as $cand): ?>
-                                <option value="<?= (int)$cand['id'] ?>">
-                                    <?= e($cand['purchase_number']) ?> — <?= e(date('d M Y', strtotime($cand['purchase_date']))) ?><?= !empty($cand['invoice_number']) ? ' (Inv: ' . e($cand['invoice_number']) . ')' : '' ?> — <?= formatCurrency((float)((float)$cand['total_amount'])) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Link Products to Selected Purchase</button>
-                </div>
-            </div>
-        </form>
-    </div>
-</div>
-<?php endif; ?>
 
 <script>
 (function () {
@@ -3602,7 +3559,13 @@ document.addEventListener('DOMContentLoaded', function() {
         return $map;
     })(), JSON_UNESCAPED_UNICODE) ?>;
     const savedExistingVariantKeys = new Set(<?= json_encode(array_values(array_map(static function ($it) {
-        return mb_strtolower(trim((string)($it['item_name'] ?? '')) . '|' . trim((string)($it['size'] ?? '')) . '|' . trim((string)($it['color'] ?? '')) . '|' . (int)($it['category_id'] ?? 0));
+        return mb_strtolower(
+            trim((string)($it['item_name'] ?? '')) . '|' .
+            trim((string)($it['size'] ?? '')) . '|' .
+            trim((string)($it['color'] ?? '')) . '|' .
+            (int)($it['category_id'] ?? 0) . '|' .
+            number_format((float)($it['selling_price'] ?? 0), 2, '.', '')
+        );
     }, $items ?? [])), JSON_UNESCAPED_UNICODE) ?>);
 
     const dedupeDraftList = (arr) => {
@@ -4297,14 +4260,15 @@ document.addEventListener('DOMContentLoaded', function() {
             const col = (rEl.dataset.color || '').trim();
             const customLabel = (rEl.dataset.customLabel || '').trim();
             const sz = [rawSz, customLabel].filter(Boolean).join(' / ');
-            const comboKey = `${pName.toLowerCase()}|${sz.toLowerCase()}|${col.toLowerCase()}|${catVal}`;
+            const rowRates = attrRateMap[rEl.dataset.key || ''] || { qty: qtyVal, rate: rateVal, mrp: mrpVal, sp: spVal };
+            const sellingPriceKey = Number(rowRates.sp || 0).toFixed(2);
+            const comboKey = `${pName.toLowerCase()}|${sz.toLowerCase()}|${col.toLowerCase()}|${catVal}|${sellingPriceKey}`;
             if (batchComboKeys.has(comboKey)) continue;
             if (savedExistingVariantKeys.has(comboKey)) {
-                showDraftModernAlert(`Duplicate Variant: "${pName}" (${sz || 'Std'} / ${col || 'Std'}) is already in Saved Product Variants.`);
+                showDraftModernAlert(`Duplicate Variant: "${pName}" (${sz || 'Std'} / ${col || 'Std'} / ${formatCurrency(Number(sellingPriceKey))}) is already in Saved Product Variants.`);
                 return;
             }
             batchComboKeys.add(comboKey);
-            const rowRates = attrRateMap[rEl.dataset.key || ''] || { qty: qtyVal, rate: rateVal, mrp: mrpVal, sp: spVal };
             combos.push({ size: sz, color: col, ...rowRates });
         }
 

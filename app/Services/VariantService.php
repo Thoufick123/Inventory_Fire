@@ -71,12 +71,13 @@ class VariantService {
         ?int $colorId = null,
         ?int $designId = null,
         ?int $sizeId = null,
-        ?int $excludeVariantId = null
+        ?int $excludeVariantId = null,
+        ?float $identitySellingPrice = null
     ): bool {
         $colorVal = $colorId ? (int)$colorId : 0;
         $designVal = $designId ? (int)$designId : 0;
         $sizeVal = $sizeId ? (int)$sizeId : 0;
-        $hash = $productId . ':' . $colorVal . ':' . $designVal . ':' . $sizeVal;
+        $hash = self::buildAttributeHash($productId, $colorVal, $designVal, $sizeVal, $identitySellingPrice);
 
         $sql = "SELECT id FROM product_variants WHERE attr_hash = ?";
         $params = [$hash];
@@ -88,6 +89,20 @@ class VariantService {
 
         $existing = Database::fetchOne($sql, $params);
         return !empty($existing);
+    }
+
+    private static function buildAttributeHash(
+        int $productId,
+        int $colorId,
+        int $designId,
+        int $sizeId,
+        ?float $identitySellingPrice = null
+    ): string {
+        $hash = $productId . ':' . $colorId . ':' . $designId . ':' . $sizeId;
+        if ($identitySellingPrice !== null) {
+            $hash .= ':SP=' . number_format(max(0.0, round($identitySellingPrice, 2)), 2, '.', '');
+        }
+        return $hash;
     }
 
     /**
@@ -118,11 +133,18 @@ class VariantService {
         $colorVal = $colorId ? (int)$colorId : 0;
         $designVal = $designId ? (int)$designId : 0;
         $sizeVal = $sizeId ? (int)$sizeId : 0;
-        $attrHash = $productId . ':' . $colorVal . ':' . $designVal . ':' . $sizeVal;
+        $sellingPrice = max(0.0, round((float)($data['selling_price'] ?? 0), 2));
+        $identitySellingPrice = array_key_exists('identity_selling_price', $data)
+            ? max(0.0, round((float)$data['identity_selling_price'], 2))
+            : null;
+        $attrHash = self::buildAttributeHash($productId, $colorVal, $designVal, $sizeVal, $identitySellingPrice);
 
         // Check duplicate combination
-        if (self::checkDuplicateCombination($productId, $colorId, $designId, $sizeId)) {
-            throw new RuntimeException("A variant with this exact combination of Color, Design, and Size already exists in this Catalog!");
+        if (self::checkDuplicateCombination($productId, $colorId, $designId, $sizeId, null, $identitySellingPrice)) {
+            $identityFields = $identitySellingPrice !== null
+                ? 'Color, Design, Size, and Selling Price'
+                : 'Color, Design, and Size';
+            throw new RuntimeException("A variant with this exact combination of {$identityFields} already exists in this Catalog!");
         }
 
         // Generate variant_code
@@ -148,7 +170,6 @@ class VariantService {
         }
 
         $mrp = max(0.0, (float)($data['mrp'] ?? 0));
-        $sellingPrice = max(0.0, (float)($data['selling_price'] ?? 0));
         $productionCost = max(0.0, (float)($data['production_cost'] ?? 0));
         $purchasePrice = max(0.0, (float)($data['purchase_price'] ?? $productionCost));
         $hsnCode = !empty($data['hsn_code']) ? trim($data['hsn_code']) : ($product['hsn_code'] ?? '6109');
@@ -225,29 +246,39 @@ class VariantService {
         $colorId = array_key_exists('color_id', $data) ? (!empty($data['color_id']) ? (int)$data['color_id'] : null) : $variant['color_id'];
         $designId = array_key_exists('design_id', $data) ? (!empty($data['design_id']) ? (int)$data['design_id'] : null) : $variant['design_id'];
         $sizeId = array_key_exists('size_id', $data) ? (!empty($data['size_id']) ? (int)$data['size_id'] : null) : $variant['size_id'];
+        $sellingPrice = isset($data['selling_price'])
+            ? max(0.0, round((float)$data['selling_price'], 2))
+            : (float)$variant['selling_price'];
+        $identitySellingPrice = strpos((string)($variant['attr_hash'] ?? ''), ':SP=') !== false
+            ? $sellingPrice
+            : null;
+        $structureChanged = $colorId != $variant['color_id']
+            || $designId != $variant['design_id']
+            || $sizeId != $variant['size_id'];
 
-        if ($hasHistory) {
-            // Cannot modify structural attributes if history exists
-            if ($colorId != $variant['color_id'] || $designId != $variant['design_id'] || $sizeId != $variant['size_id']) {
-                throw new RuntimeException("Cannot alter Color, Design, or Size for this variant because it already has inventory, batch, or billing history.");
-            }
-        } else {
-            // Validate duplicate if attributes changed
-            if ($colorId != $variant['color_id'] || $designId != $variant['design_id'] || $sizeId != $variant['size_id']) {
-                if (self::checkDuplicateCombination((int)$variant['product_id'], $colorId, $designId, $sizeId, $id)) {
-                    throw new RuntimeException("Another variant with this exact combination already exists in this Catalog!");
-                }
-            }
+        if ($hasHistory && $structureChanged) {
+            throw new RuntimeException("Cannot alter Color, Design, or Size for this variant because it already has inventory, batch, or billing history.");
+        }
+        $identityChanged = $structureChanged
+            || ($identitySellingPrice !== null && $sellingPrice !== (float)$variant['selling_price']);
+        if ($identityChanged && self::checkDuplicateCombination(
+            (int)$variant['product_id'],
+            $colorId,
+            $designId,
+            $sizeId,
+            $id,
+            $identitySellingPrice
+        )) {
+            throw new RuntimeException("Another variant with this exact identity already exists in this Catalog!");
         }
 
         // Compute updated attribute hash
         $cVal = $colorId ? (int)$colorId : 0;
         $dVal = $designId ? (int)$designId : 0;
         $sVal = $sizeId ? (int)$sizeId : 0;
-        $attrHash = (int)$variant['product_id'] . ':' . $cVal . ':' . $dVal . ':' . $sVal;
+        $attrHash = self::buildAttributeHash((int)$variant['product_id'], $cVal, $dVal, $sVal, $identitySellingPrice);
 
         $mrp = isset($data['mrp']) ? max(0.0, (float)$data['mrp']) : (float)$variant['mrp'];
-        $sellingPrice = isset($data['selling_price']) ? max(0.0, (float)$data['selling_price']) : (float)$variant['selling_price'];
         $productionCost = isset($data['production_cost']) ? max(0.0, (float)$data['production_cost']) : (float)$variant['production_cost'];
         $purchasePrice = isset($data['purchase_price']) ? max(0.0, (float)$data['purchase_price']) : (float)$variant['purchase_price'];
         $hsnCode = isset($data['hsn_code']) ? trim($data['hsn_code']) : $variant['hsn_code'];
@@ -553,10 +584,20 @@ class VariantService {
         $colorVal = $colorId ?: 0;
         $designVal = $designId ?: 0;
         $sizeVal = $sizeId ?: 0;
-        $hash = $productId . ':' . $colorVal . ':' . $designVal . ':' . $sizeVal;
+        $identitySellingPrice = !empty($attrs['identity_include_selling_price'])
+            ? max(0.0, round((float)($attrs['selling_price'] ?? 0), 2))
+            : null;
+        $hash = self::buildAttributeHash($productId, $colorVal, $designVal, $sizeVal, $identitySellingPrice);
 
-        // Check if matching variant already exists (same product+color+design+size = same Variant ID even when date differs)
+        // Third-party callers may include selling price; cost and dates remain variant properties.
         $existing = Database::fetchOne("SELECT * FROM product_variants WHERE attr_hash = ?", [$hash]);
+        if (!$existing && $identitySellingPrice !== null) {
+            $baseHash = self::buildAttributeHash($productId, $colorVal, $designVal, $sizeVal);
+            $legacyVariant = Database::fetchOne("SELECT * FROM product_variants WHERE attr_hash = ?", [$baseHash]);
+            if ($legacyVariant && round((float)$legacyVariant['selling_price'], 2) === $identitySellingPrice) {
+                $existing = $legacyVariant;
+            }
+        }
         if ($existing) {
             $mrp = isset($attrs['mrp']) ? (float)$attrs['mrp'] : (float)$existing['mrp'];
             $selling = isset($attrs['selling_price']) ? (float)$attrs['selling_price'] : (float)$existing['selling_price'];
@@ -592,7 +633,7 @@ class VariantService {
 
         // Otherwise create new variant
         $cleanNewHsn = function_exists('cleanHsnCode') ? cleanHsnCode($attrs['hsn_code'] ?? null) : '';
-        return self::createVariant([
+        $createData = [
             'product_id'     => $productId,
             'color_id'       => $colorId,
             'design_id'      => $designId,
@@ -606,6 +647,10 @@ class VariantService {
             'purchased_date' => $attrs['purchased_date'] ?? ($attrs['mfg_date'] ?? null),
             'expiry_date'    => $attrs['expiry_date'] ?? null,
             'is_active'      => isset($attrs['is_active']) ? (int)$attrs['is_active'] : 1
-        ], $allowDeferredProduction);
+        ];
+        if ($identitySellingPrice !== null) {
+            $createData['identity_selling_price'] = $identitySellingPrice;
+        }
+        return self::createVariant($createData, $allowDeferredProduction);
     }
 }
