@@ -812,7 +812,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // Category Change -> Load Subcategories & Toggle Action Buttons
-    categorySelect.addEventListener('change', function() {
+    categorySelect?.addEventListener('change', function() {
         const catId = this.value;
         subcategorySelect.innerHTML = '<option value="">-- Loading Subcategories... --</option>';
         subcategorySelect.disabled = true;
@@ -867,7 +867,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Subcategory Change -> Load Sub-Subcategories & Toggle Action Buttons
-    subcategorySelect.addEventListener('change', function() {
+    subcategorySelect?.addEventListener('change', function() {
         const subcatId = this.value;
         subSubcategorySelect.innerHTML = '<option value="">-- Loading Sub-Subcategories... --</option>';
         subSubcategorySelect.disabled = true;
@@ -914,7 +914,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Sub-Subcategory Change -> Toggle Action Buttons & Update Breadcrumb
-    subSubcategorySelect.addEventListener('change', function() {
+    subSubcategorySelect?.addEventListener('change', function() {
         const subSubcatId = this.value;
         if (subSubcatId) {
             btnEditSubSubcatModal?.classList.remove('d-none');
@@ -1282,7 +1282,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (modalInstance) modalInstance.hide();
     }
 
-    btnOpenSubcatModal.addEventListener('click', function() {
+    btnOpenSubcatModal?.addEventListener('click', function() {
         const catText = categorySelect.options[categorySelect.selectedIndex]?.text || '';
         document.getElementById('modalSubcatParentName').value = catText;
         document.getElementById('modalSubcatName').value = '';
@@ -1534,7 +1534,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (modalInstance) modalInstance.hide();
     }
 
-    btnOpenSubSubcatModal.addEventListener('click', function() {
+    btnOpenSubSubcatModal?.addEventListener('click', function() {
         const subcatText = subcategorySelect.options[subcategorySelect.selectedIndex]?.text || '';
         document.getElementById('modalSubSubcatParentName').value = subcatText;
         document.getElementById('modalSubSubcatName').value = '';
