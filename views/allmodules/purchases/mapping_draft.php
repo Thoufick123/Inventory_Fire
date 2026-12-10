@@ -115,14 +115,23 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
         <div class="card-body p-4">
             <form method="POST" action="<?= $isCreateMode ? url('purchases/mapping/create') : url('purchases/mapping/draft/' . $mappingBillId . '/update') ?>" id="mappingInvoiceHeaderForm" enctype="multipart/form-data">
                 <?= CSRF::field() ?>
-                <div class="row g-3">
+                <style>
+                    #mappingInvoiceHeaderForm .invoice-fields > div > .form-label,
+                    #mappingInvoiceHeaderForm .invoice-field-heading {
+                        display: flex;
+                        align-items: center;
+                        min-height: 1.75rem;
+                        margin-bottom: .25rem;
+                    }
+                </style>
+                <div class="row g-3 invoice-fields">
                     <?php
-                    $concernSelectColClass = 'col-12';
+                    $concernSelectColClass = 'col-12 col-md-6 col-xl';
                     $concernSelectValue = (int)($bill['concern_id'] ?? 1);
                     include BASE_PATH . '/views/partials/admin_concern_select.php';
                     ?>
-                    <div class="col-md-3">
-                        <label class="form-label fw-semibold">Supplier Invoice Number</label>
+                    <div class="col-12 col-md-6 col-xl">
+                        <label class="form-label fw-semibold" for="mappingInvoiceNumber">Supplier Invoice Number</label>
                         <div class="input-group">
                             <input type="text" name="invoice_number" id="mappingInvoiceNumber" class="form-control font-monospace" style="border-top-right-radius: 0.375rem !important; border-bottom-right-radius: 0.375rem !important;" maxlength="100" placeholder="Optional — auto-generated if blank" value="<?= e($currentInvoiceNumVal) ?>" autocomplete="off" <?= $invoiceLocked ? 'readonly' : '' ?>>
                             <a href="#" id="btnUseExistingMappingInvoice" class="btn btn-warning fw-semibold d-none">
@@ -131,8 +140,8 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         </div>
                         <div id="mappingInvoiceError" class="invalid-feedback d-none fw-semibold"></div>
                     </div>
-                    <div class="col-md-3">
-                        <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+                    <div class="col-12 col-md-6 col-xl-3">
+                        <div class="invoice-field-heading justify-content-between gap-1 flex-wrap">
                             <label class="form-label fw-semibold mb-0 text-nowrap">Supplier / Person <span class="text-danger">*</span></label>
                             <?php if (!$invoiceLocked && (hasPermission('sellers', 'create') || hasPermission('production_purchase_mapping', 'create') || hasPermission('production_purchase_mapping', 'edit'))): ?>
                                 <button type="button" class="btn btn-sm btn-outline-primary text-nowrap py-0 px-2" data-bs-toggle="modal" data-bs-target="#createMappingSupplierModal" style="font-size: 12px;">
@@ -147,17 +156,17 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-12 col-md-6 col-xl-2">
                         <label class="form-label fw-semibold" for="mappingInvoiceDate">Invoice Date <span class="text-danger">*</span></label>
                         <input type="date" name="invoice_date" id="mappingInvoiceDate" class="form-control" required value="<?= e($currentInvoiceDateVal) ?>" <?= $invoiceLocked ? 'readonly' : '' ?>>
                     </div>
 
-                    <div class="col-md-4">
-                        <div class="d-flex justify-content-between align-items-center mb-1 gap-1 flex-nowrap">
-                            <label class="form-label mb-0 fw-semibold text-truncate" for="purchaseDocuments" title="Tax Invoice / Bill Attachments (Optional)">
+                    <div class="col-12 col-md-6 col-xl-4">
+                            <label class="form-label fw-semibold" for="purchaseDocuments">
                                 <i class="bi bi-receipt-cutoff me-1 text-primary"></i>Tax Invoice / Bill Attachments (Optional)
                             </label>
-                            <div class="d-flex gap-1 align-items-center flex-shrink-0">
+                        <input type="file" class="form-control" name="documents[]" id="purchaseDocuments" accept=".jpg,.jpeg,.png,.webp,.avif,.pdf" multiple <?= $invoiceLocked ? 'disabled' : '' ?>>
+                            <div class="d-flex gap-1 align-items-center flex-wrap mt-1">
                                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size:10px;">
                                     <i class="bi bi-files me-1"></i>Multiple Supported (5+)
                                 </span>
@@ -165,8 +174,6 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                     <i class="bi bi-lightning-charge me-1"></i>Auto AVIF
                                 </span>
                             </div>
-                        </div>
-                        <input type="file" class="form-control" name="documents[]" id="purchaseDocuments" accept=".jpg,.jpeg,.png,.webp,.avif,.pdf" multiple <?= $invoiceLocked ? 'disabled' : '' ?>>
                         <div class="d-flex justify-content-between align-items-center mt-1">
                             <small class="text-muted" style="font-size:11px;">
                                 Select 1 or multiple invoices (5+ supported). JPG, PNG, WEBP, AVIF or PDF up to 10 MB each. Images automatically convert to <strong>AVIF</strong> format.
@@ -732,13 +739,13 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
             <h5 id="saved-product-variants" style="scroll-margin-top: 6rem" class="mb-0 fw-bold fs-6"><i class="bi bi-list-ul me-2 text-primary"></i>Saved Product Variants</h5>
             <span class="badge bg-secondary" id="savedVariantsCountBadge"><?= count($items) ?> variants</span>
         </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
+        <div class="d-flex align-items-stretch gap-2 flex-wrap mw-100">
             <?php if ($items): ?>
-                <div class="input-group input-group-sm" style="width: 220px;">
+                <div class="input-group flex-nowrap" style="width: 17rem; max-width: 100%;">
                     <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
-                    <input type="text" id="savedVariantSearch" class="form-control" placeholder="Filter item, VID, color, size..." autocomplete="off">
+                    <input type="text" id="savedVariantSearch" class="form-control rounded-end" placeholder="Filter item, VID, color, size..." aria-label="Filter saved product variants" autocomplete="off">
                 </div>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="toggleSavedVariantsHeight" title="Collapse / Expand Saved Product Variants">
+                <button type="button" class="btn btn-outline-secondary" id="toggleSavedVariantsHeight" title="Collapse / Expand Saved Product Variants">
                     <i class="bi bi-arrows-collapse me-1"></i>Compact
                 </button>
             <?php endif; ?>
@@ -1777,7 +1784,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             </button>
                         </form>
                         <?php if ($isMovedToPurchase && !empty($firstQrId)): ?>
-                            <button type="button" class="btn btn-dark btn-sm w-100 py-1" data-bs-toggle="modal" data-bs-target="#modalQrBatch_<?= (int)$firstQrId ?>">
+                            <button type="button" class="btn btn-dark w-100 py-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalQrBatch_<?= (int)$firstQrId ?>">
                                 <i class="bi bi-eye me-1"></i>View QRs &amp; Stock in Popup
                             </button>
                             <?php if (count($items) > 1): ?>

@@ -112,13 +112,13 @@ foreach (($mappingDrafts ?? []) as $md) {
             <h5 class="mb-0 fw-bold"><i class="bi bi-journal-text me-2 text-primary"></i>QR Generation Invoice Log</h5>
             <span class="badge bg-secondary" id="mappingInvoiceLogCountBadge"><?= count($mappingDrafts ?? []) ?> Entries</span>
         </div>
-        <div class="input-group input-group-sm" style="width: 300px; max-width: 100%;">
-            <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
-            <input type="text" id="mappingInvoiceLogSearch" class="form-control" placeholder="Search invoice, seller, phone, PO #..." autocomplete="off">
+        <form id="mappingInvoiceLogSearchForm" role="search" class="d-flex align-items-stretch gap-2 mw-100" style="width: 27rem;">
+            <input type="text" id="mappingInvoiceLogSearch" class="form-control" style="min-width: 0;" aria-label="Search invoice, seller, phone, or purchase order number" placeholder="Search invoice, seller, phone, PO #..." autocomplete="off">
             <button type="button" class="btn btn-outline-secondary d-none" id="clearMappingInvoiceLogSearch" title="Clear search">
                 <i class="bi bi-x-lg"></i>
             </button>
-        </div>
+            <button type="submit" class="btn btn-outline-secondary text-nowrap"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button>
+        </form>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -336,6 +336,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     searchInput?.addEventListener('input', filterInvoiceLog);
+    searchInput?.form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        filterInvoiceLog();
+    });
     clearBtn?.addEventListener('click', function () {
         if (searchInput) {
             searchInput.value = '';
