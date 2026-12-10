@@ -706,6 +706,9 @@ function openCdOutwardEditModal(btn) {
                                 <button type="button" class="btn btn-primary fw-semibold" id="directOutwardAddBtn" onclick="searchDirectOutwardProducts(true)">
                                     <i class="bi bi-qr-code-scan me-1"></i>Scan
                                 </button>
+                                <button type="button" class="btn btn-outline-primary fw-semibold" id="btnOpenOutwardStockModal" data-bs-toggle="modal" data-bs-target="#outwardStockPickerModal">
+                                    <i class="bi bi-boxes me-1"></i>Stocks
+                                </button>
                             </div>
                             <div id="directOutwardSearchResults" class="list-group position-absolute w-100 shadow-sm mt-1 d-none" style="display: none !important; z-index: 1060; max-height: 220px; overflow-y: auto;"></div>
                         </div>
@@ -1563,4 +1566,140 @@ if (document.readyState === 'loading') {
 } else {
     initOutwardPagination();
 }
+</script>
+
+<!-- Outward Stock Multi-Select Modal -->
+<div class="modal fade" id="outwardStockPickerModal" tabindex="-1" aria-labelledby="outwardStockPickerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-3">
+            <div class="modal-header bg-white border-bottom py-3 px-4">
+                <h5 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2" id="outwardStockPickerModalLabel">
+                    <i class="bi bi-boxes text-primary"></i>
+                    <span>Available Stock Inventory</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="input-group mb-3">
+                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" class="form-control border-start-0" id="outwardStockSearchInput" placeholder="Search by product name, variant, code, color, size...">
+                </div>
+                <div class="table-responsive border rounded" style="max-height: 420px; overflow-y: auto;">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th style="width: 40px;"><input type="checkbox" class="form-check-input" id="outwardStockSelectAll"></th>
+                                <th>Product &amp; Details</th>
+                                <th class="text-center">Code / VID</th>
+                                <th class="text-end">Available</th>
+                                <th class="text-end">MRP</th>
+                                <th class="text-end">Selling Price</th>
+                            </tr>
+                        </thead>
+                        <tbody id="outwardStockTableBody">
+                            <tr><td colspan="6" class="text-center text-muted py-4">Loading stock...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-4 d-flex justify-content-between align-items-center">
+                <span class="small fw-semibold text-muted" id="outwardStockSelectedCount">0 selected</span>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary fw-semibold px-4" id="btnOutwardStockDone">
+                        <i class="bi bi-check2-circle me-1"></i>Done
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const modalEl = document.getElementById('outwardStockPickerModal');
+    const tbody = document.getElementById('outwardStockTableBody');
+    const searchInput = document.getElementById('outwardStockSearchInput');
+    const selectAllEl = document.getElementById('outwardStockSelectAll');
+    const countEl = document.getElementById('outwardStockSelectedCount');
+    const doneBtn = document.getElementById('btnOutwardStockDone');
+    if (!modalEl || !tbody) return;
+
+    let allItems = [];
+
+    function updateCount() {
+        const checked = tbody.querySelectorAll('.outward-stock-chk:checked').length;
+        if (countEl) countEl.textContent = `${checked} selected`;
+    }
+
+    function renderRows(q) {
+        const needle = (q || '').trim().toLowerCase();
+        const filtered = !needle ? allItems : allItems.filter(it => {
+            const hay = `${it.product_name || ''} ${it.variant_name || ''} ${it.variant_code || ''} ${it.color || ''} ${it.size || ''} ${it.brand_name || ''}`.toLowerCase();
+            return hay.includes(needle);
+        });
+        if (!filtered.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No matching stock items found.</td></tr>';
+            updateCount();
+            return;
+        }
+        tbody.innerHTML = filtered.map(it => {
+            const code = it.variant_code || (Array.isArray(it.available_tags) && it.available_tags[0]) || ('V' + String(it.variant_id || '').padStart(4, '0'));
+            const avail = it.available_qty ?? (Array.isArray(it.available_tags) ? it.available_tags.length : 1);
+            const mrp = Number(it.mrp || 0).toLocaleString('en-IN');
+            const sp = Number(it.selling_price || it.unit_price || 0).toLocaleString('en-IN');
+            return `
+                <tr>
+                    <td><input type="checkbox" class="form-check-input outward-stock-chk" data-code="${String(code).replace(/"/g, '&quot;')}"></td>
+                    <td>
+                        <div class="fw-semibold text-dark">${it.product_name || 'Item'}</div>
+                        <div class="small text-muted">${[it.brand_name, it.color, it.size].filter(Boolean).join(' · ') || '—'}</div>
+                    </td>
+                    <td class="text-center font-monospace small">${code}</td>
+                    <td class="text-end fw-semibold">${avail}</td>
+                    <td class="text-end">₹${mrp}</td>
+                    <td class="text-end fw-bold text-success">₹${sp}</td>
+                </tr>`;
+        }).join('');
+        updateCount();
+    }
+
+    modalEl.addEventListener('shown.bs.modal', () => {
+        if (selectAllEl) selectAllEl.checked = false;
+        if (searchInput) searchInput.value = '';
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Loading stock...</td></tr>';
+        const concernId = document.querySelector('#createOutwardModal select[name="concern_id"], select[name="concern_id"]')?.value || 0;
+        fetch(`<?= url('api/production/billing/search') ?>?all=1&q=&concern_id=${concernId}`)
+            .then(r => r.json())
+            .then(res => {
+                allItems = (res && res.data && Array.isArray(res.data.items)) ? res.data.items : [];
+                renderRows('');
+            })
+            .catch(() => {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-4">Failed to load stock.</td></tr>';
+            });
+    });
+
+    searchInput?.addEventListener('input', () => renderRows(searchInput.value));
+    selectAllEl?.addEventListener('change', () => {
+        tbody.querySelectorAll('.outward-stock-chk').forEach(c => { c.checked = selectAllEl.checked; });
+        updateCount();
+    });
+    tbody.addEventListener('change', (e) => {
+        if (e.target.classList.contains('outward-stock-chk')) updateCount();
+    });
+
+    doneBtn?.addEventListener('click', () => {
+        const codes = Array.from(tbody.querySelectorAll('.outward-stock-chk:checked')).map(c => c.dataset.code).filter(Boolean);
+        bootstrap.Modal.getInstance(modalEl)?.hide();
+        const inp = document.getElementById('directOutwardSearchInput');
+        if (!inp || typeof searchDirectOutwardProducts !== 'function') return;
+        codes.forEach((code, idx) => {
+            setTimeout(() => {
+                inp.value = code;
+                searchDirectOutwardProducts(true);
+            }, idx * 180);
+        });
+    });
+})();
 </script>

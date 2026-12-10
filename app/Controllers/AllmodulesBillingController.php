@@ -14,7 +14,7 @@ class AllmodulesBillingController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v13_bill_discount_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v14_customer_channel_checked'])) {
             $checked = true;
             return;
         }
@@ -43,6 +43,21 @@ class AllmodulesBillingController
             Database::ensureColumn('production_bills', 'bill_discount_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00');
             Database::ensureColumn('production_bills', 'exchange_credit_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `coupon_discount_amount`');
             Database::ensureColumn('production_bills', 'coupon_apply_mode', "VARCHAR(20) NOT NULL DEFAULT 'DIRECT'");
+            Database::ensureColumn('production_bills', 'customer_channel', 'VARCHAR(120) DEFAULT NULL');
+
+            Database::execute(
+                "CREATE TABLE IF NOT EXISTS `pos_customer_channels` (
+                    `id` INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+                    `concern_id` INT(10) UNSIGNED DEFAULT NULL,
+                    `name` VARCHAR(120) NOT NULL,
+                    `tag_label` VARCHAR(120) DEFAULT NULL,
+                    `is_default` TINYINT(1) NOT NULL DEFAULT 0,
+                    `sort_order` INT(11) NOT NULL DEFAULT 0,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP(),
+                    PRIMARY KEY (`id`),
+                    KEY `idx_pos_cust_channels_concern` (`concern_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            );
 
             $statusCol = Database::fetchOne("SHOW COLUMNS FROM production_bills LIKE 'payment_status'");
             if ($statusCol && stripos((string)($statusCol['Type'] ?? ''), "'COD'") === false) {
@@ -1798,6 +1813,7 @@ class AllmodulesBillingController
             'staffUsers'              => $staffUsers,
             'availablePackingBatches' => $availablePackingBatches,
             'availableCoupons'        => $availableCoupons,
+            'customerChannels'        => $this->getCustomerChannels($cid ?: null),
             'currentUserId'           => Auth::id(),
             'canEditPrice'            => $this->canEditBillingPrice(),
         ]);
@@ -3490,7 +3506,16 @@ class AllmodulesBillingController
                 Database::execute("DELETE FROM production_bill_item_tags WHERE bill_id = ?", [$billId]);
             }
 
-            Database::execute("UPDATE production_bills SET bill_discount_amount = ? WHERE id = ?", [$billDiscount, $billId]);
+            $customerChannel = trim((string)($_POST['customer_channel'] ?? ''));
+            if ($buyerType !== 'CUSTOMER' || $customerChannel === '') {
+                $customerChannel = null;
+            } else {
+                $customerChannel = mb_substr($customerChannel, 0, 120);
+            }
+            Database::execute(
+                "UPDATE production_bills SET bill_discount_amount = ?, customer_channel = ? WHERE id = ?",
+                [$billDiscount, $customerChannel, $billId]
+            );
             foreach ($itemPayload as $item) {
                 $stock = $item['stock'];
                 $amounts = $item['amounts'];
@@ -4006,6 +4031,128 @@ class AllmodulesBillingController
             'company'   => $company,
             'isPreview' => !empty($_GET['preview']),
             'autoPrint' => !empty($_GET['autoprint']),
+        ]);
+    }
+
+    private function getCustomerChannels(?int $concernId = null): array
+    {
+        self::ensureSchema();
+        $cid = $concernId ?: (int)(currentConcernId() ?: 1);
+        $where = ($cid === 1) ? "(concern_id = 1 OR concern_id IS NULL)" : "concern_id = ?";
+        $params = ($cid === 1) ? [] : [$cid];
+
+        $rows = Database::fetchAll(
+            "SELECT id, concern_id, name, tag_label, is_default, sort_order FROM pos_customer_channels WHERE {$where} ORDER BY sort_order ASC, id ASC",
+            $params
+        );
+
+        if (empty($rows)) {
+            $defaults = [
+                ['name' => 'Direct Customer', 'tag_label' => null, 'is_default' => 1, 'sort_order' => 1],
+                ['name' => 'Website Customer', 'tag_label' => 'Shipping & Payment', 'is_default' => 0, 'sort_order' => 2],
+                ['name' => 'WhatsApp Customer', 'tag_label' => 'Shipping & Payment', 'is_default' => 0, 'sort_order' => 3],
+            ];
+            foreach ($defaults as $def) {
+                Database::execute(
+                    "INSERT INTO pos_customer_channels (concern_id, name, tag_label, is_default, sort_order) VALUES (?, ?, ?, ?, ?)",
+                    [$cid, $def['name'], $def['tag_label'], $def['is_default'], $def['sort_order']]
+                );
+            }
+            $rows = Database::fetchAll(
+                "SELECT id, concern_id, name, tag_label, is_default, sort_order FROM pos_customer_channels WHERE {$where} ORDER BY sort_order ASC, id ASC",
+                $params
+            );
+        }
+
+        return $rows;
+    }
+
+    public function listCustomerChannels(): void
+    {
+        $cid = (int)(currentConcernId() ?: 1);
+        Response::json([
+            'success' => true,
+            'channels' => $this->getCustomerChannels($cid),
+        ]);
+    }
+
+    public function saveCustomerChannel(): void
+    {
+        self::ensureSchema();
+        $cid = (int)(currentConcernId() ?: 1);
+        $id = (int)($_POST['id'] ?? 0);
+        $name = trim((string)($_POST['name'] ?? ''));
+        $tagLabel = trim((string)($_POST['tag_label'] ?? ''));
+
+        if ($name === '') {
+            Response::json(['success' => false, 'message' => 'Channel name is required.'], 422);
+            return;
+        }
+        $name = mb_substr($name, 0, 120);
+        $tagLabel = $tagLabel !== '' ? mb_substr($tagLabel, 0, 120) : null;
+
+        $where = ($cid === 1) ? "(concern_id = 1 OR concern_id IS NULL)" : "concern_id = ?";
+        $dupParams = ($cid === 1) ? [$name, $id] : [$cid, $name, $id];
+        $dup = Database::fetchOne(
+            "SELECT id FROM pos_customer_channels WHERE {$where} AND LOWER(name) = LOWER(?) AND id <> ? LIMIT 1",
+            $dupParams
+        );
+        if ($dup) {
+            Response::json(['success' => false, 'message' => 'A channel with this name already exists.'], 422);
+            return;
+        }
+
+        if ($id > 0) {
+            $updateWhere = ($cid === 1) ? "id = ? AND (concern_id = 1 OR concern_id IS NULL)" : "id = ? AND concern_id = ?";
+            $updateParams = ($cid === 1) ? [$name, $tagLabel, $id] : [$name, $tagLabel, $id, $cid];
+            Database::execute(
+                "UPDATE pos_customer_channels SET name = ?, tag_label = ? WHERE {$updateWhere}",
+                $updateParams
+            );
+        } else {
+            $maxOrderRow = Database::fetchOne(
+                "SELECT COALESCE(MAX(sort_order), 0) AS max_ord FROM pos_customer_channels WHERE {$where}",
+                ($cid === 1) ? [] : [$cid]
+            );
+            $nextOrder = (int)($maxOrderRow['max_ord'] ?? 0) + 1;
+            Database::execute(
+                "INSERT INTO pos_customer_channels (concern_id, name, tag_label, is_default, sort_order) VALUES (?, ?, ?, 0, ?)",
+                [$cid, $name, $tagLabel, $nextOrder]
+            );
+            $id = (int)Database::lastInsertId();
+        }
+
+        $saved = Database::fetchOne("SELECT id, concern_id, name, tag_label, is_default, sort_order FROM pos_customer_channels WHERE id = ?", [$id]);
+        Response::json([
+            'success' => true,
+            'channel' => $saved,
+            'channels' => $this->getCustomerChannels($cid),
+        ]);
+    }
+
+    public function deleteCustomerChannel(): void
+    {
+        self::ensureSchema();
+        $cid = (int)(currentConcernId() ?: 1);
+        $id = (int)($_POST['id'] ?? 0);
+        if ($id <= 0) {
+            Response::json(['success' => false, 'message' => 'Invalid channel ID.'], 422);
+            return;
+        }
+
+        $channels = $this->getCustomerChannels($cid);
+        if (count($channels) <= 1) {
+            Response::json(['success' => false, 'message' => 'At least one customer channel must remain.'], 422);
+            return;
+        }
+
+        $delWhere = ($cid === 1) ? "id = ? AND (concern_id = 1 OR concern_id IS NULL)" : "id = ? AND concern_id = ?";
+        $delParams = ($cid === 1) ? [$id] : [$id, $cid];
+        Database::execute("DELETE FROM pos_customer_channels WHERE {$delWhere}", $delParams);
+
+        Response::json([
+            'success' => true,
+            'channels' => $this->getCustomerChannels($cid),
         ]);
     }
 }

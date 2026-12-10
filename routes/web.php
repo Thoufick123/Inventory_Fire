@@ -409,6 +409,9 @@ class Router {
         $this->get('api/allmodules/billing/batch-items', 'AllmodulesBillingController', 'getBatchItemsJson', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);
         $this->get('api/allmodules/billing/customer-search', 'AllmodulesBillingController', 'searchCustomer', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);
         $this->get('api/allmodules/billing/customer-history', 'AllmodulesBillingController', 'customerHistory', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);
+        $this->get('api/allmodules/billing/channels', 'AllmodulesBillingController', 'listCustomerChannels', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'view']]);
+        $this->post('api/allmodules/billing/channels/save', 'AllmodulesBillingController', 'saveCustomerChannel', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'create']]);
+        $this->post('api/allmodules/billing/channels/delete', 'AllmodulesBillingController', 'deleteCustomerChannel', ['AuthMiddleware', ['PermissionMiddleware', 'production_billing', 'create']]);
 
         // Production Customer Returns & Exchanges
         $this->get('allmodules/returns', 'AllmodulesReturnController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'production_returns', 'view']]);

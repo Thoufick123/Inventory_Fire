@@ -105,6 +105,32 @@
                                         <a href="<?= url('production/programs/view/' . $b['program_id']) ?>" class="text-decoration-none fw-semibold">
                                             <?= e($b['program_number'] ?: ('Program #' . $b['program_id'])) ?>
                                         </a>
+                                        <?php
+                                            $qcRolls = $programRollsMap[$b['program_id']] ?? [];
+                                            $catHierarchies = [];
+                                            foreach ($qcRolls as $r) {
+                                                $rCatParts = array_filter([
+                                                    $r['category_name'] ?? '',
+                                                    $r['subcategory_name'] ?? '',
+                                                    $r['sub_subcategory_name'] ?? ''
+                                                ]);
+                                                if (!empty($rCatParts)) {
+                                                    $path = implode(' › ', $rCatParts);
+                                                    if (!in_array($path, $catHierarchies, true)) {
+                                                        $catHierarchies[] = $path;
+                                                    }
+                                                }
+                                            }
+                                        ?>
+                                        <?php if (!empty($catHierarchies)): ?>
+                                            <div class="mt-1 d-flex flex-column gap-1 align-items-start">
+                                                <?php foreach ($catHierarchies as $catPath): ?>
+                                                    <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.72rem;">
+                                                        <?= e($catPath) ?>
+                                                    </span>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        <?php endif; ?>
                                     <?php else: ?>
                                         <span class="text-muted">—</span>
                                     <?php endif; ?>

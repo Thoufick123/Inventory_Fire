@@ -87,7 +87,7 @@ $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOT
         </div>
         <div class="card-body p-4">
             <div class="row g-3 align-items-end">
-                <div class="col-lg-3 col-md-4">
+                <div class="col-lg-3 col-md-4 d-none">
                     <label for="returnSearchMode" class="form-label fw-bold text-dark mb-1">Search option</label>
                     <select id="returnSearchMode" class="form-select form-select-lg">
                         <option value="scan">Piece tag / QR / SKU</option>
@@ -95,7 +95,7 @@ $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOT
                         <option value="phone">Customer phone number</option>
                     </select>
                 </div>
-                <div class="col-lg-6 col-md-8">
+                <div class="col-lg-9 col-md-8">
                     <label class="form-label fw-bold text-dark mb-1" id="returnSearchLabel" for="universalScanInput">
                         Scan a piece tag, QR code, barcode, or SKU
                     </label>
@@ -606,7 +606,10 @@ function selectFlow(flow) {
 function handleUniversalScan() {
     const input = document.getElementById('universalScanInput');
     const q = input.value.trim();
-    const searchMode = document.getElementById('returnSearchMode').value;
+    const qTrim = (typeof query !== 'undefined' ? String(query) : '').trim();
+    const searchMode = /^\d{7,15}$/.test(qTrim)
+        ? 'phone'
+        : (/^(inv|bill|po|pos)/i.test(qTrim) ? 'bill' : 'scan');
     const selectedBillId = input.dataset.selectedBillId || '';
     if (!selectedBillId && !q) {
         const prompts = {

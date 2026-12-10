@@ -18550,13 +18550,21 @@ class AllmodulesController {
         ];
 
         $batches = StitchingBatch::getAll($filters);
+        $programRollsMap = [];
+        foreach ($batches as $sb) {
+            $pid = (int)($sb['program_id'] ?? 0);
+            if ($pid > 0 && !isset($programRollsMap[$pid])) {
+                $programRollsMap[$pid] = ProductionProgram::getRolls($pid);
+            }
+        }
 
         Response::view('allmodules.stitching.index', [
-            'pageTitle'    => 'Stitching Batches',
-            'activeModule' => 'production',
-            'activeMenu'   => 'stitching',
-            'batches'      => $batches,
-            'filters'      => $filters,
+            'pageTitle'       => 'Stitching Batches',
+            'activeModule'    => 'production',
+            'activeMenu'      => 'stitching',
+            'batches'         => $batches,
+            'programRollsMap' => $programRollsMap,
+            'filters'         => $filters,
             'scopedUnitId' => $scopedUnitId,
             'breadcrumb'   => [
                 ['label' => 'All Modules', 'url' => url('purchases')],
@@ -19221,6 +19229,7 @@ class AllmodulesController {
         $cid = !empty($batch['concern_id']) ? (int)$batch['concern_id'] : (function_exists('currentConcernId') ? (currentConcernId() ?: 1) : 1);
         $concern = function_exists('concernById') ? concernById($cid) : null;
         $defaultBrand = trim((string)($existingGen['brand_name'] ?? '')) ?: (trim((string)($concern['name'] ?? '')) ?: 'GRM APPARELS');
+        $defaultProductName = trim((string)($existingGen['product_name'] ?? ($batch['product_name'] ?? ($batch['program_name'] ?? ''))));
         $defaultPrefix = trim((string)($existingGen['qr_prefix'] ?? ''));
         $defaultNotes = trim((string)($existingGen['notes'] ?? ($batch['notes'] ?? '')));
         $defaultPurchasedDate = trim((string)($existingGen['purchased_date'] ?? date('Y-m-d')));
@@ -19235,6 +19244,7 @@ class AllmodulesController {
             'concern'              => $concern,
             'isEditConfig'         => $isEditConfig,
             'defaultBrand'         => $defaultBrand,
+            'defaultProductName'   => $defaultProductName,
             'defaultPrefix'        => $defaultPrefix,
             'defaultNotes'         => $defaultNotes,
             'defaultPurchasedDate' => $defaultPurchasedDate,
@@ -19279,6 +19289,7 @@ class AllmodulesController {
         if (!empty($batch['qr_generation_id'])) {
             $genId = (int)$batch['qr_generation_id'];
             $brandName = trim((string)($_POST['brand_name'] ?? ''));
+            $productName = trim((string)($_POST['product_name'] ?? ''));
             $qrPrefix = strtoupper(trim((string)($_POST['qr_prefix'] ?? '')));
             $notes = trim((string)($_POST['notes'] ?? ''));
             if ($brandName === '') {
@@ -19287,8 +19298,8 @@ class AllmodulesController {
                 return;
             }
             Database::execute(
-                "UPDATE qr_generations SET brand_name = ?, qr_prefix = ?, notes = ?, purchased_date = ?, expiry_date = ? WHERE id = ?",
-                [$brandName, $qrPrefix !== '' ? $qrPrefix : null, $notes !== '' ? $notes : null, $purchasedDate, $expiryDate, $genId]
+                "UPDATE qr_generations SET brand_name = ?, product_name = ?, qr_prefix = ?, notes = ?, purchased_date = ?, expiry_date = ? WHERE id = ?",
+                [$brandName, $productName !== '' ? $productName : null, $qrPrefix !== '' ? $qrPrefix : null, $notes !== '' ? $notes : null, $purchasedDate, $expiryDate, $genId]
             );
             Session::flash('success', 'QR Label Configuration updated successfully.');
             Response::redirect(url('production/stitching/labels/' . $batchId));
@@ -19299,6 +19310,7 @@ class AllmodulesController {
             $res = QrGenerationService::generateStitchingBatch([
                 'stitching_batch_id' => $batchId,
                 'brand_name'         => trim($_POST['brand_name'] ?? ''),
+                'product_name'       => trim($_POST['product_name'] ?? ''),
                 'qr_prefix'          => trim($_POST['qr_prefix'] ?? ''),
                 'purchased_date'     => $purchasedDate,
                 'expiry_date'        => $expiryDate,
@@ -22585,12 +22597,21 @@ class AllmodulesController {
             'concern_id'         => currentConcernId(),
         ]);
 
+        $programRollsMap = [];
+        foreach ($batches as $b) {
+            $pid = (int)($b['program_id'] ?? 0);
+            if ($pid > 0 && !isset($programRollsMap[$pid])) {
+                $programRollsMap[$pid] = ProductionProgram::getRolls($pid);
+            }
+        }
+
         Response::view('allmodules.qc.index', [
-            'pageTitle'    => 'Quality Check',
-            'activeModule' => 'production',
-            'activeMenu'   => 'qc',
-            'batches'      => $batches,
-            'filters'      => ['status' => $status, 'search' => $search],
+            'pageTitle'       => 'Quality Check',
+            'activeModule'    => 'production',
+            'activeMenu'      => 'qc',
+            'batches'         => $batches,
+            'programRollsMap' => $programRollsMap,
+            'filters'         => ['status' => $status, 'search' => $search],
             'scopedUnitId' => $scopedUnitId,
             'breadcrumb'   => [
                 ['label' => 'All Modules', 'url' => url('purchases')],

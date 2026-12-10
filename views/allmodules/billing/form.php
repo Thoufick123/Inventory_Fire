@@ -123,6 +123,49 @@ $defaultStaffDisplay = $defaultStaffName
                     </div>
                 </div>
                 <div class="card-body p-3">
+                    <!-- Customer Channel / Source -->
+                    <?php
+                        $channelList = $customerChannels ?? [];
+                        $selectedChannelName = trim((string)($bill['customer_channel'] ?? ''));
+                        if ($selectedChannelName === '' && !empty($channelList)) {
+                            foreach ($channelList as $chItem) {
+                                if (!empty($chItem['is_default'])) {
+                                    $selectedChannelName = (string)$chItem['name'];
+                                    break;
+                                }
+                            }
+                            if ($selectedChannelName === '') {
+                                $selectedChannelName = (string)($channelList[0]['name'] ?? 'Direct Customer');
+                            }
+                        }
+                        $selectedChannelTag = '';
+                        foreach ($channelList as $chItem) {
+                            if (strcasecmp((string)($chItem['name'] ?? ''), $selectedChannelName) === 0) {
+                                $selectedChannelTag = (string)($chItem['tag_label'] ?? '');
+                                break;
+                            }
+                        }
+                    ?>
+                    <div class="mb-3 position-relative" id="customerChannelWrapper">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label fw-bold text-uppercase text-secondary mb-0" style="font-size: 0.72rem; letter-spacing: 0.4px;">
+                                CUSTOMER CHANNEL / SOURCE <span class="text-danger">*</span>
+                            </label>
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold" style="font-size: 0.75rem;" onclick="openChannelModal(0)">
+                                <i class="bi bi-plus-lg me-1"></i>New
+                            </button>
+                        </div>
+                        <input type="hidden" name="customer_channel" id="customerChannelInput" value="<?= $escape($selectedChannelName) ?>">
+                        <div class="dropdown w-100">
+                            <button type="button" class="form-select text-start d-flex justify-content-between align-items-center fw-semibold" id="customerChannelDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <span class="text-truncate" id="customerChannelSelectedLabel">
+                                    <?= $escape($selectedChannelName) ?><?php if ($selectedChannelTag !== ''): ?> <span class="badge bg-light text-secondary border ms-1 fw-normal">[<?= $escape($selectedChannelTag) ?>]</span><?php endif; ?>
+                                </span>
+                            </button>
+                            <ul class="dropdown-menu w-100 shadow-sm p-1" id="customerChannelMenu" style="max-height: 260px; overflow-y: auto;"></ul>
+                        </div>
+                    </div>
+
                     <!-- Phone Number with Live Auto-Suggest & Auto-Fetch -->
                     <div class="mb-3 position-relative">
                         <div class="d-flex justify-content-between align-items-center mb-1">
@@ -484,6 +527,86 @@ $defaultStaffDisplay = $defaultStaffName
                                     <label class="btn btn-outline-warning text-dark fw-semibold" for="paymentStatusCod"><i class="bi bi-truck me-1"></i>COD (Partial / Cash on Delivery)</label>
                                 </div>
                             </div>
+
+                            <!-- Channel Shipping & Advance/COD Box (shown when selected channel has Shipping & Payment) -->
+                            <div id="channelShippingPaymentBox" class="p-3 bg-light rounded-3 border mb-3 d-none">
+                                <div class="row g-2">
+                                    <div class="col-sm-4">
+                                        <label class="form-label small fw-bold text-dark mb-1" for="channelShippingInput">
+                                            <i class="bi bi-truck text-primary me-1"></i>Shipping (₹)
+                                        </label>
+                                        <input type="text" inputmode="decimal" autocomplete="off" id="channelShippingInput" name="shipping_charge" class="form-control form-control-sm text-end fw-bold font-monospace" placeholder="0.00" value="0.00">
+                                    </div>
+                                    <div class="col-sm-4">
+                                        <label class="form-label small fw-bold text-dark mb-1" for="channelAdvanceInput">
+                                            <i class="bi bi-cash-coin text-success me-1"></i>Advance Paid (₹)
+                                        </label>
+                                        <input type="text" inputmode="decimal" autocomplete="off" id="channelAdvanceInput" class="form-control form-control-sm text-end fw-bold font-monospace" placeholder="0.00" value="0.00">
+                                    </div>
+                                    <div class="col-sm-4">
+                                        <label class="form-label small fw-bold text-dark mb-1" for="channelPendingCodInput">
+                                            <i class="bi bi-hourglass-split text-danger me-1"></i>Pending / COD (₹)
+                                        </label>
+                                        <input type="text" inputmode="decimal" id="channelPendingCodInput" class="form-control form-control-sm text-end fw-bold font-monospace text-danger bg-white" readonly value="0.00">
+                                    </div>
+                                </div>
+                            </div>
+                            <script>
+                            (function () {
+                                const box = document.getElementById('channelShippingPaymentBox');
+                                const shipInp = document.getElementById('channelShippingInput');
+                                const advInp = document.getElementById('channelAdvanceInput');
+                                const pendInp = document.getElementById('channelPendingCodInput');
+                                const paidInp = document.getElementById('paidAmountInput');
+                                const codRadio = document.getElementById('paymentStatusCod');
+                                const paidRadio = document.getElementById('paymentStatusPaid');
+                                if (!box || !advInp || !pendInp) return;
+
+                                function getNetPayable() {
+                                    const el = document.getElementById('summaryGrandTotal') || document.getElementById('grandTotalDisplay');
+                                    if (!el) return 0;
+                                    return parseFloat(String(el.textContent || '0').replace(/[^0-9.-]/g, '')) || 0;
+                                }
+
+                                function syncChannelCod() {
+                                    const net = getNetPayable();
+                                    const ship = parseFloat(shipInp?.value || '0') || 0;
+                                    const totalWithShip = Math.max(0, net + ship);
+                                    const adv = Math.max(0, parseFloat(advInp.value || '0') || 0);
+                                    const pending = Math.max(0, totalWithShip - adv);
+                                    pendInp.value = pending.toFixed(2);
+                                    if (paidInp) {
+                                        paidInp.value = adv.toFixed(2);
+                                        if (typeof updateCodAmounts === 'function') updateCodAmounts();
+                                    }
+                                    if (!box.classList.contains('d-none')) {
+                                        if (pending > 0 && codRadio && !codRadio.checked) {
+                                            codRadio.checked = true;
+                                            if (typeof onPaymentStatusChange === 'function') onPaymentStatusChange('COD');
+                                        } else if (pending === 0 && adv > 0 && paidRadio && !paidRadio.checked) {
+                                            paidRadio.checked = true;
+                                            if (typeof onPaymentStatusChange === 'function') onPaymentStatusChange('PAID');
+                                        }
+                                    }
+                                }
+
+                                function checkChannelShipping() {
+                                    const activeOpt = document.querySelector('#posChannelDropdownMenu .pos-channel-opt.active, .pos-channel-item.active');
+                                    const hasShip = activeOpt ? (activeOpt.dataset.hasShipping === '1' || activeOpt.textContent.includes('Shipping & Payment')) : false;
+                                    box.classList.toggle('d-none', !hasShip);
+                                    if (hasShip) syncChannelCod();
+                                }
+
+                                shipInp?.addEventListener('input', syncChannelCod);
+                                advInp.addEventListener('input', syncChannelCod);
+                                document.addEventListener('click', (e) => {
+                                    if (e.target.closest('.pos-channel-opt, .pos-channel-item')) {
+                                        setTimeout(checkChannelShipping, 50);
+                                    }
+                                });
+                                setTimeout(checkChannelShipping, 200);
+                            })();
+                            </script>
 
                             <!-- COD Paid & Remaining Auto-Calculation -->
                             <div id="codPaymentFields" class="p-3 bg-warning-subtle bg-opacity-50 rounded-3 border border-warning-subtle mb-3 <?= $selectedPaymentStatus === 'COD' ? '' : 'd-none' ?>">
@@ -3246,5 +3369,201 @@ document.addEventListener('DOMContentLoaded', () => {
             }, idx * 180);
         });
     });
+})();
+</script>
+
+<!-- Customer Channel Add/Edit Modal -->
+<div class="modal fade" id="customerChannelModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header py-2 bg-light">
+                <h6 class="modal-title fw-bold mb-0" id="customerChannelModalTitle">Add Customer Channel</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <input type="hidden" id="channelEditId" value="0">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small mb-1">Channel Name <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control form-control-sm" id="channelEditName" maxlength="120" placeholder="e.g. Instagram Customer">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label fw-semibold small mb-1">Tag / Badge (optional)</label>
+                    <input type="text" class="form-control form-control-sm" id="channelEditTag" maxlength="120" placeholder="e.g. Shipping &amp; Payment">
+                </div>
+                <div class="text-danger small d-none mt-2" id="channelModalError"></div>
+            </div>
+            <div class="modal-footer py-2 bg-light">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btnSaveChannel" onclick="saveCustomerChannelOption()">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    let customerChannelsData = <?= json_encode($customerChannels ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+
+    function escHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+
+    function renderChannelDropdown() {
+        const menu = document.getElementById('customerChannelMenu');
+        const hiddenInput = document.getElementById('customerChannelInput');
+        const labelEl = document.getElementById('customerChannelSelectedLabel');
+        if (!menu || !hiddenInput || !labelEl) return;
+
+        const currentVal = (hiddenInput.value || '').trim();
+        let matched = customerChannelsData.find(c => String(c.name || '').toLowerCase() === currentVal.toLowerCase());
+        if (!matched && customerChannelsData.length > 0) {
+            matched = customerChannelsData[0];
+            hiddenInput.value = matched.name;
+        }
+
+        if (matched) {
+            const tagHtml = matched.tag_label ? ` <span class="badge bg-light text-secondary border ms-1 fw-normal">[${escHtml(matched.tag_label)}]</span>` : '';
+            labelEl.innerHTML = escHtml(matched.name) + tagHtml;
+        }
+
+        menu.innerHTML = customerChannelsData.map(ch => {
+            const isSelected = matched && Number(matched.id) === Number(ch.id);
+            const tagBadge = ch.tag_label ? ` <span class="badge bg-light text-secondary border ms-1 fw-normal" style="font-size:0.7rem;">[${escHtml(ch.tag_label)}]</span>` : '';
+            return `
+                <li class="d-flex align-items-center justify-content-between rounded px-2 py-1 ${isSelected ? 'bg-primary-subtle' : ''}" style="cursor:pointer;">
+                    <div class="flex-grow-1 text-truncate py-1 pe-2 ${isSelected ? 'fw-bold text-primary' : 'text-dark'}" onclick="selectCustomerChannel(${Number(ch.id)})">
+                        ${escHtml(ch.name)}${tagBadge}
+                    </div>
+                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <button type="button" class="btn btn-sm btn-link text-secondary p-1 lh-1" title="Edit" onclick="event.stopPropagation(); openChannelModal(${Number(ch.id)})">
+                            <i class="bi bi-pencil-square"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-link text-danger p-1 lh-1" title="Delete" onclick="event.stopPropagation(); deleteCustomerChannelOption(${Number(ch.id)})">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                </li>
+            `;
+        }).join('');
+    }
+
+    window.selectCustomerChannel = function (id) {
+        const ch = customerChannelsData.find(c => Number(c.id) === Number(id));
+        if (!ch) return;
+        const hiddenInput = document.getElementById('customerChannelInput');
+        if (hiddenInput) hiddenInput.value = ch.name;
+        renderChannelDropdown();
+        const btn = document.getElementById('customerChannelDropdownBtn');
+        if (btn) {
+            const dd = bootstrap.Dropdown.getOrCreateInstance(btn);
+            dd.hide();
+        }
+    };
+
+    window.openChannelModal = function (id) {
+        const modalEl = document.getElementById('customerChannelModal');
+        const titleEl = document.getElementById('customerChannelModalTitle');
+        const idEl = document.getElementById('channelEditId');
+        const nameEl = document.getElementById('channelEditName');
+        const tagEl = document.getElementById('channelEditTag');
+        const errEl = document.getElementById('channelModalError');
+        if (!modalEl) return;
+
+        errEl.classList.add('d-none');
+        errEl.textContent = '';
+
+        if (Number(id) > 0) {
+            const ch = customerChannelsData.find(c => Number(c.id) === Number(id));
+            titleEl.textContent = 'Edit Customer Channel';
+            idEl.value = ch ? ch.id : 0;
+            nameEl.value = ch ? (ch.name || '') : '';
+            tagEl.value = ch ? (ch.tag_label || '') : '';
+        } else {
+            titleEl.textContent = 'Add Customer Channel';
+            idEl.value = 0;
+            nameEl.value = '';
+            tagEl.value = '';
+        }
+
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        setTimeout(() => nameEl.focus(), 180);
+    };
+
+    window.saveCustomerChannelOption = async function () {
+        const id = Number(document.getElementById('channelEditId')?.value || 0);
+        const name = (document.getElementById('channelEditName')?.value || '').trim();
+        const tagLabel = (document.getElementById('channelEditTag')?.value || '').trim();
+        const errEl = document.getElementById('channelModalError');
+        const btn = document.getElementById('btnSaveChannel');
+
+        if (!name) {
+            errEl.textContent = 'Channel name is required.';
+            errEl.classList.remove('d-none');
+            return;
+        }
+
+        btn.disabled = true;
+        errEl.classList.add('d-none');
+        try {
+            const body = new URLSearchParams();
+            body.append('id', String(id));
+            body.append('name', name);
+            body.append('tag_label', tagLabel);
+
+            const res = await fetch('<?= url('api/allmodules/billing/channels/save') ?>', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: body.toString()
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                errEl.textContent = data.message || 'Failed to save channel.';
+                errEl.classList.remove('d-none');
+                return;
+            }
+            customerChannelsData = data.channels || [];
+            if (data.channel && data.channel.name) {
+                document.getElementById('customerChannelInput').value = data.channel.name;
+            }
+            renderChannelDropdown();
+            bootstrap.Modal.getInstance(document.getElementById('customerChannelModal'))?.hide();
+        } catch (e) {
+            errEl.textContent = 'Network error while saving channel.';
+            errEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+        }
+    };
+
+    window.deleteCustomerChannelOption = async function (id) {
+        const ch = customerChannelsData.find(c => Number(c.id) === Number(id));
+        if (!ch) return;
+        if (!confirm(`Delete customer channel "${ch.name}"?`)) return;
+
+        try {
+            const body = new URLSearchParams();
+            body.append('id', String(id));
+            const res = await fetch('<?= url('api/allmodules/billing/channels/delete') ?>', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: body.toString()
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                alert(data.message || 'Failed to delete channel.');
+                return;
+            }
+            customerChannelsData = data.channels || [];
+            const hiddenInput = document.getElementById('customerChannelInput');
+            if (hiddenInput && hiddenInput.value === ch.name) {
+                hiddenInput.value = customerChannelsData[0]?.name || '';
+            }
+            renderChannelDropdown();
+        } catch (e) {
+            alert('Network error while deleting channel.');
+        }
+    };
+
+    document.addEventListener('DOMContentLoaded', renderChannelDropdown);
 })();
 </script>

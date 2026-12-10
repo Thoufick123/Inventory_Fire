@@ -135,6 +135,9 @@ $totalVariants = count($variantCards);
         </div>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
+        <button type="button" class="btn btn-primary fw-semibold px-3" id="btnOpenExtraQrModal" data-bs-toggle="modal" data-bs-target="#extraQrCountModal">
+            <i class="bi bi-plus-circle me-1"></i> Extra QR
+        </button>
         <a href="<?= url('production/stitching') ?>" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i> Back to Stitching
         </a>
@@ -195,14 +198,14 @@ $totalVariants = count($variantCards);
                                     <div class="variant-qr-box shadow-xs" id="variant_qr_<?= $vNum ?>" data-qr="<?= e($vCode) ?>"></div>
                                     <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 11.5px; letter-spacing: 0.4px;"><?= e($vCode) ?></div>
                                 </div>
-                                <!-- Right Side: Brand, Sub-Subcategory, Size / Color, MRP, Disc -->
+                                <!-- Right Side: Brand, Product Name, Sub-Subcategory, Size / Color, MRP, Disc -->
                                 <div class="min-w-0 text-start">
                                     <div class="fw-bolder text-truncate text-uppercase" style="font-size: 13.5px; letter-spacing: 0.3px; color: #881337;">
                                         <?= e($brandLabel) ?>
                                     </div>
-                                    <?php if ($subSubName !== ''): ?>
-                                        <div class="fw-semibold text-dark text-truncate mb-1" style="font-size: 11.5px; letter-spacing: 0.2px;">
-                                            <?= e($subSubName) ?>
+                                    <?php if ($productTitle !== ''): ?>
+                                        <div class="fw-semibold text-dark text-truncate mb-0.5" style="font-size: 11.5px; letter-spacing: 0.2px;">
+                                            <?= e($productTitle) ?>
                                         </div>
                                     <?php endif; ?>
                                     <div class="fw-semibold text-dark mb-1" style="font-size: 12.5px;">
@@ -589,7 +592,7 @@ document.addEventListener('DOMContentLoaded', function() {
             subtitle: 'V0012',
             concern: '<?= e($concernName) ?>',
             brand: '<?= e($brandLabel) ?>',
-            productName: '<?= e($defaultSubSub ?: $productTitle) ?>',
+            productName: '<?= e($productTitle ?: $defaultSubSub) ?>',
             attributes: 'S / LAVENDER',
             dateCaption: '<?= e($stitchDateCaption) ?>'
         }], cfg);
@@ -598,3 +601,67 @@ document.addEventListener('DOMContentLoaded', function() {
 </script>
 
 <script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-qz-print.js'); ?></script>
+
+<!-- Extra QR Count Modal (Label-only, no stock added) -->
+<div class="modal fade no-print" id="extraQrCountModal" tabindex="-1" aria-labelledby="extraQrCountModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content border-0 shadow-lg rounded-3">
+            <div class="modal-header bg-white border-bottom py-3 px-4">
+                <h6 class="modal-title fw-bold mb-0" id="extraQrCountModalLabel"><i class="bi bi-qr-code text-primary me-2"></i>Extra QR Labels</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <label class="form-label small fw-semibold mb-1" for="extraQrCountInput">Extra QR Count</label>
+                <input type="number" class="form-control" id="extraQrCountInput" min="1" max="500" value="1" placeholder="Enter count...">
+                <div class="form-text small text-muted mt-2">Generates extra QR label cards for printing without adding inventory stock.</div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-4">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm fw-semibold px-3" id="btnGenerateExtraQr">
+                    <i class="bi bi-lightning-charge me-1"></i>Generate
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.getElementById('btnGenerateExtraQr')?.addEventListener('click', function () {
+    const countInp = document.getElementById('extraQrCountInput');
+    const count = parseInt(countInp?.value || '0', 10);
+    if (!Number.isFinite(count) || count < 1) {
+        countInp?.focus();
+        return;
+    }
+    const grid = document.querySelector('.row.g-3');
+    const baseCols = grid ? Array.from(grid.children).filter(el => el.querySelector('.card')) : [];
+    if (!grid || !baseCols.length) return;
+
+    const currentTotal = baseCols.length;
+    for (let i = 0; i < count; i++) {
+        const clone = baseCols[i % baseCols.length].cloneNode(true);
+        const hdr = clone.querySelector('.card-header span');
+        if (hdr) hdr.textContent = `Extra #${currentTotal + i + 1}`;
+        const qrEl = clone.querySelector('.panel-qr-canvas, [data-code]');
+        if (qrEl && typeof QRCode !== 'undefined') {
+            qrEl.innerHTML = '';
+            new QRCode(qrEl, {
+                text: qrEl.dataset.code || '',
+                width: 84,
+                height: 84,
+                colorDark: '#111827',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.M
+            });
+        }
+        grid.appendChild(clone);
+    }
+
+    const printBtn = document.getElementById('btnPrintStitchingLabels');
+    if (printBtn) {
+        const newTotal = grid.querySelectorAll('.card').length;
+        printBtn.innerHTML = `<i class="bi bi-printer-fill me-1"></i> Print All Variant QRs (${newTotal})`;
+    }
+    bootstrap.Modal.getInstance(document.getElementById('extraQrCountModal'))?.hide();
+});
+</script>

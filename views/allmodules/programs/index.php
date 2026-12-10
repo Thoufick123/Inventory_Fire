@@ -100,12 +100,29 @@
                                     'MEDIUM' => 'bg-info text-dark',
                                     default  => 'bg-secondary'
                                 };
-                                // Build Category Path
-                                $catParts = [];
-                                if (!empty($prog['category_name'])) $catParts[] = $prog['category_name'];
-                                if (!empty($prog['subcategory_name'])) $catParts[] = $prog['subcategory_name'];
-                                if (!empty($prog['sub_subcategory_name'])) $catParts[] = $prog['sub_subcategory_name'];
-                                $catBreadcrumb = !empty($catParts) ? implode(' › ', $catParts) : ($prog['product_name'] ?? '-');
+                                // Build Category Paths from rolls (deduplicated) or fallback to program-level category
+                                $pRolls = $programRollsMap[$prog['id']] ?? [];
+                                $catHierarchies = [];
+                                foreach ($pRolls as $r) {
+                                    $rCatParts = array_filter([
+                                        $r['category_name'] ?? '',
+                                        $r['subcategory_name'] ?? '',
+                                        $r['sub_subcategory_name'] ?? ''
+                                    ]);
+                                    if (!empty($rCatParts)) {
+                                        $path = implode(' › ', $rCatParts);
+                                        if (!in_array($path, $catHierarchies, true)) {
+                                            $catHierarchies[] = $path;
+                                        }
+                                    }
+                                }
+                                if (empty($catHierarchies)) {
+                                    $catParts = [];
+                                    if (!empty($prog['category_name'])) $catParts[] = $prog['category_name'];
+                                    if (!empty($prog['subcategory_name'])) $catParts[] = $prog['subcategory_name'];
+                                    if (!empty($prog['sub_subcategory_name'])) $catParts[] = $prog['sub_subcategory_name'];
+                                    $catHierarchies[] = !empty($catParts) ? implode(' › ', $catParts) : ($prog['product_name'] ?? '-');
+                                }
                             ?>
                             <tr class="programs-table-row">
                                 <td>
@@ -163,9 +180,19 @@
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <div class="fw-semibold text-dark">
-                                        <i class="bi bi-diagram-3 text-primary me-1"></i><?= e($catBreadcrumb) ?>
-                                    </div>
+                                    <?php if (count($catHierarchies) <= 1): ?>
+                                        <div class="fw-semibold text-dark">
+                                            <i class="bi bi-diagram-3 text-primary me-1"></i><?= e($catHierarchies[0] ?? '-') ?>
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="d-flex flex-column gap-1">
+                                            <?php foreach ($catHierarchies as $catPath): ?>
+                                                <div class="fw-semibold text-dark small">
+                                                    <i class="bi bi-diagram-3 text-primary me-1"></i><?= e($catPath) ?>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
                                     <?php if (!empty($prog['unit_name'])): ?>
                                         <div class="small text-muted">Unit: <?= e($prog['unit_name']) ?></div>
                                     <?php endif; ?>
