@@ -775,11 +775,11 @@ foreach ($openDenomSpecs as $spec) {
                                 <div class="input-group input-group-lg">
                                     <span class="input-group-text bg-white fw-bold">₹</span>
                                     <input type="number" step="0.01" min="0"
-                                           class="form-control fw-bold fs-4 text-primary <?= $hasLastClosed ? 'bg-light' : '' ?>"
+                                           class="form-control fw-bold fs-4 text-primary bg-light"
                                            id="openShiftFloatInput"
                                            name="opening_float"
                                            value="<?= number_format($carriedFloat, 2, '.', '') ?>"
-                                           <?= $hasLastClosed ? 'readonly' : 'required autofocus' ?>>
+                                           readonly>
                                     <?php if ($hasLastClosed): ?>
                                     <span class="input-group-text bg-light text-muted small"><i class="bi bi-lock-fill me-1"></i>Unmodified</span>
                                     <?php endif; ?>
@@ -833,9 +833,8 @@ foreach ($openDenomSpecs as $spec) {
                             <div class="col-md-3 col-6 <?= !empty($spec['is_custom']) ? 'denomination-option' : '' ?>" <?= !empty($spec['is_custom']) ? 'data-denomination-id="' . (int)$spec['custom_id'] . '"' : '' ?>>
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text bg-light fw-bold justify-content-center denomination-option-label" style="width: 74px;"><?= e($spec['label']) ?></span>
-                                    <input type="number"
-                                           min="0"
-                                           step="<?= e($spec['step']) ?>"
+                                    <input type="text"
+                                           inputmode="numeric"
                                            class="form-control text-center fw-semibold open-denom-input"
                                            name="<?= e($spec['post']) ?>"
                                            data-multiplier="<?= number_format((float)$spec['mult'], 2, '.', '') ?>"

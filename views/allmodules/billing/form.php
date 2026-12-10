@@ -70,6 +70,9 @@ $defaultStaffDisplay = $defaultStaffName
         </div>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
+        <button type="button" class="btn btn-primary fw-semibold" id="btnOpenPosStockModal" data-bs-toggle="modal" data-bs-target="#posStockPickerModal">
+            <i class="bi bi-boxes me-1"></i>Stock
+        </button>
         <label class="d-flex align-items-center gap-2 px-3 py-2 bg-white border rounded-3 shadow-xs mb-0" style="cursor: pointer;" for="isDirectBill" title="Checked bills appear in the Direct Bills tab and are excluded from normal billing counts and totals.">
             <div class="form-check form-switch mb-0">
                 <input class="form-check-input" type="checkbox" name="is_direct_bill" id="isDirectBill" form="productionBillForm" value="1" <?= !empty($bill['is_direct_bill']) ? 'checked' : '' ?> style="cursor: pointer;">
@@ -3106,4 +3109,143 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
+</script>
+
+<!-- POS Stock Multi-Select Modal -->
+<div class="modal fade" id="posStockPickerModal" tabindex="-1" aria-labelledby="posStockPickerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-3">
+            <div class="modal-header bg-white border-bottom py-3 px-4">
+                <h5 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2" id="posStockPickerModalLabel">
+                    <i class="bi bi-boxes text-primary"></i>
+                    <span>Available Stock Products</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="input-group mb-3">
+                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" class="form-control border-start-0" id="posStockSearchInput" placeholder="Search by product name, variant, code, color, size...">
+                </div>
+                <div class="table-responsive border rounded" style="max-height: 420px; overflow-y: auto;">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th style="width: 40px;"><input type="checkbox" class="form-check-input" id="posStockSelectAll"></th>
+                                <th>Product &amp; Details</th>
+                                <th class="text-center">Code / VID</th>
+                                <th class="text-end">Available</th>
+                                <th class="text-end">MRP</th>
+                                <th class="text-end">Selling Price</th>
+                            </tr>
+                        </thead>
+                        <tbody id="posStockTableBody">
+                            <tr><td colspan="6" class="text-center text-muted py-4">Loading stock...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-4 d-flex justify-content-between align-items-center">
+                <span class="small fw-semibold text-muted" id="posStockSelectedCount">0 selected</span>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary fw-semibold px-4" id="btnPosStockDone">
+                        <i class="bi bi-check2-circle me-1"></i>Done
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const modalEl = document.getElementById('posStockPickerModal');
+    const tbody = document.getElementById('posStockTableBody');
+    const searchInput = document.getElementById('posStockSearchInput');
+    const selectAllEl = document.getElementById('posStockSelectAll');
+    const countEl = document.getElementById('posStockSelectedCount');
+    const doneBtn = document.getElementById('btnPosStockDone');
+    if (!modalEl || !tbody) return;
+
+    let allStockItems = [];
+
+    function updateSelectedCount() {
+        const checked = tbody.querySelectorAll('.pos-stock-chk:checked').length;
+        if (countEl) countEl.textContent = `${checked} selected`;
+    }
+
+    function renderStockRows(filterText) {
+        const q = (filterText || '').trim().toLowerCase();
+        const filtered = !q ? allStockItems : allStockItems.filter(it => {
+            const hay = `${it.product_name || ''} ${it.variant_name || ''} ${it.variant_code || ''} ${it.color || ''} ${it.size || ''} ${it.brand_name || ''}`.toLowerCase();
+            return hay.includes(q);
+        });
+        if (!filtered.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No matching stock items found.</td></tr>';
+            updateSelectedCount();
+            return;
+        }
+        tbody.innerHTML = filtered.map((it, idx) => {
+            const code = it.variant_code || (Array.isArray(it.available_tags) && it.available_tags[0]) || ('V' + String(it.variant_id || '').padStart(4, '0'));
+            const avail = it.available_qty ?? (Array.isArray(it.available_tags) ? it.available_tags.length : 1);
+            const mrp = Number(it.mrp || 0).toLocaleString('en-IN');
+            const sp = Number(it.selling_price || it.unit_price || 0).toLocaleString('en-IN');
+            return `
+                <tr>
+                    <td><input type="checkbox" class="form-check-input pos-stock-chk" data-code="${String(code).replace(/"/g, '&quot;')}"></td>
+                    <td>
+                        <div class="fw-semibold text-dark">${it.product_name || 'Item'}</div>
+                        <div class="small text-muted">${[it.brand_name, it.color, it.size].filter(Boolean).join(' · ') || '—'}</div>
+                    </td>
+                    <td class="text-center font-monospace small">${code}</td>
+                    <td class="text-end fw-semibold">${avail}</td>
+                    <td class="text-end">₹${mrp}</td>
+                    <td class="text-end fw-bold text-success">₹${sp}</td>
+                </tr>`;
+        }).join('');
+        updateSelectedCount();
+    }
+
+    modalEl.addEventListener('shown.bs.modal', () => {
+        if (selectAllEl) selectAllEl.checked = false;
+        if (searchInput) searchInput.value = '';
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Loading stock...</td></tr>';
+        const billId = <?= (int)($bill['id'] ?? 0) ?>;
+        const unitId = document.getElementById('productionUnitSelect')?.value || 0;
+        const concernId = document.getElementById('concernSelect')?.value || 0;
+        fetch(`<?= url('api/production/billing/search') ?>?q=&bill_id=${billId}&production_unit_id=${unitId}&concern_id=${concernId}`)
+            .then(r => r.json())
+            .then(res => {
+                allStockItems = (res && res.data && Array.isArray(res.data.items)) ? res.data.items : [];
+                renderStockRows('');
+            })
+            .catch(() => {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-4">Failed to load stock.</td></tr>';
+            });
+    });
+
+    searchInput?.addEventListener('input', () => renderStockRows(searchInput.value));
+    selectAllEl?.addEventListener('change', () => {
+        tbody.querySelectorAll('.pos-stock-chk').forEach(c => { c.checked = selectAllEl.checked; });
+        updateSelectedCount();
+    });
+    tbody.addEventListener('change', (e) => {
+        if (e.target.classList.contains('pos-stock-chk')) updateSelectedCount();
+    });
+
+    doneBtn?.addEventListener('click', () => {
+        const codes = Array.from(tbody.querySelectorAll('.pos-stock-chk:checked')).map(c => c.dataset.code).filter(Boolean);
+        bootstrap.Modal.getInstance(modalEl)?.hide();
+        const scanInput = document.getElementById('scanItemSearch') || document.querySelector('input[placeholder*="Scan finished-goods"]');
+        const scanBtn = document.getElementById('scanAddButton');
+        if (!scanInput || !scanBtn) return;
+        codes.forEach((code, idx) => {
+            setTimeout(() => {
+                scanInput.value = code;
+                scanBtn.click();
+            }, idx * 180);
+        });
+    });
+})();
 </script>
