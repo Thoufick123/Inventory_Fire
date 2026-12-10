@@ -2420,9 +2420,31 @@ document.addEventListener('DOMContentLoaded', () => {
                                 </div>
                                 <div class="card-body p-3 d-flex flex-column justify-content-between">
                                     <?php if ($isFabricRollLabel): ?>
-                                        <div class="d-flex flex-column align-items-center justify-content-center py-2 my-auto">
-                                            <div class="panel-qr-canvas p-1 bg-white border rounded" data-code="<?= e($q['qr_code']) ?>" style="width: 96px; height: 96px; display: flex; align-items: center; justify-content: center;"></div>
-                                            <div class="font-monospace fw-bold text-dark mt-2 qr-lbl-code" style="font-size: 12px; letter-spacing: 0.4px;"><?= e($rollMonthYear) ?> &middot; <span class="text-primary"><?= e($itemVarCode !== '' ? $itemVarCode : ('VID: #' . $itemVarId)) ?></span></div>
+                                        <div>
+                                            <div class="text-center fw-bold text-secondary text-uppercase text-truncate mb-2 pb-1 border-bottom qr-lbl-concern" style="font-size: 11.5px; letter-spacing: 0.5px;">
+                                                <?= e($billConcernName) ?>
+                                            </div>
+                                            <div class="d-flex justify-content-start align-items-center gap-3 py-1">
+                                                <div class="d-flex flex-column align-items-center flex-shrink-0">
+                                                    <div class="panel-qr-canvas p-1 bg-white border rounded" data-code="<?= e($q['qr_code']) ?>" style="width: 84px; height: 84px; display: flex; align-items: center; justify-content: center;"></div>
+                                                    <div class="font-monospace fw-bold text-dark mt-1 qr-lbl-code" style="font-size: 11.5px; letter-spacing: 0.4px;"><?= e($itemVarCode !== '' ? $itemVarCode : ('VID: #' . $itemVarId)) ?></div>
+                                                </div>
+                                                <div class="min-w-0 text-start">
+                                                    <?php if ($brandDisplay !== ''): ?>
+                                                        <div class="small text-muted text-truncate"><?= e($brandDisplay) ?></div>
+                                                    <?php endif; ?>
+                                                    <div class="fw-bold text-dark text-truncate" style="font-size: 13px;"><?= e($item['item_name']) ?></div>
+                                                    <?php if ($attrText !== ''): ?>
+                                                        <div class="small text-dark text-truncate"><?= e($attrText) ?></div>
+                                                    <?php endif; ?>
+                                                    <?php if ($designText !== ''): ?>
+                                                        <div class="small text-muted text-truncate"><?= e($designText) ?></div>
+                                                    <?php endif; ?>
+                                                    <?php if ($rollMonthYear !== ''): ?>
+                                                        <div class="small fw-semibold text-primary font-monospace"><?= e($rollMonthYear) ?></div>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </div>
                                         </div>
                                     <?php else: ?>
                                         <div>
@@ -2733,23 +2755,98 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function applyTscConfigToModal(modalEl) {
         if (!modalEl) return;
-        const cfg = getSavedTscConfig();
+        let rawCfg = {};
+        let activeVerName = '';
+        try {
+            rawCfg = JSON.parse(localStorage.getItem('tsc_te244_label_config_v1') || '{}');
+            const vers = JSON.parse(localStorage.getItem('tsc_printer_versions_v1') || '[]');
+            const act = Array.isArray(vers) ? vers.find(v => v.active) : null;
+            if (act && act.name) activeVerName = act.name;
+        } catch (e) {}
+        const cfg = { ...getSavedTscConfig(), ...rawCfg };
+        const qrCell = cfg.qrCell || cfg.qrSize || 3;
         const summary = modalEl.querySelector('.tsc-active-summary');
         if (summary) {
-            summary.textContent = `${cfg.columns === 2 ? 'Dual Roll' : 'Single Roll'} ${cfg.widthMm}mm × ${cfg.heightMm}mm · QR Size ${cfg.qrSize}`;
+            summary.textContent = (activeVerName ? activeVerName + ' · ' : '') + `${cfg.columns === 2 ? 'Dual Roll' : 'Single Roll'} ${cfg.widthMm}mm × ${cfg.heightMm}mm · QR Size ${qrCell}`;
         }
-        modalEl.querySelectorAll('.panel-qr-canvas').forEach(el => {
-            if (typeof QRCode !== 'undefined') {
-                el.innerHTML = '';
-                new QRCode(el, {
-                    text: el.dataset.code || '',
-                    width: 76,
-                    height: 76,
+
+        const dotsW = Math.round((cfg.widthMm || 40) * 8);
+        const dotsH = Math.round((cfg.heightMm || 25) * 8);
+        const scale = Math.min(1.15, 300 / dotsW);
+        const pxW = Math.round(dotsW * scale);
+        const pxH = Math.round(dotsH * scale);
+        const qrPx = Math.round((qrCell * 25) * scale);
+        const ptToPx = (pt) => (pt * 2.822 * scale).toFixed(1);
+
+        const genId = (modalEl.id || '').replace('modalQrBatch_', '');
+        const countInput = genId ? document.querySelector('.qr-print-count-input[data-generation-id="' + genId + '"]') : null;
+        const rowEl = modalEl.querySelector('.row.g-3');
+        if (rowEl && countInput) {
+            rowEl.querySelectorAll('.qr-cloned-col').forEach(el => el.remove());
+            const baseCols = Array.from(rowEl.children).filter(el => el.querySelector('.qr-label-card'));
+            const requestedCount = parseInt(countInput.value, 10);
+            const totalToShow = (Number.isFinite(requestedCount) && requestedCount > 0) ? requestedCount : baseCols.length;
+            if (baseCols.length > 0 && totalToShow > baseCols.length) {
+                for (let i = baseCols.length; i < totalToShow; i++) {
+                    const clone = baseCols[i % baseCols.length].cloneNode(true);
+                    clone.classList.add('qr-cloned-col');
+                    rowEl.appendChild(clone);
+                }
+            }
+            const allCards = Array.from(rowEl.querySelectorAll('.qr-label-card'));
+            allCards.forEach((c, idx) => {
+                const lbl = c.querySelector('.card-header span.text-secondary');
+                if (lbl) lbl.textContent = `Label #${idx + 1} of ${allCards.length}`;
+            });
+            const genHeading = modalEl.querySelector('h6.text-uppercase.text-muted');
+            if (genHeading) {
+                genHeading.innerHTML = `<i class="bi bi-upc-scan me-1 text-primary"></i>Generated Labels (${allCards.length})`;
+            }
+        }
+
+        modalEl.querySelectorAll('.qr-label-card').forEach(card => {
+            const body = card.querySelector('.card-body');
+            if (!body) return;
+            const d = card.dataset || {};
+            const code = d.qrCode || '';
+            const vid = d.vid || code;
+            const title = d.productName || d.subSubcategory || d.brand || '';
+            const variant = d.attributes || '';
+            const dateCap = d.dateCaption || d.monthYear || '';
+            const mrp = d.mrp ? `MRP: ${d.mrp}` : '';
+            const disc = d.sellingPrice ? `Disc: ${d.sellingPrice}` : '';
+
+            let stage = body.querySelector('.qr-ver-preview-box');
+            if (!stage) {
+                const firstChild = body.firstElementChild;
+                if (firstChild) firstChild.style.display = 'none';
+                stage = document.createElement('div');
+                stage.className = 'qr-ver-preview-box d-flex justify-content-center my-2';
+                body.insertBefore(stage, body.firstChild);
+            }
+            stage.innerHTML = `
+                <div style="position:relative;width:${pxW}px;height:${pxH}px;background:#fff;overflow:hidden;flex-shrink:0;font-family:Arial,sans-serif;line-height:1.1;">
+                    <div class="panel-qr-canvas" data-code="${code}" style="position:absolute;left:${Math.round((cfg.qrX ?? 16) * scale)}px;top:${Math.round((cfg.qrY ?? 34) * scale)}px;width:${qrPx}px;height:${qrPx}px;display:flex;align-items:center;justify-content:center;"></div>
+                    ${cfg.showCode !== false && vid ? `<div style="position:absolute;left:${Math.round((cfg.codeX ?? 16) * scale)}px;top:${Math.round((cfg.codeY ?? 128) * scale)}px;font-size:8px;font-family:monospace;white-space:nowrap;">${vid}</div>` : ''}
+                    ${cfg.showHeader !== false && cfg.headerText ? `<div style="position:absolute;left:${Math.round((cfg.headerX ?? cfg.textX ?? 116) * scale)}px;top:${Math.round((cfg.headerY ?? 14) * scale)}px;font-size:${ptToPx(cfg.headerFont ?? 6)}px;font-weight:700;color:#475569;white-space:nowrap;">${cfg.headerText}</div>` : ''}
+                    ${title ? `<div style="position:absolute;left:${Math.round((cfg.titleX ?? cfg.textX ?? 116) * scale)}px;top:${Math.round((cfg.titleY ?? 34) * scale)}px;font-size:${ptToPx(cfg.titleFont ?? 7)}px;font-weight:700;color:var(--primary);white-space:nowrap;">${title}</div>` : ''}
+                    ${variant ? `<div style="position:absolute;left:${Math.round((cfg.variantX ?? cfg.textX ?? 116) * scale)}px;top:${Math.round((cfg.variantY ?? 58) * scale)}px;font-size:${ptToPx(cfg.variantFont ?? 6)}px;white-space:nowrap;">${variant}</div>` : ''}
+                    ${cfg.showDate !== false && dateCap ? `<div style="position:absolute;left:${Math.round((cfg.dateX ?? cfg.textX ?? 116) * scale)}px;top:${Math.round((cfg.dateY ?? 84) * scale)}px;font-size:${ptToPx(cfg.dateFont ?? 5.5)}px;color:#64748b;white-space:nowrap;">${dateCap}</div>` : ''}
+                    ${cfg.showMrp !== false && mrp ? `<div style="position:absolute;left:${Math.round((cfg.mrpX ?? cfg.textX ?? 116) * scale)}px;top:${Math.round((cfg.mrpY ?? 106) * scale)}px;font-size:${ptToPx(cfg.mrpFont ?? 6)}px;white-space:nowrap;">${mrp}</div>` : ''}
+                    ${cfg.showDisc !== false && disc ? `<div style="position:absolute;left:${Math.round((cfg.discX ?? cfg.textX ?? 116) * scale)}px;top:${Math.round((cfg.discY ?? 128) * scale)}px;font-size:${ptToPx(cfg.discFont ?? 6)}px;font-weight:700;color:#16a34a;white-space:nowrap;">${disc}</div>` : ''}
+                </div>`;
+
+            const qrEl = stage.querySelector('.panel-qr-canvas');
+            if (qrEl && typeof QRCode !== 'undefined') {
+                new QRCode(qrEl, {
+                    text: code,
+                    width: qrPx,
+                    height: qrPx,
                     colorDark: '#111827',
                     colorLight: '#ffffff',
                     correctLevel: QRCode.CorrectLevel.M
                 });
-                el.querySelectorAll('img').forEach(im => im.style.setProperty('display', 'none', 'important'));
+                qrEl.querySelectorAll('img').forEach(im => im.style.setProperty('display', 'none', 'important'));
             }
         });
     }
@@ -2943,15 +3040,64 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     window.addEventListener('beforeprint', function () {
-        const openModalBody = document.querySelector('[id^="modalQrBatch_"].show .modal-body');
-        if (!openModalBody) return;
+        const openModal = document.querySelector('[id^="modalQrBatch_"].show');
+        if (!openModal) return;
+        const cards = Array.from(openModal.querySelectorAll('.qr-label-card'));
+        if (!cards.length) return;
+        const genId = (openModal.id || '').replace('modalQrBatch_', '');
+        const countInput = genId ? document.querySelector('.qr-print-count-input[data-generation-id="' + genId + '"]') : null;
+        const requestedCount = countInput ? parseInt(countInput.value, 10) : cards.length;
+        const totalToPrint = (Number.isFinite(requestedCount) && requestedCount > 0) ? requestedCount : cards.length;
+        const printCards = Array.from({ length: totalToPrint }, (_, i) => cards[i % cards.length]);
+        let rawCfg = {};
+        try { rawCfg = JSON.parse(localStorage.getItem('tsc_te244_label_config_v1') || '{}'); } catch (e) {}
+        const c = { ...getSavedTscConfig(), ...rawCfg };
+        const cols = c.columns === 2 ? 2 : 1;
+        const totalW = cols === 2 ? (c.widthMm * 2 + c.gapMm) : c.widthMm;
+        const mmPerDot = 1 / 8;
+        const qrMm = (c.qrCell * 25 * mmPerDot).toFixed(2);
+
         let stage = document.getElementById('pmPrintStage');
         if (!stage) {
             stage = document.createElement('div');
             stage.id = 'pmPrintStage';
             document.body.appendChild(stage);
         }
-        stage.innerHTML = openModalBody.innerHTML;
+        let pageStyle = document.getElementById('pmPrintPageStyle');
+        if (!pageStyle) {
+            pageStyle = document.createElement('style');
+            pageStyle.id = 'pmPrintPageStyle';
+            document.head.appendChild(pageStyle);
+        }
+        pageStyle.textContent = `@page { size: ${totalW}mm ${c.heightMm}mm; margin: 0; }`;
+
+        const mkLabel = (card) => {
+            const d = card.dataset || {};
+            const qrImg = card.querySelector('img')?.src || '';
+            const title = d.productName || d.subSubcategory || d.brand || '';
+            const variant = d.attributes || '';
+            const code = d.vid || d.qrCode || '';
+            const mrp = d.mrp ? `MRP: ₹${d.mrp}` : '';
+            const disc = d.sellingPrice ? `Disc: ₹${d.sellingPrice}` : '';
+            return `
+                <div style="position:relative;width:${c.widthMm}mm;height:${c.heightMm}mm;overflow:hidden;flex-shrink:0;background:#fff;color:#000;font-family:Arial,sans-serif;line-height:1.1;">
+                    ${qrImg ? `<img src="${qrImg}" style="position:absolute;left:${(c.qrX * mmPerDot).toFixed(2)}mm;top:${(c.qrY * mmPerDot).toFixed(2)}mm;width:${qrMm}mm;height:${qrMm}mm;object-fit:contain;">` : ''}
+                    ${c.showCode && code ? `<div style="position:absolute;left:${(c.codeX * mmPerDot).toFixed(2)}mm;top:${(c.codeY * mmPerDot).toFixed(2)}mm;font-size:6pt;font-family:monospace;white-space:nowrap;">${code}</div>` : ''}
+                    ${c.showHeader && c.headerText ? `<div style="position:absolute;left:${((c.headerX ?? c.textX) * mmPerDot).toFixed(2)}mm;top:${(c.headerY * mmPerDot).toFixed(2)}mm;font-size:${c.headerFont ?? 6}pt;font-weight:700;white-space:nowrap;">${c.headerText}</div>` : ''}
+                    ${title ? `<div style="position:absolute;left:${((c.titleX ?? c.textX) * mmPerDot).toFixed(2)}mm;top:${(c.titleY * mmPerDot).toFixed(2)}mm;font-size:${c.titleFont ?? 7}pt;font-weight:700;white-space:nowrap;">${title}</div>` : ''}
+                    ${variant ? `<div style="position:absolute;left:${((c.variantX ?? c.textX) * mmPerDot).toFixed(2)}mm;top:${(c.variantY * mmPerDot).toFixed(2)}mm;font-size:${c.variantFont ?? 6}pt;white-space:nowrap;">${variant}</div>` : ''}
+                    ${c.showDate && d.dateCaption ? `<div style="position:absolute;left:${((c.dateX ?? c.textX) * mmPerDot).toFixed(2)}mm;top:${(c.dateY * mmPerDot).toFixed(2)}mm;font-size:${c.dateFont ?? 5.5}pt;white-space:nowrap;">${d.dateCaption}</div>` : ''}
+                    ${c.showMrp && mrp ? `<div style="position:absolute;left:${((c.mrpX ?? c.textX) * mmPerDot).toFixed(2)}mm;top:${(c.mrpY * mmPerDot).toFixed(2)}mm;font-size:${c.mrpFont ?? 6}pt;white-space:nowrap;">${mrp}</div>` : ''}
+                    ${c.showDisc && disc ? `<div style="position:absolute;left:${((c.discX ?? c.textX) * mmPerDot).toFixed(2)}mm;top:${(c.discY * mmPerDot).toFixed(2)}mm;font-size:${c.discFont ?? 6}pt;font-weight:700;white-space:nowrap;">${disc}</div>` : ''}
+                </div>`;
+        };
+
+        let rowsHtml = '';
+        for (let i = 0; i < printCards.length; i += cols) {
+            const rowCards = printCards.slice(i, i + cols).map(mkLabel).join('');
+            rowsHtml += `<div style="display:flex;gap:${c.gapMm}mm;width:${totalW}mm;height:${c.heightMm}mm;page-break-after:always;break-after:page;">${rowCards}</div>`;
+        }
+        stage.innerHTML = rowsHtml;
         document.body.classList.add('pm-printing-qr');
     });
 

@@ -120,10 +120,10 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                         </div>
                                     </div>
 
-                                    <div class="fw-bold small text-primary mb-2"><i class="bi bi-fonts me-1"></i>3. Text Alignment</div>
+                                    <div class="fw-bold small text-primary mb-2"><i class="bi bi-fonts me-1"></i>3. Text Alignment (X, Y &amp; Font Size pt)</div>
                                     <div class="row g-2 mb-3">
                                         <div class="col-6">
-                                            <label class="form-label small mb-1">Right Text X Offset</label>
+                                            <label class="form-label small mb-1">Default Right Text X</label>
                                             <input type="number" class="form-control form-control-sm pc-cfg-input" id="pcTextX" value="116" min="20" max="300">
                                         </div>
                                         <div class="col-6">
@@ -134,12 +134,29 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                                 <option value="3">Font 3 (Large)</option>
                                             </select>
                                         </div>
+                                        <div class="col-4"><label class="form-label small mb-1">Header X</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcHeaderX" value="116"></div>
                                         <div class="col-4"><label class="form-label small mb-1">Header Y</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcHeaderY" value="14"></div>
+                                        <div class="col-4"><label class="form-label small mb-1">Header Font (pt)</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcHeaderFont" value="6" min="4" max="24" step="0.5"></div>
+
+                                        <div class="col-4"><label class="form-label small mb-1">Title X</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcTitleX" value="116"></div>
                                         <div class="col-4"><label class="form-label small mb-1">Title Y</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcTitleY" value="34"></div>
+                                        <div class="col-4"><label class="form-label small mb-1">Title Font (pt)</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcTitleFont" value="7" min="4" max="24" step="0.5"></div>
+
+                                        <div class="col-4"><label class="form-label small mb-1">Variant X</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcVariantX" value="116"></div>
                                         <div class="col-4"><label class="form-label small mb-1">Variant Y</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcVariantY" value="58"></div>
+                                        <div class="col-4"><label class="form-label small mb-1">Variant Font (pt)</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcVariantFont" value="6" min="4" max="24" step="0.5"></div>
+
+                                        <div class="col-4"><label class="form-label small mb-1">Date X</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcDateX" value="116"></div>
                                         <div class="col-4"><label class="form-label small mb-1">Date Y</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcDateY" value="84"></div>
+                                        <div class="col-4"><label class="form-label small mb-1">Date Font (pt)</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcDateFont" value="5.5" min="4" max="24" step="0.5"></div>
+
+                                        <div class="col-4"><label class="form-label small mb-1">MRP X</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcMrpX" value="116"></div>
                                         <div class="col-4"><label class="form-label small mb-1">MRP Y</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcMrpY" value="106"></div>
+                                        <div class="col-4"><label class="form-label small mb-1">MRP Font (pt)</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcMrpFont" value="6" min="4" max="24" step="0.5"></div>
+
+                                        <div class="col-4"><label class="form-label small mb-1">Disc X</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcDiscX" value="116"></div>
                                         <div class="col-4"><label class="form-label small mb-1">Disc Y</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcDiscY" value="128"></div>
+                                        <div class="col-4"><label class="form-label small mb-1">Disc Font (pt)</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcDiscFont" value="6" min="4" max="24" step="0.5"></div>
                                     </div>
 
                                     <div class="fw-bold small text-primary mb-2"><i class="bi bi-eye me-1"></i>4. Header &amp; Visible Fields</div>
@@ -184,8 +201,14 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                     const DEFAULT_CFG = {
                         widthMm: 40, heightMm: 25, columns: 2, gapMm: 2, col2ShiftDots: 0,
                         qrX: 16, qrY: 34, qrCell: 3, codeX: 16, codeY: 128,
-                        textX: 116, font: 2, headerY: 14, titleY: 34, variantY: 58,
-                        dateY: 84, mrpY: 106, discY: 128, headerText: 'GRM APPARELS',
+                        textX: 116, font: 2,
+                        headerX: 116, headerY: 14, headerFont: 6,
+                        titleX: 116, titleY: 34, titleFont: 7,
+                        variantX: 116, variantY: 58, variantFont: 6,
+                        dateX: 116, dateY: 84, dateFont: 5.5,
+                        mrpX: 116, mrpY: 106, mrpFont: 6,
+                        discX: 116, discY: 128, discFont: 6,
+                        headerText: 'GRM APPARELS',
                         showHeader: true, showCode: true, showDate: true, showMrp: true, showDisc: true
                     };
 
@@ -230,8 +253,12 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                             qrCell: parseInt(document.getElementById('pcQrCell')?.value || '3', 10),
                             codeX: n('pcCodeX', 16), codeY: n('pcCodeY', 128),
                             textX: n('pcTextX', 116), font: parseInt(document.getElementById('pcFont')?.value || '2', 10),
-                            headerY: n('pcHeaderY', 14), titleY: n('pcTitleY', 34), variantY: n('pcVariantY', 58),
-                            dateY: n('pcDateY', 84), mrpY: n('pcMrpY', 106), discY: n('pcDiscY', 128),
+                            headerX: n('pcHeaderX', n('pcTextX', 116)), headerY: n('pcHeaderY', 14), headerFont: n('pcHeaderFont', 6),
+                            titleX: n('pcTitleX', n('pcTextX', 116)), titleY: n('pcTitleY', 34), titleFont: n('pcTitleFont', 7),
+                            variantX: n('pcVariantX', n('pcTextX', 116)), variantY: n('pcVariantY', 58), variantFont: n('pcVariantFont', 6),
+                            dateX: n('pcDateX', n('pcTextX', 116)), dateY: n('pcDateY', 84), dateFont: n('pcDateFont', 5.5),
+                            mrpX: n('pcMrpX', n('pcTextX', 116)), mrpY: n('pcMrpY', 106), mrpFont: n('pcMrpFont', 6),
+                            discX: n('pcDiscX', n('pcTextX', 116)), discY: n('pcDiscY', 128), discFont: n('pcDiscFont', 6),
                             headerText: document.getElementById('pcHeaderText')?.value || 'GRM APPARELS',
                             showHeader: b('pcShowHeader'), showCode: b('pcShowCode'),
                             showDate: b('pcShowDate'), showMrp: b('pcShowMrp'), showDisc: b('pcShowDisc')
@@ -255,12 +282,24 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                         document.getElementById('pcCodeY').value = c.codeY;
                         document.getElementById('pcTextX').value = c.textX;
                         document.getElementById('pcFont').value = String(c.font);
+                        document.getElementById('pcHeaderX').value = c.headerX ?? c.textX;
                         document.getElementById('pcHeaderY').value = c.headerY;
+                        document.getElementById('pcHeaderFont').value = c.headerFont ?? 6;
+                        document.getElementById('pcTitleX').value = c.titleX ?? c.textX;
                         document.getElementById('pcTitleY').value = c.titleY;
+                        document.getElementById('pcTitleFont').value = c.titleFont ?? 7;
+                        document.getElementById('pcVariantX').value = c.variantX ?? c.textX;
                         document.getElementById('pcVariantY').value = c.variantY;
+                        document.getElementById('pcVariantFont').value = c.variantFont ?? 6;
+                        document.getElementById('pcDateX').value = c.dateX ?? c.textX;
                         document.getElementById('pcDateY').value = c.dateY;
+                        document.getElementById('pcDateFont').value = c.dateFont ?? 5.5;
+                        document.getElementById('pcMrpX').value = c.mrpX ?? c.textX;
                         document.getElementById('pcMrpY').value = c.mrpY;
+                        document.getElementById('pcMrpFont').value = c.mrpFont ?? 6;
+                        document.getElementById('pcDiscX').value = c.discX ?? c.textX;
                         document.getElementById('pcDiscY').value = c.discY;
+                        document.getElementById('pcDiscFont').value = c.discFont ?? 6;
                         document.getElementById('pcHeaderText').value = c.headerText;
                         document.getElementById('pcShowHeader').checked = !!c.showHeader;
                         document.getElementById('pcShowCode').checked = !!c.showCode;
@@ -285,17 +324,18 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                         meta.textContent = `Scale preview (${dotsW}×${dotsH} dots) · Gap ${c.gapMm}mm · Col 2 shift: ${c.col2ShiftDots} dots`;
 
                         const qrPx = Math.round((c.qrCell * 25) * scale);
+                        const ptToPreviewPx = (pt) => (pt * 2.822 * scale).toFixed(1);
                         const stickerHtml = (idx) => `
-                            <div style="position:relative;width:${pxW}px;height:${pxH}px;border:1.5px dashed #94a3b8;border-radius:6px;background:#fff;overflow:hidden;flex-shrink:0;">
+                            <div style="position:relative;width:${pxW}px;height:${pxH}px;border:1.5px dashed #94a3b8;border-radius:6px;background:#fff;overflow:hidden;flex-shrink:0;font-family:Arial,sans-serif;line-height:1.1;">
                                 <span style="position:absolute;top:2px;right:4px;font-size:9px;color:#94a3b8;">#${idx}</span>
                                 <div style="position:absolute;left:${Math.round(c.qrX * scale)}px;top:${Math.round(c.qrY * scale)}px;width:${qrPx}px;height:${qrPx}px;border:2px solid #111;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;background:#f8fafc;">QR</div>
-                                ${c.showCode ? `<div style="position:absolute;left:${Math.round(c.codeX * scale)}px;top:${Math.round(c.codeY * scale)}px;font-size:9px;font-family:monospace;">VID-001</div>` : ''}
-                                ${c.showHeader ? `<div style="position:absolute;left:${Math.round(c.textX * scale)}px;top:${Math.round(c.headerY * scale)}px;font-size:9px;font-weight:700;color:#475569;">${c.headerText}</div>` : ''}
-                                <div style="position:absolute;left:${Math.round(c.textX * scale)}px;top:${Math.round(c.titleY * scale)}px;font-size:10px;font-weight:700;color:var(--primary);">COTTON ROLL</div>
-                                <div style="position:absolute;left:${Math.round(c.textX * scale)}px;top:${Math.round(c.variantY * scale)}px;font-size:9px;">22.5kg / Blue</div>
-                                ${c.showDate ? `<div style="position:absolute;left:${Math.round(c.textX * scale)}px;top:${Math.round(c.dateY * scale)}px;font-size:8px;color:#64748b;">10-12-2026</div>` : ''}
-                                ${c.showMrp ? `<div style="position:absolute;left:${Math.round(c.textX * scale)}px;top:${Math.round(c.mrpY * scale)}px;font-size:9px;">MRP: ₹500</div>` : ''}
-                                ${c.showDisc ? `<div style="position:absolute;left:${Math.round(c.textX * scale)}px;top:${Math.round(c.discY * scale)}px;font-size:9px;font-weight:700;color:#16a34a;">Disc: ₹450</div>` : ''}
+                                ${c.showCode ? `<div style="position:absolute;left:${Math.round(c.codeX * scale)}px;top:${Math.round(c.codeY * scale)}px;font-size:9px;font-family:monospace;white-space:nowrap;">VID-001</div>` : ''}
+                                ${c.showHeader ? `<div style="position:absolute;left:${Math.round((c.headerX ?? c.textX) * scale)}px;top:${Math.round(c.headerY * scale)}px;font-size:${ptToPreviewPx(c.headerFont ?? 6)}px;font-weight:700;color:#475569;white-space:nowrap;">${c.headerText}</div>` : ''}
+                                <div style="position:absolute;left:${Math.round((c.titleX ?? c.textX) * scale)}px;top:${Math.round(c.titleY * scale)}px;font-size:${ptToPreviewPx(c.titleFont ?? 7)}px;font-weight:700;color:var(--primary);white-space:nowrap;">COTTON ROLL</div>
+                                <div style="position:absolute;left:${Math.round((c.variantX ?? c.textX) * scale)}px;top:${Math.round(c.variantY * scale)}px;font-size:${ptToPreviewPx(c.variantFont ?? 6)}px;white-space:nowrap;">22.5kg / Blue</div>
+                                ${c.showDate ? `<div style="position:absolute;left:${Math.round((c.dateX ?? c.textX) * scale)}px;top:${Math.round(c.dateY * scale)}px;font-size:${ptToPreviewPx(c.dateFont ?? 5.5)}px;color:#64748b;white-space:nowrap;">10-12-2026</div>` : ''}
+                                ${c.showMrp ? `<div style="position:absolute;left:${Math.round((c.mrpX ?? c.textX) * scale)}px;top:${Math.round(c.mrpY * scale)}px;font-size:${ptToPreviewPx(c.mrpFont ?? 6)}px;white-space:nowrap;">MRP: ₹500</div>` : ''}
+                                ${c.showDisc ? `<div style="position:absolute;left:${Math.round((c.discX ?? c.textX) * scale)}px;top:${Math.round(c.discY * scale)}px;font-size:${ptToPreviewPx(c.discFont ?? 6)}px;font-weight:700;color:#16a34a;white-space:nowrap;">Disc: ₹450</div>` : ''}
                             </div>`;
                         stage.innerHTML = c.columns === 2 ? stickerHtml(1) + stickerHtml(2) : stickerHtml(1);
                     }
@@ -372,18 +412,36 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                     });
 
                     document.getElementById('btnTestPrintPrinterConfig')?.addEventListener('click', () => {
-                        const stage = document.getElementById('pcLivePreviewStage');
-                        if (!stage) return;
+                        const c = readFormCfg();
+                        const totalW = c.columns === 2 ? (c.widthMm * 2 + c.gapMm) : c.widthMm;
                         let printRoot = document.getElementById('pcPrintTestStage');
                         if (!printRoot) {
                             printRoot = document.createElement('div');
                             printRoot.id = 'pcPrintTestStage';
                             document.body.appendChild(printRoot);
-                            const st = document.createElement('style');
-                            st.textContent = '@page { margin: 0; } @media print { body.pc-test-printing > *:not(#pcPrintTestStage) { display: none !important; } #pcPrintTestStage { display: flex !important; gap: 2mm; padding: 0; margin: 0; background: #fff; align-items: flex-start; transform-origin: top left; transform: scale(0.55); } }';
-                            document.head.appendChild(st);
                         }
-                        printRoot.innerHTML = stage.innerHTML;
+                        let pageStyle = document.getElementById('pcPrintPageStyle');
+                        if (!pageStyle) {
+                            pageStyle = document.createElement('style');
+                            pageStyle.id = 'pcPrintPageStyle';
+                            document.head.appendChild(pageStyle);
+                        }
+                        pageStyle.textContent = `@page { size: ${totalW}mm ${c.heightMm}mm; margin: 0; } @media print { body.pc-test-printing > *:not(#pcPrintTestStage) { display: none !important; } #pcPrintTestStage { display: flex !important; gap: ${c.gapMm}mm; padding: 0; margin: 0; background: #fff; width: ${totalW}mm; height: ${c.heightMm}mm; } }`;
+
+                        const mmPerDot = 1 / 8;
+                        const qrMm = (c.qrCell * 25 * mmPerDot).toFixed(2);
+                        const mkSticker = () => `
+                            <div style="position:relative;width:${c.widthMm}mm;height:${c.heightMm}mm;overflow:hidden;flex-shrink:0;background:#fff;color:#000;font-family:Arial,sans-serif;line-height:1.1;">
+                                <div style="position:absolute;left:${(c.qrX * mmPerDot).toFixed(2)}mm;top:${(c.qrY * mmPerDot).toFixed(2)}mm;width:${qrMm}mm;height:${qrMm}mm;border:1.5px solid #000;display:flex;align-items:center;justify-content:center;font-size:7pt;font-weight:700;">QR</div>
+                                ${c.showCode ? `<div style="position:absolute;left:${(c.codeX * mmPerDot).toFixed(2)}mm;top:${(c.codeY * mmPerDot).toFixed(2)}mm;font-size:6pt;font-family:monospace;white-space:nowrap;">VID-001</div>` : ''}
+                                ${c.showHeader ? `<div style="position:absolute;left:${((c.headerX ?? c.textX) * mmPerDot).toFixed(2)}mm;top:${(c.headerY * mmPerDot).toFixed(2)}mm;font-size:${c.headerFont ?? 6}pt;font-weight:700;white-space:nowrap;">${c.headerText}</div>` : ''}
+                                <div style="position:absolute;left:${((c.titleX ?? c.textX) * mmPerDot).toFixed(2)}mm;top:${(c.titleY * mmPerDot).toFixed(2)}mm;font-size:${c.titleFont ?? 7}pt;font-weight:700;white-space:nowrap;">COTTON ROLL</div>
+                                <div style="position:absolute;left:${((c.variantX ?? c.textX) * mmPerDot).toFixed(2)}mm;top:${(c.variantY * mmPerDot).toFixed(2)}mm;font-size:${c.variantFont ?? 6}pt;white-space:nowrap;">22.5kg / Blue</div>
+                                ${c.showDate ? `<div style="position:absolute;left:${((c.dateX ?? c.textX) * mmPerDot).toFixed(2)}mm;top:${(c.dateY * mmPerDot).toFixed(2)}mm;font-size:${c.dateFont ?? 5.5}pt;white-space:nowrap;">10-12-2026</div>` : ''}
+                                ${c.showMrp ? `<div style="position:absolute;left:${((c.mrpX ?? c.textX) * mmPerDot).toFixed(2)}mm;top:${(c.mrpY * mmPerDot).toFixed(2)}mm;font-size:${c.mrpFont ?? 6}pt;white-space:nowrap;">MRP: ₹500</div>` : ''}
+                                ${c.showDisc ? `<div style="position:absolute;left:${((c.discX ?? c.textX) * mmPerDot).toFixed(2)}mm;top:${(c.discY * mmPerDot).toFixed(2)}mm;font-size:${c.discFont ?? 6}pt;font-weight:700;white-space:nowrap;">Disc: ₹450</div>` : ''}
+                            </div>`;
+                        printRoot.innerHTML = c.columns === 2 ? mkSticker() + mkSticker() : mkSticker();
                         document.body.classList.add('pc-test-printing');
                         window.print();
                         setTimeout(() => {
