@@ -75,12 +75,12 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
 
                 <!-- Row 2 -->
                 <div class="row g-2 align-items-end mt-1 flex-md-nowrap">
-                    <div class="col-6 col-md-1" style="min-width: 85px;">
-                        <label class="form-label small fw-semibold mb-1 text-nowrap">Weight (KG)</label>
+                    <div class="col-6 col-md-auto" style="min-width: 135px;">
+                        <label class="form-label small fw-semibold mb-1 text-nowrap">Overall Weight (KG)</label>
                         <input type="text" inputmode="decimal" class="form-control form-control-sm pm-num-decimal" id="pmRollWeight" placeholder="22.50">
                     </div>
-                    <div class="col-6 col-md" style="min-width: 105px;">
-                        <label class="form-label small fw-semibold mb-1 text-nowrap">Purchase Rate (₹)</label>
+                    <div class="col-6 col-md" style="min-width: 165px;">
+                        <label class="form-label small fw-semibold mb-1 text-nowrap">Overall Purchase Rate (₹)</label>
                         <input type="text" inputmode="decimal" class="form-control form-control-sm pm-num-decimal" id="pmRollRate" placeholder="150.00">
                     </div>
                     <div class="col-6 col-md" style="min-width: 110px;">
@@ -94,13 +94,78 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                     </div>
                     <div class="col-6 col-md" style="min-width: 135px;">
                         <label class="form-label small fw-semibold mb-1 text-nowrap">GST</label>
-                        <select class="form-select form-select-sm" id="pmRollGstType">
+                        <select class="d-none" id="pmRollGstType">
                             <option value="EXEMPTED">Exempted</option>
                             <option value="BOTH" selected>Both (CGST and SGST)</option>
                             <option value="SGST">SGST</option>
                             <option value="CGST">CGST</option>
                             <option value="IGST">IGST</option>
                         </select>
+                        <div class="dropdown w-100" id="pmRollGstDropdown">
+                            <button type="button" class="form-select form-select-sm text-start d-flex justify-content-between align-items-center" id="pmRollGstDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="true" aria-expanded="false">
+                                <span id="pmRollGstSelectedText" class="text-truncate">Both (CGST and SGST)</span>
+                            </button>
+                            <div class="dropdown-menu shadow w-100 p-1" id="pmRollGstDropdownMenu">
+                                <button type="button" class="dropdown-item py-2 border-bottom pm-gst-opt-item" data-value="EXEMPTED" data-display="Exempted">Exempted</button>
+                                <button type="button" class="dropdown-item py-2 border-bottom pm-gst-opt-item active" data-value="BOTH" data-display="Both (CGST and SGST)">Both (CGST and SGST)</button>
+                                <button type="button" class="dropdown-item py-2 border-bottom pm-gst-opt-item" data-value="SGST" data-display="SGST">SGST</button>
+                                <button type="button" class="dropdown-item py-2 border-bottom pm-gst-opt-item" data-value="CGST" data-display="CGST">CGST</button>
+                                <button type="button" class="dropdown-item py-2 pm-gst-opt-item" data-value="IGST" data-display="IGST">IGST</button>
+                            </div>
+                        </div>
+                        <style>
+                            .pm-gst-opt-item,
+                            #pmHsnSuggestDropdown .list-group-item {
+                                cursor: pointer;
+                            }
+                            .pm-gst-opt-item.active,
+                            .pm-gst-opt-item:active,
+                            #pmHsnSuggestDropdown .list-group-item.active,
+                            #pmHsnSuggestDropdown .list-group-item:active {
+                                background-color: var(--primary) !important;
+                                border-color: var(--primary) !important;
+                                color: #fff !important;
+                            }
+                            .pm-gst-opt-item:hover:not(.active),
+                            .pm-gst-opt-item:focus:not(.active),
+                            #pmHsnSuggestDropdown .list-group-item:hover:not(.active),
+                            #pmHsnSuggestDropdown .list-group-item:focus:not(.active) {
+                                background-color: var(--primary-tint, rgba(var(--primary-rgb), 0.1)) !important;
+                                color: var(--primary) !important;
+                            }
+                            #pmHsnSuggestDropdown .list-group-item.active .text-muted {
+                                color: rgba(255, 255, 255, 0.85) !important;
+                            }
+                        </style>
+                        <script>
+                            (function () {
+                                const sel = document.getElementById('pmRollGstType');
+                                const menu = document.getElementById('pmRollGstDropdownMenu');
+                                const textEl = document.getElementById('pmRollGstSelectedText');
+                                if (!sel || !menu || !textEl) return;
+
+                                function syncPmGstDropdown() {
+                                    const val = sel.value;
+                                    let matchedText = '';
+                                    menu.querySelectorAll('.pm-gst-opt-item').forEach(btn => {
+                                        const isMatch = btn.dataset.value === val;
+                                        btn.classList.toggle('active', isMatch);
+                                        if (isMatch) matchedText = btn.dataset.display || btn.textContent.trim();
+                                    });
+                                    if (matchedText) textEl.textContent = matchedText;
+                                }
+
+                                menu.addEventListener('click', function (e) {
+                                    const btn = e.target.closest('.pm-gst-opt-item');
+                                    if (!btn) return;
+                                    sel.value = btn.dataset.value;
+                                    syncPmGstDropdown();
+                                    sel.dispatchEvent(new Event('change', { bubbles: true }));
+                                });
+
+                                sel.addEventListener('change', syncPmGstDropdown);
+                            })();
+                        </script>
                     </div>
                     <div class="col-6 col-md" style="min-width: 210px;">
                         <label class="form-label small fw-semibold mb-1 text-nowrap d-block">GST % <span id="pmRollGstSplitPreview" class="text-primary fw-normal" style="font-size:0.68rem;"></span></label>
@@ -185,13 +250,54 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                     </div>
                     <div class="col-md-2 mt-2">
                         <label class="form-label small fw-semibold mb-1">GST Type</label>
-                        <select class="form-select form-select-sm" id="pmRawGstType">
+                        <select class="d-none" id="pmRawGstType">
                             <option value="EXEMPTED">Exempted</option>
                             <option value="BOTH" selected>Both (CGST and SGST)</option>
                             <option value="SGST">SGST</option>
                             <option value="CGST">CGST</option>
                             <option value="IGST">IGST</option>
                         </select>
+                        <div class="dropdown w-100" id="pmRawGstDropdown">
+                            <button type="button" class="form-select form-select-sm text-start d-flex justify-content-between align-items-center" id="pmRawGstDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="true" aria-expanded="false">
+                                <span id="pmRawGstSelectedText" class="text-truncate">Both (CGST and SGST)</span>
+                            </button>
+                            <div class="dropdown-menu shadow w-100 p-1" id="pmRawGstDropdownMenu">
+                                <button type="button" class="dropdown-item py-2 border-bottom pm-gst-opt-item" data-value="EXEMPTED" data-display="Exempted">Exempted</button>
+                                <button type="button" class="dropdown-item py-2 border-bottom pm-gst-opt-item active" data-value="BOTH" data-display="Both (CGST and SGST)">Both (CGST and SGST)</button>
+                                <button type="button" class="dropdown-item py-2 border-bottom pm-gst-opt-item" data-value="SGST" data-display="SGST">SGST</button>
+                                <button type="button" class="dropdown-item py-2 border-bottom pm-gst-opt-item" data-value="CGST" data-display="CGST">CGST</button>
+                                <button type="button" class="dropdown-item py-2 pm-gst-opt-item" data-value="IGST" data-display="IGST">IGST</button>
+                            </div>
+                        </div>
+                        <script>
+                            (function () {
+                                const sel = document.getElementById('pmRawGstType');
+                                const menu = document.getElementById('pmRawGstDropdownMenu');
+                                const textEl = document.getElementById('pmRawGstSelectedText');
+                                if (!sel || !menu || !textEl) return;
+
+                                function syncPmRawGstDropdown() {
+                                    const val = sel.value;
+                                    let matchedText = '';
+                                    menu.querySelectorAll('.pm-gst-opt-item').forEach(btn => {
+                                        const isMatch = btn.dataset.value === val;
+                                        btn.classList.toggle('active', isMatch);
+                                        if (isMatch) matchedText = btn.dataset.display || btn.textContent.trim();
+                                    });
+                                    if (matchedText) textEl.textContent = matchedText;
+                                }
+
+                                menu.addEventListener('click', function (e) {
+                                    const btn = e.target.closest('.pm-gst-opt-item');
+                                    if (!btn) return;
+                                    sel.value = btn.dataset.value;
+                                    syncPmRawGstDropdown();
+                                    sel.dispatchEvent(new Event('change', { bubbles: true }));
+                                });
+
+                                sel.addEventListener('change', syncPmRawGstDropdown);
+                            })();
+                        </script>
                     </div>
                     <div class="col-md-2 mt-2">
                         <label class="form-label small fw-semibold mb-1 text-nowrap d-block">GST % <span id="pmRawGstSplitPreview" class="text-primary fw-normal" style="font-size:0.66rem;"></span></label>
@@ -637,6 +743,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // HSN dropdown (shared for Fabric Roll & Raw Material tabs)
     const pmHsnDrop = document.createElement('div');
+    pmHsnDrop.id = 'pmHsnSuggestDropdown';
     pmHsnDrop.className = 'list-group shadow-lg border';
     pmHsnDrop.style.cssText = 'position:fixed;z-index:2050;display:none;max-height:240px;overflow-y:auto;min-width:280px;background:#fff;border-radius:0.5rem;';
     document.body.appendChild(pmHsnDrop);
@@ -722,8 +829,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 totalTax += Math.round(tax * 100) / 100;
                 grandTotal += Math.round((base + tax) * 100) / 100;
             });
-            const fmt = (v) => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-            if (totalWeightEl) totalWeightEl.textContent = totalWeight.toFixed(2) + ' kg';
+            const fmt = (v) => '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+            if (totalWeightEl) totalWeightEl.textContent = totalWeight.toFixed(2).replace(/\.00$/, '') + ' kg';
             if (subtotalAmtEl) subtotalAmtEl.textContent = fmt(subtotal);
             if (taxAmtEl) taxAmtEl.textContent = fmt(totalTax);
             if (totalAmtEl) totalAmtEl.textContent = fmt(grandTotal);
@@ -739,13 +846,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     <td class="fw-semibold">${esc(it.item_name)}</td>
                     <td>${esc(it.resolved_brand_name || it.brand_name || '—')}</td>
                     <td>${esc(it.design_name || it.design || it.pattern || '—')}</td>
-                    <td>${Number(it.weight_kg || it.weight || 0) > 0 ? Number(it.weight_kg || it.weight).toFixed(2) + ' kg' : '—'}</td>
+                    <td>${Number(it.weight_kg || it.weight || 0) > 0 ? Number(it.weight_kg || it.weight).toFixed(2).replace(/\.00$/, '') + ' kg' : '—'}</td>
                     <td>${esc(it.color || '—')}</td>
                     <td>${it.item_type === 'FABRIC_ROLL' ? '—' : esc(it.size || '—')}</td>
                     <td class="font-monospace">${esc(it.hsn_code || '—')}</td>
-                    <td class="fw-bold">${Number(it.quantity || 0).toFixed(it.item_type === 'FABRIC_ROLL' ? 2 : 0)}</td>
+                    <td class="fw-bold">${Number(it.quantity || 0).toFixed(it.item_type === 'FABRIC_ROLL' ? 2 : 0).replace(/\.00$/, '')}</td>
                     <td>${it.item_type === 'FABRIC_ROLL' ? '—' : esc(it.unit || 'PCS')}</td>
-                    <td>₹${Number(it.unit_price || 0).toFixed(2)}</td>
+                    <td>₹${Number(it.unit_price || 0).toFixed(2).replace(/\.00$/, '')}</td>
                     <td class="text-end text-nowrap">
                         <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 me-1" onclick="editPmDraftItem(${Number(it.id)})" title="Edit Item">
                             <i class="bi bi-pencil"></i>

@@ -46,6 +46,12 @@
                             </div>
                             <div class="overflow-auto" id="supplierListContainer" style="max-height: 250px;">
                             <style>
+                                #supplierSearchInput {
+                                    caret-color: var(--primary);
+                                }
+                                .supplier-opt-item {
+                                    cursor: pointer;
+                                }
                                 .supplier-opt-item.active,
                                 .supplier-opt-item:active {
                                     background-color: var(--primary) !important;
@@ -476,9 +482,141 @@
                     e.preventDefault();
                     invInput.focus();
                     invInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                    try {
+                        const params = new URLSearchParams(window.location.search);
+                        const billKey = params.get('mapping_bill_id') || 'new';
+                        localStorage.removeItem('pm_create_supplier_draft_' + billKey);
+                        if (window.indexedDB) {
+                            const req = indexedDB.open('pm_purchase_draft_db', 1);
+                            req.onsuccess = (ev) => {
+                                const db = ev.target.result;
+                                if (db.objectStoreNames.contains('attachments')) {
+                                    db.transaction('attachments', 'readwrite').objectStore('attachments').delete('pm_create_docs_' + billKey);
+                                }
+                            };
+                        }
+                    } catch (err) {}
                 }
             });
         }
     }
+})();
+
+// Persist Purchase & Supplier Details + Tax Invoice Attachments across page refresh
+(function () {
+    const params = new URLSearchParams(window.location.search);
+    const billKey = params.get('mapping_bill_id') || 'new';
+    const STORAGE_KEY = 'pm_create_supplier_draft_' + billKey;
+    const DOC_KEY = 'pm_create_docs_' + billKey;
+
+    const sellerEl = document.getElementById('purchaseSeller');
+    const dateEl = document.getElementById('purchaseDate');
+    const invEl = document.getElementById('invoiceNumber');
+    const notesEl = document.getElementById('purchaseNotes');
+
+    function saveSupplierDraft() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                seller_id: sellerEl ? sellerEl.value : '',
+                purchase_date: dateEl ? dateEl.value : '',
+                invoice_number: invEl ? invEl.value : '',
+                notes: notesEl ? notesEl.value : ''
+            }));
+        } catch (e) {}
+    }
+
+    function restoreSupplierDraft() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return;
+            const data = JSON.parse(raw);
+            if (sellerEl && data.seller_id !== undefined && data.seller_id !== '') {
+                sellerEl.value = data.seller_id;
+                const optBtn = document.querySelector(`.supplier-opt-item[data-id="${CSS.escape(String(data.seller_id))}"]`);
+                if (optBtn) {
+                    document.querySelectorAll('.supplier-opt-item').forEach(b => b.classList.remove('active'));
+                    optBtn.classList.add('active');
+                    const txt = document.getElementById('supplierDropdownSelectedText');
+                    if (txt) txt.textContent = optBtn.dataset.display || optBtn.textContent.trim();
+                }
+                sellerEl.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            if (dateEl && data.purchase_date) dateEl.value = data.purchase_date;
+            if (invEl && data.invoice_number !== undefined) invEl.value = data.invoice_number;
+            if (notesEl && data.notes !== undefined) notesEl.value = data.notes;
+        } catch (e) {}
+    }
+
+    [sellerEl, dateEl, invEl, notesEl].forEach(el => {
+        if (!el) return;
+        el.addEventListener('change', saveSupplierDraft);
+        el.addEventListener('input', saveSupplierDraft);
+    });
+
+    function openDraftDb() {
+        return new Promise((resolve, reject) => {
+            if (!window.indexedDB) return reject('No IndexedDB');
+            const req = indexedDB.open('pm_purchase_draft_db', 1);
+            req.onupgradeneeded = (e) => {
+                const db = e.target.result;
+                if (!db.objectStoreNames.contains('attachments')) {
+                    db.createObjectStore('attachments');
+                }
+            };
+            req.onsuccess = (e) => resolve(e.target.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    const docInput = document.getElementById('billAttachmentInput');
+    let isRestoringDocs = false;
+
+    async function saveDocDraft(files) {
+        try {
+            const db = await openDraftDb();
+            const serialized = await Promise.all((files || []).map(file => new Promise((res) => {
+                const reader = new FileReader();
+                reader.onload = () => res({ name: file.name, type: file.type, lastModified: file.lastModified, dataUrl: reader.result });
+                reader.readAsDataURL(file);
+            })));
+            const tx = db.transaction('attachments', 'readwrite');
+            tx.objectStore('attachments').put(serialized, DOC_KEY);
+        } catch (e) {}
+    }
+
+    async function restoreDocDraft() {
+        if (!docInput) return;
+        try {
+            const db = await openDraftDb();
+            const tx = db.transaction('attachments', 'readonly');
+            const req = tx.objectStore('attachments').get(DOC_KEY);
+            req.onsuccess = async () => {
+                const items = req.result;
+                if (!Array.isArray(items) || items.length === 0) return;
+                const restored = await Promise.all(items.map(async (it) => {
+                    const resp = await fetch(it.dataUrl);
+                    const blob = await resp.blob();
+                    return new File([blob], it.name, { type: it.type || blob.type, lastModified: it.lastModified || Date.now() });
+                }));
+                const dt = new DataTransfer();
+                restored.forEach(f => dt.items.add(f));
+                isRestoringDocs = true;
+                docInput.files = dt.files;
+                docInput.dispatchEvent(new Event('change', { bubbles: true }));
+                isRestoringDocs = false;
+            };
+        } catch (e) {}
+    }
+
+    if (docInput) {
+        docInput.addEventListener('change', () => {
+            if (isRestoringDocs) return;
+            saveDocDraft(Array.from(docInput.files || []));
+        });
+    }
+
+    restoreSupplierDraft();
+    restoreDocDraft();
 })();
 </script>
