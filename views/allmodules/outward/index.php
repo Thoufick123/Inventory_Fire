@@ -1,7 +1,6 @@
 <div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
     <div>
         <h2 class="mb-1"><i class="bi bi-truck me-2 text-primary"></i>Production Outward &amp; Dispatch</h2>
-        <span class="text-muted">Dispatch B2B Company billed products directly to destination warehouses with vehicle tracking</span>
     </div>
     <?php if (hasPermission('outward', 'create')): ?>
         <div class="d-flex align-items-center gap-2 flex-wrap">
