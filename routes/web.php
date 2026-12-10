@@ -339,6 +339,8 @@ class Router {
         $this->get('purchases/create', 'AllmodulesController', 'createProductionPurchase', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchases', 'create']]);
         $this->post('purchases/store', 'AllmodulesController', 'storeProductionPurchase', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchases', 'create']]);
         $this->get('purchases/view/{id}', 'AllmodulesController', 'viewProductionPurchase', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchases', 'view']]);
+        $this->get('purchases/{id}/qr', 'AllmodulesController', 'purchaseQrWorkspace', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchases', 'view'], ['PermissionMiddleware', 'production_purchase_mapping', 'view']]);
+        $this->post('purchases/{id}/qr', 'AllmodulesController', 'generatePurchaseLineQr', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchases', 'view'], ['PermissionMiddleware', 'production_purchase_mapping', 'edit']]);
         $this->get('purchases/logs/{id}', 'AllmodulesController', 'ajaxPurchaseBillLogs', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchases', 'view']]);
         $this->post('purchases/verify-accounts/{id}', 'AllmodulesController', 'verifyPurchaseAccounts', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchases', 'edit']]);
         $this->get('purchases/mapping', 'AllmodulesController', 'thirdPartyMappingList', ['AuthMiddleware', ['PermissionMiddleware', 'production_purchase_mapping', 'view']]);

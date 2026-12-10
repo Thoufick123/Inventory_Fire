@@ -2,6 +2,7 @@
 $concernBrand = function_exists('getConcernBranding') ? getConcernBranding($purchase['concern_id'] ?? null) : [];
 $purchaseLogo = !empty($concernBrand['logo_url']) ? $concernBrand['logo_url'] : '';
 ?>
+<?php if (!$qrWorkspace): ?>
 <div class="page-header mb-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div>
         <?php if (!empty($purchaseLogo)): ?>
@@ -26,6 +27,11 @@ $purchaseLogo = !empty($concernBrand['logo_url']) ? $concernBrand['logo_url'] : 
         </div>
     </div>
     <div class="d-flex gap-2 flex-wrap">
+        <?php if (!$qrWorkspace && hasPermission('production_purchase_mapping', 'view')): ?>
+            <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#purchaseQrDetails"><i class="bi bi-qr-code me-1"></i>Product Details</button>
+        <?php elseif ($qrWorkspace): ?>
+            <a class="btn btn-outline-secondary" href="<?= url('purchases/view/' . (int)$purchase['id']) ?>">Purchase details</a>
+        <?php endif; ?>
         <a href="<?= url('purchases') ?>" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back to Purchases</a>
     </div>
 </div>
@@ -128,10 +134,34 @@ $purchaseLogo = !empty($concernBrand['logo_url']) ? $concernBrand['logo_url'] : 
 </div>
 <?php endif; ?>
 
+<?php if (hasPermission('production_purchase_mapping', 'view')): ?>
+<div class="modal fade" id="purchaseQrDetails" tabindex="-1" aria-labelledby="purchaseQrTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header"><h2 id="purchaseQrTitle" class="modal-title h5">Saved Product Variants</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body" aria-live="polite"></div>
+        </div>
+    </div>
+</div>
+<script>
+document.getElementById('purchaseQrDetails').addEventListener('show.bs.modal', async function () {
+    const body = this.querySelector('.modal-body');
+    body.textContent = 'Loading variants…';
+    try {
+        const response = await fetch(<?= json_encode(url('purchases/' . (int)$purchase['id'] . '/qr?panel=1')) ?>);
+        if (!response.ok || response.redirected) throw new Error();
+        body.innerHTML = await response.text();
+    } catch {
+        body.textContent = 'Could not load the saved variants. Close and reopen to retry.';
+    }
+});
+</script>
+<?php endif; ?>
+<?php endif; // Full purchase details. ?>
 <div class="card border shadow-sm mb-4">
     <div class="card-header bg-white py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div class="d-flex align-items-center gap-2">
-            <h5 class="mb-0 fw-bold"><i class="bi bi-box-seam me-2 text-primary"></i>Inwarded Products &amp; Lines</h5>
+            <h5 class="mb-0 fw-bold"><i class="bi bi-box-seam me-2 text-primary"></i><?= $qrWorkspace ? 'Saved Product Variants' : 'Inwarded Products &amp; Lines' ?></h5>
             <span class="badge bg-secondary-subtle text-secondary border" id="itemCountBadge"><?= count($items) ?> Items</span>
         </div>
         <div class="d-flex align-items-center gap-2" style="max-width: 320px; width: 100%;">
@@ -188,6 +218,7 @@ $purchaseLogo = !empty($concernBrand['logo_url']) ? $concernBrand['logo_url'] : 
             <thead class="table-light">
                 <tr>
                     <th>#</th>
+                    <?php if ($qrWorkspace): ?><th>QR Generation</th><?php endif; ?>
                     <th>Item Details</th>
                     <th>HSN</th>
                     <th>Quantity</th>
@@ -265,9 +296,24 @@ $purchaseLogo = !empty($concernBrand['logo_url']) ? $concernBrand['logo_url'] : 
             ?>
                 <tr class="item-row" data-search="<?= htmlspecialchars($searchData, ENT_QUOTES) ?>">
                     <td><?= $index + 1 ?></td>
+                    <?php if ($qrWorkspace): ?>
+                        <td>
+                        <?php foreach ($batches[$item['id']] ?? [] as $batch): ?>
+                            <div><?= e($batch['batch_code']) ?> · <?= $batch['stock_added'] ? 'Stock posted' : 'Labels generated' ?></div>
+                        <?php endforeach; ?>
+                        <?php if ($item['item_type'] === 'THIRD_PARTY' && hasPermission('production_purchase_mapping', 'edit')): ?>
+                            <a href="<?= url('purchases/mapping/bill/' . (int)$purchase['id'] . '?item_id=' . (int)$item['id']) ?>">Open variant mapping</a>
+                        <?php elseif (empty($batches[$item['id']]) && in_array($item['item_type'], ['FABRIC_ROLL', 'RAW_MATERIAL', 'THIRD_PARTY'], true) && hasPermission('production_purchase_mapping', 'edit')): ?>
+                            <form method="post" action="<?= url('purchases/' . (int)$purchase['id'] . '/qr') ?>">
+                                <?= CSRF::field() ?><input type="hidden" name="item_id" value="<?= (int)$item['id'] ?>">
+                                <button class="btn btn-outline-primary btn-sm">Generate QR labels</button>
+                            </form>
+                        <?php endif; ?>
+                        </td>
+                    <?php endif; ?>
                     <td>
                         <?php if ($item['item_type'] === 'RAW_MATERIAL'): ?>
-                            <span class="badge bg-warning-subtle text-warning-emphasis border mb-1"><i class="bi bi-boxes me-1"></i>Raw Material</span>
+                            <span class="badge bg-warning-subtle text-warning-emphasis border mb-1"><i class="bi bi-boxes me-1"></i>Raw Materials &amp; Third Party</span>
                             <strong class="d-block text-dark"><?= e($item['item_name']) ?></strong>
                             <div class="small text-muted">
                                 <?php if (!empty($item['vendor_sku'])): ?><span class="font-monospace me-2">SKU: <?= e($item['vendor_sku']) ?></span><?php endif; ?>
@@ -275,7 +321,7 @@ $purchaseLogo = !empty($concernBrand['logo_url']) ? $concernBrand['logo_url'] : 
                                 <?php if (!empty($item['color'])): ?><span>Color/Shade: <?= e($item['color']) ?></span><?php endif; ?>
                             </div>
                         <?php elseif ($item['item_type'] === 'THIRD_PARTY'): ?>
-                            <span class="badge bg-info-subtle text-info border mb-1"><i class="bi bi-box-seam me-1"></i>Third-Party</span>
+                            <span class="badge bg-warning-subtle text-warning-emphasis border mb-1"><i class="bi bi-boxes me-1"></i>Raw Materials &amp; Third Party</span>
                             <strong class="d-block text-dark"><?= e($item['item_name']) ?></strong>
                             <div class="small text-muted">
                                 <?php if (!empty($item['vendor_sku'])): ?><span class="font-monospace me-2">SKU: <?= e($item['vendor_sku']) ?></span><?php endif; ?>
@@ -289,7 +335,7 @@ $purchaseLogo = !empty($concernBrand['logo_url']) ? $concernBrand['logo_url'] : 
                                 <?php if (!empty($item['color'])): ?><span>Color: <?= e($item['color']) ?></span><?php endif; ?>
                             </div>
                         <?php elseif ($item['item_type'] === 'FABRIC_ROLL'): ?>
-                            <span class="badge bg-primary-subtle text-primary border mb-1"><i class="bi bi-layers-half me-1"></i>Fabric Roll</span>
+                            <span class="badge bg-primary-subtle text-primary border mb-1"><i class="bi bi-layers-half me-1"></i>Fabric &amp; Materials Rolls</span>
                             <strong class="d-block"><?= e($item['item_name']) ?></strong>
                             <small class="text-muted"><?= e($item['roll_number'] ?: '—') ?> · <?= e($item['color'] ?: '—') ?> · <?= e($item['design_name'] ?: '—') ?></small>
                             <?php if (!empty($item['start_code'])): ?><small class="d-block font-monospace text-primary"><?= e($item['start_code']) ?><?= $item['end_code'] !== $item['start_code'] ? '–' . e($item['end_code']) : '' ?></small><?php endif; ?>
@@ -342,9 +388,9 @@ $purchaseLogo = !empty($concernBrand['logo_url']) ? $concernBrand['logo_url'] : 
                     </td>
                 </tr>
             </tbody>
-            <tfoot class="table-light">
+            <?php if (!$qrWorkspace): ?><tfoot class="table-light">
                 <tr>
-                    <th colspan="5" class="text-end">Subtotal</th>
+                    <th colspan="<?= $qrWorkspace ? 6 : 5 ?>" class="text-end">Subtotal</th>
                     <th class="text-end font-monospace"><?= formatCurrency((float)($subtotal)) ?></th>
                     <?php if ($hasSgst): ?><th class="text-end font-monospace"><?= formatCurrency((float)($sgstTotal)) ?></th><?php endif; ?>
                     <?php if ($hasCgst): ?><th class="text-end font-monospace"><?= formatCurrency((float)($cgstTotal)) ?></th><?php endif; ?>
@@ -362,7 +408,7 @@ $purchaseLogo = !empty($concernBrand['logo_url']) ? $concernBrand['logo_url'] : 
                     <th colspan="<?= 6 + $taxColCount ?>" class="text-end">Overall Total</th>
                     <th class="text-end text-success font-monospace fs-6"><?= formatCurrency((float)((float)$purchase['total_amount'])) ?></th>
                 </tr>
-            </tfoot>
+            </tfoot><?php endif; ?>
         </table>
     </div>
 </div>

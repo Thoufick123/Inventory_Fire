@@ -230,7 +230,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     <div class="col-12 d-none" id="existingInvoicePreviewCard">
                         <div class="card border-warning shadow-sm">
                             <div class="card-header bg-warning-subtle text-dark py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                <span class="fw-bold small"><i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>Existing Invoice Found — All Recorded Data</span>
+                                <span class="fw-bold small">Linked purchase invoice</span>
                                 <a href="#" id="btnUseExistingMappingInvoiceCard" class="btn btn-sm btn-warning fw-semibold">
                                     <i class="bi bi-box-arrow-up-right me-1"></i>Use Existing Invoice
                                 </a>
@@ -715,7 +715,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
 <div class="card border shadow-sm mb-4">
     <div class="card-header bg-white py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
         <div class="d-flex align-items-center gap-2">
-            <h5 class="mb-0 fw-bold fs-6"><i class="bi bi-list-ul me-2 text-primary"></i>Saved Product Variants</h5>
+            <h5 id="saved-product-variants" style="scroll-margin-top: 6rem" class="mb-0 fw-bold fs-6"><i class="bi bi-list-ul me-2 text-primary"></i>Saved Product Variants</h5>
             <span class="badge bg-secondary" id="savedVariantsCountBadge"><?= count($items) ?> variants</span>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -4654,23 +4654,82 @@ document.addEventListener('DOMContentLoaded', function () {
         if (btnSave) btnSave.disabled = false;
     }
 
-    function checkExistingInvoice() {
-        // Purchases and QR Generations are independent; do not show duplicate-invoice errors or block entry here.
+    let requestVersion = 0;
+    const invoiceDateInput = document.getElementById('mappingInvoiceDate');
+    let previousDate = invoiceDateInput?.value;
+    let filledDate = null;
+    let autoSeller = false;
+    const concernInput = document.getElementById('adminTargetConcernSelect');
+    async function checkExistingInvoice() {
+        const version = ++requestVersion;
         clearExistingState();
+        btnUseCard?.classList.add('d-none');
+        if (!sellerSel || !invInput?.value.trim()) return;
+        const params = new URLSearchParams({header_only: '1', seller_id: sellerSel.value,
+            invoice_number: invInput.value.trim(), concern_id: concernInput?.value || ''});
+        try {
+            const response = await fetch(<?= json_encode(url('api/purchases/mapping/check-invoice')) ?> + '?' + params);
+            const result = await response.json();
+            if (version !== requestVersion) return;
+            if (!result.success) throw new Error(result.message || 'Invoice lookup failed.');
+            if (!result.record) return;
+            const record = result.record;
+            if (!sellerSel.value && record.supplier) {
+                sellerSel.value = String(record.supplier.id);
+                autoSeller = Boolean(sellerSel.value);
+            }
+            if (filledDate === null) previousDate = invoiceDateInput.value;
+            invoiceDateInput.value = filledDate = record.date;
+            previewBody.textContent = [record.purchase_number, record.date, record.supplier?.company,
+                record.supplier?.name, record.supplier?.phone, record.supplier?.email, record.supplier?.address,
+                record.supplier?.city, record.supplier?.state, record.supplier?.gst_number].filter(Boolean).join(' · ');
+            for (const doc of record.documents || []) {
+                const link = document.createElement('a');
+                const target = new URL(doc.url, document.baseURI);
+                if (!['http:', 'https:'].includes(target.protocol)) continue;
+                link.href = target.href;
+                link.textContent = doc.name;
+                link.className = 'ms-2';
+                link.target = '_blank';
+                link.rel = 'noopener';
+                if (/^(?:image\/)?(?:avif|jpe?g|png|webp|gif)$/i.test(doc.type) || /\.(?:avif|jpe?g|png|webp|gif)$/i.test(target.pathname)) {
+                    const thumbnail = document.createElement('img');
+                    thumbnail.src = target.href;
+                    thumbnail.alt = doc.name;
+                    thumbnail.className = 'img-thumbnail d-block my-2';
+                    thumbnail.style.maxHeight = '110px';
+                    link.prepend(thumbnail);
+                }
+                previewBody.append(link);
+            }
+            previewCard.classList.remove('d-none');
+        } catch (error) {
+            if (version !== requestVersion) return;
+            previewBody.textContent = error.message;
+            previewCard.classList.remove('d-none');
+        }
     }
 
     function scheduleCheck() {
+        ++requestVersion;
+        if (filledDate !== null && invoiceDateInput.value === filledDate) invoiceDateInput.value = previousDate;
+        filledDate = null;
+        if (autoSeller) sellerSel.value = '';
+        autoSeller = false;
+        clearExistingState();
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(checkExistingInvoice, 250);
     }
 
     sellerSel?.addEventListener('change', function () {
+        autoSeller = false;
         sellerSel.classList.remove('is-invalid');
         scheduleCheck();
     });
+    concernInput?.addEventListener('change', scheduleCheck);
     invInput?.addEventListener('input', scheduleCheck);
     invInput?.addEventListener('blur', checkExistingInvoice);
-    if (initialDraftId === 0 && sellerSel?.value && invInput?.value.trim()) {
+    if (invInput?.value.trim()) {
         checkExistingInvoice();
     }
 });

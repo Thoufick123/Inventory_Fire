@@ -1449,7 +1449,10 @@ class AllmodulesController {
              FROM production_purchases pp
              INNER JOIN sellers s ON s.id = pp.seller_id
              LEFT JOIN concerns c_con ON c_con.id = COALESCE(pp.concern_id, 1)
-             LEFT JOIN third_party_mapping_bills mb ON mb.purchase_id = pp.id
+             LEFT JOIN third_party_mapping_bills mb ON mb.id = (
+                 SELECT linked.id FROM third_party_mapping_bills linked WHERE linked.purchase_id = pp.id
+                 ORDER BY (COALESCE(linked.source_module, 'QR_GENERATION') = 'QR_GENERATION') DESC, linked.id DESC LIMIT 1
+             )
              $whereSql
              ORDER BY pp.purchase_date DESC, pp.id DESC",
             $params
@@ -1894,6 +1897,68 @@ class AllmodulesController {
     }
 
     public function viewProductionPurchase(string $id): void {
+        $this->renderPurchaseDetails($id, false);
+    }
+
+    public function purchaseQrWorkspace(string $id): void {
+        $purchase = $this->getProductionPurchase((int)$id);
+        if (!$purchase) {
+            Response::error(404, 'Purchase record not found.');
+            return;
+        }
+        PurchaseMappingFulfillmentService::ensureSchema();
+        $records = Database::fetchAll(
+            "SELECT mi.item_name, mi.color, mi.size, mi.design_name, mi.hsn_code, mi.quantity, mi.unit,
+                    mi.unit_price, mi.mrp, mi.selling_price, mi.purchased_date, mi.expiry_date,
+                    pv.variant_code, qg.batch_code, qg.quantity AS qr_count,
+                    (qg.stock_added = 1 AND qg.source_mapping_item_id = mi.id) AS stock_added
+             FROM third_party_mapping_bills mb
+             JOIN third_party_mapping_items mi ON mi.mapping_bill_id = mb.id
+             LEFT JOIN product_variants pv ON pv.id = mi.variant_id
+             LEFT JOIN qr_generations qg ON qg.id = mi.qr_generation_id
+             WHERE COALESCE(mb.source_module, 'QR_GENERATION') = 'QR_GENERATION'
+               AND COALESCE(mb.concern_id, 1) = ? AND mb.seller_id = ?
+               AND (mb.purchase_id = ? OR (mb.purchase_id IS NULL AND TRIM(?) <> ''
+                    AND UPPER(TRIM(mb.invoice_number)) = UPPER(TRIM(?))))
+             ORDER BY mb.id DESC, mi.id",
+            [$purchase['concern_id'] ?? 1, $purchase['seller_id'], $purchase['id'],
+             $purchase['invoice_number'], $purchase['invoice_number']]
+        );
+        if (($_GET['panel'] ?? '') === '1') {
+            header('Content-Type: text/html; charset=UTF-8');
+            header('Cache-Control: private, no-store');
+            require BASE_PATH . '/views/allmodules/purchases/purchase_qr_records.php';
+            return;
+        }
+        Response::view('allmodules.purchases.purchase_qr_records', [
+            'pageTitle' => 'QR Generation · ' . $purchase['purchase_number'],
+            'purchase' => $purchase, 'records' => $records, 'activeMenu' => 'purchases-mapping',
+        ]);
+    }
+
+    public function generatePurchaseLineQr(string $id): void {
+        $purchase = $this->getProductionPurchase((int)$id);
+        if (!$purchase || !CSRF::validateRequest()) {
+            Response::error(403, 'Purchase unavailable or invalid request.');
+            return;
+        }
+        $line = Database::fetchOne("SELECT id, item_type FROM production_purchase_items WHERE purchase_id = ? AND id = ?", [(int)$id, (int)($_POST['item_id'] ?? 0)]);
+        try {
+            if (!$line) {
+                throw new DomainException('Purchase line unavailable.');
+            }
+            QrGenerationService::generatePurchaseBatch([
+                'purchase_item_id' => $line['id'], 'qr_source' => $line['item_type'],
+                'brand_name' => $purchase['seller_company'] ?: $purchase['seller_name'],
+            ]);
+            Session::flash('success', 'QR labels generated.');
+        } catch (Throwable $e) {
+            Session::flash('error', $e->getMessage());
+        }
+        Response::redirect(url('purchases/' . (int)$id . '/qr'));
+    }
+
+    private function renderPurchaseDetails(string $id, bool $qrWorkspace): void {
         PurchaseMappingFulfillmentService::ensureSchema();
 
         $purchase = $this->getProductionPurchase((int)$id);
@@ -1917,8 +1982,20 @@ class AllmodulesController {
              ORDER BY ppi.id ASC",
             [(int)$purchase['id']]
         );
+        $batches = [];
+        if ($qrWorkspace) {
+            QrGenerationService::ensureSourceSchema();
+            foreach (Database::fetchAll("SELECT g.id, g.batch_code, g.stock_added, p.id AS line_id
+                FROM production_purchase_items p JOIN qr_generations g ON
+                    (g.source_purchase_item_id = p.id OR g.id = p.qr_generation_id)
+                WHERE p.purchase_id = ? ORDER BY g.id", [(int)$id]) as $batch) {
+                $batches[$batch['line_id']][] = $batch;
+            }
+        }
         $documents = self::getPurchaseDocuments((int)$purchase['id'], $purchase['document_url'] ?? null, $purchase['document_urls'] ?? null);
         Response::view('allmodules.purchases.view', [
+            'qrWorkspace' => $qrWorkspace,
+            'batches' => $batches,
             'pageTitle' => 'Purchase ' . $purchase['purchase_number'],
             'activeModule' => 'purchases',
             'activeMenu' => 'purchases-all',
@@ -2750,65 +2827,7 @@ class AllmodulesController {
         ]));
     }
 
-    public function storeProductionPurchase(): void {
-        self::ensureDatabaseSchema();
-        if (!CSRF::validateRequest()) {
-            Session::flash('error', 'Invalid security token. Please try again.');
-            Response::back();
-            return;
-        }
-
-        $sellerId = (int)($_POST['seller_id'] ?? 0);
-        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
-        $sellerWhere = "WHERE id = ? AND production_deleted_at IS NULL";
-        $sellerParams = [$sellerId];
-        if ($activeCid) {
-            if ($activeCid === 1) {
-                $sellerWhere .= " AND (concern_id = ? OR concern_id IS NULL)";
-            } else {
-                $sellerWhere .= " AND concern_id = ?";
-            }
-            $sellerParams[] = $activeCid;
-        }
-        $seller = null;
-        if ($sellerId > 0) {
-            $seller = Database::fetchOne(
-                "SELECT id, name, company, seller_type FROM sellers $sellerWhere",
-                $sellerParams
-            );
-        }
-
-        $purchaseDate = trim((string)($_POST['purchase_date'] ?? ''));
-        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $purchaseDate);
-        if (!$date || $date->format('Y-m-d') !== $purchaseDate) {
-            $purchaseDate = date('Y-m-d');
-        }
-
-        $purchaseType = strtoupper(trim((string)($_POST['purchase_type'] ?? 'FABRIC_ROLL')));
-        if (!in_array($purchaseType, ['FABRIC_ROLL', 'RAW_MATERIAL', 'THIRD_PARTY', 'OWN_PRODUCT', 'MIXED'], true)) {
-            $purchaseType = 'FABRIC_ROLL';
-        }
-
-        $submittedItems = [];
-        if (!empty($_POST['items_payload']) && is_string($_POST['items_payload'])) {
-            $decoded = json_decode($_POST['items_payload'], true);
-            if (is_array($decoded)) {
-                $submittedItems = $decoded;
-            }
-        }
-        if (empty($submittedItems)) {
-            $submittedItems = $_POST['items'] ?? [];
-            if (is_string($submittedItems)) {
-                $submittedItems = json_decode($submittedItems, true) ?: [];
-            }
-        }
-        if (!is_array($submittedItems)) {
-            $submittedItems = [];
-        }
-
-        $items = [];
-        $fabricDescription = mb_strtoupper(trim((string)($_POST['fabric_description'] ?? '')));
-        $calculateLineTaxes = static function(float $grossAmount, string $taxTreatment, string $gstType, string $taxMode, float $taxValue, float $cgstTaxValue): array {
+    private static function purchaseLineTaxes(float $grossAmount, string $taxTreatment, string $gstType, string $taxMode, float $taxValue, float $cgstTaxValue): array {
             if ($gstType === 'EXEMPTED' || $grossAmount <= 0) {
                 return [
                     'base' => round($grossAmount, 2),
@@ -2872,7 +2891,67 @@ class AllmodulesController {
             $igst = ($gstType === 'IGST') ? $calcTax($base, $taxMode, $taxValue) : 0.0;
             $tax = round($sgst + $cgst + $igst, 2);
             return ['base' => $base, 'tax' => $tax, 'sgst' => $sgst, 'cgst' => $cgst, 'igst' => $igst, 'total' => round($base + $tax, 2)];
-        };
+        }
+
+    public function storeProductionPurchase(): void {
+        self::ensureDatabaseSchema();
+        if (!CSRF::validateRequest()) {
+            Session::flash('error', 'Invalid security token. Please try again.');
+            Response::back();
+            return;
+        }
+
+        $sellerId = (int)($_POST['seller_id'] ?? 0);
+        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
+        $sellerWhere = "WHERE id = ? AND production_deleted_at IS NULL";
+        $sellerParams = [$sellerId];
+        if ($activeCid) {
+            if ($activeCid === 1) {
+                $sellerWhere .= " AND (concern_id = ? OR concern_id IS NULL)";
+            } else {
+                $sellerWhere .= " AND concern_id = ?";
+            }
+            $sellerParams[] = $activeCid;
+        }
+        $seller = null;
+        if ($sellerId > 0) {
+            $seller = Database::fetchOne(
+                "SELECT id, name, company, seller_type FROM sellers $sellerWhere",
+                $sellerParams
+            );
+        }
+
+        $purchaseDate = trim((string)($_POST['purchase_date'] ?? ''));
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $purchaseDate);
+        if (!$date || $date->format('Y-m-d') !== $purchaseDate) {
+            $purchaseDate = date('Y-m-d');
+        }
+
+        $purchaseType = strtoupper(trim((string)($_POST['purchase_type'] ?? 'FABRIC_ROLL')));
+        if (!in_array($purchaseType, ['FABRIC_ROLL', 'RAW_MATERIAL', 'THIRD_PARTY', 'OWN_PRODUCT', 'MIXED'], true)) {
+            $purchaseType = 'FABRIC_ROLL';
+        }
+
+        $submittedItems = [];
+        if (!empty($_POST['items_payload']) && is_string($_POST['items_payload'])) {
+            $decoded = json_decode($_POST['items_payload'], true);
+            if (is_array($decoded)) {
+                $submittedItems = $decoded;
+            }
+        }
+        if (empty($submittedItems)) {
+            $submittedItems = $_POST['items'] ?? [];
+            if (is_string($submittedItems)) {
+                $submittedItems = json_decode($submittedItems, true) ?: [];
+            }
+        }
+        if (!is_array($submittedItems)) {
+            $submittedItems = [];
+        }
+
+        $items = [];
+        $fabricDescription = mb_strtoupper(trim((string)($_POST['fabric_description'] ?? '')));
+        $calculateLineTaxes = [self::class, 'purchaseLineTaxes'];
 
         foreach ($submittedItems as $index => $submitted) {
             if (!is_array($submitted)) {
@@ -3334,9 +3413,9 @@ class AllmodulesController {
 
         // Server-Side Duplicate Submission / Idempotency Guard
         // Prevents duplicate purchase orders from rapid double-clicks or repeated POST requests
-        $recentDuplicate = Database::fetchOne(
+        $recentDuplicate = $invoiceNumber !== '' ? null : Database::fetchOne(
             "SELECT id, purchase_number FROM production_purchases
-             WHERE seller_id = ?
+             WHERE seller_id = ? AND COALESCE(concern_id, 1) = ?
                AND purchase_date = ?
                AND purchase_type = ?
                AND ROUND(total_amount, 2) = ROUND(?, 2)
@@ -3345,6 +3424,7 @@ class AllmodulesController {
              ORDER BY id DESC LIMIT 1",
             [
                 $sellerId,
+                resolveSubmittedConcernId(),
                 $purchaseDate,
                 $purchaseType,
                 $totalAmount,
@@ -3363,6 +3443,13 @@ class AllmodulesController {
             PurchaseMappingFulfillmentService::ensureSchema();
             Database::beginTransaction();
             $activeConcernId = resolveSubmittedConcernId();
+            $existingInvoice = $this->findSupplierPurchase($activeConcernId, $sellerId, $invoiceNumber, true);
+            if ($existingInvoice) {
+                Database::commit();
+                Session::flash('info', 'This supplier invoice already belongs to ' . $existingInvoice['purchase_number'] . '.');
+                Response::redirect(url('purchases/view/' . $existingInvoice['id']));
+                return;
+            }
             $activeConcern = concernById($activeConcernId) ?: currentConcern();
             $poPrefix = !empty($activeConcern['po_prefix']) ? rtrim($activeConcern['po_prefix'], '-') . '-' : 'PP-';
 
@@ -3728,16 +3815,63 @@ class AllmodulesController {
     /**
      * AJAX check if an invoice number already exists for a supplier in Mapping Bills or Purchases.
      */
+    private function findSupplierPurchase(int $concernId, int $sellerId, string $invoice, bool $lock = false): ?array {
+        if ($sellerId <= 0 || trim($invoice) === '') {
+            return null;
+        }
+        if ($lock) {
+            Database::fetchOne("SELECT id FROM sellers WHERE id = ? FOR UPDATE", [$sellerId]);
+        }
+        $matches = Database::fetchAll(
+            "SELECT id, purchase_number, purchase_date, accounts_verified_at, is_inwarded, document_url, document_urls FROM production_purchases
+             WHERE COALESCE(concern_id, 1) = ? AND seller_id = ?
+               AND UPPER(TRIM(invoice_number)) = UPPER(TRIM(?)) ORDER BY id LIMIT 2" . ($lock ? ' FOR UPDATE' : ''),
+            [$concernId, $sellerId, $invoice]
+        );
+        if (count($matches) > 1) {
+            throw new DomainException('Multiple purchases already use this supplier invoice. Review the existing purchase records.');
+        }
+        return $matches[0] ?? null;
+    }
+
     public function ajaxCheckMappingInvoice(): void {
         PurchaseMappingFulfillmentService::ensureSchema();
         $sellerId = (int)($_GET['seller_id'] ?? 0);
         $invoiceNumber = trim((string)($_GET['invoice_number'] ?? ''));
-        if ($sellerId <= 0 || $invoiceNumber === '') {
+        if (($sellerId <= 0 && !isset($_GET['header_only'])) || $invoiceNumber === '') {
             Response::json(['success' => true, 'exists' => false]);
             return;
         }
 
         $cid = currentConcernId() ?: 1;
+
+        if (isset($_GET['header_only'])) {
+            if (currentConcernId() === null && isSuperAdmin() && !empty($_GET['concern_id'])) {
+                $cid = (int)$_GET['concern_id'];
+            }
+            try {
+                if ($sellerId <= 0) {
+                    $matches = Database::fetchAll("SELECT DISTINCT seller_id FROM production_purchases
+                        WHERE COALESCE(concern_id, 1) = ? AND UPPER(TRIM(invoice_number)) = UPPER(TRIM(?)) LIMIT 2",
+                        [$cid, $invoiceNumber]);
+                    if (count($matches) > 1) {
+                        throw new DomainException('Several suppliers use this invoice number. Select the supplier to continue.');
+                    }
+                    $sellerId = (int)($matches[0]['seller_id'] ?? 0);
+                }
+                $purchase = $this->findSupplierPurchase($cid, $sellerId, $invoiceNumber);
+                $supplier = $purchase ? Database::fetchOne("SELECT id, company, name, phone, email, address, city, state, gst_number FROM sellers WHERE id = ?", [$sellerId]) : null;
+                $documents = $purchase ? self::getPurchaseDocuments((int)$purchase['id'], $purchase['document_url'], $purchase['document_urls']) : [];
+                Response::json(['success' => true, 'record' => $purchase ? [
+                    'purchase_number' => $purchase['purchase_number'], 'date' => $purchase['purchase_date'],
+                    'supplier' => $supplier,
+                    'documents' => array_map(static fn($doc) => ['name' => $doc['file_name'], 'url' => uploadUrl($doc['document_url']), 'type' => $doc['file_type']], $documents)
+                ] : null]);
+            } catch (DomainException $e) {
+                Response::json(['success' => false, 'message' => $e->getMessage()], 409);
+            }
+            return;
+        }
 
         $mappingBill = Database::fetchOne(
             "SELECT mb.*, s.name AS seller_name, s.company AS seller_company
@@ -6883,64 +7017,76 @@ class AllmodulesController {
                 $updFields[] = 'invoice_date = ?';
                 $updParams[] = $postInvoiceDate;
             }
-            if ($postConcernId > 0 && ($cid === null || $cid === 1 || $cid === $postConcernId)) {
+            if ($postConcernId > 0 && (($cid === null && isSuperAdmin()) || $cid === $postConcernId)) {
                 $updFields[] = 'concern_id = ?';
                 $updParams[] = $postConcernId;
             }
             $updParams[] = $billId;
-            Database::execute("UPDATE third_party_mapping_bills SET " . implode(', ', $updFields) . " WHERE id = ?", $updParams);
+            Database::execute("UPDATE third_party_mapping_bills SET " . implode(', ', $updFields) . " WHERE id = ? AND status <> 'MOVED'", $updParams);
             $bill = Database::fetchOne("SELECT mb.* FROM third_party_mapping_bills mb WHERE mb.id = ?", [$billId]) ?: $bill;
         }
 
-        Database::execute("UPDATE third_party_mapping_bills SET status = 'READY' WHERE id = ?", [$billId]);
-
-        // Always create a separate purchase bill for this mapping invoice.
         try {
             Database::beginTransaction();
+            $bill = Database::fetchOne("SELECT * FROM third_party_mapping_bills WHERE id = ? FOR UPDATE", [$billId]);
             $concernId = (int)$bill['concern_id'] ?: (currentConcernId() ?: 1);
             $sellerId = (int)$bill['seller_id'];
             $invoiceNumber = trim((string)$bill['invoice_number']);
-            $purchaseDate = !empty($bill['created_at']) ? date('Y-m-d', strtotime($bill['created_at'])) : date('Y-m-d');
-            $userId = (int)(Session::get('user_id') ?? 0);
+            $existing = $this->findSupplierPurchase($concernId, $sellerId, $invoiceNumber, true);
+            if ($bill['status'] === 'MOVED' && !empty($bill['purchase_id'])) {
+                $purchaseId = (int)$bill['purchase_id'];
+                $purchaseNumber = $existing['purchase_number'] ?? $purchaseId;
+            } else {
+                Database::execute("UPDATE third_party_mapping_bills SET status = 'READY' WHERE id = ?", [$billId]);
+                if ($existing) {
+                    if (!empty($existing['accounts_verified_at']) || $existing['is_inwarded']) {
+                        throw new DomainException('This purchase has already been verified or inwarded.');
+                    }
+                    $purchaseId = (int)$existing['id'];
+                    $purchaseNumber = $existing['purchase_number'];
+                } else {
+                    $purchaseDate = ($bill['invoice_date'] ?? null) ?: substr($bill['created_at'], 0, 10);
+                    $userId = (int)(Session::get('user_id') ?? 0);
 
-            $concern = Database::fetchOne("SELECT po_prefix FROM concerns WHERE id = ?", [$concernId]);
-            $poPrefix = !empty($concern['po_prefix']) ? rtrim($concern['po_prefix'], '-') . '-' : 'PP-';
+                    $concern = Database::fetchOne("SELECT po_prefix FROM concerns WHERE id = ?", [$concernId]);
+                    $poPrefix = !empty($concern['po_prefix']) ? rtrim($concern['po_prefix'], '-') . '-' : 'PP-';
 
-            $tempNumber = 'TMP-PP-' . bin2hex(random_bytes(12));
-            Database::execute(
-                "INSERT INTO production_purchases
-                    (concern_id, purchase_number, purchase_type, seller_id, purchase_date, invoice_number, notes, total_amount, accounts_status, created_by, created_at)
-                 VALUES (?, ?, 'THIRD_PARTY', ?, ?, ?, ?, 0, 'PENDING_ACCOUNTS', ?, NOW())",
-                [
-                    $concernId,
-                    $tempNumber,
-                    $sellerId,
-                    $purchaseDate,
-                    $invoiceNumber !== '' ? $invoiceNumber : null,
-                    'Created from Purchase Item Mapping Invoice #' . $invoiceNumber,
-                    $userId ?: null,
-                ]
-            );
-            $purchaseId = (int)Database::lastInsertId();
-            if ($purchaseId < 1) {
-                throw new RuntimeException('Failed to create purchase record.');
+                    $tempNumber = 'TMP-PP-' . bin2hex(random_bytes(12));
+                    Database::execute(
+                        "INSERT INTO production_purchases
+                            (concern_id, purchase_number, purchase_type, seller_id, purchase_date, invoice_number, notes, total_amount, accounts_status, created_by, created_at)
+                         VALUES (?, ?, 'THIRD_PARTY', ?, ?, ?, ?, 0, 'PENDING_ACCOUNTS', ?, NOW())",
+                        [
+                            $concernId,
+                            $tempNumber,
+                            $sellerId,
+                            $purchaseDate,
+                            $invoiceNumber !== '' ? $invoiceNumber : null,
+                            'Created from Purchase Item Mapping Invoice #' . $invoiceNumber,
+                            $userId ?: null,
+                        ]
+                    );
+                    $purchaseId = (int)Database::lastInsertId();
+                    if ($purchaseId < 1) {
+                        throw new RuntimeException('Failed to create purchase record.');
+                    }
+                    $purchaseNumber = $poPrefix . date('Y', strtotime($purchaseDate)) . '-' . sprintf('%06d', $purchaseId);
+                    Database::execute("UPDATE production_purchases SET purchase_number = ? WHERE id = ?", [$purchaseNumber, $purchaseId]);
+                }
+                $this->linkThirdPartyMappingDraftToPurchase($billId, $purchaseId);
             }
-            $purchaseNumber = $poPrefix . date('Y', strtotime($purchaseDate)) . '-' . sprintf('%06d', $purchaseId);
-            Database::execute("UPDATE production_purchases SET purchase_number = ? WHERE id = ?", [$purchaseNumber, $purchaseId]);
-
-            $this->linkThirdPartyMappingDraftToPurchase($billId, $purchaseId);
             Database::commit();
 
             if ($isAjax) {
                 Response::json([
                     'success' => true,
-                    'message' => "Purchase bill {$purchaseNumber} created and moved to Purchases successfully.",
+                    'message' => "Invoice saved to purchase {$purchaseNumber}.",
                     'redirect_url' => url('purchases/view/' . $purchaseId)
                 ]);
                 return;
             }
-            Session::flash('success', "Purchase bill {$purchaseNumber} created and moved to Purchases successfully.");
-            Response::redirect(url('purchases'));
+            Session::flash('success', "Invoice saved to purchase {$purchaseNumber}.");
+            Response::redirect(url('purchases/view/' . $purchaseId));
             return;
         } catch (\Throwable $e) {
             if (Database::inTransaction()) {
@@ -6998,10 +7144,14 @@ class AllmodulesController {
             if (!empty($item['purchase_item_id'])) {
                 continue;
             }
-            $taxAmount = round((float)$item['quantity'] * (float)$item['unit_price'] * (float)$item['gst_rate'] / 100, 2);
-            $lineTotal = round((float)$item['quantity'] * (float)$item['unit_price'] + $taxAmount, 2);
-            $taxHalf = round($taxAmount / 2, 2);
-            $taxRateHalf = round((float)$item['gst_rate'] / 2, 3);
+            $gstType = $item['gst_type'] ?? 'BOTH';
+            $taxTreatment = $item['gst_mode'] ?? 'EXCLUDED';
+            $rate = $gstType === 'BOTH' ? (float)$item['gst_rate'] / 2 : (float)$item['gst_rate'];
+            $taxes = self::purchaseLineTaxes(round((float)$item['quantity'] * (float)$item['unit_price'], 2),
+                $taxTreatment, $gstType, 'PERCENT', $rate, $rate);
+            $lineTotal = $taxes['total'];
+            $sgstRate = in_array($gstType, ['BOTH', 'SGST'], true) ? $rate : 0;
+            $cgstRate = in_array($gstType, ['BOTH', 'CGST'], true) ? $rate : 0;
             $itemType = strtoupper((string)($item['item_type'] ?? 'THIRD_PARTY'));
             $isRoll = ($itemType === 'FABRIC_ROLL');
             $isRaw = ($itemType === 'RAW_MATERIAL');
@@ -7065,12 +7215,12 @@ class AllmodulesController {
                          roll_number, weight_kg, quantity, unit, unit_price, mrp, selling_price, total_price, gst_type, tax_input_type,
                          tax_treatment, sgst_value, cgst_value, sgst_amount, cgst_amount, color, size, hsn_code,
                          seller_roll_id, is_mapped, created_at)
-                     VALUES (?, 'FABRIC_ROLL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PERCENT', 'EXCLUDED',
+                     VALUES (?, 'FABRIC_ROLL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PERCENT', ?,
                              ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW())",
                     [(int)$purchase['id'], $item['item_name'], $resolvedProductId, $resolvedVariantId,
                         $item['product_code'], $item['vendor_sku'], $rollCode, $item['weight_kg'], $item['quantity'], $item['unit'] ?: 'KGS',
                         $item['unit_price'], $item['mrp'], $item['selling_price'], $lineTotal,
-                        $taxAmount > 0 ? 'BOTH' : 'EXEMPTED', $taxRateHalf, $taxRateHalf, $taxHalf, $taxHalf,
+                        $gstType, $taxTreatment, $sgstRate, $cgstRate, $taxes['sgst'], $taxes['cgst'],
                         $item['color'], $item['size'], $item['hsn_code'], $sellerRollId]
                 );
             } elseif ($isRaw) {
@@ -7085,9 +7235,7 @@ class AllmodulesController {
                     [(int)$purchase['id'], $item['item_name'], $item['brand_name'] ?? null, $resolvedProductId, $resolvedVariantId,
                         $item['product_code'], $item['vendor_sku'], $item['quantity'], $item['unit'] ?: 'PCS',
                         $item['unit_price'], $lineTotal,
-                        $taxAmount > 0 ? ($item['gst_type'] ?? 'BOTH') : 'EXEMPTED',
-                        $item['gst_mode'] ?? 'EXCLUDED',
-                        $taxRateHalf, $taxRateHalf, $taxHalf, $taxHalf,
+                        $gstType, $taxTreatment, $sgstRate, $cgstRate, $taxes['sgst'], $taxes['cgst'],
                         $item['color'], $item['size'], $item['hsn_code']]
                 );
             } else {
@@ -7097,16 +7245,20 @@ class AllmodulesController {
                          quantity, unit, unit_price, mrp, selling_price, total_price, gst_type, tax_input_type,
                          tax_treatment, sgst_value, cgst_value, sgst_amount, cgst_amount, color, size, hsn_code,
                          is_mapped, created_at)
-                     VALUES (?, 'THIRD_PARTY', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PERCENT', 'EXCLUDED',
+                     VALUES (?, 'THIRD_PARTY', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PERCENT', ?,
                              ?, ?, ?, ?, ?, ?, ?, 0, NOW())",
                     [(int)$purchase['id'], $item['item_name'], $resolvedProductId, $resolvedVariantId,
                         $item['product_code'], $item['vendor_sku'], $item['quantity'], $item['unit'],
                         $item['unit_price'], $item['mrp'], $item['selling_price'], $lineTotal,
-                        $taxAmount > 0 ? 'BOTH' : 'EXEMPTED', $taxRateHalf, $taxRateHalf, $taxHalf, $taxHalf,
+                        $gstType, $taxTreatment, $sgstRate, $cgstRate, $taxes['sgst'], $taxes['cgst'],
                         $item['color'], $item['size'], $item['hsn_code']]
                 );
             }
             $purchaseItemId = (int)Database::lastInsertId();
+            if ($gstType === 'IGST') {
+                Database::execute('UPDATE production_purchase_items SET igst_value = ?, igst_amount = ? WHERE id = ?',
+                    [$rate, $taxes['igst'], $purchaseItemId]);
+            }
             Database::execute(
                 "UPDATE third_party_mapping_items SET purchase_item_id = ? WHERE id = ?",
                 [$purchaseItemId, (int)$item['id']]
