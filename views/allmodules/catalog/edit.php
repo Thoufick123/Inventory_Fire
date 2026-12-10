@@ -29,6 +29,7 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
 
 <form method="POST" action="<?= url('production/catalog/update/' . $product['id']) ?>" id="editCatalogForm">
     <?= CSRF::field() ?>
+    <?php include BASE_PATH . '/views/partials/catalog_media_picker.php'; ?>
 
     <div class="row">
         <div class="col-12">

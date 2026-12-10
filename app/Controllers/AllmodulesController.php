@@ -13027,14 +13027,7 @@ class AllmodulesController {
         if (!empty($_FILES['replacement_third_party_photo']['name']) && ($_FILES['replacement_third_party_photo']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
             $ext = strtolower(pathinfo($_FILES['replacement_third_party_photo']['name'], PATHINFO_EXTENSION));
             if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-                $uploadDir = (defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../..') . '/public/uploads/damages';
-                if (!is_dir($uploadDir)) {
-                    @mkdir($uploadDir, 0775, true);
-                }
-                $fileName = 'tp_repl_' . ($damage['id'] ?? '0') . '_' . time() . '.' . $ext;
-                if (@move_uploaded_file($_FILES['replacement_third_party_photo']['tmp_name'], $uploadDir . '/' . $fileName)) {
-                    $photoPath = 'uploads/damages/' . $fileName;
-                }
+                $photoPath = CloudinaryService::upload($_FILES['replacement_third_party_photo'], 'grm_inventory/damages', 'image');
             }
         }
 
@@ -13716,11 +13709,16 @@ class AllmodulesController {
 
         $code = null;
 
-        // Cloudinary Image Upload
-        $imageUrl = null;
-        $cloudinaryPublicId = null;
+        $activeConcernId = resolveSubmittedConcernId();
+        try {
+            $imageUrl = MediaImage::catalogSelection($_POST['media_image_id'] ?? null, $activeConcernId);
+        } catch (DomainException $e) {
+            Response::redirect(url('production/catalog/create'), 'error', $e->getMessage());
+            return;
+        }
+        $cloudinaryPublicId = CloudinaryService::extractPublicId($imageUrl);
         if (!empty($_FILES['image']['name']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
-            $cloudUrl = CloudinaryService::upload($_FILES['image'], 'grm_inventory/catalog', 'image');
+            $cloudUrl = CloudinaryService::upload($_FILES['image'], 'grm_inventory/catalog', 'image', $activeConcernId);
             if ($cloudUrl) {
                 $imageUrl = $cloudUrl;
                 $cloudinaryPublicId = CloudinaryService::extractPublicId($cloudUrl) ?? ('catalog_' . time());
@@ -13731,7 +13729,6 @@ class AllmodulesController {
         $subcategoryCode = mb_strtoupper(trim($_POST['subcategory_code'] ?? ''));
         $subSubcategoryCode = mb_strtoupper(trim($_POST['sub_subcategory_code'] ?? ''));
         $qrCodePrefix = mb_strtoupper(trim($_POST['qr_code_prefix'] ?? ''));
-        $activeConcernId = resolveSubmittedConcernId();
         $selectedSizes = !empty($_POST['sizes']) && is_array($_POST['sizes']) ? array_filter(array_map('intval', $_POST['sizes'])) : [];
         $selectedColors = !empty($_POST['colors']) && is_array($_POST['colors']) ? array_filter(array_map('intval', $_POST['colors'])) : [];
         $customAttributes = self::parseSubmittedCustomAttributes();
@@ -14025,8 +14022,19 @@ class AllmodulesController {
 
         $imageUrl = $product['image_url'];
         $cloudinaryPublicId = $product['cloudinary_public_id'];
+        $imageScope = (int)($product['concern_id'] ?: 1);
+        try {
+            $selectedImage = MediaImage::catalogSelection($_POST['media_image_id'] ?? null, $imageScope);
+        } catch (DomainException $e) {
+            Response::redirect(url('production/catalog/edit/' . $id), 'error', $e->getMessage());
+            return;
+        }
+        if ($selectedImage !== null) {
+            $imageUrl = $selectedImage;
+            $cloudinaryPublicId = CloudinaryService::extractPublicId($imageUrl);
+        }
         if (!empty($_FILES['image']['name']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
-            $cloudUrl = CloudinaryService::upload($_FILES['image'], 'grm_inventory/catalog', 'image');
+            $cloudUrl = CloudinaryService::upload($_FILES['image'], 'grm_inventory/catalog', 'image', $imageScope);
             if ($cloudUrl) {
                 $imageUrl = $cloudUrl;
                 $cloudinaryPublicId = CloudinaryService::extractPublicId($cloudUrl) ?? ('catalog_' . time());

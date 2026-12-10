@@ -149,9 +149,12 @@ $canDeleteBackup = hasPermission('backup', 'delete');
                                 <td><span class="badge bg-light text-dark border"><?= e($bk['size_formatted']) ?></span></td>
                                 <td class="text-end pe-4">
                                     <div class="btn-group btn-group-sm">
-                                        <a href="<?= url('system/backup/send-email/' . urlencode($bk['filename']) . '?email=abiprasath6@gmail.com') ?>" class="btn btn-light border rounded-pill px-3 me-1 text-info" title="Email this snapshot to abiprasath6@gmail.com" onclick="return confirm('Send backup archive <?= e($bk['filename']) ?> directly to abiprasath6@gmail.com?');">
+                                        <form method="POST" action="<?= url('system/backup/send-email/' . urlencode($bk['filename'])) ?>" class="d-inline" onsubmit="return confirm('Send this snapshot to the configured backup email addresses?');">
+                                            <?= CSRF::field() ?>
+                                            <button type="submit" class="btn btn-light border rounded-pill px-3 me-1 text-info" title="Email backup">
                                             <i class="bi bi-envelope me-1"></i> Email
-                                        </a>
+                                            </button>
+                                        </form>
                                         <a href="<?= url('system/backup/download/' . urlencode($bk['filename'])) ?>" class="btn btn-light border rounded-pill px-3 me-1" title="Download File">
                                             <i class="bi bi-download me-1 text-primary"></i> Download
                                         </a>

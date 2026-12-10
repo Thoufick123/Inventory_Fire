@@ -130,14 +130,23 @@ class SystemController {
     // =========================================================================
 
     public function settings(): void {
-        if (!hasPermission('settings', 'view')) {
+        $visibleTabs = Role::visibleSettingsTabs();
+        if (!$visibleTabs) {
             Response::error(403, 'Your assigned role does not have permission to view Settings.');
             return;
         }
-        $groupedSettings = SettingsService::getAllGrouped();
-        $backups = ($this->canBackupAction('view') || isAdmin()) ? BackupService::listBackups() : [];
-        $this->ensureVersionSchema();
-        $settingVersions = Database::fetchAll("SELECT * FROM system_setting_versions ORDER BY id DESC LIMIT 100");
+        $groupedSettings = array_intersect_key(SettingsService::getAllGrouped(), $visibleTabs);
+        $backups = isset($visibleTabs['backup']) ? BackupService::listBackups() : [];
+        $settingVersions = [];
+        $visibleGroups = array_keys(array_diff_key($visibleTabs, ['versions' => true]));
+        if (isset($visibleTabs['versions']) && $visibleGroups) {
+            $this->ensureVersionSchema();
+            $placeholders = implode(', ', array_fill(0, count($visibleGroups), '?'));
+            $settingVersions = Database::fetchAll(
+                "SELECT * FROM system_setting_versions WHERE setting_group IN ($placeholders) ORDER BY id DESC LIMIT 100",
+                $visibleGroups
+            );
+        }
 
         Response::view('system.settings', [
             'pageTitle'    => 'Unified System Settings Hub',
@@ -148,25 +157,25 @@ class SystemController {
                 ['label' => 'Settings'],
             ],
             'settings'        => $groupedSettings,
-            'themePresets'    => SettingsService::getThemePresets(),
+            'themePresets'    => isset($visibleTabs['theme']) ? SettingsService::getThemePresets() : [],
+            'visibleTabs'     => $visibleTabs,
             'backups'         => $backups,
             'settingVersions' => $settingVersions,
         ]);
     }
 
     public function updateSettings(): void {
-        if (!hasPermission('settings', 'edit') && !hasPermission('settings', 'create')) {
+        $group = $_POST['group'] ?? '';
+        if (!is_string($group) || !Role::canAccessSettingsTab($group, 'edit')) {
             Response::error(403, 'Your assigned role does not have permission to update Settings.');
             return;
         }
-        $group = $_POST['group'] ?? 'inventory';
-        $allowedGroups = ['inventory', 'coupons', 'security', 'theme', 'backup', 'pos_terminal', 'assets_qr'];
-        if (!in_array($group, $allowedGroups, true)) {
-            Session::setFlash('error', 'That settings section has been removed.');
-            Response::redirect(url('system/settings?tab=inventory'));
-            return;
-        }
         $settingsData = is_array($_POST['settings'] ?? null) ? $_POST['settings'] : [];
+        $allowedKeys = SettingsService::getDefaults()[$group];
+        if ($group === 'backup') {
+            $allowedKeys += ['auto_backup_email' => '', 'auto_backup_secondary_email' => ''];
+        }
+        $settingsData = array_filter(array_intersect_key($settingsData, $allowedKeys), 'is_string');
         if ($group === 'inventory') {
             unset($settingsData['default_warehouse_id']);
             if (isset($settingsData['expiry_reminder_days'])) {
@@ -324,7 +333,7 @@ class SystemController {
     }
 
     public function saveThemePreset(): void {
-        if (!hasPermission('settings', 'edit') && !hasPermission('settings', 'create')) {
+        if (!Role::canAccessSettingsTab('theme', 'edit')) {
             Response::error(403, 'Your assigned role does not have permission to update Settings.');
             return;
         }
@@ -349,7 +358,7 @@ class SystemController {
     }
 
     public function deleteThemePreset(): void {
-        if (!hasPermission('settings', 'edit') && !hasPermission('settings', 'create')) {
+        if (!Role::canAccessSettingsTab('theme', 'edit')) {
             Response::error(403, 'Your assigned role does not have permission to update Settings.');
             return;
         }
@@ -373,13 +382,7 @@ class SystemController {
     // =========================================================================
 
     private function canBackupAction(string $action): bool {
-        return match ($action) {
-            'view'   => hasPermission('backup', 'view') || hasPermission('settings', 'view'),
-            'create' => hasPermission('backup', 'create') || hasPermission('settings', 'create') || hasPermission('settings', 'edit'),
-            'edit'   => hasPermission('backup', 'edit') || hasPermission('backup', 'create') || hasPermission('settings', 'edit'),
-            'delete' => hasPermission('backup', 'delete') || hasPermission('settings', 'delete'),
-            default  => false,
-        };
+        return Role::canAccessSettingsTab('backup', $action);
     }
 
     public function backupList(): void {
@@ -431,7 +434,7 @@ class SystemController {
     }
 
     public function exportReportBackup(): void {
-        if (!$this->canBackupAction('view') && !$this->canBackupAction('create')) {
+        if (!$this->canBackupAction('create')) {
             Response::error(403, 'Your assigned role does not have permission to export report backups.');
             return;
         }
@@ -497,7 +500,7 @@ class SystemController {
     }
 
     public function importBackup(): void {
-        if (!$this->canBackupAction('edit')) {
+        if (!isSuperAdmin() || !$this->canBackupAction('view')) {
             Response::error(403, 'Your assigned role does not have permission to import backups.');
             return;
         }
@@ -531,7 +534,7 @@ class SystemController {
     }
 
     public function downloadBackup(string $filename): void {
-        if (!$this->canBackupAction('view') && !$this->canBackupAction('create')) {
+        if (!$this->canBackupAction('create')) {
             Response::error(403, 'Your assigned role does not have permission to download backups.');
             return;
         }
@@ -555,7 +558,7 @@ class SystemController {
     }
 
     public function restoreBackup(): void {
-        if (!$this->canBackupAction('edit')) {
+        if (!isSuperAdmin() || !$this->canBackupAction('view')) {
             Response::error(403, 'Your assigned role does not have permission to restore database backups.');
             return;
         }
@@ -602,7 +605,7 @@ class SystemController {
     }
 
     public function wipeTestData(): void {
-        if (!$this->canBackupAction('delete')) {
+        if (!isSuperAdmin() || !$this->canBackupAction('view')) {
             Response::error(403, 'Your assigned role does not have permission to delete or wipe data.');
             return;
         }
@@ -651,6 +654,10 @@ class SystemController {
     }
 
     public function emailLatestBackup(): void {
+        if (!$this->canBackupAction('create')) {
+            Response::error(403, 'Your assigned role does not have permission to email backups.');
+            return;
+        }
         $submittedToken = $_POST['_csrf_token'] ?? $_POST['csrf_token'] ?? null;
         if (!CSRF::validate($submittedToken)) {
             Session::setFlash('error', 'Invalid security token or session expired. Please try again.');
@@ -659,7 +666,7 @@ class SystemController {
         }
 
         $email = trim($_POST['email'] ?? 'abiprasath6@gmail.com');
-        $deleteLocal = isset($_POST['delete_local']) && $_POST['delete_local'] == '1';
+        $deleteLocal = $this->canBackupAction('delete') && ($_POST['delete_local'] ?? '') === '1';
         $fresh = isset($_POST['fresh']) && $_POST['fresh'] == '1';
 
         try {
@@ -688,7 +695,7 @@ class SystemController {
             Response::error(403, 'Your assigned role does not have permission to email backups.');
             return;
         }
-        $email = trim((string)($_GET['email'] ?? $_POST['email'] ?? ''));
+        $email = trim((string)($_POST['email'] ?? ''));
 
         try {
             $result = BackupService::sendBackupByEmail($email !== '' ? $email : null, $filename, false);

@@ -1,0 +1,171 @@
+<?php
+
+class MediaController {
+    private const MIGRATION_MESSAGE = 'The Media Manager database table is unavailable. Apply the Media Manager migration to enable the library.';
+
+    private function schemaReady(): bool {
+        try {
+            MediaImage::ensureSchema();
+            return true;
+        } catch (PDOException $e) {
+            if ($e->getCode() !== '42S02' && !in_array((int)($e->errorInfo[1] ?? 0), [1044, 1142], true)) {
+                throw $e;
+            }
+            error_log('[Media Manager] Schema unavailable: ' . $e->getMessage());
+        } catch (LogicException $e) {
+            error_log('[Media Manager] ' . $e->getMessage());
+        }
+        return false;
+    }
+
+    private function query(): string {
+        return is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 120) : '';
+    }
+
+    public function index(): void {
+        $query = $this->query();
+        $archived = ($_GET['archived'] ?? '') === '1';
+        $before = max(0, (int)($_GET['before'] ?? 0));
+        $schemaReady = $this->schemaReady();
+        $images = $schemaReady ? MediaImage::browse(MediaImage::libraryScope(), $query, $archived, $before) : [];
+        $next = count($images) > 48 ? (int)$images[47]['id'] : null;
+        Response::view('admin.media', [
+            'pageTitle' => 'Media Manager',
+            'activeModule' => 'system',
+            'activeMenu' => 'media-manager',
+            'images' => array_slice($images, 0, 48),
+            'query' => $query,
+            'archived' => $archived,
+            'next' => $next,
+            'libraryError' => $schemaReady ? null : self::MIGRATION_MESSAGE,
+            'canUpload' => $schemaReady && MediaImage::libraryScope() !== -1 && hasPermission('media_manager', 'create'),
+            'canEdit' => hasPermission('media_manager', 'edit'),
+            'canDelete' => hasPermission('media_manager', 'delete'),
+        ]);
+    }
+
+    public function usage(): void {
+        header('Cache-Control: private, no-store');
+        $cached = Session::get('media_cloudinary_usage', []);
+        if (isset($cached['data']) && (int)($cached['expires'] ?? 0) > time()) {
+            Response::jsonSuccess('Cloudinary usage loaded.', $cached['data']);
+            return;
+        }
+        $data = CloudinaryService::storageUsage();
+        if ($data === null) {
+            $message = CloudinaryService::isConfigured()
+                ? 'Cloudinary usage is temporarily unavailable.'
+                : 'Cloudinary credentials are not configured.';
+            Response::jsonError($message, [], 503);
+            return;
+        }
+        Session::set('media_cloudinary_usage', ['data' => $data, 'expires' => time() + 60]);
+        Response::jsonSuccess('Cloudinary usage loaded.', $data);
+    }
+
+    public function delete(string $id): void {
+        $redirect = url('admin/media?archived=1');
+        if (!ctype_digit($id) || (int)$id < 1) {
+            Response::redirect($redirect, 'error', 'Invalid image.');
+            return;
+        }
+        if (!$this->schemaReady()) {
+            Response::redirect($redirect, 'error', self::MIGRATION_MESSAGE);
+            return;
+        }
+        try {
+            MediaImage::deleteArchived((int)$id, MediaImage::libraryScope());
+        } catch (DomainException $e) {
+            Response::redirect($redirect, 'error', $e->getMessage());
+            return;
+        } catch (Throwable $e) {
+            error_log('[Media Manager] Permanent deletion failed: ' . $e->getMessage());
+            Response::redirect($redirect, 'error', 'Permanent deletion could not be confirmed. Refresh the library and try again.');
+            return;
+        }
+        Session::remove('media_cloudinary_usage');
+        AuditService::log('media_manager', 'DELETE', 'media_images', (int)$id);
+        Response::redirect($redirect, 'success', 'Image permanently deleted from storage and the library.');
+    }
+
+    public function search(): void {
+        $scope = MediaImage::libraryScope();
+        if ($scope === null) {
+            $requestedScope = $_GET['concern_id'] ?? '';
+            $scope = is_string($requestedScope) && ctype_digit($requestedScope) ? max(1, (int)$requestedScope) : 1;
+        }
+        if (!$this->schemaReady()) {
+            Response::jsonError(self::MIGRATION_MESSAGE, [], 503);
+            return;
+        }
+        $images = MediaImage::browse($scope, $this->query(), false, 0, true);
+        $items = array_map(static fn(array $image): array => [
+            'id' => (int)$image['id'],
+            'name' => $image['original_name'],
+            'url' => uploadUrl($image['storage_url']),
+        ], array_slice($images, 0, 48));
+        Response::jsonSuccess('Images loaded.', ['items' => $items]);
+    }
+
+    public function upload(): void {
+        if (MediaImage::libraryScope() === -1) {
+            Response::error(403, 'Select an assigned concern before uploading images.');
+            return;
+        }
+        $file = $_FILES['image'] ?? [];
+        $path = $file['tmp_name'] ?? '';
+        $bytes = is_string($path) && is_uploaded_file($path) ? filesize($path) : false;
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !$bytes
+            || $bytes > MediaImage::MAX_UPLOAD_BYTES || MediaImage::mimeType($path) === null) {
+            Response::redirect(url('admin/media'), 'error', 'Choose a supported image up to 10 MB.');
+            return;
+        }
+        if (!$this->schemaReady()) {
+            Response::redirect(url('admin/media'), 'error', self::MIGRATION_MESSAGE);
+            return;
+        }
+        try {
+            $hash = hash_file('sha256', $path);
+            $scope = resolveSubmittedConcernId();
+            $existing = $hash ? MediaImage::findByHash($scope, $hash) : null;
+            if (!empty($existing['archived_at']) && !hasPermission('media_manager', 'edit')) {
+                Response::redirect(url('admin/media?archived=1'), 'error', 'This image is archived. Ask a staff member with Media Manager edit access to restore it.');
+                return;
+            }
+            $stored = CloudinaryService::upload($file, MediaImage::FOLDER, 'image', $scope);
+            $registered = $hash && MediaImage::findByHash($scope, $hash);
+            if (!$stored || !$registered) {
+                Response::redirect(url('admin/media'), 'error', 'The image could not be added to the library.');
+                return;
+            }
+            Response::redirect(url('admin/media'), 'success', $existing
+                ? 'This image is already in the library. The existing asset was reused.'
+                : 'Image added to the library.');
+        } catch (PDOException $e) {
+            if ($e->getCode() !== '42S02') {
+                throw $e;
+            }
+            Response::error(503, 'Apply the Media Manager database migration before uploading.');
+        }
+    }
+
+    public function update(string $id): void {
+        $name = $_POST['name'] ?? '';
+        if (!ctype_digit($id) || (int)$id < 1 || !is_string($name) || trim($name) === '') {
+            Response::redirect(url('admin/media'), 'error', 'Enter an image name.');
+            return;
+        }
+        if (!$this->schemaReady()) {
+            Response::redirect(url('admin/media'), 'error', self::MIGRATION_MESSAGE);
+            return;
+        }
+        $sourceArchived = ($_POST['archived'] ?? '') === '1';
+        $archive = match ($_POST['action'] ?? '') {
+            'archive' => true,
+            'restore' => false,
+            default => $sourceArchived,
+        };
+        MediaImage::update((int)$id, MediaImage::libraryScope(), mb_substr(trim($name), 0, 255), $archive);
+        Response::redirect(url('admin/media' . ($sourceArchived ? '?archived=1' : '')), 'success', 'Library entry updated.');
+    }
+}
