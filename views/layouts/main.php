@@ -353,19 +353,19 @@ if (!empty($authUser['production_unit_name'])) {
                     <!-- Admin & Concerns Module (hidden when Super Admin is switched into a specific concern) -->
                     <?php 
                     $showGlobalAdminMenu = !$isInConcernContext && isSuperAdmin();
-                    $canViewAdmin = $showGlobalAdminMenu
+                    $canViewSettings = (bool) Role::visibleSettingsTabs();
+                    $canViewAdmin = $showGlobalAdminMenu || $canViewSettings
                         || (!$isInConcernContext && (
-                            hasPermission('settings', 'view') 
-                            || hasPermission('concerns', 'view') 
+                            hasPermission('concerns', 'view')
                             || hasPermission('staff', 'view') 
                             || hasPermission('roles', 'view') 
                             || hasPermission('staff', 'create')
                             || hasPermission('audit', 'view')
-                            || hasPermission('backup', 'view')
                         ));
                     $canViewConcerns = $showGlobalAdminMenu || (!$isInConcernContext && (hasPermission('settings', 'view') || hasPermission('concerns', 'view')));
                     $canViewStaff    = $showGlobalAdminMenu || (!$isInConcernContext && (hasPermission('staff', 'view') || hasPermission('roles', 'view') || hasPermission('staff', 'create')));
-                    $canViewSystem   = $showGlobalAdminMenu || (!$isInConcernContext && (hasPermission('settings', 'view') || hasPermission('audit', 'view') || hasPermission('backup', 'view')));
+                    $canViewAudit = $showGlobalAdminMenu || (!$isInConcernContext && hasPermission('audit', 'view'));
+                    $canViewSystem = $canViewSettings || $canViewAudit;
                     ?>
                     <?php if ($canViewAdmin): ?>
                     <li class="nav-divider"></li>
@@ -391,8 +391,12 @@ if (!empty($authUser['production_unit_name'])) {
 
                             <?php if ($canViewSystem): ?>
                             <li class="sidebar-sub-heading text-uppercase px-3 pt-2 pb-1" style="font-size: 10px; font-weight: 700; letter-spacing: 0.5px;">System &amp; Settings</li>
+                            <?php if ($canViewAudit): ?>
                             <li><a href="<?= url('system/audit') ?>" class="<?= in_array(($activeMenu ?? ''), ['audit', 'system-audit']) ? 'active' : '' ?>">Audit Logs</a></li>
+                            <?php endif; ?>
+                            <?php if ($canViewSettings): ?>
                             <li><a href="<?= url('system/settings') ?>" class="<?= in_array(($activeMenu ?? ''), ['settings', 'system-settings', 'backup', 'system-backup']) ? 'active' : '' ?>">Settings</a></li>
+                            <?php endif; ?>
                             <?php endif; ?>
                         </ul>
                     </li>

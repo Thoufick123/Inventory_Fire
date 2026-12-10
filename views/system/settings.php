@@ -1,12 +1,11 @@
 <?php
 // views/system/settings.php
-$allowedTabs = ['inventory', 'security', 'theme', 'backup', 'pos_terminal', 'assets_qr', 'versions'];
-$requestedTab = $_GET['tab'] ?? 'inventory';
-$activeTab = in_array($requestedTab, $allowedTabs, true) ? $requestedTab : 'inventory';
-$canEditSettings = hasPermission('settings', 'edit') || hasPermission('settings', 'create');
-$canViewBackup = hasPermission('backup', 'view') || hasPermission('settings', 'view') || isAdmin();
-$canCreateBackup = hasPermission('backup', 'create') || hasPermission('settings', 'edit') || hasPermission('settings', 'create') || isAdmin();
-$canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings', 'delete') || isAdmin();
+$requestedTab = $_GET['tab'] ?? '';
+$activeTab = is_string($requestedTab) && isset($visibleTabs[$requestedTab]) ? $requestedTab : array_key_first($visibleTabs);
+$canViewBackup = isset($visibleTabs['backup']);
+$canCreateBackup = Role::canAccessSettingsTab('backup', 'create');
+$canDeleteBackup = Role::canAccessSettingsTab('backup', 'delete');
+$canRestoreBackup = $canViewBackup && isSuperAdmin();
 ?>
 <div class="container-fluid py-4">
     <!-- Header -->
@@ -17,61 +16,24 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
         </div>
     </div>
 
-    <?php if (!$canEditSettings): ?>
-        <div class="alert alert-secondary border-0 shadow-sm py-2 px-3 mb-4 d-flex align-items-center gap-2">
-            <i class="bi bi-shield-lock-fill text-primary fs-5"></i>
-            <div class="small">
-                <strong>Read-Only Mode:</strong> Your assigned staff account has view-only access. Modifying inventory rules, security policies, and theme settings is restricted.
-            </div>
-        </div>
-    <?php endif; ?>
-
     <!-- Navigation Tabs Card -->
     <div class="card border-0 shadow-sm rounded-3">
         <div class="card-header bg-white border-bottom p-0">
             <ul class="nav nav-tabs card-header-tabs ms-3 border-0" id="settingsTabs" role="tablist">
-                <li class="nav-item">
-                    <button class="nav-link fw-semibold py-3 border-0 <?= $activeTab === 'inventory' ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="inventory-tab" data-bs-toggle="tab" data-bs-target="#inventory-pane">
-                        <i class="bi bi-boxes me-2"></i>Inventory Rules
-                    </button>
-                </li>
-                <li class="nav-item">
-                    <button class="nav-link fw-semibold py-3 border-0 <?= $activeTab === 'security' ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="security-tab" data-bs-toggle="tab" data-bs-target="#security-pane">
-                        <i class="bi bi-shield-lock me-2"></i>Security Policies
-                    </button>
-                </li>
-                <li class="nav-item">
-                    <button class="nav-link fw-semibold py-3 border-0 <?= $activeTab === 'theme' ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="theme-tab" data-bs-toggle="tab" data-bs-target="#theme-pane">
-                        <i class="bi bi-palette me-2"></i>Theme &amp; Colors
-                    </button>
-                </li>
-                <?php if ($canViewBackup): ?>
-                <li class="nav-item">
-                    <button class="nav-link fw-semibold py-3 border-0 <?= $activeTab === 'backup' ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="backup-tab" data-bs-toggle="tab" data-bs-target="#backup-pane">
-                        <i class="bi bi-database-gear me-2"></i>Data Backup
-                    </button>
-                </li>
-                <?php endif; ?>
-                <li class="nav-item">
-                    <button class="nav-link fw-semibold py-3 border-0 <?= $activeTab === 'assets_qr' ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="assets-qr-tab" data-bs-toggle="tab" data-bs-target="#assets-qr-pane">
-                        <i class="bi bi-qr-code me-2"></i>Assets QR
-                    </button>
-                </li>
-                <li class="nav-item">
-                    <button class="nav-link fw-semibold py-3 border-0 <?= $activeTab === 'pos_terminal' ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="pos-terminal-tab" data-bs-toggle="tab" data-bs-target="#pos-terminal-pane">
-                        <i class="bi bi-printer me-2"></i>POS Terminal Config
-                    </button>
-                </li>
-                <li class="nav-item">
-                    <button class="nav-link fw-semibold py-3 border-0 <?= $activeTab === 'versions' ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="versions-tab" data-bs-toggle="tab" data-bs-target="#versions-pane">
-                        <i class="bi bi-clock-history me-2"></i>Version
-                    </button>
-                </li>
+                <?php foreach ($visibleTabs as $tab => [, $label, $icon]): ?>
+                    <?php $tabId = str_replace('_', '-', $tab); ?>
+                    <li class="nav-item">
+                        <button type="button" class="nav-link fw-semibold py-3 border-0 <?= $activeTab === $tab ? 'active text-primary border-bottom border-primary border-3' : 'text-muted' ?>" id="<?= e($tabId) ?>-tab" data-bs-toggle="tab" data-bs-target="#<?= e($tabId) ?>-pane">
+                            <i class="bi <?= e($icon) ?> me-2"></i><?= e($label) ?>
+                        </button>
+                    </li>
+                <?php endforeach; ?>
             </ul>
         </div>
         <div class="card-body p-4">
             <div class="tab-content" id="settingsTabContent">
 
+                <?php if (isset($visibleTabs['versions'])): ?>
                 <div class="tab-pane fade <?= $activeTab === 'versions' ? 'show active' : '' ?>" id="versions-pane">
                     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                         <div>
@@ -207,6 +169,10 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                 });
                 </script>
 
+                <?php endif; ?>
+
+                <?php if (isset($visibleTabs['assets_qr'])): ?>
+                <?php $canEditSettings = Role::canAccessSettingsTab('assets_qr', 'edit'); ?>
                 <div class="tab-pane fade <?= $activeTab === 'assets_qr' ? 'show active' : '' ?>" id="assets-qr-pane">
                     <form method="POST" action="<?= url('system/settings/update') ?>">
                         <?= CSRF::field() ?>
@@ -231,6 +197,10 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                     </form>
                 </div>
 
+                <?php endif; ?>
+
+                <?php if (isset($visibleTabs['inventory'])): ?>
+                <?php $canEditSettings = Role::canAccessSettingsTab('inventory', 'edit'); ?>
                 <!-- TAB 1: INVENTORY RULES -->
                 <div class="tab-pane fade <?= $activeTab === 'inventory' ? 'show active' : '' ?>" id="inventory-pane">
                     <form method="POST" action="<?= url('system/settings/update') ?>">
@@ -299,6 +269,10 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                     </form>
                 </div>
 
+                <?php endif; ?>
+
+                <?php if (isset($visibleTabs['security'])): ?>
+                <?php $canEditSettings = Role::canAccessSettingsTab('security', 'edit'); ?>
                 <!-- TAB 4: SECURITY POLICIES -->
                 <div class="tab-pane fade <?= $activeTab === 'security' ? 'show active' : '' ?>" id="security-pane">
                     <form method="POST" action="<?= url('system/settings/update') ?>">
@@ -397,6 +371,10 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                     </form>
                 </div>
 
+                <?php endif; ?>
+
+                <?php if (isset($visibleTabs['theme'])): ?>
+                <?php $canEditSettings = Role::canAccessSettingsTab('theme', 'edit'); ?>
                 <!-- TAB 5: THEME & COLORS -->
                 <?php
                 $themeCfg = SettingsService::getThemeConfig();
@@ -598,7 +576,9 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                     <?php endif; ?>
                 </div>
 
+                <?php endif; ?>
                 <?php if ($canViewBackup): ?>
+                <?php $canEditSettings = Role::canAccessSettingsTab('backup', 'edit'); ?>
                 <!-- TAB 5: DATA BACKUP & AUTO-SCHEDULE -->
                 <?php
                     $bCfg = $settings['backup'] ?? [];
@@ -635,12 +615,12 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                             <p class="text-muted small mb-0">Configure which date &amp; time automated backups send to Primary &amp; Secondary emails, what report period to include, or download/restore manual archives.</p>
                         </div>
                         <div class="d-flex flex-wrap gap-2">
-                            <?php if ($canCreateBackup): ?>
+                            <?php if ($canRestoreBackup): ?>
                                 <button type="button" class="btn btn-sm btn-outline-success fw-semibold" data-bs-toggle="modal" data-bs-target="#importBackupModal">
                                     <i class="bi bi-upload me-1"></i> Import &amp; Restore Backup
                                 </button>
                             <?php endif; ?>
-                            <?php if ($canDeleteBackup): ?>
+                            <?php if ($canRestoreBackup): ?>
                                 <button type="button" class="btn btn-sm btn-outline-danger fw-semibold" data-bs-toggle="modal" data-bs-target="#wipeTestDataModal">
                                     <i class="bi bi-trash3 me-1"></i> Reset Test Data
                                 </button>
@@ -763,6 +743,7 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                         </div>
                                     </div>
                                     <div class="mt-3 pt-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                </fieldset>
                                         <div>
                                             <?php if ($canCreateBackup): ?>
                                                 <button type="submit" formaction="<?= url('system/backup/run-auto-now') ?>" class="btn btn-outline-info btn-sm fw-semibold" onclick="return confirm('Run the auto-backup now using your configured data range and email it to Primary & Secondary addresses?');">
@@ -774,11 +755,11 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                             <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check-circle me-1"></i> Save Auto-Backup Config</button>
                                         <?php endif; ?>
                                     </div>
-                                </fieldset>
                             </form>
                         </div>
                     </div>
 
+                    <?php if ($canCreateBackup): ?>
                     <!-- 2. Whole Data & Separate Report Backups -->
                     <div class="row g-3 mb-4">
                         <div class="col-lg-6">
@@ -867,6 +848,7 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                         </div>
                     </div>
 
+                    <?php endif; ?>
                     <!-- 3. Saved Backup Snapshots -->
                     <div class="card border shadow-xs rounded-3">
                         <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
@@ -897,14 +879,17 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                                                 <td class="text-end pe-3 text-nowrap">
                                                     <div class="btn-group btn-group-sm">
                                                         <?php if ($canCreateBackup): ?>
-                                                            <a href="<?= url('system/backup/send-email/' . urlencode($bk['filename'])) ?>" class="btn btn-outline-info py-0 px-2" title="Email to configured Primary & Secondary" onclick="return confirm('Send <?= e($bk['filename']) ?> to configured backup email(s)?');">
-                                                                <i class="bi bi-envelope"></i>
-                                                            </a>
-                                                        <?php endif; ?>
+                                                            <form method="POST" action="<?= url('system/backup/send-email/' . urlencode($bk['filename'])) ?>" class="d-inline" onsubmit="return confirm('Send this snapshot to the configured backup email addresses?');">
+                                                                <?= CSRF::field() ?>
+                                                                <button type="submit" class="btn btn-outline-info py-0 px-2" title="Email backup">
+                                                                    <i class="bi bi-envelope"></i>
+                                                                </button>
+                                                            </form>
                                                         <a href="<?= url('system/backup/download/' . urlencode($bk['filename'])) ?>" class="btn btn-outline-primary py-0 px-2" title="Download">
                                                             <i class="bi bi-download"></i>
                                                         </a>
-                                                        <?php if ($canCreateBackup): ?>
+                                                        <?php endif; ?>
+                                                        <?php if ($canRestoreBackup): ?>
                                                             <button type="button" class="btn btn-outline-warning text-dark py-0 px-2 btn-trigger-restore" data-filename="<?= e($bk['filename']) ?>" title="Restore Database">
                                                                 <i class="bi bi-arrow-repeat"></i>
                                                             </button>
@@ -928,7 +913,7 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                     </div>
                 </div>
 
-                <?php if ($canCreateBackup): ?>
+                <?php if ($canRestoreBackup): ?>
                 <!-- Import Backup Modal -->
                 <div class="modal fade" id="importBackupModal" tabindex="-1" aria-hidden="true">
                     <div class="modal-dialog modal-dialog-centered">
@@ -1000,7 +985,7 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                 </div>
                 <?php endif; ?>
 
-                <?php if ($canDeleteBackup): ?>
+                <?php if ($canRestoreBackup): ?>
                 <!-- Wipe Test Data Modal -->
                 <div class="modal fade" id="wipeTestDataModal" tabindex="-1" aria-hidden="true">
                     <div class="modal-dialog modal-dialog-centered">
@@ -1052,6 +1037,8 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                 </script>
                 <?php endif; ?>
 
+                <?php if (isset($visibleTabs['pos_terminal'])): ?>
+                <?php $canEditSettings = Role::canAccessSettingsTab('pos_terminal', 'edit'); ?>
                 <!-- TAB 6: POS TERMINAL CONFIG -->
                 <?php $posCfg = SettingsService::getPosReceiptConfig(); ?>
                 <div class="tab-pane fade <?= $activeTab === 'pos_terminal' ? 'show active' : '' ?>" id="pos-terminal-pane">
@@ -1857,6 +1844,7 @@ $canDeleteBackup = hasPermission('backup', 'delete') || hasPermission('settings'
                         </fieldset>
                     </form>
                 </div>
+                <?php endif; ?>
 
             </div>
         </div>

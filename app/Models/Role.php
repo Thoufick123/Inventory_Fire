@@ -7,6 +7,30 @@
 class Role {
     private static bool $scopeSchemaEnsured = false;
 
+    public const SETTINGS_TABS = [
+        'inventory' => ['settings_inventory', 'Inventory Rules', 'bi-boxes'],
+        'security' => ['settings_security', 'Security Policies', 'bi-shield-lock'],
+        'theme' => ['settings_theme', 'Theme & Colors', 'bi-palette'],
+        'backup' => ['backup', 'Data Backup', 'bi-database-gear'],
+        'assets_qr' => ['settings_assets_qr', 'Assets QR', 'bi-qr-code'],
+        'pos_terminal' => ['settings_pos_terminal', 'POS Terminal Config', 'bi-printer'],
+        'versions' => ['settings_versions', 'Version', 'bi-clock-history'],
+    ];
+
+    public static function canAccessSettingsTab(string $tab, string $action = 'view'): bool {
+        $module = self::SETTINGS_TABS[$tab][0] ?? null;
+        return $module !== null && hasPermission($module, 'view')
+            && ($action === 'view' || ($tab !== 'versions' && hasPermission($module, $action)));
+    }
+
+    public static function visibleSettingsTabs(): array {
+        return array_filter(
+            self::SETTINGS_TABS,
+            static fn(string $tab): bool => self::canAccessSettingsTab($tab),
+            ARRAY_FILTER_USE_KEY
+        );
+    }
+
     /**
      * Additive compatibility for databases created before role scope fields existed.
      */
@@ -334,8 +358,8 @@ class Role {
             // System: Data Backup (Full CRUD)
             ['backup', 'view', 'View Database Snapshots & Recovery Hub', 'backup.view', null],
             ['backup', 'create', 'Generate Manual Database Backup Snapshot', 'backup.create', null],
-            ['backup', 'edit', 'Restore Database Snapshots & Edit Configurations', 'backup.edit', 'backup'],
-            ['backup', 'delete', 'Delete Database Backup Files & Wipe Test Data', 'backup.delete', null],
+            ['backup', 'edit', 'Edit Backup Schedule and Options', 'backup.edit', 'backup'],
+            ['backup', 'delete', 'Delete Database Backup Files', 'backup.delete', null],
 
             // Concerns Management (Full CRUD)
             ['concerns', 'view', 'View Business Concerns & Legal Profiles', 'concerns.view', null],
@@ -653,6 +677,17 @@ class Role {
             ['notifications', 'delete', 'Clear & Delete Notifications', 'notifications.delete', null],
         ];
 
+        foreach (self::SETTINGS_TABS as $tab => [$module, $label]) {
+            if ($tab === 'backup') {
+                continue;
+            }
+            $description = $tab === 'versions' ? 'View history for accessible Settings tabs' : "View $label settings";
+            $required[] = [$module, 'view', $description, "$module.view", null];
+            if ($tab !== 'versions') {
+                $required[] = [$module, 'edit', "Edit $label settings", "$module.edit", $module];
+            }
+        }
+
         try {
             // Self-heal slugs for allocation_outward permissions
             Database::execute("UPDATE permissions SET slug = CONCAT(module, '.', action) WHERE module = 'allocation_outward' AND (slug IS NULL OR slug = '')");
@@ -698,7 +733,7 @@ class Role {
                         }
                     }
                 } else {
-                    if (in_array($mod, ['production_purchase_mapping', 'wastage'], true)) {
+                    if (in_array($mod, ['production_purchase_mapping', 'wastage', 'backup'], true)) {
                         Database::execute(
                             "UPDATE permissions SET description = ? WHERE id = ? AND description != ?",
                             [$desc, (int)$row['id'], $desc]
@@ -876,10 +911,22 @@ class Role {
                 'department' => 'ALL',
                 'submodules' => [
                     'audit'         => ['name' => 'Audit Logs', 'icon' => 'bi-journal-text', 'desc' => 'System activity log, user IP address, and change timestamps', 'department' => 'ALL'],
-                    'settings'      => ['name' => 'Settings', 'icon' => 'bi-sliders', 'desc' => 'Inventory rules, security policies, theme colors, and data backup', 'department' => 'ALL'],
                 ]
             ]
         ];
+
+        foreach (self::SETTINGS_TABS as $tab => [$module, $label, $icon]) {
+            $modules['system']['submodules'][$module] = [
+                'name' => $label,
+                'icon' => $icon,
+                'desc' => match ($tab) {
+                    'backup' => 'View snapshots, create and download backups, edit schedules, or delete backup files system-wide',
+                    'versions' => 'View change history for accessible Settings tabs',
+                    default => 'Controls access to system-wide settings',
+                },
+                'department' => 'ALL',
+            ];
+        }
 
         // Attach resolved permissions to each submodule
         foreach ($modules as $modKey => &$modData) {
