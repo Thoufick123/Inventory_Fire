@@ -681,7 +681,7 @@ function openCdOutwardEditModal(btn) {
                             <label class="btn btn-outline-primary fw-semibold" for="outwardModeDirectRadio">
                                 <i class="bi bi-box-seam me-1"></i>Direct Products (No Bill)
                             </label>
-                            <input type="radio" class="btn-check" name="outward_mode_radio" id="outwardModeBillRadio" value="bill" <?= empty($pendingOutwardBills) ? 'disabled' : '' ?> onchange="setOutwardMode('bill')">
+                            <input type="radio" class="btn-check" name="outward_mode_radio" id="outwardModeBillRadio" value="bill" onchange="setOutwardMode('bill')">
                             <label class="btn btn-outline-primary fw-semibold" for="outwardModeBillRadio">
                                 <i class="bi bi-receipt me-1"></i>From Company Bill (<?= count($pendingOutwardBills ?? []) ?>)
                             </label>
@@ -816,7 +816,7 @@ function openCdOutwardEditModal(btn) {
                 </div>
                 <div class="modal-footer bg-light py-2">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary fw-semibold px-4"><i class="bi bi-check2-circle me-1"></i> Confirm Dispatch</button>
+                    <button type="submit" id="confirmCreateDispatch" class="btn btn-primary fw-semibold px-4"><i class="bi bi-check2-circle me-1"></i> Confirm Dispatch</button>
                 </div>
             </form>
         </div>
@@ -999,7 +999,7 @@ let directOutwardSearchTimer = null;
 
 function setOutwardMode(mode) {
     const hasBills = Array.isArray(window.pendingOutwardBillsData) && window.pendingOutwardBillsData.length > 0;
-    const resolvedMode = (mode === 'bill' && hasBills) ? 'bill' : 'direct';
+    const resolvedMode = mode === 'bill' ? 'bill' : 'direct';
     const modeInput = document.getElementById('outwardModeInput');
     const directRadio = document.getElementById('outwardModeDirectRadio');
     const billRadio = document.getElementById('outwardModeBillRadio');
@@ -1019,12 +1019,13 @@ function setOutwardMode(mode) {
         destCol.classList.toggle('col-md-6', resolvedMode === 'bill');
     }
     if (billSelect) {
-        billSelect.disabled = (resolvedMode !== 'bill');
+        billSelect.disabled = (resolvedMode !== 'bill' || !hasBills);
         billSelect.required = (resolvedMode === 'bill');
     }
 
+    document.getElementById('confirmCreateDispatch').disabled = resolvedMode === 'bill' && !hasBills;
     if (resolvedMode === 'bill') {
-        if (billSelect && billSelect.value) updateModalBillSummary(billSelect.value);
+        updateModalBillSummary(billSelect?.value);
     } else {
         updateDirectOutwardSummary();
         searchDirectOutwardProducts(false);
@@ -1261,6 +1262,9 @@ function updateModalBillSummary(billId) {
                 whSelect.value = matchOpt.value;
             }
         }
+    } else {
+        titleEl.textContent = 'No pending company bills';
+        detailsEl.textContent = 'Company bills eligible for dispatch in the current concern will appear here.';
     }
 }
 

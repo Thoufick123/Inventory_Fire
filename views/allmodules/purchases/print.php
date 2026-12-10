@@ -142,7 +142,7 @@ $hasAnyTax = $hasSgst || $hasCgst || $hasIgst;
                     <th>Purchased Item</th>
                     <th>HSN</th>
                     <th>Quantity</th>
-                    <th class="num">Unit Price</th>
+                    <th class="num">Price</th>
                     <th class="num">Subtotal</th>
                     <?php if ($hasSgst): ?>
                         <th class="num"><?= e($sgstTitle) ?></th>

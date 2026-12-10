@@ -222,6 +222,8 @@ document.getElementById('purchaseQrDetails').addEventListener('show.bs.modal', a
                     <th>Item Details</th>
                     <th>HSN</th>
                     <th>Quantity</th>
+                    <th>Unit</th>
+                    <th>Weight (kg)</th>
                     <th class="text-end">Unit Price</th>
                     <th class="text-end">Subtotal</th>
                     <?php if ($hasSgst): ?><th class="text-end"><?= e($sgstTitle) ?></th><?php endif; ?>
@@ -346,7 +348,9 @@ document.getElementById('purchaseQrDetails').addEventListener('show.bs.modal', a
                         <?php endif; ?>
                     </td>
                     <td><span class="badge bg-light text-dark border font-monospace"><?= e($item['hsn_code'] ?: '—') ?></span></td>
-                    <td><?= number_format((float)$item['quantity'], 3) ?> <?= e($item['unit']) ?><?= !empty($item['weight_kg']) ? '<br><small class="text-muted">' . number_format((float)$item['weight_kg'], 2) . ' kg</small>' : '' ?></td>
+                    <td><?= rtrim(rtrim(number_format((float)$item['quantity'], 3), '0'), '.') ?></td>
+                    <td><?= $item['item_type'] === 'FABRIC_ROLL' ? '—' : e(trim((string)$item['unit']) ?: '—') ?></td>
+                    <td><?= $item['weight_kg'] === null || $item['weight_kg'] === '' ? '—' : rtrim(rtrim(number_format((float)$item['weight_kg'], 3), '0'), '.') ?></td>
                     <td class="text-end">
                         <?= formatCurrency((float)((float)$item['unit_price'])) ?>
                         <small class="text-muted d-block" style="font-size:10px;"><?= (($item['tax_treatment'] ?? 'INCLUDED') === 'EXCLUDED') ? 'GST Excl.' : 'GST Incl.' ?></small>
@@ -383,14 +387,14 @@ document.getElementById('purchaseQrDetails').addEventListener('show.bs.modal', a
                 </tr>
             <?php endforeach; ?>
                 <tr id="noItemsMatchRow" class="d-none">
-                    <td colspan="<?= 7 + $taxColCount ?>" class="text-center text-muted py-4">
+                    <td colspan="<?= 9 + $taxColCount + (int)$qrWorkspace ?>" class="text-center text-muted py-4">
                         <i class="bi bi-search me-1"></i> No matching purchased items found.
                     </td>
                 </tr>
             </tbody>
             <?php if (!$qrWorkspace): ?><tfoot class="table-light">
                 <tr>
-                    <th colspan="<?= $qrWorkspace ? 6 : 5 ?>" class="text-end">Subtotal</th>
+                    <th colspan="7" class="text-end">Subtotal</th>
                     <th class="text-end font-monospace"><?= formatCurrency((float)($subtotal)) ?></th>
                     <?php if ($hasSgst): ?><th class="text-end font-monospace"><?= formatCurrency((float)($sgstTotal)) ?></th><?php endif; ?>
                     <?php if ($hasCgst): ?><th class="text-end font-monospace"><?= formatCurrency((float)($cgstTotal)) ?></th><?php endif; ?>
@@ -400,12 +404,12 @@ document.getElementById('purchaseQrDetails').addEventListener('show.bs.modal', a
                 </tr>
                 <?php if ($hasAnyTax): ?>
                 <tr>
-                    <th colspan="<?= 6 + $taxColCount ?>" class="text-end text-muted small">Total Taxes</th>
+                    <th colspan="<?= 8 + $taxColCount ?>" class="text-end text-muted small">Total Taxes</th>
                     <th class="text-end font-monospace text-muted small"><?= formatCurrency((float)($taxTotal)) ?></th>
                 </tr>
                 <?php endif; ?>
                 <tr>
-                    <th colspan="<?= 6 + $taxColCount ?>" class="text-end">Overall Total</th>
+                    <th colspan="<?= 8 + $taxColCount ?>" class="text-end">Overall Total</th>
                     <th class="text-end text-success font-monospace fs-6"><?= formatCurrency((float)((float)$purchase['total_amount'])) ?></th>
                 </tr>
             </tfoot><?php endif; ?>

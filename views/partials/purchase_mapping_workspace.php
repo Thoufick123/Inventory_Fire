@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 $pmBillId = (int)($mappingBillId ?? 0);
 $pmItems = $mappingItems ?? [];
 $pmBrands = $mappingBrands ?? [];
@@ -7,6 +7,16 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
 ?>
 <input type="hidden" name="mapping_bill_id" id="purchaseMappingBillId" value="<?= $pmBillId ?>">
 
+<style>
+    .pm-purchase-fields {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+        align-items: end;
+        gap: .75rem;
+    }
+    .pm-purchase-fields > div { min-width: 0; }
+    .pm-purchase-fields .form-label { white-space: normal; }
+</style>
 <!-- Card 1: Add Items to Mapping -->
 <div class="card shadow-sm border mb-4" id="purchaseAddItemsMappingCard">
     <div class="card-header bg-white py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -48,11 +58,11 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                 <!-- Row 1 -->
                 <div class="row g-2 align-items-end">
                     <div class="col-md-2">
-                        <label class="form-label small fw-semibold mb-1">Roll Code / #</label>
+                        <label class="form-label small fw-semibold mb-1">Roll Code</label>
                         <input type="text" class="form-control form-control-sm font-monospace" id="pmRollCode" placeholder="ROLL-01">
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold mb-1">Fabric / Material Name</label>
+                        <label class="form-label small fw-semibold mb-1">Fabric Name</label>
                         <input type="text" class="form-control form-control-sm" id="pmRollFabricName" placeholder="e.g. Cotton Single Jersey 180 GSM...">
                     </div>
                     <div class="col-md-2">
@@ -60,11 +70,11 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                         <input type="text" class="form-control form-control-sm text-uppercase" id="pmRollBrandName" list="pmBrandDatalist" placeholder="e.g. GRM...">
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label small fw-semibold mb-1">Color / Shade</label>
+                        <label class="form-label small fw-semibold mb-1">Color</label>
                         <input type="text" class="form-control form-control-sm" id="pmRollColor" placeholder="Navy Blue">
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label small fw-semibold mb-1">Design / Pattern</label>
+                        <label class="form-label small fw-semibold mb-1">Design</label>
                         <input type="text" class="form-control form-control-sm" id="pmRollDesign" placeholder="Solid, Printed...">
                     </div>
                     <div class="col-md-1">
@@ -74,17 +84,17 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                 </div>
 
                 <!-- Row 2 -->
-                <div class="row g-2 align-items-end mt-1 flex-md-nowrap">
-                    <div class="col-6 col-md-auto" style="min-width: 135px;">
-                        <label class="form-label small fw-semibold mb-1 text-nowrap">Overall Weight (KG)</label>
+                <div class="pm-purchase-fields mt-2">
+                    <div>
+                        <label class="form-label small fw-semibold mb-1">Overall Weight (KG)</label>
                         <input type="text" inputmode="decimal" class="form-control form-control-sm pm-num-decimal" id="pmRollWeight" placeholder="22.50">
                     </div>
-                    <div class="col-6 col-md" style="min-width: 165px;">
-                        <label class="form-label small fw-semibold mb-1 text-nowrap">Overall Purchase Rate (₹)</label>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1">Overall Purchase Rate (₹)</label>
                         <input type="text" inputmode="decimal" class="form-control form-control-sm pm-num-decimal" id="pmRollRate" placeholder="150.00">
                     </div>
-                    <div class="col-6 col-md" style="min-width: 110px;">
-                        <label class="form-label small fw-semibold mb-1 text-nowrap">HSN Code</label>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1">HSN Code</label>
                         <div class="input-group">
                             <input type="text" class="form-control form-control-sm font-monospace" id="pmRollHsn" value="5208" placeholder="HSN..." maxlength="20" autocomplete="off">
                             <button type="button" class="btn btn-outline-secondary" id="pmBtnRollHsnDropdown" title="Browse HSN codes" tabindex="-1" style="border: 2px solid var(--border); border-left: 0; background: #fff;">
@@ -92,8 +102,8 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                             </button>
                         </div>
                     </div>
-                    <div class="col-6 col-md" style="min-width: 135px;">
-                        <label class="form-label small fw-semibold mb-1 text-nowrap">GST</label>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1">GST</label>
                         <select class="d-none" id="pmRollGstType">
                             <option value="EXEMPTED">Exempted</option>
                             <option value="BOTH" selected>Both (CGST and SGST)</option>
@@ -171,12 +181,12 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                             })();
                         </script>
                     </div>
-                    <div class="col-6 col-md" style="min-width: 210px;">
-                        <label class="form-label small fw-semibold mb-1 text-nowrap d-block">GST % <span id="pmRollGstSplitPreview" class="text-primary fw-normal" style="font-size:0.68rem;"></span></label>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1 d-block">GST % <span id="pmRollGstSplitPreview" class="text-primary fw-normal" style="font-size:0.68rem;"></span></label>
                         <input type="text" inputmode="decimal" class="form-control form-control-sm pm-num-decimal" id="pmRollGst" value="5">
                     </div>
-                    <div class="col-6 col-md-auto" style="min-width: 108px;">
-                        <label class="form-label small fw-semibold mb-1 text-nowrap">GST Mode</label>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1">GST Mode</label>
                         <div class="btn-group w-100" role="group">
                             <input type="radio" class="btn-check pm-roll-gst-mode" name="pm_roll_gst_mode" id="pmRollGstInc" value="INCLUDED" autocomplete="off">
                             <label class="btn btn-outline-primary fw-semibold" for="pmRollGstInc">Incl.</label>
@@ -184,8 +194,8 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                             <label class="btn btn-outline-primary fw-semibold" for="pmRollGstExc">Excl.</label>
                         </div>
                     </div>
-                    <div class="col-12 col-md-auto ms-md-auto d-flex align-items-end">
-                        <button type="button" class="btn btn-primary fw-semibold px-3 text-nowrap" id="pmBtnSaveFabricRoll">
+                    <div class="d-flex justify-content-md-end">
+                        <button type="button" class="btn btn-primary fw-semibold px-3" id="pmBtnSaveFabricRoll">
                             <i class="bi bi-lightning-charge-fill me-1"></i>Generate &amp; Save
                         </button>
                     </div>
@@ -203,7 +213,7 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
 
                 <div class="row g-2 align-items-end">
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold mb-1">Material / Item Name</label>
+                        <label class="form-label small fw-semibold mb-1">Item Name</label>
                         <input type="text" class="form-control form-control-sm" id="pmRawMaterialName" placeholder="e.g. Cotton Yarn 40s, Zipper...">
                     </div>
                     <div class="col-md-2">
@@ -211,11 +221,11 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                         <input type="text" class="form-control form-control-sm text-uppercase" id="pmRawBrandName" list="pmBrandDatalist" placeholder="e.g. GRM...">
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label small fw-semibold mb-1">Color / Shade</label>
+                        <label class="form-label small fw-semibold mb-1">Color</label>
                         <input type="text" class="form-control form-control-sm" id="pmRawColor" placeholder="e.g. White, Navy...">
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label small fw-semibold mb-1">Count / Size</label>
+                        <label class="form-label small fw-semibold mb-1">Size</label>
                         <input type="text" class="form-control form-control-sm" id="pmRawSize" placeholder="e.g. 40s, 18 inch...">
                     </div>
                     <div class="col-md-2">
@@ -239,11 +249,13 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                         <input type="text" inputmode="decimal" class="form-control form-control-sm pm-num-decimal" id="pmRawQty" value="1">
                     </div>
 
-                    <div class="col-md-2 mt-2">
+                    </div>
+                <div class="pm-purchase-fields mt-2">
+                    <div>
                         <label class="form-label small fw-semibold mb-1">Purchase Rate (₹)</label>
                         <input type="text" inputmode="decimal" class="form-control form-control-sm pm-num-decimal" id="pmRawRate" placeholder="0.00">
                     </div>
-                    <div class="col-md-2 mt-2">
+                    <div>
                         <label class="form-label small fw-semibold mb-1">HSN Code</label>
                         <div class="input-group">
                             <input type="text" class="form-control form-control-sm font-monospace" id="pmRawHsn" placeholder="Type or select HSN..." maxlength="20" autocomplete="off">
@@ -252,7 +264,7 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                             </button>
                         </div>
                     </div>
-                    <div class="col-md-2 mt-2">
+                    <div>
                         <label class="form-label small fw-semibold mb-1">GST Type</label>
                         <select class="d-none" id="pmRawGstType">
                             <option value="EXEMPTED">Exempted</option>
@@ -303,11 +315,11 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                             })();
                         </script>
                     </div>
-                    <div class="col-md-2 mt-2">
-                        <label class="form-label small fw-semibold mb-1 text-nowrap d-block">GST % <span id="pmRawGstSplitPreview" class="text-primary fw-normal" style="font-size:0.66rem;"></span></label>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1 d-block">GST % <span id="pmRawGstSplitPreview" class="text-primary fw-normal" style="font-size:0.66rem;"></span></label>
                         <input type="text" inputmode="decimal" class="form-control form-control-sm pm-num-decimal" id="pmRawGst" value="5">
                     </div>
-                    <div class="col-md-2 mt-2">
+                    <div>
                         <label class="form-label small fw-semibold mb-1">GST Mode</label>
                         <div class="btn-group w-100" role="group">
                             <input type="radio" class="btn-check pm-raw-gst-mode" name="pm_raw_gst_mode" id="pmRawGstInc" value="INCLUDED" autocomplete="off">
@@ -316,7 +328,7 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                             <label class="btn btn-outline-primary fw-semibold" for="pmRawGstExc">Excl.</label>
                         </div>
                     </div>
-                    <div class="col-md-2 mt-2 d-flex align-items-end">
+                    <div class="d-flex align-items-end">
                         <button type="button" class="btn btn-primary fw-semibold w-100" id="pmBtnSaveRawMaterial">
                             <i class="bi bi-lightning-charge-fill me-1"></i>Generate &amp; Save
                         </button>
@@ -412,11 +424,11 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                     </div>
                     <div class="row g-2 align-items-end">
                         <div class="col-md-2">
-                            <label class="form-label small fw-semibold mb-1">Roll Code / #</label>
+                            <label class="form-label small fw-semibold mb-1">Roll Code</label>
                             <input type="text" class="form-control form-control-sm font-monospace" id="pmEditRollCode" placeholder="ROLL-01">
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold mb-1">Fabric / Material Name</label>
+                            <label class="form-label small fw-semibold mb-1">FabricName</label>
                             <input type="text" class="form-control form-control-sm" id="pmEditRollFabricName">
                         </div>
                         <div class="col-md-2">
@@ -424,11 +436,11 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                             <input type="text" class="form-control form-control-sm text-uppercase" id="pmEditRollBrandName" list="pmBrandDatalist">
                         </div>
                         <div class="col-md-2">
-                            <label class="form-label small fw-semibold mb-1">Color / Shade</label>
+                            <label class="form-label small fw-semibold mb-1">Color</label>
                             <input type="text" class="form-control form-control-sm" id="pmEditRollColor">
                         </div>
                         <div class="col-md-2">
-                            <label class="form-label small fw-semibold mb-1">Design / Pattern</label>
+                            <label class="form-label small fw-semibold mb-1">Design</label>
                             <input type="text" class="form-control form-control-sm" id="pmEditRollDesign">
                         </div>
                         <div class="col-md-1">
@@ -488,7 +500,7 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                     </div>
                     <div class="row g-2 align-items-end">
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold mb-1">Material / Item Name</label>
+                            <label class="form-label small fw-semibold mb-1">Item Name</label>
                             <input type="text" class="form-control form-control-sm" id="pmEditItemName">
                         </div>
                         <div class="col-md-2">
@@ -496,11 +508,11 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                             <input type="text" class="form-control form-control-sm text-uppercase" id="pmEditBrandName" list="pmBrandDatalist">
                         </div>
                         <div class="col-md-2">
-                            <label class="form-label small fw-semibold mb-1">Color / Shade</label>
+                            <label class="form-label small fw-semibold mb-1">Color</label>
                             <input type="text" class="form-control form-control-sm" id="pmEditColor">
                         </div>
                         <div class="col-md-2">
-                            <label class="form-label small fw-semibold mb-1">Count / Size</label>
+                            <label class="form-label small fw-semibold mb-1">Size</label>
                             <input type="text" class="form-control form-control-sm" id="pmEditSize">
                         </div>
                         <div class="col-md-2">

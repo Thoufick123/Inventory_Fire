@@ -1685,8 +1685,8 @@ class AllmodulesController {
      * Get all attached documents for a purchase.
      * Backwards compatible with legacy document_url and document_urls JSON.
      */
-    public static function getPurchaseDocuments(int $purchaseId, ?string $fallbackDocUrl = null, ?string $fallbackDocUrls = null): array {
-        self::ensureDatabaseSchema();
+    public static function getPurchaseDocuments(int $purchaseId, ?string $fallbackDocUrl = null, ?string $fallbackDocUrls = null, bool $ensureSchema = true): array {
+        if ($ensureSchema) self::ensureDatabaseSchema();
         $docs = Database::fetchAll(
             "SELECT id, purchase_id, document_url, file_name, file_type, file_size, created_at
              FROM production_purchase_documents
@@ -3834,8 +3834,16 @@ class AllmodulesController {
         return $matches[0] ?? null;
     }
 
+    private const QR_INVOICE_EXISTS = 'This supplier invoice already exists in QR Generation. Open the existing QR invoice or enter a different number.';
+
+    private function qrInvoiceExists(int $cid, int $seller, string $invoice, int $except = 0): bool {
+        return (bool)Database::fetchOne("SELECT id FROM third_party_mapping_bills
+            WHERE concern_id = ? AND seller_id = ? AND UPPER(TRIM(invoice_number)) = UPPER(TRIM(?))
+              AND COALESCE(source_module, 'QR_GENERATION') = 'QR_GENERATION' AND id <> ? LIMIT 1",
+            [$cid, $seller, $invoice, $except]);
+    }
+
     public function ajaxCheckMappingInvoice(): void {
-        PurchaseMappingFulfillmentService::ensureSchema();
         $sellerId = (int)($_GET['seller_id'] ?? 0);
         $invoiceNumber = trim((string)($_GET['invoice_number'] ?? ''));
         if (($sellerId <= 0 && !isset($_GET['header_only'])) || $invoiceNumber === '') {
@@ -3851,17 +3859,26 @@ class AllmodulesController {
             }
             try {
                 if ($sellerId <= 0) {
-                    $matches = Database::fetchAll("SELECT DISTINCT seller_id FROM production_purchases
-                        WHERE COALESCE(concern_id, 1) = ? AND UPPER(TRIM(invoice_number)) = UPPER(TRIM(?)) LIMIT 2",
-                        [$cid, $invoiceNumber]);
+                    try {
+                        $matches = Database::fetchAll("SELECT DISTINCT seller_id FROM production_purchases
+                            WHERE invoice_concern_key = ? AND supplier_invoice_key = UPPER(TRIM(?)) LIMIT 2", [$cid, $invoiceNumber]);
+                    } catch (PDOException $e) {
+                        if ($e->getCode() !== '42S22') throw $e;
+                        $matches = Database::fetchAll("SELECT DISTINCT seller_id FROM production_purchases
+                            WHERE COALESCE(concern_id, 1) = ? AND UPPER(TRIM(invoice_number)) = UPPER(TRIM(?)) LIMIT 2", [$cid, $invoiceNumber]);
+                    }
                     if (count($matches) > 1) {
                         throw new DomainException('Several suppliers use this invoice number. Select the supplier to continue.');
                     }
                     $sellerId = (int)($matches[0]['seller_id'] ?? 0);
                 }
+                if ($sellerId && $this->qrInvoiceExists($cid, $sellerId, $invoiceNumber, (int)($_GET['draft_id'] ?? 0))) {
+                    Response::json(['success' => false, 'duplicate' => true, 'message' => self::QR_INVOICE_EXISTS], 409);
+                    return;
+                }
                 $purchase = $this->findSupplierPurchase($cid, $sellerId, $invoiceNumber);
                 $supplier = $purchase ? Database::fetchOne("SELECT id, company, name, phone, email, address, city, state, gst_number FROM sellers WHERE id = ?", [$sellerId]) : null;
-                $documents = $purchase ? self::getPurchaseDocuments((int)$purchase['id'], $purchase['document_url'], $purchase['document_urls']) : [];
+                $documents = $purchase ? self::getPurchaseDocuments((int)$purchase['id'], $purchase['document_url'], $purchase['document_urls'], false) : [];
                 Response::json(['success' => true, 'record' => $purchase ? [
                     'purchase_number' => $purchase['purchase_number'], 'date' => $purchase['purchase_date'],
                     'supplier' => $supplier,
@@ -3873,6 +3890,7 @@ class AllmodulesController {
             return;
         }
 
+        PurchaseMappingFulfillmentService::ensureSchema();
         $mappingBill = Database::fetchOne(
             "SELECT mb.*, s.name AS seller_name, s.company AS seller_company
              FROM third_party_mapping_bills mb
@@ -4023,7 +4041,11 @@ class AllmodulesController {
             Response::back();
             return;
         }
-        // Allow creating a new QR Generation entry even if the invoice number was used earlier.
+        if ($this->qrInvoiceExists($cid, $sellerId, $invoiceNumber)) {
+            Session::flash('error', self::QR_INVOICE_EXISTS);
+            Response::back();
+            return;
+        }
 
         // Purchases and QR Generations are separate modules; do not block QR Generation by Purchases invoice number.
         $linkedPurchaseId = null;
@@ -4642,7 +4664,12 @@ class AllmodulesController {
             $invoiceNumber = (string)($bill['invoice_number'] ?: ('INV-' . date('ymdHis')));
         }
 
-        // Allow duplicate invoice numbers across QR Generations and Purchases.
+        if (($bill['source_module'] ?? 'QR_GENERATION') === 'QR_GENERATION'
+            && $this->qrInvoiceExists($cid ?: $targetConcernId, $sellerId, $invoiceNumber, $mappingBillId)) {
+            Session::flash('error', self::QR_INVOICE_EXISTS);
+            Response::back();
+            return;
+        }
 
         try {
             if (!Database::fetchOne("SHOW COLUMNS FROM third_party_mapping_bills LIKE 'invoice_date'")) {
@@ -6054,22 +6081,9 @@ class AllmodulesController {
             }
         }
 
-        if ($fromMappingCreate) {
-            $existingDraft = Database::fetchOne(
-                "SELECT id FROM third_party_mapping_bills
-                 WHERE seller_id = ? AND concern_id = ? AND UPPER(TRIM(invoice_number)) = UPPER(TRIM(?)) AND status = 'DRAFT'
-                 ORDER BY id DESC LIMIT 1",
-                [$sellerId, $cid, $invoiceNumber]
-            );
-            if ($existingDraft) {
-                $draftId = (int)$existingDraft['id'];
-                Response::json([
-                    'success' => true,
-                    'mapping_bill_id' => $draftId,
-                    'items' => $this->fetchMappingDraftItemsForUi($draftId),
-                ]);
-                return;
-            }
+        if ($fromMappingCreate && $this->qrInvoiceExists($cid, $sellerId, $invoiceNumber)) {
+            Response::json(['success' => false, 'message' => self::QR_INVOICE_EXISTS], 409);
+            return;
         }
 
         try {
@@ -7012,6 +7026,11 @@ class AllmodulesController {
             } catch (\Throwable $e) {}
 
             $updFields = ['seller_id = ?', 'invoice_number = ?', 'updated_at = NOW()'];
+            if (($bill['source_module'] ?? 'QR_GENERATION') === 'QR_GENERATION'
+                && $this->qrInvoiceExists($cid ?: ($postConcernId ?: (int)$bill['concern_id']), $postSellerId, $postInvoiceNum, $billId)) {
+                $respondMoveError(self::QR_INVOICE_EXISTS, url('purchases/mapping/draft/' . $billId));
+                return;
+            }
             $updParams = [$postSellerId, $postInvoiceNum];
             if ($postInvoiceDate !== '') {
                 $updFields[] = 'invoice_date = ?';

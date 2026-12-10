@@ -122,6 +122,16 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     include BASE_PATH . '/views/partials/admin_concern_select.php';
                     ?>
                     <div class="col-md-3">
+                        <label class="form-label fw-semibold">Supplier Invoice Number</label>
+                        <div class="input-group">
+                            <input type="text" name="invoice_number" id="mappingInvoiceNumber" class="form-control font-monospace" style="border-top-right-radius: 0.375rem !important; border-bottom-right-radius: 0.375rem !important;" maxlength="100" placeholder="Optional — auto-generated if blank" value="<?= e($currentInvoiceNumVal) ?>" autocomplete="off" <?= $invoiceLocked ? 'readonly' : '' ?>>
+                            <a href="#" id="btnUseExistingMappingInvoice" class="btn btn-warning fw-semibold d-none">
+                                <i class="bi bi-box-arrow-up-right me-1"></i>Use Existing Invoice
+                            </a>
+                        </div>
+                        <div id="mappingInvoiceError" class="invalid-feedback d-none fw-semibold"></div>
+                    </div>
+                    <div class="col-md-3">
                         <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
                             <label class="form-label fw-semibold mb-0 text-nowrap">Supplier / Person <span class="text-danger">*</span></label>
                             <?php if (!$invoiceLocked && (hasPermission('sellers', 'create') || hasPermission('production_purchase_mapping', 'create') || hasPermission('production_purchase_mapping', 'edit'))): ?>
@@ -136,16 +146,6 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                 <option value="<?= (int)$seller['id'] ?>" <?= $currentSellerIdVal === (int)$seller['id'] ? 'selected' : '' ?>><?= e($seller['company'] ? $seller['company'] . ' (' . $seller['name'] . ')' : $seller['name']) ?></option>
                             <?php endforeach; ?>
                         </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label fw-semibold">Supplier Invoice Number</label>
-                        <div class="input-group">
-                            <input type="text" name="invoice_number" id="mappingInvoiceNumber" class="form-control font-monospace" style="border-top-right-radius: 0.375rem !important; border-bottom-right-radius: 0.375rem !important;" maxlength="100" placeholder="Optional — auto-generated if blank" value="<?= e($currentInvoiceNumVal) ?>" autocomplete="off" <?= $invoiceLocked ? 'readonly' : '' ?>>
-                            <a href="#" id="btnUseExistingMappingInvoice" class="btn btn-warning fw-semibold d-none">
-                                <i class="bi bi-box-arrow-up-right me-1"></i>Use Existing Invoice
-                            </a>
-                        </div>
-                        <div id="mappingInvoiceError" class="invalid-feedback d-none fw-semibold"></div>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label fw-semibold" for="mappingInvoiceDate">Invoice Date <span class="text-danger">*</span></label>
@@ -276,11 +276,18 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
             <h5 class="mb-0 fw-bold"><i class="bi bi-plus-circle me-2 text-primary"></i>Add Items to Mapping</h5>
             </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            <style>
+                #mappingEntryTabs .btn:not(.active):hover,
+                #mappingEntryTabs .btn:not(.active):focus {
+                    color: var(--primary);
+                    background: var(--bs-body-bg, white);
+                }
+            </style>
             <div class="btn-group btn-group-sm" id="mappingEntryTabs" role="tablist">
-                <button class="btn btn-primary fw-semibold active" id="tabThirdPartyBtn" data-bs-toggle="pill" data-bs-target="#tabThirdParty" type="button" role="tab">
+                <button class="btn btn-outline-primary fw-semibold active" id="tabThirdPartyBtn" data-bs-toggle="pill" data-bs-target="#tabThirdParty" type="button" role="tab" aria-selected="true">
                     <i class="bi bi-tag me-1"></i>Third-Party Products &amp; Raw Materials
                 </button>
-                <button class="btn btn-outline-primary fw-semibold" id="tabFabricRollsBtn" data-bs-toggle="pill" data-bs-target="#tabFabricRolls" type="button" role="tab">
+                <button class="btn btn-outline-primary fw-semibold" id="tabFabricRollsBtn" data-bs-toggle="pill" data-bs-target="#tabFabricRolls" type="button" role="tab" aria-selected="false">
                     <i class="bi bi-layers-half me-1"></i>Fabric Rolls 
                 </button>
             </div>
@@ -344,7 +351,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                     </select>
                                 </div>
                                 <div class="col-md-3">
-                                    <label class="form-label small fw-semibold mb-1">Product / Style Name <span class="text-danger">*</span></label>
+                                    <label class="form-label small fw-semibold mb-1">Product Name <span class="text-danger">*</span></label>
                                     <input class="form-control form-control-sm tp-product-name-input" name="products[0][product_name]" required maxlength="255" placeholder="e.g. Shirt, Pant..." autocomplete="off">
                                     <div class="small text-success mt-1 gen-hsn-config-preview d-none" aria-live="polite"></div>
                                 </div>
@@ -504,11 +511,11 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         <!-- Row 1 -->
                         <div class="row g-2 align-items-end">
                             <div class="col-md-2">
-                                <label class="form-label small fw-semibold mb-1">Roll Code / #</label>
+                                <label class="form-label small fw-semibold mb-1">Roll Code</label>
                                 <input type="text" class="form-control form-control-sm font-monospace" name="rolls[0][roll_code]" value="<?= e($autoRollCode) ?>" placeholder="ROLL-01">
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label small fw-semibold mb-1">Fabric / Material Name</label>
+                                <label class="form-label small fw-semibold mb-1">Fabric Name</label>
                                 <input type="text" class="form-control form-control-sm" name="fabric_name" id="fabricNameInput" required maxlength="255" placeholder="e.g. Cotton Single Jersey 180 GSM..." autocomplete="off">
                             </div>
                             <div class="col-md-2">
@@ -516,11 +523,11 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                 <input type="text" class="form-control form-control-sm text-uppercase" name="brand_name" placeholder="e.g. GRM...">
                             </div>
                             <div class="col-md-2">
-                                <label class="form-label small fw-semibold mb-1">Color / Shade</label>
+                                <label class="form-label small fw-semibold mb-1">Color</label>
                                 <input type="text" class="form-control form-control-sm" name="rolls[0][color]" placeholder="Navy Blue" required>
                             </div>
                             <div class="col-md-2">
-                                <label class="form-label small fw-semibold mb-1">Design / Pattern</label>
+                                <label class="form-label small fw-semibold mb-1">Design</label>
                                 <input type="text" class="form-control form-control-sm" name="rolls[0][design_name]" placeholder="Solid, Printed...">
                             </div>
                             <div class="col-md-1">
@@ -530,17 +537,17 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         </div>
 
                         <!-- Row 2 -->
-                        <div class="row g-2 align-items-end mt-1">
-                            <div class="col-6 col-md-1" style="min-width: 95px;">
-                                <label class="form-label small fw-semibold mb-1 text-nowrap">Overall Weight (KG)</label>
+                        <div class="qr-roll-fields mt-2">
+                            <div>
+                                <label class="form-label small fw-semibold mb-1 text-wrap">Overall Weight (KG)</label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-num-dec roll-weight" name="rolls[0][weight_kg]" placeholder="22.50" required autocomplete="off">
                             </div>
-                            <div class="col-6 col-md" style="min-width: 130px;">
-                                <label class="form-label small fw-semibold mb-1 text-nowrap">Overall Purchase Rate (₹)</label>
+                            <div>
+                                <label class="form-label small fw-semibold mb-1 text-wrap">Overall Purchase Rate (₹)</label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-num-dec roll-rate" name="rolls[0][rate]" placeholder="150.00" required autocomplete="off">
                             </div>
-                            <div class="col-6 col-md" style="min-width: 150px;">
-                                <label class="form-label small fw-semibold mb-1 text-nowrap">HSN Code (Optional)</label>
+                            <div>
+                                <label class="form-label small fw-semibold mb-1 text-wrap">HSN Code (Optional)</label>
                                 <div class="input-group">
                                     <input type="text" class="form-control form-control-sm font-monospace gen-hsn" id="draftRollHsnInput" name="rolls[0][hsn_code]" placeholder="HSN..." maxlength="20" autocomplete="off">
                                     <button type="button" class="btn btn-outline-secondary btn-hsn-dropdown-toggle" title="Browse all HSN codes" tabindex="-1" style="border: 2px solid var(--border); border-left: 0; background: #fff;">
@@ -548,12 +555,12 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                     </button>
                                 </div>
                             </div>
-                            <div class="col-6 col-md-2">
-                                <label class="form-label small fw-semibold mb-1 text-nowrap">Image (Optional)</label>
+                            <div>
+                                <label class="form-label small fw-semibold mb-1 text-wrap">Image (Optional)</label>
                                 <input type="file" accept="image/*" class="form-control form-control-sm roll-item-image-input" id="rollItemImageInput">
                             </div>
-                            <div class="col-6 col-md" style="min-width: 185px;">
-                                <label class="form-label small fw-semibold mb-1 text-nowrap">GST</label>
+                            <div>
+                                <label class="form-label small fw-semibold mb-1 text-wrap">GST</label>
                                 <select class="d-none" id="draftRollGstType" name="rolls[0][gst_type]">
                                     <option value="EXEMPTED">Exempted</option>
                                     <option value="BOTH" selected>Both (CGST and SGST)</option>
@@ -574,6 +581,13 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                     </div>
                                 </div>
                                 <style>
+                                    .qr-roll-fields {
+                                        display: grid;
+                                        grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+                                        align-items: end;
+                                        gap: .75rem;
+                                    }
+                                    .qr-roll-fields > div { min-width: 0; }
                                     .gst-opt-item.active,
                                     .gst-opt-item:active,
                                     #draftHsnSuggestDropdown .list-group-item.active,
@@ -623,14 +637,14 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                     })();
                                 </script>
                             </div>
-                            <div class="col-6 col-md" style="min-width: 210px;">
+                        </div>
+                        <!-- Row 3: GST rate, mode, dates and save -->
+                        <div class="qr-roll-fields mt-2">
+                            <div>
                                 <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1 flex-wrap"><span>GST %</span> <span id="draftRollGstSplitPreview" class="text-primary fw-normal" style="font-size:0.68rem;">(CGST 2.50% + SGST 2.50%)</span></label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-gst-input roll-num-dec" id="draftRollGstRate" name="rolls[0][gst_rate]" value="5" autocomplete="off">
                             </div>
-                        </div>
-                        <!-- Row 3: GST Mode, Purchased Date, Expiry Date, Generate & Save -->
-                        <div class="row g-2 align-items-end mt-1">
-                            <div class="col-6 col-md-auto" style="min-width: 115px;">
+                            <div>
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">GST Mode</label>
                                 <div class="btn-group btn-group-sm w-100" role="group" style="height: 38px;">
                                     <input type="radio" class="btn-check" name="rolls[0][gst_mode]" id="draftRollGstInc" value="INCLUDED" autocomplete="off">
@@ -639,15 +653,15 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                     <label class="btn btn-outline-primary fw-semibold d-flex align-items-center justify-content-center" for="draftRollGstExc">Excl.</label>
                                 </div>
                             </div>
-                            <div class="col-6 col-md-3">
+                            <div>
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">Purchased Date</label>
                                 <input type="date" class="form-control form-control-sm" name="rolls[0][purchased_date]" value="">
                             </div>
-                            <div class="col-6 col-md-3">
+                            <div>
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">Expiry Date</label>
                                 <input type="date" class="form-control form-control-sm" name="rolls[0][expiry_date]" value="">
                             </div>
-                            <div class="col-12 col-md-auto ms-md-auto d-flex align-items-end">
+                            <div class="d-flex justify-content-md-end">
                                 <button type="submit" class="btn btn-primary fw-semibold px-3 text-nowrap" id="btnGenerateSaveRolls">
                                     <i class="bi bi-lightning-charge-fill me-1"></i>Generate &amp; Save
                                 </button>
@@ -738,12 +752,12 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     <th>Category</th>
                     <th>Item Name</th>
                     <th>Brand</th>
-                    <th>Design / Pattern</th>
+                    <th>Design</th>
                     <th>Color</th>
                     <th>Size</th>
                     <th>HSN</th>
                     <th class="text-end">Qty</th>
-                    <th>Uom</th>
+                    <th>Unit</th>
                     <th class="text-end">Purchase Rate</th>
                     <th class="text-end tp-rate-col">MRP Rate (Third-Party)</th>
                     <th class="text-end tp-rate-col">Sale Rate (Third-Party)</th>
@@ -1255,7 +1269,7 @@ window.syncInvoiceDetailsToMoveForm = function (moveForm) {
         invInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
         invInput.focus();
         if (typeof window.showDraftModernAlert === 'function') {
-            window.showDraftModernAlert('This invoice number already exists. Click "Use Existing Invoice" or enter a different invoice number.');
+            window.showDraftModernAlert('This supplier invoice already exists in QR Generation. Open the existing QR invoice or enter a different number.');
         }
         return false;
     }
@@ -4293,8 +4307,6 @@ document.addEventListener('DOMContentLoaded', function() {
         btn?.addEventListener('shown.bs.tab', function () {
             const isTp = (this.id === 'tabThirdPartyBtn');
             try { sessionStorage.setItem('mapping_draft_active_tab', this.id); } catch (e) {}
-            if (tabTpBtn) tabTpBtn.className = isTp ? 'btn btn-primary fw-semibold active' : 'btn btn-outline-primary fw-semibold';
-            if (tabFrBtn) tabFrBtn.className = !isTp ? 'btn btn-primary fw-semibold active' : 'btn btn-outline-primary fw-semibold';
             syncTpRateCols(isTp);
         });
     });
@@ -4439,7 +4451,7 @@ window.ensureMappingDraftBeforeSubmit = function (targetForm) {
         invInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
         invInput.focus();
         if (typeof window.showDraftModernAlert === 'function') {
-            window.showDraftModernAlert('This invoice number already exists. Click "Use Existing Invoice" or enter a different invoice number.');
+            window.showDraftModernAlert('This supplier invoice already exists in QR Generation. Open the existing QR invoice or enter a different number.');
         }
         return Promise.reject({ handled: true });
     }
@@ -4501,6 +4513,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function clearExistingState() {
         invInput?.classList.remove('is-invalid');
+        invInput?.setCustomValidity('');
         if (errEl) { errEl.classList.add('d-none'); errEl.textContent = ''; }
         btnUse?.classList.add('d-none');
         previewCard?.classList.add('d-none');
@@ -4509,22 +4522,38 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     let requestVersion = 0;
+    let lookupController;
+    let lastLookup = '';
     const invoiceDateInput = document.getElementById('mappingInvoiceDate');
     let previousDate = invoiceDateInput?.value;
     let filledDate = null;
     let autoSeller = false;
     const concernInput = document.getElementById('adminTargetConcernSelect');
     async function checkExistingInvoice() {
-        const version = ++requestVersion;
-        clearExistingState();
-        btnUseCard?.classList.add('d-none');
+        clearTimeout(debounceTimer);
         if (!sellerSel || !invInput?.value.trim()) return;
         const params = new URLSearchParams({header_only: '1', seller_id: sellerSel.value,
+            draft_id: String(window.__currentMappingBillId || initialDraftId),
             invoice_number: invInput.value.trim(), concern_id: concernInput?.value || ''});
+        if (lastLookup === params.toString()) return;
+        lastLookup = params.toString();
+        const version = ++requestVersion;
+        lookupController?.abort();
+        lookupController = new AbortController();
+        clearExistingState();
+        btnUseCard?.classList.add('d-none');
         try {
-            const response = await fetch(<?= json_encode(url('api/purchases/mapping/check-invoice')) ?> + '?' + params);
+            const response = await fetch(<?= json_encode(url('api/purchases/mapping/check-invoice')) ?> + '?' + params, {signal: lookupController.signal});
             const result = await response.json();
             if (version !== requestVersion) return;
+            if (result.duplicate) {
+                invInput.setCustomValidity(result.message);
+                invInput.classList.add('is-invalid');
+                errEl.textContent = result.message;
+                errEl.classList.remove('d-none');
+                errEl.classList.add('d-block');
+                return;
+            }
             if (!result.success) throw new Error(result.message || 'Invoice lookup failed.');
             if (!result.record) return;
             const record = result.record;
@@ -4559,6 +4588,7 @@ document.addEventListener('DOMContentLoaded', function () {
             previewCard.classList.remove('d-none');
         } catch (error) {
             if (version !== requestVersion) return;
+            lastLookup = '';
             previewBody.textContent = error.message;
             previewCard.classList.remove('d-none');
         }
@@ -4566,13 +4596,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function scheduleCheck() {
         ++requestVersion;
+        lastLookup = '';
+        lookupController?.abort();
+        errEl?.classList.remove('d-block');
         if (filledDate !== null && invoiceDateInput.value === filledDate) invoiceDateInput.value = previousDate;
         filledDate = null;
         if (autoSeller) sellerSel.value = '';
         autoSeller = false;
         clearExistingState();
         clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(checkExistingInvoice, 250);
+        debounceTimer = setTimeout(checkExistingInvoice, 150);
     }
 
     sellerSel?.addEventListener('change', function () {
