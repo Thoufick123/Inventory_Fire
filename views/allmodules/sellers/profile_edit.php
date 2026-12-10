@@ -2,7 +2,8 @@
     <div><h2><i class="bi bi-pencil-square me-2 text-primary"></i>Edit Supplier Details</h2></div>
     <a href="<?= url('production/sellers') ?>" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back To Suppliers</a>
 </div>
-<form method="POST" action="<?= url('production/sellers/update/' . $seller['id']) ?>" class="card shadow-sm border" id="supplierEditForm" novalidate>
+<form method="POST" action="<?= url('production/sellers/update/' . $seller['id']) ?>" id="supplierEditForm" novalidate>
+    <div class="card shadow-sm border">
     <?= CSRF::field() ?>
     <input type="hidden" name="supplier_profile_only" value="1">
     <div class="card-header bg-white"><h5 class="mb-0 fw-bold"><?= e($seller['company'] ?: $seller['name']) ?></h5></div>
@@ -121,7 +122,8 @@
             </div>
         </div>
     </div>
-    <div class="card-footer bg-white d-flex justify-content-between">
+    </div>
+    <div class="card shadow-sm border mt-3 p-3 flex-row flex-wrap justify-content-between align-items-center gap-2">
         <a href="<?= url('production/sellers') ?>" class="btn btn-outline-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary" id="btnUpdateSupplier"><i class="bi bi-check-circle me-1"></i>Save Changes</button>
     </div>

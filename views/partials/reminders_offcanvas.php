@@ -108,8 +108,8 @@ $activeConcernId = function_exists('currentConcernId') ? (int)(currentConcernId(
             </p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-shrink-0">
-            <button type="button" class="btn btn-sm btn-light bg-white bg-opacity-15 text-white border-white border-opacity-25" id="remDrawerRefreshBtn" title="Refresh Reminders">
-                <i class="bi bi-arrow-clockwise"></i>
+            <button type="button" class="btn btn-sm btn-light text-dark d-inline-flex align-items-center gap-1" id="remDrawerRefreshBtn" title="Refresh Reminders">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Refresh
             </button>
             <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
         </div>
@@ -143,10 +143,9 @@ $activeConcernId = function_exists('currentConcernId') ? (int)(currentConcernId(
             </div>
         </div>
 
-        <div class="input-group input-group-sm">
-            <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
-            <input type="search" class="form-control border-start-0 bg-light" id="remDrawerSearchInput" placeholder="Search batch code, product, brand, invoice, supplier..." autocomplete="off">
-            <button type="button" class="btn btn-outline-secondary d-none" id="remDrawerSearchClear" title="Clear search">
+        <div class="position-relative">
+            <input type="text" class="form-control form-control-sm pe-5" id="remDrawerSearchInput" aria-label="Search expiry reminders" placeholder="🔍 Search batch code, product, brand, invoice, supplier..." autocomplete="off">
+            <button type="button" class="position-absolute top-50 end-0 translate-middle-y me-2 border-0 bg-transparent text-muted px-1 d-none" id="remDrawerSearchClear" aria-label="Clear search" title="Clear search">
                 <i class="bi bi-x-lg"></i>
             </button>
         </div>
@@ -161,9 +160,9 @@ $activeConcernId = function_exists('currentConcernId') ? (int)(currentConcernId(
 
     <div class="p-3 bg-white border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
         <span class="small text-muted" id="remDrawerFooterNote">Showing urgent items within alert window</span>
-        <a href="<?= url('allmodules/reminders') ?>" class="btn btn-sm btn-danger fw-semibold d-inline-flex align-items-center gap-1 ms-auto">
+        <a href="<?= url('allmodules/reminders') ?>" class="btn btn-primary ms-auto">
+            <i class="bi bi-arrow-right-circle me-1" aria-hidden="true"></i>
             <span>Open Full Expiry Reminders</span>
-            <i class="bi bi-arrow-right"></i>
         </a>
     </div>
 </div>
@@ -386,7 +385,7 @@ $activeConcernId = function_exists('currentConcernId') ? (int)(currentConcernId(
         isLoading = true;
         if (refreshBtn) {
             refreshBtn.disabled = true;
-            refreshBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+            refreshBtn.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Refreshing';
         }
         bodyEl.innerHTML =
             '<div class="text-center py-5 text-muted">' +
@@ -442,7 +441,7 @@ $activeConcernId = function_exists('currentConcernId') ? (int)(currentConcernId(
                 isLoading = false;
                 if (refreshBtn) {
                     refreshBtn.disabled = false;
-                    refreshBtn.innerHTML = '<i class="bi bi-arrow-clockwise"></i>';
+                    refreshBtn.innerHTML = '<i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Refresh';
                 }
             });
     }

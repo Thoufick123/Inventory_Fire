@@ -1,3 +1,8 @@
+<?php
+$renderSellerPager = static function (string $paginationPrefix, int $paginationTotal): void {
+    include BASE_PATH . '/views/partials/pagination_bar.php';
+};
+?>
 <div class="page-header mb-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div>
         <div class="d-flex align-items-center gap-2">
@@ -197,7 +202,7 @@
                     <div class="d-flex gap-2 align-items-center">
                         <div class="input-group input-group-sm" style="max-width: 280px;">
                             <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                            <input type="text" class="form-control border-start-0" id="auditLogSearch" placeholder="Filter audit log..." oninput="filterAuditLogTable(this.value)">
+                            <input type="text" class="form-control border-start-0" id="auditLogSearch" placeholder="Filter audit log...">
                         </div>
                     </div>
                 </div>
@@ -309,6 +314,8 @@
                             </tbody>
                         </table>
                     </div>
+                    <?php $renderSellerPager('auditLog', count($auditLog)); ?>
+                    <p id="auditNoMatches" class="text-center text-muted my-3" style="display:none" role="status">No matching audit entries.</p>
                 <?php endif; ?>
             </div>
 
@@ -419,6 +426,7 @@
                             </tbody>
                         </table>
                     </div>
+                    <?php $renderSellerPager('purchasedRolls', count($purchasedRolls)); ?>
                 <?php endif; ?>
             </div>
 
@@ -618,6 +626,7 @@
                             </tbody>
                         </table>
                     </div>
+                    <?php $renderSellerPager('replacedRolls', count($replacedRolls)); ?>
                 <?php endif; ?>
             </div>
 
@@ -701,6 +710,7 @@
                             </tbody>
                         </table>
                     </div>
+                    <?php $renderSellerPager('activeRolls', count($activeRolls)); ?>
                 <?php endif; ?>
             </div>
 
@@ -766,6 +776,7 @@
                             </tbody>
                         </table>
                     </div>
+                    <?php $renderSellerPager('purchases', count($purchases)); ?>
                 <?php endif; ?>
             </div>
 
@@ -841,6 +852,7 @@
                             </tbody>
                         </table>
                     </div>
+                    <?php $renderSellerPager('qrGenerationBills', count($qrGenerationBills)); ?>
                 <?php endif; ?>
             </div>
 
@@ -849,14 +861,23 @@
 </div>
 
 <script>
-function filterAuditLogTable(query) {
-    const q = (query || '').toLowerCase().trim();
-    const rows = document.querySelectorAll('#auditLogTable tbody tr.audit-row');
-    rows.forEach(row => {
-        const text = row.textContent.toLowerCase();
-        row.style.display = (q === '' || text.includes(q)) ? '' : 'none';
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('#supplierTabsContent .tab-pane').forEach(pane => {
+        const body = pane.querySelector('tbody');
+        if (!body) return;
+        const pager = window.initClientPagination({
+            container: body,
+            itemSelector: 'tr',
+            footer: pane.querySelector('[id$="PaginationFooter"]'),
+            emptyStateEl: pane.querySelector('#auditNoMatches')
+        });
+        const search = pane.querySelector('#auditLogSearch');
+        search?.addEventListener('input', () => {
+            const term = search.value.trim().toLowerCase();
+            pager.filter(term ? row => row.textContent.toLowerCase().includes(term) : null);
+        });
     });
-}
+});
 
 // Replaced Rolls dataset formatted specifically for CSV export
 const replacedRollsData = <?= json_encode(array_map(function($idx, $rr) {

@@ -68,6 +68,11 @@ if (!empty($authUser['production_unit_name'])) {
             --bs-link-hover-color: var(--primary-hover);
             --bs-link-color-rgb: var(--primary-rgb);
         }
+        .concern-switcher .dropdown-menu {
+            --bs-dropdown-link-hover-bg: var(--primary-light);
+            --bs-dropdown-link-hover-color: var(--primary);
+            --bs-dropdown-link-active-bg: var(--primary);
+        }
         body {
             background-color: var(--page-bg) !important;
         }
@@ -445,7 +450,7 @@ if (!empty($authUser['production_unit_name'])) {
                     $availConcerns = getAvailableUserConcerns();
                     $isGlobalActive = (currentConcernId() === null);
                     ?>
-                    <div class="dropdown me-1">
+                    <div class="dropdown me-1 concern-switcher">
                         <button class="btn btn-sm btn-light border dropdown-toggle d-flex align-items-center justify-content-center gap-2 py-1 px-3 shadow-xs fw-semibold text-dark"
                                 style="height: 38px; min-width: 150px;"
                                 type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Switch Business Concern">
@@ -463,10 +468,10 @@ if (!empty($authUser['production_unit_name'])) {
                             <li><h6 class="dropdown-header text-uppercase small fw-bold text-muted py-1"><i class="bi bi-shuffle me-1"></i>Switch Context / Concern</h6></li>
                             <?php if (isSuperAdmin()): ?>
                                 <li>
-                                    <a class="dropdown-item d-flex justify-content-between align-items-center py-2 px-3 <?= $isGlobalActive ? 'active bg-dark text-white fw-bold' : '' ?>"
+                                    <a class="dropdown-item d-flex justify-content-between align-items-center py-2 px-3 <?= $isGlobalActive ? 'active bg-primary text-white fw-bold' : '' ?>"
                                        href="<?= url('system/concerns/switch/0') ?>">
-                                        <span class="text-truncate me-2"><i class="bi bi-shield-lock-fill me-2 text-warning"></i>Global Admin (All Concerns)</span>
-                                        <span class="badge <?= $isGlobalActive ? 'bg-light text-dark' : 'bg-secondary text-white' ?> font-monospace">ADMIN</span>
+                                        <span class="text-truncate me-2"><i class="bi bi-shield-lock-fill me-2"></i>Global Admin (All Concerns)</span>
+                                        <span class="badge <?= $isGlobalActive ? 'bg-light text-primary' : 'bg-secondary-subtle text-secondary border' ?> font-monospace">ADMIN</span>
                                     </a>
                                 </li>
                                 <li><hr class="dropdown-divider my-1"></li>

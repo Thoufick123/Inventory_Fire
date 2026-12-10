@@ -110,8 +110,8 @@
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" for="invoiceNumber">Invoice / Bill Number</label>
-                    <input type="text" class="form-control" name="invoice_number" id="invoiceNumber" maxlength="100">
-                    <div class="invalid-feedback" id="invoiceNumberFeedback">This Invoice / Bill Number is already saved.</div>
+                    <input type="text" class="form-control" name="invoice_number" id="invoiceNumber" maxlength="100" aria-describedby="invoiceNumberFeedback">
+                    <div class="invalid-feedback" id="invoiceNumberFeedback" aria-live="polite">This Invoice / Bill Number already exists for this supplier.</div>
                 </div>
                 <div class="col-md-6 mt-3">
                     <div class="d-flex justify-content-between align-items-center mb-1">
@@ -446,65 +446,97 @@
     };
 
     const invInput = document.getElementById('invoiceNumber');
-    const invFeedback = document.getElementById('invoiceNumberFeedback');
-    let invDuplicate = false;
-    let invTimer = null;
+    const concernSelect = form.elements.namedItem('concern_id');
+    let invoiceTimer;
+    let checkedKey;
+    let check;
+    let submittingCheck = false;
+    let validatedSubmit = false;
 
-    async function checkInvoiceDuplicate() {
-        if (!invInput) return false;
-        const val = invInput.value.trim();
-        if (!val) {
-            invDuplicate = false;
-            invInput.classList.remove('is-invalid');
-            return false;
-        }
-        try {
-            const url = '<?= url("api/purchases/mapping/check-invoice") ?>?invoice_number=' + encodeURIComponent(val);
-            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
-            const data = await res.json();
-            invDuplicate = Boolean(data && (data.exists || data.duplicate));
-            invInput.classList.toggle('is-invalid', invDuplicate);
-            if (invDuplicate && invFeedback) {
-                invFeedback.textContent = data.message || 'This Invoice / Bill Number is already saved.';
-            }
-        } catch (e) {
-            invDuplicate = false;
-        }
-        return invDuplicate;
-    }
-
-    if (invInput) {
-        invInput.addEventListener('input', () => {
-            clearTimeout(invTimer);
-            invTimer = setTimeout(checkInvoiceDuplicate, 350);
+    function invoiceParams() {
+        return new URLSearchParams({
+            invoice_number: invInput.value.trim(),
+            seller_id: supplierSelect.value,
+            concern_id: concernSelect?.value || '',
+            _csrf_token: form.elements.namedItem('_csrf_token').value
         });
-        invInput.addEventListener('blur', checkInvoiceDuplicate);
-        const purchaseForm = invInput.closest('form');
-        if (purchaseForm) {
-            purchaseForm.addEventListener('submit', async (e) => {
-                if (invDuplicate || await checkInvoiceDuplicate()) {
-                    e.preventDefault();
-                    invInput.focus();
-                    invInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                } else {
-                    try {
-                        const params = new URLSearchParams(window.location.search);
-                        const billKey = params.get('mapping_bill_id') || 'new';
-                        localStorage.removeItem('pm_create_supplier_draft_' + billKey);
-                        if (window.indexedDB) {
-                            const req = indexedDB.open('pm_purchase_draft_db', 1);
-                            req.onsuccess = (ev) => {
-                                const db = ev.target.result;
-                                if (db.objectStoreNames.contains('attachments')) {
-                                    db.transaction('attachments', 'readwrite').objectStore('attachments').delete('pm_create_docs_' + billKey);
-                                }
-                            };
-                        }
-                    } catch (err) {}
-                }
-            });
-        }
     }
+
+    function checkInvoice() {
+        const params = invoiceParams();
+        const key = params.toString();
+        if (key === checkedKey) return check;
+        checkedKey = key;
+        check = params.get('invoice_number') ? fetch(<?= json_encode(url('api/purchases/check-bill-number')) ?>, {
+            method: 'POST', body: params, headers: { Accept: 'application/json' }
+        }).then(async response => {
+            if (!response.ok) throw new Error('Invoice lookup failed');
+            return (await response.json()).exists === true;
+        }).catch(() => {
+            if (checkedKey === key) checkedKey = undefined;
+            return false; // The purchase store repeats the check before inserting.
+        }) : Promise.resolve(false);
+        return check;
+    }
+
+    async function validateInvoice() {
+        const key = invoiceParams().toString();
+        const duplicate = await checkInvoice();
+        if (key !== invoiceParams().toString()) return false;
+        invInput.classList.toggle('is-invalid', duplicate);
+        invInput.setAttribute('aria-invalid', String(duplicate));
+        return !duplicate;
+    }
+
+    function scheduleInvoiceCheck() {
+        clearTimeout(invoiceTimer);
+        invInput.classList.remove('is-invalid');
+        invInput.removeAttribute('aria-invalid');
+        invoiceTimer = setTimeout(validateInvoice, 250);
+    }
+    invInput.addEventListener('input', scheduleInvoiceCheck);
+    invInput.addEventListener('blur', validateInvoice);
+    supplierSelect.addEventListener('change', scheduleInvoiceCheck);
+    concernSelect?.addEventListener('change', scheduleInvoiceCheck);
+    window.addEventListener('load', scheduleInvoiceCheck);
+
+    form.addEventListener('submit', async event => {
+        if (validatedSubmit) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (submittingCheck) return;
+        submittingCheck = true;
+        clearTimeout(invoiceTimer);
+        const valid = await validateInvoice();
+        submittingCheck = false;
+        if (!valid) {
+            invInput.focus();
+            return;
+        }
+        validatedSubmit = true;
+        try {
+            form.requestSubmit(event.submitter || undefined);
+        } finally {
+            validatedSubmit = false;
+        }
+    }, true);
+
+    form.addEventListener('submit', () => {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const billKey = params.get('mapping_bill_id') || 'new';
+            localStorage.removeItem('pm_create_supplier_draft_' + billKey);
+            if (window.indexedDB) {
+                const req = indexedDB.open('pm_purchase_draft_db', 1);
+                req.onsuccess = (ev) => {
+                    const db = ev.target.result;
+                    if (db.objectStoreNames.contains('attachments')) {
+                        db.transaction('attachments', 'readwrite').objectStore('attachments').delete('pm_create_docs_' + billKey);
+                    }
+                };
+            }
+        } catch (err) {}
+    });
 })();
 
 // Persist Purchase & Supplier Details + Tax Invoice Attachments across page refresh

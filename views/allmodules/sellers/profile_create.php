@@ -2,7 +2,8 @@
     <h2><i class="bi bi-person-plus me-2 text-primary"></i>Add Supplier</h2>
     <a href="<?= url('production/sellers') ?>" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back To Suppliers</a>
 </div>
-<form method="POST" action="<?= url('production/sellers/store') ?>" class="card shadow-sm border" id="supplierForm" novalidate>
+<form method="POST" action="<?= url('production/sellers/store') ?>" id="supplierForm" novalidate>
+    <div class="card shadow-sm border">
     <?= CSRF::field() ?>
     <input type="hidden" name="supplier_profile_only" value="1">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -130,7 +131,8 @@
             </div>
         </div>
     </div>
-    <div class="card-footer bg-white d-flex justify-content-between">
+    </div>
+    <div class="card shadow-sm border mt-3 p-3 flex-row flex-wrap justify-content-between align-items-center gap-2">
         <a href="<?= url('production/sellers') ?>" class="btn btn-outline-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary" id="btnSaveSupplier"><i class="bi bi-check-circle me-1"></i>Save Supplier</button>
     </div>

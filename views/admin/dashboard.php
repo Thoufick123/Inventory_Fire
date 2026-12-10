@@ -34,8 +34,7 @@ $trendSubtitle = $analytics['trendSubtitle'] ?? 'Monthly Total Purchase vs Selli
 <div class="page-header d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
     <div>
         <h2 class="mb-1"><i class="bi bi-speedometer2 me-2 text-primary"></i>Admin Dashboard</h2>
-        <p class="text-muted small mb-0">Concern-wise revenue overview, procurement vs selling performance, and workforce summary.</p>
-    </div>
+        </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
         <span class="badge bg-light text-dark border px-3 py-2 rounded-pill" id="activeDateRangeBadge">
             <i class="bi bi-calendar-range me-1 text-primary"></i>
@@ -276,27 +275,27 @@ $expThresh = (int)($expRem['threshold_days'] ?? 30);
 <div class="row g-3 mb-4">
     <div class="col-12">
         <div class="card dashboard-chart-card border-0 shadow-sm">
-            <div class="card-header bg-white py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="card-header bg-white py-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
                 <div>
-                    <h5 class="mb-0 fw-bold d-flex align-items-center gap-2">
+                    <h5 class="mb-0 fw-bold d-flex flex-wrap align-items-center gap-2">
                         <i class="bi bi-bell-fill text-danger"></i>
                         <span>Dynamic Product Expiry Reminders</span>
                         <span class="badge bg-danger-subtle text-danger border border-danger-subtle" id="dashExpAlertBadge">
                             <?= (int)($expSum['alert_count'] ?? 0) ?> Alert<?= ((int)($expSum['alert_count'] ?? 0)) === 1 ? '' : 's' ?>
                         </span>
                     </h5>
-                    <small class="text-muted">Live remaining-days countdown for QR products with expiry dates (Today: <?= date('d M Y') ?>)</small>
+                    <small class="d-block mt-1 text-muted">Days until expiry as of <time datetime="<?= date('Y-m-d') ?>"><?= date('d M Y') ?></time></small>
                 </div>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <div class="input-group input-group-sm" style="width: 195px;" title="Dynamically adjust expiry alert days">
-                        <span class="input-group-text bg-light fw-semibold">Within</span>
-                        <input type="number" id="dashExpDaysInput" class="form-control text-center fw-bold" min="1" max="365" value="<?= $expThresh ?>">
-                        <span class="input-group-text bg-light">days</span>
-                    </div>
-                    <button type="button" id="btnDashExpSaveDays" class="btn btn-sm btn-outline-primary fw-semibold" title="Save as default reminder threshold">
+                    <label for="dashExpDaysInput" class="btn bg-light text-body border d-inline-flex align-items-center gap-2 mb-0">
+                        Within
+                        <input type="text" inputmode="numeric" id="dashExpDaysInput" class="rounded border-0 text-center fw-bold" style="width: 4em;" aria-label="Expiry reminder window in days" value="<?= $expThresh ?>">
+                        days
+                    </label>
+                    <button type="button" id="btnDashExpSaveDays" class="btn btn-outline-primary" title="Save as default reminder threshold">
                         <i class="bi bi-check2 me-1"></i>Apply &amp; Save
                     </button>
-                    <a href="<?= url('allmodules/reminders') ?>" class="btn btn-sm btn-primary fw-semibold">
+                    <a href="<?= url('allmodules/reminders') ?>" class="btn btn-primary">
                         <i class="bi bi-arrow-right-circle me-1"></i>Open Reminders Module
                     </a>
                 </div>
@@ -304,25 +303,25 @@ $expThresh = (int)($expRem['threshold_days'] ?? 30);
             <div class="card-body">
                 <div class="row g-2 mb-3">
                     <div class="col-6 col-md-3">
-                        <div class="p-2.5 rounded-3 border bg-danger-subtle bg-opacity-50 d-flex justify-content-between align-items-center">
+                        <div class="px-3 py-2 gap-2 rounded-3 border bg-danger-subtle bg-opacity-50 d-flex justify-content-between align-items-center">
                             <span class="small fw-semibold text-danger">Expired</span>
                             <span class="fw-bold fs-5 text-danger" id="dashExpExpiredCount"><?= (int)($expSum['expired_count'] ?? 0) ?></span>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
-                        <div class="p-2.5 rounded-3 border bg-warning-subtle bg-opacity-50 d-flex justify-content-between align-items-center">
+                        <div class="px-3 py-2 gap-2 rounded-3 border bg-warning-subtle bg-opacity-50 d-flex justify-content-between align-items-center">
                             <span class="small fw-semibold text-warning-emphasis">Expiring (&le; <span id="dashExpWindowLabel"><?= $expThresh ?></span>d)</span>
                             <span class="fw-bold fs-5 text-warning-emphasis" id="dashExpSoonCount"><?= (int)($expSum['expiring_soon_count'] ?? 0) ?></span>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
-                        <div class="p-2.5 rounded-3 border bg-success-subtle bg-opacity-50 d-flex justify-content-between align-items-center">
+                        <div class="px-3 py-2 gap-2 rounded-3 border bg-success-subtle bg-opacity-50 d-flex justify-content-between align-items-center">
                             <span class="small fw-semibold text-success">Safe (&gt; <span class="js-dash-exp-window"><?= $expThresh ?></span>d)</span>
                             <span class="fw-bold fs-5 text-success" id="dashExpSafeCount"><?= (int)($expSum['upcoming_count'] ?? 0) ?></span>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
-                        <div class="p-2.5 rounded-3 border bg-light d-flex justify-content-between align-items-center">
+                        <div class="px-3 py-2 gap-2 rounded-3 border bg-light d-flex justify-content-between align-items-center">
                             <span class="small fw-semibold text-muted">Total Tracked</span>
                             <span class="fw-bold fs-5 text-dark" id="dashExpTotalCount"><?= (int)($expSum['total_tracked'] ?? 0) ?></span>
                         </div>
@@ -703,17 +702,27 @@ $expThresh = (int)($expRem['threshold_days'] ?? 30);
         const btnSaveDays = document.getElementById('btnDashExpSaveDays');
         const daysInput = document.getElementById('dashExpDaysInput');
         if (btnSaveDays && daysInput) {
-            const refreshDashReminders = async (save) => {
-                const days = Math.max(1, Math.min(365, parseInt(daysInput.value || '30', 10) || 30));
+            daysInput.addEventListener('input', () => daysInput.setCustomValidity(''));
+            btnSaveDays.addEventListener('click', async () => {
+                const value = daysInput.value.trim();
+                const days = Number(value);
+                if (!/^\d+$/.test(value) || days < 1 || days > 365) {
+                    daysInput.setCustomValidity('Enter a whole number from 1 to 365.');
+                    daysInput.reportValidity();
+                    return;
+                }
+                daysInput.setCustomValidity('');
                 daysInput.value = days;
                 const concernVal = document.getElementById('dashboardConcernFilter')?.value || 'all';
-                if (save) {
-                    const body = new URLSearchParams({ expiry_reminder_days: String(days), csrf_token: csrfToken });
-                    await fetch(remindersSaveUrl, {
-                        method: 'POST',
-                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: body.toString()
-                    });
+                const body = new URLSearchParams({ expiry_reminder_days: String(days), csrf_token: csrfToken });
+                const saved = await fetch(remindersSaveUrl, {
+                    method: 'POST',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: body.toString()
+                });
+                if (!saved.ok) {
+                    alert('Could not save the reminder window. Please try again.');
+                    return;
                 }
                 const q = new URLSearchParams({ concern_id: concernVal, days: String(days) });
                 const resp = await fetch(remindersApiUrl + '?' + q.toString(), { headers: { 'Accept': 'application/json' } });
@@ -721,9 +730,7 @@ $expThresh = (int)($expRem['threshold_days'] ?? 30);
                 if (data && data.success) {
                     renderExpiryReminders(data);
                 }
-            };
-            btnSaveDays.addEventListener('click', () => refreshDashReminders(true));
-            daysInput.addEventListener('change', () => refreshDashReminders(false));
+            });
         }
 
         const concernSelect = document.getElementById('dashboardConcernFilter');
