@@ -117,7 +117,6 @@ foreach (($mappingDrafts ?? []) as $md) {
             <button type="button" class="btn btn-outline-secondary d-none" id="clearMappingInvoiceLogSearch" title="Clear search">
                 <i class="bi bi-x-lg"></i>
             </button>
-            <button type="submit" class="btn btn-outline-secondary text-nowrap"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button>
         </form>
     </div>
     <div class="table-responsive">
