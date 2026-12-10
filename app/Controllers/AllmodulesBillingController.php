@@ -731,7 +731,8 @@ class AllmodulesBillingController
         }
 
         $query = trim((string)($_GET['q'] ?? ''));
-        if ($query === '') {
+        $showAll = !empty($_GET['all']);
+        if ($query === '' && !$showAll) {
             Response::jsonSuccess('Inventory items loaded.', ['items' => []]);
             return;
         }
