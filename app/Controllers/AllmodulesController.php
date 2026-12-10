@@ -2893,6 +2893,31 @@ class AllmodulesController {
             return ['base' => $base, 'tax' => $tax, 'sgst' => $sgst, 'cgst' => $cgst, 'igst' => $igst, 'total' => round($base + $tax, 2)];
         }
 
+    private function purchaseBillExists(int $concernId, int $sellerId, string $invoice, bool $lock = false): bool {
+        if ($invoice === '') return false;
+        if ($lock) {
+            if ($sellerId > 0) {
+                Database::fetchOne("SELECT id FROM sellers WHERE id = ? FOR UPDATE", [$sellerId]);
+            } else {
+                Database::fetchOne("SELECT id FROM concerns WHERE id = ? FOR UPDATE", [$concernId]);
+            }
+        }
+        return (bool)Database::fetchOne(
+            "SELECT id FROM production_purchases WHERE COALESCE(concern_id, 1) = ?
+             AND seller_id <=> ? AND UPPER(TRIM(invoice_number)) = UPPER(?) LIMIT 1" . ($lock ? ' FOR UPDATE' : ''),
+            [$concernId, $sellerId > 0 ? $sellerId : null, $invoice]
+        );
+    }
+
+    public function checkPurchaseBillNumber(): void {
+        if (!CSRF::validateRequest()) {
+            Response::json(['success' => false], 403);
+            return;
+        }
+        $exists = $this->purchaseBillExists(resolveSubmittedConcernId(), (int)($_POST['seller_id'] ?? 0), trim((string)($_POST['invoice_number'] ?? '')));
+        Response::json(['success' => true, 'exists' => $exists]);
+    }
+
     public function storeProductionPurchase(): void {
         self::ensureDatabaseSchema();
         if (!CSRF::validateRequest()) {
@@ -3321,6 +3346,11 @@ class AllmodulesController {
         }
 
         $invoiceNumber = trim((string)($_POST['invoice_number'] ?? ''));
+        if ($this->purchaseBillExists(resolveSubmittedConcernId(), $sellerId, $invoiceNumber)) {
+            Session::flash('error', 'This Invoice / Bill Number already exists for this supplier.');
+            Response::back();
+            return;
+        }
         $useMappingInvoice = !empty($_POST['use_mapping_invoice']);
         $submittedMappingBillId = !empty($_POST['mapping_bill_id']) ? (int)$_POST['mapping_bill_id'] : 0;
         $hasSubmittedMappingItems = false;
@@ -3443,12 +3473,8 @@ class AllmodulesController {
             PurchaseMappingFulfillmentService::ensureSchema();
             Database::beginTransaction();
             $activeConcernId = resolveSubmittedConcernId();
-            $existingInvoice = $this->findSupplierPurchase($activeConcernId, $sellerId, $invoiceNumber, true);
-            if ($existingInvoice) {
-                Database::commit();
-                Session::flash('info', 'This supplier invoice already belongs to ' . $existingInvoice['purchase_number'] . '.');
-                Response::redirect(url('purchases/view/' . $existingInvoice['id']));
-                return;
+            if ($this->purchaseBillExists($activeConcernId, $sellerId, $invoiceNumber, true)) {
+                throw new DomainException('This Invoice / Bill Number already exists for this supplier.');
             }
             $activeConcern = concernById($activeConcernId) ?: currentConcern();
             $poPrefix = !empty($activeConcern['po_prefix']) ? rtrim($activeConcern['po_prefix'], '-') . '-' : 'PP-';
