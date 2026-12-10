@@ -753,11 +753,11 @@
                                     <div class="row g-3">
                                         <!-- Row 1 -->
                                         <div class="col-lg-3 col-md-6">
-                                            <label class="form-label small fw-bold">Roll Code / #</label>
+                                            <label class="form-label small fw-bold">Roll Code</label>
                                             <input type="text" name="replacement_roll_number" id="inputReplacementRoll" class="form-control text-uppercase" placeholder="ROLL-01" maxlength="50">
                                         </div>
                                         <div class="col-lg-3 col-md-6">
-                                            <label class="form-label small fw-bold">Fabric / Material Name</label>
+                                            <label class="form-label small fw-bold">Fabric Name</label>
                                             <input type="text" name="replacement_fabric_name" id="inputReplacementFabricName" class="form-control" placeholder="e.g. Cotton Single Jersey 180 GSM...">
                                         </div>
                                         <div class="col-lg-3 col-md-6">
@@ -765,13 +765,13 @@
                                             <input type="text" name="replacement_brand" id="inputReplacementBrand" class="form-control" placeholder="E.G. GRM...">
                                         </div>
                                         <div class="col-lg-3 col-md-6">
-                                            <label class="form-label small fw-bold">Color / Shade</label>
+                                            <label class="form-label small fw-bold">Color</label>
                                             <input type="text" name="replacement_color" id="inputReplacementColor" class="form-control text-uppercase" placeholder="Navy Blue" maxlength="100">
                                         </div>
 
                                         <!-- Row 2 -->
                                         <div class="col-lg-3 col-md-6">
-                                            <label class="form-label small fw-bold">Design / Pattern</label>
+                                            <label class="form-label small fw-bold">Design</label>
                                             <input type="text" name="replacement_design_name" id="inputReplacementDesign" class="form-control text-uppercase" placeholder="Solid, Printed..." maxlength="150">
                                         </div>
                                         <div class="col-lg-3 col-md-6">
@@ -911,7 +911,7 @@
                                             </select>
                                         </div>
                                         <div class="col-lg-3 col-md-6">
-                                            <label class="form-label small fw-bold text-nowrap">Product / Style Name</label>
+                                            <label class="form-label small fw-bold text-nowrap">Product Name</label>
                                             <input type="text" name="tp_product_name" id="inputTpProductName" class="form-control" placeholder="e.g. Shirt, Pant...">
                                         </div>
 
