@@ -3084,8 +3084,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const title = d.productName || d.subSubcategory || d.brand || '';
             const variant = d.attributes || '';
             const code = d.vid || d.qrCode || '';
-            const mrp = d.mrp ? `MRP: ₹${d.mrp}` : '';
-            const disc = d.sellingPrice ? `Disc: ₹${d.sellingPrice}` : '';
+            const mrp = d.mrp ? `MRP: <span style="text-decoration:line-through;">${d.mrp}</span>` : '';
+            const disc = d.sellingPrice ? `Disc: ${d.sellingPrice}` : '';
             return `
                 <div style="position:relative;width:${c.widthMm}mm;height:${c.heightMm}mm;overflow:hidden;flex-shrink:0;background:#fff;color:#000;font-family:Arial,sans-serif;line-height:1.1;">
                     ${qrImg ? `<img src="${qrImg}" style="position:absolute;left:${(c.qrX * mmPerDot).toFixed(2)}mm;top:${(c.qrY * mmPerDot).toFixed(2)}mm;width:${qrMm}mm;height:${qrMm}mm;object-fit:contain;">` : ''}
