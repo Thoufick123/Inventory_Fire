@@ -532,11 +532,11 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         <!-- Row 2 -->
                         <div class="row g-2 align-items-end mt-1">
                             <div class="col-6 col-md-1" style="min-width: 95px;">
-                                <label class="form-label small fw-semibold mb-1 text-nowrap">Weight (KG)</label>
+                                <label class="form-label small fw-semibold mb-1 text-nowrap">Overall Weight (KG)</label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-num-dec roll-weight" name="rolls[0][weight_kg]" placeholder="22.50" required autocomplete="off">
                             </div>
                             <div class="col-6 col-md" style="min-width: 130px;">
-                                <label class="form-label small fw-semibold mb-1 text-nowrap">Purchase Rate (₹)</label>
+                                <label class="form-label small fw-semibold mb-1 text-nowrap">Overall Purchase Rate (₹)</label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-num-dec roll-rate" name="rolls[0][rate]" placeholder="150.00" required autocomplete="off">
                             </div>
                             <div class="col-6 col-md" style="min-width: 150px;">
@@ -554,13 +554,74 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             </div>
                             <div class="col-6 col-md" style="min-width: 185px;">
                                 <label class="form-label small fw-semibold mb-1 text-nowrap">GST</label>
-                                <select class="form-select form-select-sm" id="draftRollGstType" name="rolls[0][gst_type]">
+                                <select class="d-none" id="draftRollGstType" name="rolls[0][gst_type]">
                                     <option value="EXEMPTED">Exempted</option>
                                     <option value="BOTH" selected>Both (CGST and SGST)</option>
                                     <option value="SGST">SGST</option>
                                     <option value="CGST">CGST</option>
                                     <option value="IGST">IGST</option>
                                 </select>
+                                <div class="dropdown w-100" id="draftRollGstDropdown">
+                                    <button type="button" class="form-select form-select-sm text-start d-flex justify-content-between align-items-center" id="draftRollGstDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="true" aria-expanded="false">
+                                        <span id="draftRollGstSelectedText" class="text-truncate">Both (CGST and SGST)</span>
+                                    </button>
+                                    <div class="dropdown-menu shadow w-100 p-1" id="draftRollGstDropdownMenu">
+                                        <button type="button" class="dropdown-item py-2 border-bottom gst-opt-item" data-value="EXEMPTED" data-display="Exempted">Exempted</button>
+                                        <button type="button" class="dropdown-item py-2 border-bottom gst-opt-item active" data-value="BOTH" data-display="Both (CGST and SGST)">Both (CGST and SGST)</button>
+                                        <button type="button" class="dropdown-item py-2 border-bottom gst-opt-item" data-value="SGST" data-display="SGST">SGST</button>
+                                        <button type="button" class="dropdown-item py-2 border-bottom gst-opt-item" data-value="CGST" data-display="CGST">CGST</button>
+                                        <button type="button" class="dropdown-item py-2 gst-opt-item" data-value="IGST" data-display="IGST">IGST</button>
+                                    </div>
+                                </div>
+                                <style>
+                                    .gst-opt-item.active,
+                                    .gst-opt-item:active,
+                                    #draftHsnSuggestDropdown .list-group-item.active,
+                                    #draftHsnSuggestDropdown .list-group-item:active {
+                                        background-color: var(--primary) !important;
+                                        border-color: var(--primary) !important;
+                                        color: #fff !important;
+                                    }
+                                    .gst-opt-item:hover:not(.active),
+                                    .gst-opt-item:focus:not(.active),
+                                    #draftHsnSuggestDropdown .list-group-item:hover:not(.active),
+                                    #draftHsnSuggestDropdown .list-group-item:focus:not(.active) {
+                                        background-color: var(--primary-tint, rgba(var(--primary-rgb), 0.1)) !important;
+                                        color: var(--primary) !important;
+                                    }
+                                    #draftHsnSuggestDropdown .list-group-item.active .text-muted {
+                                        color: rgba(255, 255, 255, 0.85) !important;
+                                    }
+                                </style>
+                                <script>
+                                    (function () {
+                                        const sel = document.getElementById('draftRollGstType');
+                                        const menu = document.getElementById('draftRollGstDropdownMenu');
+                                        const textEl = document.getElementById('draftRollGstSelectedText');
+                                        if (!sel || !menu || !textEl) return;
+
+                                        function syncGstDropdownFromSelect() {
+                                            const val = sel.value;
+                                            let matchedText = '';
+                                            menu.querySelectorAll('.gst-opt-item').forEach(btn => {
+                                                const isMatch = btn.dataset.value === val;
+                                                btn.classList.toggle('active', isMatch);
+                                                if (isMatch) matchedText = btn.dataset.display || btn.textContent.trim();
+                                            });
+                                            if (matchedText) textEl.textContent = matchedText;
+                                        }
+
+                                        menu.addEventListener('click', function (e) {
+                                            const btn = e.target.closest('.gst-opt-item');
+                                            if (!btn) return;
+                                            sel.value = btn.dataset.value;
+                                            syncGstDropdownFromSelect();
+                                            sel.dispatchEvent(new Event('change', { bubbles: true }));
+                                        });
+
+                                        sel.addEventListener('change', syncGstDropdownFromSelect);
+                                    })();
+                                </script>
                             </div>
                             <div class="col-6 col-md" style="min-width: 210px;">
                                 <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1 flex-wrap"><span>GST %</span> <span id="draftRollGstSplitPreview" class="text-primary fw-normal" style="font-size:0.68rem;">(CGST 2.50% + SGST 2.50%)</span></label>
@@ -744,11 +805,11 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         <td><?= e($item['color'] ?: '—') ?></td>
                         <td><?= e($item['size'] ?: '—') ?></td>
                         <td class="font-monospace"><?= e($item['hsn_code'] ?: '—') ?></td>
-                        <td class="text-end font-monospace fw-semibold"><?= number_format((float)$item['quantity'], 2) ?></td>
+                        <td class="text-end font-monospace fw-semibold"><?= preg_replace('/\.00$/', '', number_format((float)$item['quantity'], 2)) ?></td>
                         <td><?= e($item['unit'] ?: 'PCS') ?></td>
-                        <td class="text-end font-monospace"><?= formatCurrency((float)((float)$item['unit_price'])) ?></td>
-                        <td class="text-end font-monospace text-success fw-semibold tp-rate-col"><?= $isThirdPartyItem ? formatCurrency((float)$item['mrp']) : '—' ?></td>
-                        <td class="text-end font-monospace text-success fw-semibold tp-rate-col"><?= $isThirdPartyItem ? formatCurrency((float)$item['selling_price']) : '—' ?></td>
+                        <td class="text-end font-monospace"><?= preg_replace('/\.00$/', '', formatCurrency((float)((float)$item['unit_price']))) ?></td>
+                        <td class="text-end font-monospace text-success fw-semibold tp-rate-col"><?= $isThirdPartyItem ? preg_replace('/\.00$/', '', formatCurrency((float)$item['mrp'])) : '—' ?></td>
+                        <td class="text-end font-monospace text-success fw-semibold tp-rate-col"><?= $isThirdPartyItem ? preg_replace('/\.00$/', '', formatCurrency((float)$item['selling_price'])) : '—' ?></td>
                         <?php
                             $itemQty = (float)($item['quantity'] ?? 0);
                             $itemRate = (float)($item['unit_price'] ?? 0);
@@ -768,7 +829,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             $draftTotalTaxes += $lineTax;
                             $draftOverallTotal += $lineTotal;
                         ?>
-                        <td class="text-end font-monospace fw-bold"><?= formatCurrency($lineTotal) ?></td>
+                        <td class="text-end font-monospace fw-bold"><?= preg_replace('/\.00$/', '', formatCurrency($lineTotal)) ?></td>
                         <td class="small text-nowrap"><?= !empty($item['purchased_date']) ? e(formatDate($item['purchased_date'])) : '—' ?></td>
                         <td class="small text-nowrap"><?= !empty($item['expiry_date']) ? e(formatDate($item['expiry_date'])) : '—' ?></td>
                         <td>
@@ -886,15 +947,15 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
         <div class="d-flex flex-column align-items-end gap-1">
             <div class="d-flex justify-content-end align-items-center gap-4">
                 <span class="small fw-semibold text-muted">Subtotal</span>
-                <span class="fw-semibold text-dark font-monospace text-end" style="min-width: 110px;" id="draftSavedSubtotalAmount"><?= formatCurrency($draftSubtotal ?? 0) ?></span>
+                <span class="fw-semibold text-dark font-monospace text-end" style="min-width: 110px;" id="draftSavedSubtotalAmount"><?= preg_replace('/\.00$/', '', formatCurrency($draftSubtotal ?? 0)) ?></span>
             </div>
             <div class="d-flex justify-content-end align-items-center gap-4">
                 <span class="small fw-semibold text-muted">Total Taxes</span>
-                <span class="fw-semibold text-dark font-monospace text-end" style="min-width: 110px;" id="draftSavedTaxAmount"><?= formatCurrency($draftTotalTaxes ?? 0) ?></span>
+                <span class="fw-semibold text-dark font-monospace text-end" style="min-width: 110px;" id="draftSavedTaxAmount"><?= preg_replace('/\.00$/', '', formatCurrency($draftTotalTaxes ?? 0)) ?></span>
             </div>
             <div class="d-flex justify-content-end align-items-center gap-4 pt-1 border-top">
                 <span class="fw-bold text-dark">Overall Total</span>
-                <span class="fs-5 fw-bold text-success font-monospace text-end" style="min-width: 110px;" id="draftSavedTotalAmount"><?= formatCurrency($draftOverallTotal ?? 0) ?></span>
+                <span class="fs-5 fw-bold text-success font-monospace text-end" style="min-width: 110px;" id="draftSavedTotalAmount"><?= preg_replace('/\.00$/', '', formatCurrency($draftOverallTotal ?? 0)) ?></span>
             </div>
         </div>
     </div>
@@ -1463,7 +1524,7 @@ window.renderSavedVariantsTable = function (items) {
             <td>${esc(item.color || '—')}</td>
             <td>${esc(item.size || '—')}</td>
             <td class="font-monospace">${esc(item.hsn_code || '—')}</td>
-            <td class="text-end font-monospace fw-semibold">${quantity.toFixed(2)}</td>
+            <td class="text-end font-monospace fw-semibold">${quantity.toFixed(2).replace(/\.00$/, '')}</td>
             <td>${esc(item.unit || 'PCS')}</td>
             <td class="text-end font-monospace">${fmtMoney(purchaseRate)}</td>
             <td class="text-end font-monospace text-success fw-semibold tp-rate-col">${isThirdParty ? fmtMoney(item.mrp) : '—'}</td>
@@ -3741,10 +3802,12 @@ document.addEventListener('DOMContentLoaded', function() {
         draftHsnDropdown.style.maxHeight = '240px';
         draftHsnDropdown.style.overflowY = 'auto';
         draftHsnDropdown.innerHTML = '';
+        const currentHsnVal = input.value.trim();
         matches.forEach(item => {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'list-group-item list-group-item-action py-1 px-2.5 text-start small';
+            const isActive = currentHsnVal !== '' && String(item.hsn_code) === currentHsnVal;
+            btn.className = 'list-group-item list-group-item-action py-1 px-2.5 text-start small' + (isActive ? ' active' : '');
             const gstText = (item.gst_rate !== null && item.gst_rate !== undefined && item.gst_rate !== '') ? `${Number(item.gst_rate)}%` : 'N/A';
             btn.innerHTML = `<div class="d-flex justify-content-between"><span class="font-monospace fw-bold">${item.hsn_code}</span><span class="badge bg-light text-dark border">${gstText}</span></div>`
                 + (item.description ? `<div class="text-truncate text-muted" style="font-size:0.75rem;">${String(item.description).slice(0, 48)}</div>` : '');
