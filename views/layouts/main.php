@@ -354,7 +354,8 @@ if (!empty($authUser['production_unit_name'])) {
                     <?php 
                     $showGlobalAdminMenu = !$isInConcernContext && isSuperAdmin();
                     $canViewSettings = (bool) Role::visibleSettingsTabs();
-                    $canViewAdmin = $showGlobalAdminMenu || $canViewSettings
+                    $canViewMedia = hasPermission('media_manager', 'view');
+                    $canViewAdmin = $showGlobalAdminMenu || $canViewSettings || $canViewMedia
                         || (!$isInConcernContext && (
                             hasPermission('concerns', 'view')
                             || hasPermission('staff', 'view') 
@@ -365,7 +366,7 @@ if (!empty($authUser['production_unit_name'])) {
                     $canViewConcerns = $showGlobalAdminMenu || (!$isInConcernContext && (hasPermission('settings', 'view') || hasPermission('concerns', 'view')));
                     $canViewStaff    = $showGlobalAdminMenu || (!$isInConcernContext && (hasPermission('staff', 'view') || hasPermission('roles', 'view') || hasPermission('staff', 'create')));
                     $canViewAudit = $showGlobalAdminMenu || (!$isInConcernContext && hasPermission('audit', 'view'));
-                    $canViewSystem = $canViewSettings || $canViewAudit;
+                    $canViewSystem = $canViewSettings || $canViewAudit || $canViewMedia;
                     ?>
                     <?php if ($canViewAdmin): ?>
                     <li class="nav-divider"></li>
@@ -396,6 +397,9 @@ if (!empty($authUser['production_unit_name'])) {
                             <?php endif; ?>
                             <?php if ($canViewSettings): ?>
                             <li><a href="<?= url('system/settings') ?>" class="<?= in_array(($activeMenu ?? ''), ['settings', 'system-settings', 'backup', 'system-backup']) ? 'active' : '' ?>">Settings</a></li>
+                            <?php endif; ?>
+                            <?php if ($canViewMedia): ?>
+                            <li><a href="<?= url('admin/media') ?>" class="<?= ($activeMenu ?? '') === 'media-manager' ? 'active' : '' ?>">Media Manager</a></li>
                             <?php endif; ?>
                             <?php endif; ?>
                         </ul>

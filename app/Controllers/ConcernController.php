@@ -541,7 +541,7 @@ class ConcernController {
 
         $logoUrl = $concern['logo_url'] ?? null;
         try {
-            $logoUrl = $this->handleLogoUpload($concern['logo_url'] ?? null);
+            $logoUrl = $this->handleLogoUpload($concern['logo_url'] ?? null, $concernId);
         } catch (Exception $e) {
             Session::flash('error', $e->getMessage());
             Response::redirect(url("admin/concerns/edit/{$concernId}"));
@@ -1095,7 +1095,7 @@ class ConcernController {
     /**
      * Handle logo file upload for concern branding.
      */
-    private function handleLogoUpload(?string $existingLogo = null): ?string {
+    private function handleLogoUpload(?string $existingLogo = null, ?int $concernId = null): ?string {
         if (!empty($_POST['remove_logo'])) {
             if ($existingLogo) {
                 if (str_starts_with($existingLogo, 'http://') || str_starts_with($existingLogo, 'https://')) {
@@ -1136,7 +1136,7 @@ class ConcernController {
         if (!class_exists('CloudinaryService')) {
             require_once BASE_PATH . '/app/Services/CloudinaryService.php';
         }
-        $uploadedPath = CloudinaryService::upload($file, 'grm_inventory/concerns', 'image');
+        $uploadedPath = CloudinaryService::upload($file, 'grm_inventory/concerns', 'image', $concernId);
         if (!$uploadedPath) {
             throw new Exception('Failed to save uploaded concern logo.');
         }

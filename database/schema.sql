@@ -3828,4 +3828,22 @@ CREATE TABLE IF NOT EXISTS `qr_config_versions` (
   KEY `idx_qr_cfg_concern_type_ver` (`concern_id`, `config_type`, `version_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `media_images` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `concern_id` int unsigned NOT NULL DEFAULT 0,
+  `sha256` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `original_name` varchar(255) NOT NULL,
+  `mime_type` varchar(64) NOT NULL,
+  `size_bytes` bigint unsigned NOT NULL,
+  `storage_url` varchar(500) NOT NULL,
+  `source_folder` varchar(150) NOT NULL,
+  `catalog_reusable` tinyint(1) NOT NULL DEFAULT 0,
+  `archived_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_media_concern_hash` (`concern_id`, `sha256`),
+  KEY `idx_media_hash` (`sha256`),
+  KEY `idx_media_concern_archive_id` (`concern_id`, `archived_at`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

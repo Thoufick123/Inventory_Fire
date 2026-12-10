@@ -675,6 +675,10 @@ class Role {
             ['notifications', 'create', 'Create System Notification Records', 'notifications.create', null],
             ['notifications', 'edit', 'Mark & Archive Notifications', 'notifications.edit', null],
             ['notifications', 'delete', 'Clear & Delete Notifications', 'notifications.delete', null],
+            ['media_manager', 'view', 'Browse and reuse images in the Media Manager', 'media_manager.view', null],
+            ['media_manager', 'create', 'Upload images to the Media Manager', 'media_manager.create', 'media_manager'],
+            ['media_manager', 'edit', 'Rename, archive and restore library entries', 'media_manager.edit', 'media_manager'],
+            ['media_manager', 'delete', 'Permanently delete unused archived images from storage', 'media_manager.delete', 'media_manager'],
         ];
 
         foreach (self::SETTINGS_TABS as $tab => [$module, $label]) {
@@ -911,6 +915,7 @@ class Role {
                 'department' => 'ALL',
                 'submodules' => [
                     'audit'         => ['name' => 'Audit Logs', 'icon' => 'bi-journal-text', 'desc' => 'System activity log, user IP address, and change timestamps', 'department' => 'ALL'],
+                    'media_manager' => ['name' => 'Media Manager', 'icon' => 'bi-images', 'desc' => 'Browse, upload and manage shared images for the active concern', 'department' => 'ALL'],
                 ]
             ]
         ];

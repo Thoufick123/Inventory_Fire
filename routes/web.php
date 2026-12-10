@@ -720,6 +720,13 @@ class Router {
         $this->post('system/audit/purge', 'SystemController', 'purgeAuditLogs', ['AuthMiddleware', ['PermissionMiddleware', 'audit', 'delete']]);
 
         // System: Settings Hub (Role-Based Access)
+        $this->get('admin/media', 'MediaController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view']]);
+        $this->get('admin/media/search', 'MediaController', 'search', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view']]);
+        $this->get('admin/media/usage', 'MediaController', 'usage', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view']]);
+        $this->post('admin/media/upload', 'MediaController', 'upload', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view'], ['PermissionMiddleware', 'media_manager', 'create']]);
+        $this->post('admin/media/{id}/update', 'MediaController', 'update', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view'], ['PermissionMiddleware', 'media_manager', 'edit']]);
+        $this->post('admin/media/{id}/delete', 'MediaController', 'delete', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view'], ['PermissionMiddleware', 'media_manager', 'delete']]);
+
         $this->get('system/settings', 'SystemController', 'settings', ['AuthMiddleware']);
         $this->post('system/settings/update', 'SystemController', 'updateSettings', ['AuthMiddleware']);
         $this->post('system/settings/presets/save', 'SystemController', 'saveThemePreset', ['AuthMiddleware']);
