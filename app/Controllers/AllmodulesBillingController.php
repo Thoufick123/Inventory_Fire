@@ -14,7 +14,7 @@ class AllmodulesBillingController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v12_qr_tax_mode_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v13_bill_discount_checked'])) {
             $checked = true;
             return;
         }
@@ -40,6 +40,7 @@ class AllmodulesBillingController
             Database::ensureColumn('production_bills', 'applied_coupon_id', 'INT(10) UNSIGNED DEFAULT NULL');
             Database::ensureColumn('production_bills', 'applied_coupon_code', 'VARCHAR(40) DEFAULT NULL');
             Database::ensureColumn('production_bills', 'coupon_discount_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00');
+            Database::ensureColumn('production_bills', 'bill_discount_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00');
             Database::ensureColumn('production_bills', 'exchange_credit_amount', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `coupon_discount_amount`');
             Database::ensureColumn('production_bills', 'coupon_apply_mode', "VARCHAR(20) NOT NULL DEFAULT 'DIRECT'");
 
@@ -116,7 +117,7 @@ class AllmodulesBillingController
             Database::ensureIndex('production_expenses', 'idx_pe_concern_date_status', 'concern_id, expense_date, payment_status, payment_method');
 
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_billing_schema_v12_qr_tax_mode_checked'] = true;
+                $_SESSION['_allmodules_billing_schema_v13_bill_discount_checked'] = true;
             }
         } catch (\Throwable $e) {}
     }
@@ -2681,7 +2682,7 @@ class AllmodulesBillingController
         $returnCreditTotal = $isExchangeBill ? max(0.0, round((float)($exchangeMeta['return_credit_total'] ?? 0), 2)) : 0.0;
         $overrideConcernId = !empty($exchangeMeta['concern_id']) ? (int)$exchangeMeta['concern_id'] : 0;
         $existingBillConcern = $billId !== null
-            ? Database::fetchOne("SELECT concern_id FROM production_bills WHERE id = ?", [$billId])
+            ? Database::fetchOne("SELECT concern_id, bill_discount_amount FROM production_bills WHERE id = ?", [$billId])
             : null;
         $activeConcernId = $overrideConcernId > 0
             ? $overrideConcernId
@@ -3256,6 +3257,21 @@ class AllmodulesBillingController
             throw new \DomainException('Cannot create a POS bill with ₹0.00 total amount. Please add at least one chargeable item.');
         }
 
+        $rawDiscount = $existingBillConcern['bill_discount_amount'] ?? 0;
+        if ($this->canEditBillingPrice()) {
+            $rawDiscount = $input['bill_discount_amount'] ?? $rawDiscount;
+        }
+        if ($rawDiscount === '') {
+            $rawDiscount = 0;
+        }
+        if (!is_scalar($rawDiscount) || !preg_match('/^\d+(?:\.\d{1,2})?$/D', (string)$rawDiscount)) {
+            throw new DomainException('Enter a bill discount with up to two decimal places.');
+        }
+        $billDiscount = (float)$rawDiscount;
+        if ($billDiscount > 0 && $billDiscount >= round($totals['total_amount'], 2)) {
+            throw new DomainException('The bill discount must be less than the payable balance.');
+        }
+        $totals['total_amount'] = round($totals['total_amount'] - $billDiscount, 2);
         $netBillTotal = (float)$totals['total_amount'];
         $requestedPaymentStatus = strtoupper(trim((string)($input['payment_status'] ?? 'PAID')));
         if (!in_array($requestedPaymentStatus, ['PAID', 'COD'], true)) {
@@ -3473,6 +3489,7 @@ class AllmodulesBillingController
                 Database::execute("DELETE FROM production_bill_item_tags WHERE bill_id = ?", [$billId]);
             }
 
+            Database::execute("UPDATE production_bills SET bill_discount_amount = ? WHERE id = ?", [$billDiscount, $billId]);
             foreach ($itemPayload as $item) {
                 $stock = $item['stock'];
                 $amounts = $item['amounts'];
@@ -3822,7 +3839,7 @@ class AllmodulesBillingController
                     pb.customer_name, pb.customer_phone, pb.company_name, pb.company_phone,
                     pb.payment_method, pb.payment_status, pb.is_direct_bill, pb.is_exchange_bill,
                     pb.source_return_number, pb.cash_amount, pb.upi_amount, pb.upi_reference,
-                    pb.subtotal, pb.tax_amount, pb.discount_amount, pb.coupon_discount_amount,
+                    pb.subtotal, pb.tax_amount, pb.discount_amount, pb.bill_discount_amount, pb.coupon_discount_amount,
                     pb.exchange_credit_amount, pb.total_amount, pb.paid_amount, pb.remaining_amount,
                     c_con.code AS concern_code, c_con.name AS concern_name,
                     u.full_name AS created_by_name,
@@ -3859,7 +3876,7 @@ class AllmodulesBillingController
             $qty = (int)($b['total_qty'] ?? 0);
             $sub = (float)($b['subtotal'] ?? 0);
             $tax = (float)($b['tax_amount'] ?? 0);
-            $disc = (float)($b['discount_amount'] ?? 0) + (float)($b['coupon_discount_amount'] ?? 0);
+            $disc = (float)($b['bill_discount_amount'] ?? 0) + (float)($b['discount_amount'] ?? 0) + (float)($b['coupon_discount_amount'] ?? 0);
             $tot = (float)($b['total_amount'] ?? 0);
             $paid = (float)($b['paid_amount'] ?? 0);
             $rem = (float)($b['remaining_amount'] ?? 0);

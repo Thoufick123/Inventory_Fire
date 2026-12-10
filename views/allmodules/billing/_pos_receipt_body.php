@@ -665,7 +665,8 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
             <span><?= formatCurrency($replacedGrossTotal) ?></span>
         </div>
         <?php endif; ?>
-        <?php if ($showCoupon && $couponPosition === 'totals_row' && $hasCouponData): ?>
+        <?php if ((float)($bill['bill_discount_amount'] ?? 0) > 0): ?><div class="sum-line d-flex justify-content-between"><span>Bill discount</span><span>-<?= formatCurrency((float)$bill['bill_discount_amount']) ?></span></div><?php endif; ?>
+            <?php if ($showCoupon && $couponPosition === 'totals_row' && $hasCouponData): ?>
         <div class="d-flex justify-content-between py-1 pos-coupon-text">
             <span><?= htmlspecialchars($fieldLabels['coupon']) ?><?= $couponCode !== '' ? ' (' . htmlspecialchars($couponCode) . ')' : '' ?>:</span>
             <span><?= htmlspecialchars($couponValueText) ?></span>

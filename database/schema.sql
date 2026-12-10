@@ -840,6 +840,7 @@ CREATE TABLE IF NOT EXISTS `production_bills` (
   `applied_coupon_id` int(10) unsigned DEFAULT NULL,
   `applied_coupon_code` varchar(40) DEFAULT NULL,
   `coupon_discount_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `bill_discount_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `exchange_credit_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `tax_type` enum('CGST_SGST','IGST') NOT NULL DEFAULT 'CGST_SGST',
   `tax_treatment` enum('INCLUDED','EXCLUDED') NOT NULL DEFAULT 'INCLUDED',
