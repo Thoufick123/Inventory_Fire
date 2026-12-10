@@ -160,10 +160,10 @@ class MediaImage {
             || Database::fetchOne('SELECT id FROM media_images WHERE id = ? AND archived_at IS NULL FOR UPDATE', [$id]) !== null;
     }
 
-    public static function deleteArchived(int $id, ?int $scope): void {
+    public static function deletePermanently(int $id, ?int $scope): void {
         Database::beginTransaction();
         try {
-            $sql = 'SELECT storage_url FROM media_images WHERE id = ? AND archived_at IS NOT NULL';
+            $sql = 'SELECT storage_url FROM media_images WHERE id = ?';
             $params = [$id];
             if ($scope !== null) {
                 $sql .= ' AND concern_id = ?';
@@ -171,7 +171,7 @@ class MediaImage {
             }
             $image = Database::fetchOne($sql . ' FOR UPDATE', $params);
             if (!$image) {
-                throw new DomainException('Archive the image before permanently deleting it.');
+                throw new DomainException('Image unavailable in this library.');
             }
             $url = $image['storage_url'];
             $publicId = CloudinaryService::libraryPublicId($url);

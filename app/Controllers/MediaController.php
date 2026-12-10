@@ -116,7 +116,7 @@ class MediaController {
     }
 
     public function delete(string $id): void {
-        $redirect = url('admin/media?archived=1');
+        $redirect = url('admin/media' . (($_POST['archived'] ?? '') === '1' ? '?archived=1' : ''));
         if (!ctype_digit($id) || (int)$id < 1) {
             Response::redirect($redirect, 'error', 'Invalid image.');
             return;
@@ -126,7 +126,7 @@ class MediaController {
             return;
         }
         try {
-            MediaImage::deleteArchived((int)$id, MediaImage::libraryScope());
+            MediaImage::deletePermanently((int)$id, MediaImage::libraryScope());
         } catch (DomainException $e) {
             Response::redirect($redirect, 'error', $e->getMessage());
             return;

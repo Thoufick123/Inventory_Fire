@@ -71,6 +71,14 @@
                     <button type="button" class="btn btn-outline-secondary btn-sm js-copy-media" data-url="<?= e($imageUrl) ?>">
                         <i class="bi bi-link-45deg me-1"></i><span>Copy link</span>
                     </button>
+                    <?php if ($canDelete): ?>
+                        <form class="d-inline-block" method="post" action="<?= url('admin/media/' . (int)$image['id'] . '/delete') ?>"
+                              onsubmit="return confirm('Permanently delete this image from the library and its storage provider? This cannot be undone.');">
+                            <?= CSRF::field() ?>
+                            <input type="hidden" name="archived" value="<?= (int)$archived ?>">
+                            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1" aria-hidden="true"></i>Delete</button>
+                        </form>
+                    <?php endif; ?>
                     <?php if ($canEdit): ?>
                         <details class="mt-2">
                             <summary class="small text-primary">Manage image</summary>
@@ -84,13 +92,6 @@
                                 </button>
                             </form>
                         </details>
-                    <?php endif; ?>
-                    <?php if ($archived && $canDelete): ?>
-                        <form class="mt-2" method="post" action="<?= url('admin/media/' . (int)$image['id'] . '/delete') ?>"
-                              onsubmit="return confirm('Permanently delete this image from storage and the library? This cannot be undone.');">
-                            <?= CSRF::field() ?>
-                            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Delete permanently</button>
-                        </form>
                     <?php endif; ?>
                 </div>
             </article>
