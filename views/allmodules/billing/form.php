@@ -63,16 +63,12 @@ $defaultStaffDisplay = $defaultStaffName
         <img id="productionUnitLogo" src="<?= $escape($activeLogo) ?>" alt="<?= $escape($concernBrand['name'] ?? ($prodUnit['name'] ?? 'Production unit')) ?> logo" class="mb-2 <?= empty($activeLogo) ? 'd-none' : '' ?>" style="max-width:180px;max-height:64px;object-fit:contain;">
         <h4 class="mb-1 fw-bold"><?= $isEdit ? 'Edit Production POS Bill' : 'Production POS Billing' ?></h4>
         <div class="text-muted small">
-            Scan QR labels from available inventory, auto-fetch customer history, and record staff attribution.
             <?php if ($defaultStaffDisplay !== ''): ?>
                 <span class="ms-2">&bull; Billed by: <strong class="text-dark"><?= $escape($defaultStaffDisplay) ?></strong></span>
             <?php endif; ?>
         </div>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        <button type="button" class="btn btn-primary fw-semibold" id="btnOpenPosStockModal" data-bs-toggle="modal" data-bs-target="#posStockPickerModal">
-            <i class="bi bi-boxes me-1"></i>Stock
-        </button>
         <label class="d-flex align-items-center gap-2 px-3 py-2 bg-white border rounded-3 shadow-xs mb-0" style="cursor: pointer;" for="isDirectBill" title="Checked bills appear in the Direct Bills tab and are excluded from normal billing counts and totals.">
             <div class="form-check form-switch mb-0">
                 <input class="form-check-input" type="checkbox" name="is_direct_bill" id="isDirectBill" form="productionBillForm" value="1" <?= !empty($bill['is_direct_bill']) ? 'checked' : '' ?> style="cursor: pointer;">
@@ -330,6 +326,9 @@ $defaultStaffDisplay = $defaultStaffName
                             <span class="input-group-text bg-white text-success border-success-subtle"><i class="bi bi-qr-code fs-4"></i></span>
                             <input id="inventorySearch" class="form-control fw-bold font-monospace border-success-subtle" autocomplete="off" placeholder="Scan finished-goods piece tag (e.g. PRD2611-0001) or Variant ID / Barcode...">
                             <button class="btn btn-success fw-bold px-4" type="button" id="scanAddButton"><i class="bi bi-plus-circle me-1"></i>Scan / Add</button>
+                            <button type="button" class="btn btn-primary fw-semibold px-3" id="btnOpenPosStockModal" data-bs-toggle="modal" data-bs-target="#posStockPickerModal">
+                                <i class="bi bi-boxes me-1"></i>Stock
+                            </button>
                         </div>
                     </div>
                     <div id="searchResults" class="list-group mt-2"></div>
