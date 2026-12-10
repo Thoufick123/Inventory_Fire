@@ -1,6 +1,23 @@
 <?php
 
 class MediaController {
+    private const MIGRATION_MESSAGE = 'The Media Manager database table is unavailable. Apply the Media Manager migration to enable the library.';
+
+    private function schemaReady(): bool {
+        try {
+            MediaImage::ensureSchema();
+            return true;
+        } catch (PDOException $e) {
+            if ($e->getCode() !== '42S02' && !in_array((int)($e->errorInfo[1] ?? 0), [1044, 1142], true)) {
+                throw $e;
+            }
+            error_log('[Media Manager] Schema unavailable: ' . $e->getMessage());
+        } catch (LogicException $e) {
+            error_log('[Media Manager] ' . $e->getMessage());
+        }
+        return false;
+    }
+
     private function query(): string {
         return is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 120) : '';
     }
@@ -9,15 +26,8 @@ class MediaController {
         $query = $this->query();
         $archived = ($_GET['archived'] ?? '') === '1';
         $before = max(0, (int)($_GET['before'] ?? 0));
-        try {
-            $images = MediaImage::browse(MediaImage::libraryScope(), $query, $archived, $before);
-        } catch (PDOException $e) {
-            if ($e->getCode() !== '42S02') {
-                throw $e;
-            }
-            Response::error(503, 'Apply the Media Manager database migration to open the library.');
-            return;
-        }
+        $schemaReady = $this->schemaReady();
+        $images = $schemaReady ? MediaImage::browse(MediaImage::libraryScope(), $query, $archived, $before) : [];
         $next = count($images) > 48 ? (int)$images[47]['id'] : null;
         Response::view('admin.media', [
             'pageTitle' => 'Media Manager',
@@ -27,7 +37,8 @@ class MediaController {
             'query' => $query,
             'archived' => $archived,
             'next' => $next,
-            'canUpload' => MediaImage::libraryScope() !== -1 && hasPermission('media_manager', 'create'),
+            'libraryError' => $schemaReady ? null : self::MIGRATION_MESSAGE,
+            'canUpload' => $schemaReady && MediaImage::libraryScope() !== -1 && hasPermission('media_manager', 'create'),
             'canEdit' => hasPermission('media_manager', 'edit'),
             'canDelete' => hasPermission('media_manager', 'delete'),
         ]);
@@ -58,6 +69,10 @@ class MediaController {
             Response::redirect($redirect, 'error', 'Invalid image.');
             return;
         }
+        if (!$this->schemaReady()) {
+            Response::redirect($redirect, 'error', self::MIGRATION_MESSAGE);
+            return;
+        }
         try {
             MediaImage::deleteArchived((int)$id, MediaImage::libraryScope());
         } catch (DomainException $e) {
@@ -79,15 +94,11 @@ class MediaController {
             $requestedScope = $_GET['concern_id'] ?? '';
             $scope = is_string($requestedScope) && ctype_digit($requestedScope) ? max(1, (int)$requestedScope) : 1;
         }
-        try {
-            $images = MediaImage::browse($scope, $this->query(), false, 0, true);
-        } catch (PDOException $e) {
-            if ($e->getCode() !== '42S02') {
-                throw $e;
-            }
-            Response::jsonError('The Media Manager migration is required.', [], 503);
+        if (!$this->schemaReady()) {
+            Response::jsonError(self::MIGRATION_MESSAGE, [], 503);
             return;
         }
+        $images = MediaImage::browse($scope, $this->query(), false, 0, true);
         $items = array_map(static fn(array $image): array => [
             'id' => (int)$image['id'],
             'name' => $image['original_name'],
@@ -107,6 +118,10 @@ class MediaController {
         if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !$bytes
             || $bytes > MediaImage::MAX_UPLOAD_BYTES || MediaImage::mimeType($path) === null) {
             Response::redirect(url('admin/media'), 'error', 'Choose a supported image up to 10 MB.');
+            return;
+        }
+        if (!$this->schemaReady()) {
+            Response::redirect(url('admin/media'), 'error', self::MIGRATION_MESSAGE);
             return;
         }
         try {
@@ -138,6 +153,10 @@ class MediaController {
         $name = $_POST['name'] ?? '';
         if (!ctype_digit($id) || (int)$id < 1 || !is_string($name) || trim($name) === '') {
             Response::redirect(url('admin/media'), 'error', 'Enter an image name.');
+            return;
+        }
+        if (!$this->schemaReady()) {
+            Response::redirect(url('admin/media'), 'error', self::MIGRATION_MESSAGE);
             return;
         }
         $sourceArchived = ($_POST['archived'] ?? '') === '1';

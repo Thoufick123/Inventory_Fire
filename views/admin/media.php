@@ -40,7 +40,9 @@
     </div>
 </div>
 
-<?php if (!$images): ?>
+<?php if ($libraryError !== null): ?>
+    <div class="alert alert-warning" role="status"><?= e($libraryError) ?></div>
+<?php elseif (!$images): ?>
     <div class="card border-0 shadow-sm p-5 text-center text-muted">
         <?= $query !== '' ? 'No images match your search.' : ($archived ? 'No archived images.' : 'No images have been added to this library yet.') ?>
     </div>

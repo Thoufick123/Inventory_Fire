@@ -4,6 +4,26 @@ class MediaImage {
     public const FOLDER = 'grm_inventory/media_library';
     public const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
+    public static function ensureSchema(): void {
+        try {
+            Database::fetchOne('SELECT 1 FROM media_images LIMIT 1');
+            return;
+        } catch (PDOException $e) {
+            if ($e->getCode() !== '42S02' || Database::inTransaction()) {
+                throw $e;
+            }
+        }
+
+        $migration = BASE_PATH . '/database/migrations/2026_12_26_add_media_manager.sql';
+        $sql = is_readable($migration) ? file_get_contents($migration) : false;
+        $definition = $sql === false ? '' : trim(explode(';', $sql, 2)[0]);
+        if (!str_starts_with($definition, 'CREATE TABLE IF NOT EXISTS `media_images` (')) {
+            throw new LogicException('Media Manager table definition is unavailable.');
+        }
+        // Keep legacy backfill and permission migration separate from web requests.
+        Database::execute($definition);
+    }
+
     public static function mimeType(string $path): ?string {
         $mime = is_file($path) ? (@getimagesize($path)['mime'] ?? null) : null;
         return in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/bmp'], true)
