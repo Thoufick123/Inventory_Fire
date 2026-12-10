@@ -1182,286 +1182,8 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                         </div>
                     </div>
 
-                    <?php if ($canCreateBackup): ?>
-                    <!-- 2. Whole Data & Separate Report Backups -->
-                    <div class="row g-3 mb-4">
-                        <div class="col-lg-6">
-                            <div class="card border shadow-xs rounded-3 h-100">
-                                <div class="card-header bg-light py-2 px-3 fw-bold small text-uppercase text-secondary">
-                                    <i class="bi bi-file-earmark-spreadsheet text-success me-1"></i> Separate Report Backup (Excel / PDF)
-                                </div>
-                                <div class="card-body p-3">
-                                    <form method="GET" action="<?= url('system/backup/export-report') ?>">
-                                        <div class="row g-2">
-                                            <div class="col-md-6">
-                                                <label class="form-label small fw-semibold">From Date</label>
-                                                <input type="date" name="start_date" class="form-control form-control-sm" value="<?= date('Y-m-01') ?>" required>
-                                            </div>
-                                            <div class="col-md-6">
-                                                <label class="form-label small fw-semibold">To Date</label>
-                                                <input type="date" name="end_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" required>
-                                            </div>
-                                            <div class="col-md-12">
-                                                <label class="form-label small fw-semibold">Report Format</label>
-                                                <select name="format" class="form-select form-select-sm">
-                                                    <option value="EXCEL">Excel Workbook (.xlsx — All Modules + Executive Summary)</option>
-                                                    <option value="PDF">PDF Document (.pdf — Financial &amp; Stock Summary)</option>
-                                                </select>
-                                            </div>
-                                        </div>
-                                        <div class="mt-3 d-flex gap-2">
-                                            <button type="submit" class="btn btn-success btn-sm fw-semibold px-3">
-                                                <i class="bi bi-download me-1"></i> Download Report Backup
-                                            </button>
-                                        </div>
-                                    </form>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="col-lg-6">
-                            <div class="card border shadow-xs rounded-3 h-100">
-                                <div class="card-header bg-light py-2 px-3 fw-bold small text-uppercase text-secondary">
-                                    <i class="bi bi-archive-fill text-primary me-1"></i> Whole Data + Report Archive (.ZIP)
-                                </div>
-                                <div class="card-body p-3">
-                                    <?php if ($canCreateBackup): ?>
-                                    <form method="POST" action="<?= url('system/backup/create-whole') ?>">
-                                        <?= CSRF::field() ?>
-                                        <input type="hidden" name="redirect_to" value="settings_backup">
-                                        <div class="row g-2">
-                                            <div class="col-md-6">
-                                                <label class="form-label small fw-semibold">Report Period From</label>
-                                                <input type="date" name="start_date" class="form-control form-control-sm" value="<?= date('Y-m-01') ?>">
-                                            </div>
-                                            <div class="col-md-6">
-                                                <label class="form-label small fw-semibold">Report Period To</label>
-                                                <input type="date" name="end_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>">
-                                            </div>
-                                            <div class="col-md-7">
-                                                <label class="form-label small fw-semibold">Package Contents</label>
-                                                <select name="package_type" class="form-select form-select-sm">
-                                                    <option value="ALL">Full DB (.sql) + Excel (.xlsx) + PDF (.pdf)</option>
-                                                    <option value="DB_AND_EXCEL">Full DB (.sql) + Excel (.xlsx)</option>
-                                                    <option value="DB_AND_PDF">Full DB (.sql) + PDF (.pdf)</option>
-                                                    <option value="DB_ONLY">Full DB (.sql) Only</option>
-                                                </select>
-                                            </div>
-                                            <div class="col-md-5 d-flex align-items-end">
-                                                <div class="form-check mb-1">
-                                                    <input class="form-check-input" type="checkbox" name="send_email" value="1" id="wholeBackupEmailChk" checked>
-                                                    <label class="form-check-label small fw-semibold" for="wholeBackupEmailChk">Email to configured IDs</label>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="mt-3 d-flex gap-2 flex-wrap">
-                                            <button type="submit" class="btn btn-primary btn-sm fw-semibold px-3">
-                                                <i class="bi bi-cloud-arrow-up me-1"></i> Create Whole Backup
-                                            </button>
-                                            <a href="<?= url('system/backup/export-zip') ?>" class="btn btn-outline-primary btn-sm">
-                                                <i class="bi bi-file-earmark-zip me-1"></i> Instant DB ZIP
-                                            </a>
-                                        </div>
-                                    </form>
-                                    <?php else: ?>
-                                        <p class="text-muted small mb-0">You have view-only access to backups.</p>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <?php endif; ?>
-                    <!-- 3. Saved Backup Snapshots -->
-                    <div class="card border shadow-xs rounded-3">
-                        <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
-                            <span class="fw-bold small text-uppercase text-secondary"><i class="bi bi-clock-history me-1 text-primary"></i>Saved Backup Archives</span>
-                            <span class="badge bg-white text-dark border"><?= count($backups ?? []) ?> Archives</span>
-                        </div>
-                        <div class="table-responsive">
-                            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 13px;">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th class="ps-3">Archive File</th>
-                                        <th>Type</th>
-                                        <th>Created</th>
-                                        <th>Size</th>
-                                        <th class="text-end pe-3">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php if (empty($backups)): ?>
-                                        <tr><td colspan="5" class="text-center py-4 text-muted">No backup archives saved yet.</td></tr>
-                                    <?php else: ?>
-                                        <?php foreach (array_slice($backups, 0, 15) as $bk): ?>
-                                            <tr>
-                                                <td class="ps-3 font-monospace fw-semibold text-primary"><?= e($bk['filename']) ?></td>
-                                                <td><span class="badge bg-secondary-subtle text-dark border"><?= e($bk['type']) ?></span></td>
-                                                <td><?= e($bk['created_at']) ?></td>
-                                                <td><?= e($bk['size_formatted']) ?></td>
-                                                <td class="text-end pe-3 text-nowrap">
-                                                    <div class="btn-group btn-group-sm">
-                                                        <?php if ($canCreateBackup): ?>
-                                                            <form method="POST" action="<?= url('system/backup/send-email/' . urlencode($bk['filename'])) ?>" class="d-inline" onsubmit="return confirm('Send this snapshot to the configured backup email addresses?');">
-                                                                <?= CSRF::field() ?>
-                                                                <button type="submit" class="btn btn-outline-info py-0 px-2" title="Email backup">
-                                                                    <i class="bi bi-envelope"></i>
-                                                                </button>
-                                                            </form>
-                                                        <a href="<?= url('system/backup/download/' . urlencode($bk['filename'])) ?>" class="btn btn-outline-primary py-0 px-2" title="Download">
-                                                            <i class="bi bi-download"></i>
-                                                        </a>
-                                                        <?php endif; ?>
-                                                        <?php if ($canRestoreBackup): ?>
-                                                            <button type="button" class="btn btn-outline-warning text-dark py-0 px-2 btn-trigger-restore" data-filename="<?= e($bk['filename']) ?>" title="Restore Database">
-                                                                <i class="bi bi-arrow-repeat"></i>
-                                                            </button>
-                                                        <?php endif; ?>
-                                                        <?php if ($canDeleteBackup): ?>
-                                                            <form method="POST" action="<?= url('system/backup/delete/' . urlencode($bk['filename'])) ?>" class="d-inline" onsubmit="return confirm('Delete backup snapshot <?= e($bk['filename']) ?>?');">
-                                                                <?= CSRF::field() ?>
-                                                                <button type="submit" class="btn btn-outline-danger py-0 px-2" title="Delete Snapshot">
-                                                                    <i class="bi bi-trash"></i>
-                                                                </button>
-                                                            </form>
-                                                        <?php endif; ?>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        <?php endforeach; ?>
-                                    <?php endif; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
                 </div>
 
-                <?php if ($canRestoreBackup): ?>
-                <!-- Import Backup Modal -->
-                <div class="modal fade" id="importBackupModal" tabindex="-1" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered">
-                        <div class="modal-content border-0 shadow rounded-4">
-                            <form method="POST" action="<?= url('system/backup/import') ?>" enctype="multipart/form-data">
-                                <?= CSRF::field() ?>
-                                <div class="modal-header border-bottom py-3">
-                                    <h5 class="modal-title fw-bold text-dark"><i class="bi bi-upload text-success me-2"></i>Import Backup File</h5>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <div class="modal-body p-4">
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold">Choose Backup Archive (.zip or .sql) <span class="text-danger">*</span></label>
-                                        <input type="file" name="backup_file" class="form-control" accept=".zip,.sql" required>
-                                        <div class="form-text text-muted">Supports complete ZIP backup archives (containing SQL dumps) or direct .sql files.</div>
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold">Note / Description (Optional)</label>
-                                        <input type="text" name="notes" class="form-control" placeholder="e.g. Imported backup snapshot">
-                                    </div>
-                                    <div class="form-check form-switch bg-light p-3 rounded-3 border mb-2">
-                                        <input class="form-check-input ms-0 me-2" type="checkbox" name="restore_now" id="restoreNowSwitch" value="1" checked>
-                                        <label class="form-check-label fw-bold text-dark" for="restoreNowSwitch">
-                                            Restore Database Immediately After Upload
-                                        </label>
-                                        <div class="small text-muted ms-4">Automatically creates a pre-restore rollback snapshot before applying the uploaded backup data.</div>
-                                    </div>
-                                </div>
-                                <div class="modal-footer bg-light border-0 py-2">
-                                    <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
-                                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 fw-semibold shadow-sm"><i class="bi bi-cloud-upload me-1"></i> Import &amp; Apply Backup</button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Restore Snapshot Modal -->
-                <div class="modal fade" id="restoreModal" tabindex="-1" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered">
-                        <div class="modal-content border-0 shadow rounded-4">
-                            <form method="POST" action="<?= url('system/backup/restore') ?>">
-                                <?= CSRF::field() ?>
-                                <input type="hidden" name="filename" id="restoreFilename">
-                                <div class="modal-header bg-warning text-dark border-0 py-3">
-                                    <h5 class="modal-title fw-bold"><i class="bi bi-exclamation-triangle-fill me-2 text-dark"></i>Confirm Database Restore</h5>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <div class="modal-body p-4">
-                                    <div class="alert alert-warning border-0 small mb-3">
-                                        <i class="bi bi-info-circle-fill me-1"></i> Restoring snapshot <strong id="restoreFilenameDisplay" class="text-dark"></strong> will replace current data. An automatic pre-restore safety snapshot will be created first.
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold">Admin Password (Optional if authenticated)</label>
-                                        <input type="password" name="password" class="form-control" placeholder="Enter admin password (optional)">
-                                    </div>
-                                    <div class="mb-1">
-                                        <label class="form-label fw-semibold">Confirmation Phrase</label>
-                                        <input type="text" name="confirmation" class="form-control font-monospace" value="grm-restore" placeholder="grm-restore">
-                                    </div>
-                                </div>
-                                <div class="modal-footer bg-light border-0 py-2">
-                                    <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
-                                    <button type="submit" class="btn btn-sm btn-warning rounded-pill px-4 fw-semibold"><i class="bi bi-arrow-repeat me-1"></i> Restore Snapshot</button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-                <?php endif; ?>
-
-                <?php if ($canRestoreBackup): ?>
-                <!-- Wipe Test Data Modal -->
-                <div class="modal fade" id="wipeTestDataModal" tabindex="-1" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered">
-                        <div class="modal-content border-0 shadow rounded-4">
-                            <form method="POST" action="<?= url('system/backup/wipe-test-data') ?>">
-                                <?= CSRF::field() ?>
-                                <div class="modal-header bg-danger text-white border-0 py-3">
-                                    <h5 class="modal-title fw-bold"><i class="bi bi-radioactive me-2"></i>Delete All Test Data</h5>
-                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <div class="modal-body p-4">
-                                    <div class="alert alert-danger border-0 small mb-3">
-                                        Purges all testing transactions, stock, production, and billing records while preserving Super Admin, roles, categories, and settings. A <code>pre_wipe_*.zip</code> safety backup is created automatically.
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold">Super Admin Password <span class="text-danger">*</span></label>
-                                        <input type="password" name="password" class="form-control" required placeholder="Enter password to authenticate">
-                                    </div>
-                                    <div class="mb-1">
-                                        <label class="form-label fw-semibold">Type <code>grm-delete-all-test-data</code> <span class="text-danger">*</span></label>
-                                        <input type="text" name="confirmation" class="form-control font-monospace" required placeholder="grm-delete-all-test-data">
-                                    </div>
-                                </div>
-                                <div class="modal-footer bg-light border-0 py-2">
-                                    <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
-                                    <button type="submit" class="btn btn-sm btn-danger rounded-pill px-4 fw-semibold"><i class="bi bi-trash3-fill me-1"></i> Confirm &amp; Delete</button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-                <?php endif; ?>
-
-                <script>
-                document.addEventListener('DOMContentLoaded', function() {
-                    const restoreModalEl = document.getElementById('restoreModal');
-                    const restoreModal = restoreModalEl ? new bootstrap.Modal(restoreModalEl) : null;
-                    document.querySelectorAll('.btn-trigger-restore').forEach(function(btn) {
-                        btn.addEventListener('click', function() {
-                            const filename = this.getAttribute('data-filename');
-                            const fnInput = document.getElementById('restoreFilename');
-                            const fnDisp = document.getElementById('restoreFilenameDisplay');
-                            if (fnInput) fnInput.value = filename;
-                            if (fnDisp) fnDisp.textContent = filename;
-                            if (restoreModal) restoreModal.show();
-                        });
-                    });
-                });
-                </script>
-                <?php endif; ?>
-
-                <?php if (isset($visibleTabs['pos_terminal'])): ?>
-                <?php $canEditSettings = Role::canAccessSettingsTab('pos_terminal', 'edit'); ?>
                 <!-- TAB 6: POS TERMINAL CONFIG -->
                 <?php $posCfg = SettingsService::getPosReceiptConfig(); ?>
                 <div class="tab-pane fade <?= $activeTab === 'pos_terminal' ? 'show active' : '' ?>" id="pos-terminal-pane">
@@ -3015,3 +2737,41 @@ function toggleAutoBackupScheduleFields() {
     showHide('backupCustomRangeEndWrap', isCustom);
 }
 </script>
+
+<?php if (!empty($canRestoreBackup)): ?>
+<div class="modal fade" id="importBackupModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <form method="POST" action="<?= url('system/backup/import') ?>" enctype="multipart/form-data">
+                <?= CSRF::field() ?>
+                <div class="modal-header border-bottom py-3">
+                    <h5 class="modal-title fw-bold text-dark"><i class="bi bi-upload text-success me-2"></i>Import Backup File</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Choose Backup Archive (.zip or .sql) <span class="text-danger">*</span></label>
+                        <input type="file" name="backup_file" class="form-control" accept=".zip,.sql" required>
+                        <div class="form-text text-muted">Supports complete ZIP backup archives (containing SQL data dumps) or direct .sql files.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Note / Description (Optional)</label>
+                        <input type="text" name="notes" class="form-control" placeholder="e.g. Exported backup snapshot">
+                    </div>
+                    <div class="form-check form-switch bg-light p-3 rounded-3 border mb-2">
+                        <input class="form-check-input ms-0 me-2" type="checkbox" name="restore_now" id="restoreNowSwitch" value="1" checked>
+                        <label class="form-check-label fw-bold text-dark" for="restoreNowSwitch">
+                            Restore Database Immediately After Upload
+                        </label>
+                        <div class="small text-muted ms-4">The system will automatically create a pre-restore safety rollback point and apply the uploaded backup data immediately.</div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0 py-2">
+                    <button type="button" class="btn btn-sm btn-secondary rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 fw-semibold shadow-sm"><i class="bi bi-cloud-upload me-1"></i> Import &amp; Apply Backup</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>

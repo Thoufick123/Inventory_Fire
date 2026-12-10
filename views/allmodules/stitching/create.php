@@ -740,6 +740,9 @@ function validateBulkPriceBar() {
             }
             return false;
         }
+        discInp.classList.remove('is-invalid', 'border-danger');
+        if (errorBox) errorBox.style.display = 'none';
+        return true;
     }
     return true;
 }

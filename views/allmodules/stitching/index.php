@@ -73,12 +73,26 @@
                                     'IN_PROGRESS' => 'bg-warning text-dark',
                                     default       => 'bg-secondary'
                                 };
-                                $catParts = array_filter([
-                                    $b['category_name'] ?? '',
-                                    $b['subcategory_name'] ?? '',
-                                    $b['sub_subcategory_name'] ?? ''
-                                ]);
-                                $catText = !empty($catParts) ? implode(' › ', $catParts) : ($b['product_name'] ?? 'General Apparel');
+                                $catList = [];
+                                $pRolls = $programRollsMap[(int)($b['program_id'] ?? 0)] ?? [];
+                                foreach ($pRolls as $pr) {
+                                    $rCat = trim((string)($pr['category_name'] ?? ''));
+                                    $rSub = trim((string)($pr['subcategory_name'] ?? ''));
+                                    $rSub2 = trim((string)($pr['sub_subcategory_name'] ?? ''));
+                                    $parts = array_filter([$rCat, $rSub, $rSub2]);
+                                    if (!empty($parts)) {
+                                        $catList[implode(' › ', $parts)] = true;
+                                    }
+                                }
+                                if (empty($catList)) {
+                                    $catParts = array_filter([
+                                        $b['category_name'] ?? '',
+                                        $b['subcategory_name'] ?? '',
+                                        $b['sub_subcategory_name'] ?? ''
+                                    ]);
+                                    $fallbackCat = !empty($catParts) ? implode(' › ', $catParts) : ($b['product_name'] ?? 'General Apparel');
+                                    $catList[$fallbackCat] = true;
+                                }
                             ?>
                             <tr class="stitching-table-row">
                                 <td>
@@ -95,7 +109,11 @@
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <span class="badge bg-light text-dark border text-wrap text-start" style="max-width: 205px; line-height: 1.3;"><?= e($catText) ?></span>
+                                    <div class="d-flex flex-column gap-1 align-items-start">
+                                        <?php foreach (array_keys($catList) as $cText): ?>
+                                            <span class="badge bg-light text-dark border text-wrap text-start" style="max-width: 205px; line-height: 1.3;"><?= e($cText) ?></span>
+                                        <?php endforeach; ?>
+                                    </div>
                                 </td>
                                 <td><?= e($b['worker_name'] ?: 'Unassigned') ?></td>
                                 <td>

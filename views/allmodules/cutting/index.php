@@ -171,13 +171,30 @@
                                 };
                                 $isOutwarded = strtoupper((string)($b['status'] ?? '')) === 'OUTWARDED' || !empty($b['cutting_outward_id']);
 
-                                // Build Category Path
-                                $catParts = array_filter([
-                                    $b['category_name'] ?? '',
-                                    $b['subcategory_name'] ?? '',
-                                    $b['sub_subcategory_name'] ?? ''
-                                ]);
-                                $catBreadcrumb = !empty($catParts) ? implode(' › ', $catParts) : ($b['product_name'] ?? 'General Catalog');
+                                // Build Category Paths from cutting rolls (deduplicated) or fallback to batch-level category
+                                $cRolls = $cuttingRollsMap[$b['id']] ?? [];
+                                $catHierarchies = [];
+                                foreach ($cRolls as $r) {
+                                    $rCatParts = array_filter([
+                                        $r['category_name'] ?? '',
+                                        $r['subcategory_name'] ?? '',
+                                        $r['sub_subcategory_name'] ?? ''
+                                    ]);
+                                    if (!empty($rCatParts)) {
+                                        $path = implode(' › ', $rCatParts);
+                                        if (!in_array($path, $catHierarchies, true)) {
+                                            $catHierarchies[] = $path;
+                                        }
+                                    }
+                                }
+                                if (empty($catHierarchies)) {
+                                    $catParts = array_filter([
+                                        $b['category_name'] ?? '',
+                                        $b['subcategory_name'] ?? '',
+                                        $b['sub_subcategory_name'] ?? ''
+                                    ]);
+                                    $catHierarchies[] = !empty($catParts) ? implode(' › ', $catParts) : ($b['product_name'] ?? 'General Catalog');
+                                }
 
                                 $rollWeight = (float)($b['roll_weight'] ?? 0);
                                 $wastageWeight = (float)($b['wastage_weight'] ?? 0);
@@ -194,10 +211,12 @@
                                         <i class="bi bi-file-earmark-text text-primary me-1"></i><?= e($b['program_number']) ?>
                                     </a>
                                     <div class="small text-muted"><?= e($b['product_name'] ?: 'Apparel Product') ?></div>
-                                    <div class="mt-1">
-                                        <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.72rem;">
-                                            <?= e($catBreadcrumb) ?>
-                                        </span>
+                                    <div class="mt-1 d-flex flex-column gap-1 align-items-start">
+                                        <?php foreach ($catHierarchies as $catPath): ?>
+                                            <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.72rem;">
+                                                <?= e($catPath) ?>
+                                            </span>
+                                        <?php endforeach; ?>
                                     </div>
                                 </td>
                                 <td>

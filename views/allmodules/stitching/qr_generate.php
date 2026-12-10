@@ -61,6 +61,12 @@
                         <div class="form-text">Printed at the top of every garment QR sticker.</div>
                     </div>
 
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="productNameInput">Product Name</label>
+                        <input type="text" name="product_name" id="productNameInput" class="form-control" value="<?= e($defaultProductName ?? '') ?>" placeholder="e.g. Cotton Kurta">
+                        <div class="form-text">Printed on QR labels directly below the brand name.</div>
+                    </div>
+
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label fw-semibold" for="qrPurchasedDateInput">Purchased / Mfg Date</label>

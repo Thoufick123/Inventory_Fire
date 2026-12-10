@@ -1,21 +1,50 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
     <h3 class="mb-0"><i class="bi bi-images me-2 text-primary"></i>Media Manager</h3>
     <?php if ($canUpload): ?>
-        <form class="d-flex flex-wrap gap-2" method="post" action="<?= url('admin/media/upload') ?>" enctype="multipart/form-data">
-            <?= CSRF::field() ?>
-            <?php include BASE_PATH . '/views/partials/admin_concern_select.php'; ?>
-            <input class="form-control form-control-sm w-auto" type="file" name="image" aria-label="Image to upload"
-                   accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp" required>
-            <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-upload me-1"></i>Upload image</button>
-        </form>
+        <button type="button" class="btn btn-primary btn-sm fw-semibold px-3" data-bs-toggle="modal" data-bs-target="#mediaUploadModal">
+            <i class="bi bi-plus-circle me-1"></i>Add
+        </button>
     <?php endif; ?>
 </div>
+
+<?php if ($canUpload): ?>
+<div class="modal fade" id="mediaUploadModal" tabindex="-1" aria-labelledby="mediaUploadModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-3">
+            <div class="modal-header bg-white border-bottom py-3 px-4">
+                <h5 class="modal-title fw-bold mb-0" id="mediaUploadModalLabel"><i class="bi bi-cloud-upload text-primary me-2"></i>Upload Image</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" action="<?= url('admin/media/upload') ?>" enctype="multipart/form-data" onsubmit="const b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span>Uploading...';}">
+                <?= CSRF::field() ?>
+                <div class="modal-body p-4 d-flex flex-column gap-3">
+                    <div>
+                        <?php include BASE_PATH . '/views/partials/admin_concern_select.php'; ?>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1">Select Image</label>
+                        <input class="form-control" type="file" name="image" aria-label="Image to upload"
+                               accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp" required>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2 px-4">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-primary btn-sm fw-semibold px-3" type="submit"><i class="bi bi-upload me-1"></i>Upload image</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <section class="card border-0 shadow-sm mb-4" id="cloudinary-usage" data-endpoint="<?= e(url('admin/media/usage')) ?>" aria-labelledby="cloudinary-usage-title">
     <div class="card-body">
         <div class="d-flex justify-content-between align-items-center gap-3 mb-2">
             <h4 class="h6 mb-0" id="cloudinary-usage-title"><i class="bi bi-cloud me-2 text-primary"></i>Cloudinary storage</h4>
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-usage-refresh>Refresh</button>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn btn-outline-primary btn-sm" id="btnExportCloudinaryAll"><i class="bi bi-download me-1"></i>Export</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-usage-refresh>Refresh</button>
+            </div>
         </div>
         <div class="small text-muted" data-usage-status role="status">Checking storage usage…</div>
         <div data-usage-values hidden>
@@ -41,10 +70,17 @@
             <span class="small text-muted" data-sync-status role="status"></span>
         </form>
     <?php endif; ?>
-    <div class="btn-group btn-group-sm" aria-label="Library view">
-        <a class="btn <?= !$archived ? 'btn-primary' : 'btn-outline-primary' ?>" href="<?= url('admin/media') ?>">Library</a>
-        <a class="btn <?= $archived ? 'btn-primary' : 'btn-outline-primary' ?>" href="<?= url('admin/media?archived=1') ?>">Archived</a>
-    </div>
+    <?php if ($canDelete && !empty($images)): ?>
+        <div class="d-flex align-items-center gap-2 ms-auto" id="mediaBulkActions">
+            <label class="form-check-label small d-flex align-items-center gap-1 mb-0" style="cursor:pointer;">
+                <input type="checkbox" class="form-check-input mt-0" id="mediaSelectAll">
+                <span>Select All</span>
+            </label>
+            <button type="button" class="btn btn-danger btn-sm d-none" id="btnMediaDeleteSelected">
+                <i class="bi bi-trash me-1"></i>Delete Selected (<span id="mediaSelectedCount">0</span>)
+            </button>
+        </div>
+    <?php endif; ?>
 </div>
 
 <?php if ($libraryError !== null): ?>
@@ -58,7 +94,12 @@
     <?php foreach ($images as $image): ?>
         <?php $imageUrl = uploadUrl($image['storage_url']); ?>
         <div class="col">
-            <article class="card h-100 border-0 shadow-sm overflow-hidden">
+            <article class="card h-100 border-0 shadow-sm overflow-hidden position-relative">
+                <?php if ($canDelete): ?>
+                    <div class="position-absolute top-0 start-0 p-2" style="z-index: 5;">
+                        <input type="checkbox" class="form-check-input media-select-chk shadow-sm" value="<?= (int)$image['id'] ?>" style="width: 18px; height: 18px; cursor: pointer;">
+                    </div>
+                <?php endif; ?>
                 <a href="<?= e($imageUrl) ?>" target="_blank" rel="noopener" class="d-block ratio ratio-4x3 bg-light">
                     <img src="<?= e($imageUrl) ?>" alt="<?= e($image['original_name']) ?>" class="object-fit-contain" loading="lazy">
                 </a>
@@ -201,5 +242,95 @@ document.querySelectorAll('.js-copy-media').forEach(button => {
             window.prompt('Copy image link', link);
         }
     });
+});
+</script>
+<?php if ($canDelete && !empty($images)): ?>
+<script>
+(function () {
+    const selectAll = document.getElementById('mediaSelectAll');
+    const bulkBtn = document.getElementById('btnMediaDeleteSelected');
+    const countEl = document.getElementById('mediaSelectedCount');
+    const chks = () => Array.from(document.querySelectorAll('.media-select-chk'));
+
+    function syncBulkUi() {
+        const checked = chks().filter(c => c.checked);
+        if (countEl) countEl.textContent = checked.length;
+        if (bulkBtn) bulkBtn.classList.toggle('d-none', checked.length === 0);
+        if (selectAll) {
+            const all = chks();
+            selectAll.checked = all.length > 0 && checked.length === all.length;
+        }
+    }
+
+    selectAll?.addEventListener('change', () => {
+        chks().forEach(c => { c.checked = selectAll.checked; });
+        syncBulkUi();
+    });
+
+    document.addEventListener('change', (e) => {
+        if (e.target.classList.contains('media-select-chk')) syncBulkUi();
+    });
+
+    bulkBtn?.addEventListener('click', async () => {
+        const checked = chks().filter(c => c.checked);
+        if (!checked.length) return;
+        if (!confirm(`Permanently delete ${checked.length} selected image(s) from the library and Cloudinary? This cannot be undone.`)) return;
+
+        bulkBtn.disabled = true;
+        let done = 0;
+        const total = checked.length;
+        bulkBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Deleting 0/${total}...`;
+        const csrfInput = document.querySelector('form[action*="/delete"] input[type="hidden"], #media-library-sync input[type="hidden"], form input[type="hidden"]');
+        const csrfName = csrfInput ? csrfInput.name : 'csrf_token';
+        const csrfVal = csrfInput ? csrfInput.value : '';
+        const baseDeleteUrl = <?= json_encode(url('admin/media/')) ?>;
+
+        await Promise.all(checked.map(chk => {
+            const fd = new FormData();
+            if (csrfVal) fd.append(csrfName, csrfVal);
+            return fetch(`${baseDeleteUrl}${encodeURIComponent(chk.value)}/delete`, { method: 'POST', body: fd })
+                .catch(() => {})
+                .finally(() => {
+                    done++;
+                    bulkBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Deleting ${done}/${total}...`;
+                });
+        }));
+        window.location.reload();
+    });
+})();
+</script>
+<?php endif; ?>
+<script>
+document.getElementById('btnExportCloudinaryAll')?.addEventListener('click', async function () {
+    const btn = this;
+    const links = Array.from(document.querySelectorAll('.js-copy-media')).map(b => ({
+        url: new URL(b.dataset.url, location.href).href,
+        name: b.closest('.card-body')?.querySelector('.fw-semibold')?.textContent?.trim() || 'image'
+    }));
+    if (!links.length) {
+        alert('No images available to export.');
+        return;
+    }
+    btn.disabled = true;
+    const origHtml = btn.innerHTML;
+    let done = 0;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Exporting 0/${links.length}...`;
+    for (const item of links) {
+        try {
+            const resp = await fetch(item.url);
+            const blob = await resp.blob();
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = item.name;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        } catch (e) {}
+        done++;
+        btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Exporting ${done}/${links.length}...`;
+    }
+    btn.disabled = false;
+    btn.innerHTML = origHtml;
 });
 </script>

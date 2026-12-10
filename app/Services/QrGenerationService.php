@@ -64,10 +64,11 @@ class QrGenerationService {
         if ($done) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && (int)($_SESSION['_qr_schema_ensured'] ?? 0) >= 7) {
+        if (session_status() === PHP_SESSION_ACTIVE && (int)($_SESSION['_qr_schema_ensured'] ?? 0) >= 8) {
             $done = true;
             return;
         }
+        Database::ensureColumn('qr_generations', 'product_name', 'VARCHAR(255) DEFAULT NULL AFTER brand_name');
 
         Database::ensureColumn('qr_generations', 'qr_source', "VARCHAR(30) NOT NULL DEFAULT 'THIRD_PARTY' AFTER generation_type");
         Database::ensureColumn('qr_generations', 'source_purchase_id', 'INT UNSIGNED DEFAULT NULL AFTER qr_source');
@@ -145,7 +146,7 @@ class QrGenerationService {
         }
 
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_qr_schema_ensured'] = 7;
+            $_SESSION['_qr_schema_ensured'] = 8;
         }
         $done = true;
     }
@@ -1712,12 +1713,13 @@ class QrGenerationService {
                 $data['purchased_date'] ?? null,
                 $data['expiry_date'] ?? null
             );
+            $productName = trim((string)($data['product_name'] ?? ''));
             Database::execute("
                 INSERT INTO qr_generations (
                     batch_code, generation_type, qr_source, stitching_batch_id, program_id,
                     product_id, variant_id, category_name, subcategory_name, sub_subcategory_name,
-                    brand_name, purchased_date, expiry_date, quantity, qr_prefix, notes, stock_added, created_by, concern_id
-                ) VALUES (?, 'CATALOG_VARIANT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+                    brand_name, product_name, purchased_date, expiry_date, quantity, qr_prefix, notes, stock_added, created_by, concern_id
+                ) VALUES (?, 'CATALOG_VARIANT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
             ", [
                 $batchCode,
                 self::SOURCE_PRODUCTION,
@@ -1729,6 +1731,7 @@ class QrGenerationService {
                 $stitchingBatch['subcategory_name'] ?? null,
                 $stitchingBatch['sub_subcategory_name'] ?? null,
                 $brandName,
+                $productName !== '' ? $productName : null,
                 $purchasedDate,
                 $expiryDate,
                 $totalQty,
@@ -2355,7 +2358,7 @@ class QrGenerationService {
         self::ensureSourceSchema();
 
         $gen = Database::fetchOne(
-            "SELECT qrg.*, pv.variant_code, p.name as product_name,
+            "SELECT qrg.*, pv.variant_code, COALESCE(NULLIF(qrg.product_name, ''), p.name) as product_name,
                     sb.batch_number as stitching_batch_number, sb.name as stitching_batch_name,
                     pp.program_number, pp.name as program_name,
                     qb.id as qc_batch_id_resolved, qb.batch_number as qc_batch_number, qb.status as qc_batch_status, qb.passed_qty as qc_passed_qty,
