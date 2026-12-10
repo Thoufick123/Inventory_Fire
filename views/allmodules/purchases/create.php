@@ -58,7 +58,11 @@
                                     color: #fff !important;
                                 }
                                 .supplier-opt-item:hover:not(.active),
-                                .supplier-opt-item:focus:not(.active) {
+                                .supplier-opt-item:focus:not(.active),
+                                .supplier-opt-item:hover:not(.active) .text-dark,
+                                .supplier-opt-item:hover:not(.active) .text-muted,
+                                .supplier-opt-item:focus:not(.active) .text-dark,
+                                .supplier-opt-item:focus:not(.active) .text-muted {
                                     background-color: var(--primary-tint, rgba(var(--primary-rgb), 0.1)) !important;
                                     color: var(--primary) !important;
                                 }
@@ -575,10 +579,11 @@
     async function saveDocDraft(files) {
         try {
             const db = await openDraftDb();
-            const serialized = await Promise.all((files || []).map(file => new Promise((res) => {
-                const reader = new FileReader();
-                reader.onload = () => res({ name: file.name, type: file.type, lastModified: file.lastModified, dataUrl: reader.result });
-                reader.readAsDataURL(file);
+            const serialized = await Promise.all((files || []).map(async (file) => ({
+                name: file.name,
+                type: file.type,
+                lastModified: file.lastModified,
+                buffer: await file.arrayBuffer()
             })));
             const tx = db.transaction('attachments', 'readwrite');
             tx.objectStore('attachments').put(serialized, DOC_KEY);
@@ -591,16 +596,16 @@
             const db = await openDraftDb();
             const tx = db.transaction('attachments', 'readonly');
             const req = tx.objectStore('attachments').get(DOC_KEY);
-            req.onsuccess = async () => {
+            req.onsuccess = () => {
                 const items = req.result;
                 if (!Array.isArray(items) || items.length === 0) return;
-                const restored = await Promise.all(items.map(async (it) => {
-                    const resp = await fetch(it.dataUrl);
-                    const blob = await resp.blob();
-                    return new File([blob], it.name, { type: it.type || blob.type, lastModified: it.lastModified || Date.now() });
-                }));
                 const dt = new DataTransfer();
-                restored.forEach(f => dt.items.add(f));
+                items.forEach((it) => {
+                    if (!it || !it.buffer) return;
+                    const f = new File([it.buffer], it.name, { type: it.type || 'application/octet-stream', lastModified: it.lastModified || Date.now() });
+                    dt.items.add(f);
+                });
+                if (dt.files.length === 0) return;
                 isRestoringDocs = true;
                 docInput.files = dt.files;
                 docInput.dispatchEvent(new Event('change', { bubbles: true }));

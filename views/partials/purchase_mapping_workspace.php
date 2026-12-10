@@ -136,6 +136,10 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                             #pmHsnSuggestDropdown .list-group-item.active .text-muted {
                                 color: rgba(255, 255, 255, 0.85) !important;
                             }
+                            #pmHsnSuggestDropdown .list-group-item:hover:not(.active) .text-muted,
+                            #pmHsnSuggestDropdown .list-group-item:focus:not(.active) .text-muted {
+                                color: var(--primary) !important;
+                            }
                         </style>
                         <script>
                             (function () {

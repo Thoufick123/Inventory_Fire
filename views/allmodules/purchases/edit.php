@@ -74,7 +74,11 @@ if ($selectedSellerLabel === '' && !empty($purchase['seller_name'])) {
                                     color: #fff !important;
                                 }
                                 .supplier-opt-item:hover:not(.active),
-                                .supplier-opt-item:focus:not(.active) {
+                                .supplier-opt-item:focus:not(.active),
+                                .supplier-opt-item:hover:not(.active) .text-dark,
+                                .supplier-opt-item:hover:not(.active) .text-muted,
+                                .supplier-opt-item:focus:not(.active) .text-dark,
+                                .supplier-opt-item:focus:not(.active) .text-muted {
                                     background-color: var(--primary-tint, rgba(var(--primary-rgb), 0.1)) !important;
                                     color: var(--primary) !important;
                                 }
