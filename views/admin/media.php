@@ -34,6 +34,13 @@
                aria-label="Search image names" placeholder="Search by image name" maxlength="120">
         <button class="btn btn-outline-primary btn-sm" type="submit">Search</button>
     </form>
+    <?php if ($canSync): ?>
+        <form id="media-library-sync" method="post" action="<?= url('admin/media/sync') ?>" class="d-flex align-items-center gap-2">
+            <?= CSRF::field() ?>
+            <button type="submit" class="btn btn-outline-primary btn-sm">Sync existing images</button>
+            <span class="small text-muted" data-sync-status role="status"></span>
+        </form>
+    <?php endif; ?>
     <div class="btn-group btn-group-sm" aria-label="Library view">
         <a class="btn <?= !$archived ? 'btn-primary' : 'btn-outline-primary' ?>" href="<?= url('admin/media') ?>">Library</a>
         <a class="btn <?= $archived ? 'btn-primary' : 'btn-outline-primary' ?>" href="<?= url('admin/media?archived=1') ?>">Archived</a>
@@ -64,6 +71,14 @@
                     <button type="button" class="btn btn-outline-secondary btn-sm js-copy-media" data-url="<?= e($imageUrl) ?>">
                         <i class="bi bi-link-45deg me-1"></i><span>Copy link</span>
                     </button>
+                    <?php if ($canDelete): ?>
+                        <form class="d-inline-block" method="post" action="<?= url('admin/media/' . (int)$image['id'] . '/delete') ?>"
+                              onsubmit="return confirm('Permanently delete this image from the library and its storage provider? This cannot be undone.');">
+                            <?= CSRF::field() ?>
+                            <input type="hidden" name="archived" value="<?= (int)$archived ?>">
+                            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1" aria-hidden="true"></i>Delete</button>
+                        </form>
+                    <?php endif; ?>
                     <?php if ($canEdit): ?>
                         <details class="mt-2">
                             <summary class="small text-primary">Manage image</summary>
@@ -78,13 +93,6 @@
                             </form>
                         </details>
                     <?php endif; ?>
-                    <?php if ($archived && $canDelete): ?>
-                        <form class="mt-2" method="post" action="<?= url('admin/media/' . (int)$image['id'] . '/delete') ?>"
-                              onsubmit="return confirm('Permanently delete this image from storage and the library? This cannot be undone.');">
-                            <?= CSRF::field() ?>
-                            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1"></i>Delete permanently</button>
-                        </form>
-                    <?php endif; ?>
                 </div>
             </article>
         </div>
@@ -94,6 +102,42 @@
     <a class="btn btn-outline-primary btn-sm mt-3" href="<?= e(url('admin/media?' . http_build_query(['q' => $query, 'archived' => (int)$archived, 'before' => $next]))) ?>">Next page</a>
 <?php endif; ?>
 <script>
+const librarySync = document.getElementById('media-library-sync');
+if (librarySync) {
+    const syncButton = librarySync.querySelector('button');
+    const syncStatus = librarySync.querySelector('[data-sync-status]');
+    async function syncExistingImages(force) {
+        if (syncButton.disabled) return;
+        syncButton.disabled = true;
+        syncStatus.textContent = 'Checking existing images…';
+        try {
+            let more;
+            do {
+                const fields = new FormData(librarySync);
+                if (force) fields.set('force', '1');
+                force = false;
+                const response = await fetch(librarySync.action, {
+                    method: 'POST', body: fields, headers: { Accept: 'application/json' }
+                });
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.message);
+                more = result.data.more;
+                if (result.data.reload) location.reload();
+            } while (more);
+            syncStatus.textContent = 'Library is up to date.';
+        } catch (error) {
+            syncStatus.textContent = error.message || 'Unable to sync images.';
+        } finally {
+            syncButton.disabled = false;
+        }
+    }
+    librarySync.addEventListener('submit', event => {
+        event.preventDefault();
+        syncExistingImages(true);
+    });
+    syncExistingImages(false);
+}
+
 const usagePanel = document.getElementById('cloudinary-usage');
 const refreshUsage = usagePanel.querySelector('[data-usage-refresh]');
 const usageStatus = usagePanel.querySelector('[data-usage-status]');

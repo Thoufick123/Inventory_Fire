@@ -723,6 +723,7 @@ class Router {
         $this->get('admin/media', 'MediaController', 'index', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view']]);
         $this->get('admin/media/search', 'MediaController', 'search', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view']]);
         $this->get('admin/media/usage', 'MediaController', 'usage', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view']]);
+        $this->post('admin/media/sync', 'MediaController', 'sync', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view']]);
         $this->post('admin/media/upload', 'MediaController', 'upload', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view'], ['PermissionMiddleware', 'media_manager', 'create']]);
         $this->post('admin/media/{id}/update', 'MediaController', 'update', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view'], ['PermissionMiddleware', 'media_manager', 'edit']]);
         $this->post('admin/media/{id}/delete', 'MediaController', 'delete', ['AuthMiddleware', ['PermissionMiddleware', 'media_manager', 'view'], ['PermissionMiddleware', 'media_manager', 'delete']]);
