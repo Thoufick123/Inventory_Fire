@@ -21561,7 +21561,9 @@ class AllmodulesController {
              LEFT JOIN concerns c_con ON c_con.id = COALESCE(pb.concern_id, 1)
              LEFT JOIN production_bill_items pbi ON pbi.bill_id = pb.id
              {$billWhereSql}
-             GROUP BY pb.id
+             GROUP BY pb.id, pb.bill_number, pb.bill_date, pb.company_name, pb.company_phone,
+                      pb.total_amount, pb.payment_status, pb.concern_id, pb.destination_concern_id,
+                      c_con.name, c_con.code
              HAVING total_qty > 0
              ORDER BY pb.id DESC",
             $billParams
@@ -21764,7 +21766,8 @@ class AllmodulesController {
              LEFT JOIN sizes sz ON sz.id = pv.size_id
              LEFT JOIN colors col ON col.id = pv.color_id
              WHERE sb.stock_state = 'AVAILABLE' AND sb.quantity > 0{$sbConcernSql}{$searchSql}
-             GROUP BY pv.id
+             GROUP BY pv.id, pv.variant_code, pv.sku, pv.mrp, pv.selling_price,
+                      p.name, p.code, sz.name, col.name
              HAVING available_qty > 0
              ORDER BY p.name ASC, pv.id ASC
              LIMIT 25",
