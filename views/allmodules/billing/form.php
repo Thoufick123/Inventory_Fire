@@ -599,6 +599,9 @@ $defaultStaffDisplay = $defaultStaffName
                                 <span id="gstSummaryModeLabel"><?= $defaultBillTaxTreatment === 'EXCLUDED' ? 'Total GST (Excl.)' : 'Total GST (Incl.)' ?></span>
                                 <strong id="taxTotal" class="text-info font-monospace">₹0.00</strong>
                             </div>
+                            <label class="d-flex justify-content-between align-items-center py-1 small">Bill discount (₹)
+                                <input type="number" class="form-control form-control-sm text-end w-50" name="bill_discount_amount" min="0" step="0.01" value="<?= number_format((float)($bill['bill_discount_amount'] ?? 0), 2, '.', '') ?>" <?= $canEditPrice ? '' : 'readonly' ?>>
+                            </label>
                             <div class="d-flex justify-content-between py-1 text-success small <?= (float)($bill['coupon_discount_amount'] ?? 0) > 0 ? '' : 'd-none' ?>" id="couponDiscountRow">
                                 <span><i class="bi bi-ticket-perforated me-1"></i>Coupon Discount</span>
                                 <strong id="couponDiscountAmount" class="text-success font-monospace">-₹<?= number_format((float)($bill['coupon_discount_amount'] ?? 0), 2) ?></strong>
@@ -2527,6 +2530,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateTotals();
     }
 
+    form.elements.bill_discount_amount.addEventListener('input', updateTotals);
     function updateTotals() {
         let gross = 0;
         let discount = 0;
@@ -2659,6 +2663,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
+        const billDiscount = Number(form.elements.bill_discount_amount.value || 0);
+        form.elements.bill_discount_amount.setCustomValidity(billDiscount > 0 && billDiscount >= grandTotal
+            ? 'The bill discount must be less than the payable balance.' : '');
+        grandTotal = Math.max(0, Math.round((grandTotal - billDiscount) * 100) / 100);
         document.getElementById('grossTotal').textContent = money(gross);
         document.getElementById('discountTotal').textContent = money(discount);
         document.getElementById('subtotal').textContent = money(subtotal);

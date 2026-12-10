@@ -271,7 +271,8 @@ $totalAmount = (float)($bill['total_amount'] ?? 0);
                 ?>
                     <div class="sum-line" style="font-weight:700;"><span>Total Replaced Product Amount</span><span><?= formatCurrency($replacedGrossTotal) ?></span></div>
                 <?php endif; ?>
-                <?php if ($couponDiscount > 0): ?>
+                <?php if ((float)($bill['bill_discount_amount'] ?? 0) > 0): ?><div class="sum-line d-flex justify-content-between"><span>Bill discount</span><span>-<?= formatCurrency((float)$bill['bill_discount_amount']) ?></span></div><?php endif; ?>
+            <?php if ($couponDiscount > 0): ?>
                     <div class="sum-line" style="color:#2563eb;">
                         <span>Coupon (<?= htmlspecialchars($bill['applied_coupon_code'] ?? '') ?>)</span>
                         <span>-<?= formatCurrency($couponDiscount) ?></span>

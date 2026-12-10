@@ -198,6 +198,7 @@ $isCompletedMode = !empty($showCompletedModal);
             ?>
                 <div class="d-flex justify-content-between py-1 text-dark"><span>Total Replaced Product Amount</span><strong><?= formatCurrency($replacedGrossTotal) ?></strong></div>
             <?php endif; ?>
+            <?php if ((float)($bill['bill_discount_amount'] ?? 0) > 0): ?><div class="sum-line d-flex justify-content-between"><span>Bill discount</span><span>-<?= formatCurrency((float)$bill['bill_discount_amount']) ?></span></div><?php endif; ?>
             <?php if ((float)($bill['coupon_discount_amount'] ?? 0) > 0): ?>
                 <div class="d-flex justify-content-between py-1 text-success">
                     <span>Coupon (<?= htmlspecialchars($bill['applied_coupon_code'] ?? '') ?>)</span>
