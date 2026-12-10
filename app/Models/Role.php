@@ -14,6 +14,7 @@ class Role {
         'backup' => ['backup', 'Data Backup', 'bi-database-gear'],
         'assets_qr' => ['settings_assets_qr', 'Assets QR', 'bi-qr-code'],
         'pos_terminal' => ['settings_pos_terminal', 'POS Terminal Config', 'bi-printer'],
+        'printer_config' => ['settings_pos_terminal', 'Printer Config', 'bi-upc-scan'],
         'versions' => ['settings_versions', 'Version', 'bi-clock-history'],
     ];
 

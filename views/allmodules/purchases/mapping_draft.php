@@ -1746,11 +1746,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div class="d-flex align-items-center justify-content-between mb-2 gap-1 flex-wrap">
                             <h6 class="fw-bold text-info mb-0"><i class="bi bi-qr-code me-1"></i>Option 2: QR Generations</h6>
                             <div class="d-flex align-items-center gap-1">
-                                <?php if ($isMovedToPurchase): ?>
-                                    <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold" style="font-size: 11px;" data-bs-toggle="modal" data-bs-target="#modalTscPrinterConfig" title="Configure QR &amp; Label Formation">
-                                        <i class="bi bi-sliders me-1"></i>QR Config
-                                    </button>
-                                <?php endif; ?>
                                 <span class="badge <?= $isMovedToPurchase ? 'bg-info-subtle text-info border border-info-subtle' : 'bg-secondary-subtle text-secondary border' ?>">
                                     <?= $isMovedToPurchase ? 'Labels &amp; Stock' : 'Locked' ?>
                                 </span>
@@ -2214,17 +2209,18 @@ document.addEventListener('DOMContentLoaded', () => {
 ?>
 <style>
 @media print {
-    body:has([id^="modalQrBatch_"].show) > *:not([id^="modalQrBatch_"].show) {
+    body.pm-printing-qr > *:not(#pmPrintStage) {
         display: none !important;
+    }
+    #pmPrintStage {
+        display: block !important;
+        width: 100% !important;
+        background: #fff !important;
+        padding: 0 !important;
+        margin: 0 !important;
     }
     body:has([id^="modalQrBatch_"].show) .modal-backdrop {
         display: none !important;
-    }
-    [id^="modalQrBatch_"].show {
-        position: static !important;
-        display: block !important;
-        overflow: visible !important;
-        background: #fff !important;
     }
     [id^="modalQrBatch_"].show .modal-dialog {
         max-width: 100% !important;
@@ -2350,9 +2346,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         <span class="badge bg-primary-subtle text-primary border tsc-active-summary">Dual Roll 40mm × 25mm · QR Size 3</span>
                         <span class="badge bg-success-subtle text-success border d-none qr-config-saved-badge">Saved &amp; Applied</span>
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold btn-open-tsc-config" data-bs-toggle="modal" data-bs-target="#modalTscPrinterConfig">
-                        <i class="bi bi-gear-fill me-1"></i>TSC TE244 QR &amp; Label Config
-                    </button>
                 </div>
 
                 <h6 class="fw-bold mb-2 small text-uppercase text-muted"><i class="bi bi-upc-scan me-1 text-primary"></i>Generated Labels (<?= count($batchQrItems) ?>)</h6>
@@ -2509,164 +2502,6 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
 </div>
 <?php endif; endforeach; endif; ?>
-
-<!-- TSC TE244 Printer & Dynamic Label Layout Settings Modal -->
-<div class="modal fade" id="modalTscPrinterConfig" tabindex="-1" aria-labelledby="modalTscPrinterConfigLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: min(96vw, 1180px);">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header py-2.5 px-3" style="background: #1f242d; color: #fff;">
-                <h6 class="modal-title mb-0 fw-bold d-flex align-items-center gap-2" id="modalTscPrinterConfigLabel">
-                    <i class="bi bi-sliders text-warning"></i>
-                    <span>TSC TE244 Printer &amp; Dynamic Label Layout Settings</span>
-                </h6>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-3 bg-light-subtle">
-                <div class="row g-3">
-                    <!-- Left Controls -->
-                    <div class="col-lg-5 d-flex flex-column gap-3">
-                        <!-- 1. Sticker Dimensions -->
-                        <div class="card border shadow-xs">
-                            <div class="card-body p-3">
-                                <div class="fw-bold small text-dark mb-2"><i class="bi bi-bounding-box text-primary me-1"></i>1. Sticker Dimensions</div>
-                                <div class="row g-2">
-                                    <div class="col-6">
-                                        <label class="form-label small text-muted mb-1">Sticker Width (mm)</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscWidthMm" value="41" min="15" max="120">
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="form-label small text-muted mb-1">Sticker Height (mm)</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscHeightMm" value="24" min="15" max="120">
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="form-label small text-muted mb-1">Roll Columns</label>
-                                        <select class="form-select form-select-sm tsc-cfg-input" id="tscColumns">
-                                            <option value="2" selected>2 Columns (Dual Roll)</option>
-                                            <option value="1">1 Column (Single Roll)</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="form-label small text-muted mb-1">Row Gap (mm)</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscGapMm" value="2" min="0" max="20">
-                                    </div>
-                                    <div class="col-12">
-                                        <label class="form-label small text-primary mb-1"><i class="bi bi-arrow-left-right me-1"></i>2nd Sticker (Right Column) X Shift (dots)</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscCol2Shift" value="0" min="-200" max="200">
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 2. QR Code Alignment (Left Column) -->
-                        <div class="card border shadow-xs">
-                            <div class="card-body p-3">
-                                <div class="fw-bold small text-dark mb-2"><i class="bi bi-qr-code text-success me-1"></i>2. QR Code Alignment (Left Column)</div>
-                                <div class="row g-2">
-                                    <div class="col-4">
-                                        <label class="form-label small text-muted mb-1">QR X (dots)</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscQrX" value="16" min="0" max="300">
-                                    </div>
-                                    <div class="col-4">
-                                        <label class="form-label small text-muted mb-1">QR Y (dots)</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscQrY" value="34" min="0" max="300">
-                                    </div>
-                                    <div class="col-4">
-                                        <label class="form-label small text-muted mb-1">QR Size</label>
-                                        <select class="form-select form-select-sm tsc-cfg-input" id="tscQrSize">
-                                            <option value="2">Size 2 (Small)</option>
-                                            <option value="3" selected>Size 3 (Medium)</option>
-                                            <option value="4">Size 4 (Large)</option>
-                                            <option value="5">Size 5 (XL)</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="form-label small text-muted mb-1">Code Subtitle X</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscSubX" value="16" min="0" max="300">
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="form-label small text-muted mb-1">Code Subtitle Y</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscSubY" value="128" min="0" max="300">
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 3. Text Positions (Right Column) -->
-                        <div class="card border shadow-xs">
-                            <div class="card-body p-3">
-                                <div class="fw-bold small text-dark mb-2"><i class="bi bi-fonts text-info me-1"></i>3. Text Positions (Right Column)</div>
-                                <div class="row g-2">
-                                    <div class="col-6">
-                                        <label class="form-label small text-muted mb-1">Right Text X Offset</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscTextX" value="116" min="0" max="400">
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="form-label small text-muted mb-1">TSPL Font Size</label>
-                                        <select class="form-select form-select-sm tsc-cfg-input" id="tscFontSize">
-                                            <option value="1">Font 1 (Tiny)</option>
-                                            <option value="2" selected>Font 2 (Standard)</option>
-                                            <option value="3">Font 3 (Medium)</option>
-                                            <option value="4">Font 4 (Large)</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-4">
-                                        <label class="form-label small text-muted mb-1">Header Y</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscHeaderY" value="14" min="-1" max="300">
-                                    </div>
-                                    <div class="col-4">
-                                        <label class="form-label small text-muted mb-1">Title Y</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscTitleY" value="34" min="0" max="300">
-                                    </div>
-                                    <div class="col-4">
-                                        <label class="form-label small text-muted mb-1">Variant Y</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscVarY" value="58" min="0" max="300">
-                                    </div>
-                                    <div class="col-4">
-                                        <label class="form-label small text-muted mb-1">Date Y</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscDateY" value="82" min="0" max="300">
-                                    </div>
-                                    <div class="col-4">
-                                        <label class="form-label small text-muted mb-1">MRP Y</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscMrpY" value="100" min="0" max="300">
-                                    </div>
-                                    <div class="col-4">
-                                        <label class="form-label small text-muted mb-1">Disc Y</label>
-                                        <input type="number" class="form-control form-control-sm tsc-cfg-input" id="tscSpY" value="120" min="0" max="300">
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Right Live Dual-Sticker Preview -->
-                    <div class="col-lg-7">
-                        <div class="card border h-100">
-                            <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
-                                <span class="fw-bold small text-dark"><i class="bi bi-eye text-primary me-1"></i>Live Dual-Sticker Preview</span>
-                                <span class="badge bg-primary-subtle text-primary border" id="tscPreviewBadge">Dual Roll 40mm × 25mm</span>
-                            </div>
-                            <div class="card-body d-flex flex-column justify-content-center align-items-center" style="background: #e2e5ea; min-height: 360px;">
-                                <div class="bg-white rounded-3 shadow-sm p-3 d-flex justify-content-center align-items-center gap-3 flex-wrap" id="tscLivePreviewStage"></div>
-                                <div class="small text-muted mt-3" id="tscPreviewCaption">
-                                    <i class="bi bi-info-circle me-1"></i>Simulating physical 2-column TSC thermal sticker roll layout.
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer bg-white py-2 px-3 d-flex justify-content-end gap-2">
-                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="btnTscTestPrint">
-                    <i class="bi bi-printer me-1"></i>Test Print 1 Sticker
-                </button>
-                <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btnSaveTscConfig">
-                    <i class="bi bi-check-lg me-1"></i>Save Printer Configuration
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
@@ -3091,6 +2926,25 @@ document.addEventListener('DOMContentLoaded', function() {
             bootstrap.Modal.getOrCreateInstance(modalEl).show();
             setTimeout(() => { window.print(); }, 250);
         }, 80);
+    });
+
+    window.addEventListener('beforeprint', function () {
+        const openModalBody = document.querySelector('[id^="modalQrBatch_"].show .modal-body');
+        if (!openModalBody) return;
+        let stage = document.getElementById('pmPrintStage');
+        if (!stage) {
+            stage = document.createElement('div');
+            stage.id = 'pmPrintStage';
+            document.body.appendChild(stage);
+        }
+        stage.innerHTML = openModalBody.innerHTML;
+        document.body.classList.add('pm-printing-qr');
+    });
+
+    window.addEventListener('afterprint', function () {
+        document.body.classList.remove('pm-printing-qr');
+        const stage = document.getElementById('pmPrintStage');
+        if (stage) stage.innerHTML = '';
     });
 
     // 2. Auto-open QR modal if 'open_qr' parameter is present in URL
