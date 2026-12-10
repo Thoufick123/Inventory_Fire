@@ -47,6 +47,15 @@
                             <div class="overflow-auto" id="supplierListContainer" style="max-height: 250px;">
                             <style>
                                 .supplier-opt-item.active,
+                                .supplier-opt-item:active {
+                                    background-color: var(--primary) !important;
+                                    color: #fff !important;
+                                }
+                                .supplier-opt-item:hover:not(.active),
+                                .supplier-opt-item:focus:not(.active) {
+                                    background-color: var(--primary-tint, rgba(var(--primary-rgb), 0.1)) !important;
+                                    color: var(--primary) !important;
+                                }
                                 .supplier-opt-item.active .text-dark,
                                 .supplier-opt-item.active .text-muted {
                                     color: #fff !important;
