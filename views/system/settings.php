@@ -33,6 +33,371 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
         <div class="card-body p-4">
             <div class="tab-content" id="settingsTabContent">
 
+                <?php if (isset($visibleTabs['printer_config'])): ?>
+                <div class="tab-pane fade <?= $activeTab === 'printer_config' ? 'show active' : '' ?>" id="printer-config-pane">
+                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                        <div>
+                            <h5 class="fw-bold mb-1"><i class="bi bi-upc-scan text-primary me-2"></i>Global Sticker &amp; Label Printer Configuration</h5>
+                            <p class="text-muted small mb-0">Create up to 3+ layout versions, preview 2 stickers per row diagrammatically, and activate the version to apply globally to all sticker prints.</p>
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btnAddPrinterVersion">
+                            <i class="bi bi-plus-circle me-1"></i>Add New Version
+                        </button>
+                    </div>
+
+                    <!-- Saved Versions List -->
+                    <div class="row g-2 mb-4" id="printerVersionsList"></div>
+
+                    <!-- Editor + Live Diagrammatic Preview -->
+                    <div class="row g-3">
+                        <div class="col-lg-5">
+                            <div class="card border shadow-xs">
+                                <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+                                    <span class="fw-bold small text-primary"><i class="bi bi-sliders me-1"></i>Edit Version: <span id="pcEditingNameBadge" class="badge bg-primary-subtle text-primary border ms-1">v1</span></span>
+                                    <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btnSavePrinterVersion">
+                                        <i class="bi bi-check-lg me-1"></i>Save Version
+                                    </button>
+                                </div>
+                                <div class="card-body p-3" style="max-height: 62vh; overflow-y: auto;">
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold mb-1">Version Name</label>
+                                        <input type="text" class="form-control form-control-sm" id="pcVersionName" placeholder="e.g. v1 - 40x25mm Dual Roll">
+                                    </div>
+
+                                    <div class="fw-bold small text-primary mb-2"><i class="bi bi-rulers me-1"></i>1. Sticker Dimensions (2 Stickers / Row)</div>
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-6">
+                                            <label class="form-label small mb-1">Width (mm)</label>
+                                            <input type="number" class="form-control form-control-sm pc-cfg-input" id="pcWidth" value="40" min="15" max="110">
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label small mb-1">Height (mm)</label>
+                                            <input type="number" class="form-control form-control-sm pc-cfg-input" id="pcHeight" value="25" min="15" max="150">
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label small mb-1">Stickers Per Row</label>
+                                            <select class="form-select form-select-sm pc-cfg-input" id="pcColumns">
+                                                <option value="2" selected>2 Stickers (Dual Roll)</option>
+                                                <option value="1">1 Sticker (Single Roll)</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label small mb-1">Row Gap (mm)</label>
+                                            <input type="number" class="form-control form-control-sm pc-cfg-input" id="pcGap" value="2" min="0" max="15" step="0.5">
+                                        </div>
+                                        <div class="col-12">
+                                            <label class="form-label small mb-1">2nd Sticker X Shift (dots)</label>
+                                            <input type="number" class="form-control form-control-sm pc-cfg-input" id="pcCol2Shift" value="0" min="-150" max="150">
+                                        </div>
+                                    </div>
+
+                                    <div class="fw-bold small text-primary mb-2"><i class="bi bi-qr-code me-1"></i>2. QR Code Alignment</div>
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-4">
+                                            <label class="form-label small mb-1">QR X (dots)</label>
+                                            <input type="number" class="form-control form-control-sm pc-cfg-input" id="pcQrX" value="16" min="0" max="300">
+                                        </div>
+                                        <div class="col-4">
+                                            <label class="form-label small mb-1">QR Y (dots)</label>
+                                            <input type="number" class="form-control form-control-sm pc-cfg-input" id="pcQrY" value="34" min="0" max="300">
+                                        </div>
+                                        <div class="col-4">
+                                            <label class="form-label small mb-1">QR Size</label>
+                                            <select class="form-select form-select-sm pc-cfg-input" id="pcQrCell">
+                                                <option value="2">Size 2</option>
+                                                <option value="3" selected>Size 3</option>
+                                                <option value="4">Size 4</option>
+                                                <option value="5">Size 5</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label small mb-1">Code Subtitle X</label>
+                                            <input type="number" class="form-control form-control-sm pc-cfg-input" id="pcCodeX" value="16" min="0" max="300">
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label small mb-1">Code Subtitle Y</label>
+                                            <input type="number" class="form-control form-control-sm pc-cfg-input" id="pcCodeY" value="128" min="0" max="300">
+                                        </div>
+                                    </div>
+
+                                    <div class="fw-bold small text-primary mb-2"><i class="bi bi-fonts me-1"></i>3. Text Alignment</div>
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-6">
+                                            <label class="form-label small mb-1">Right Text X Offset</label>
+                                            <input type="number" class="form-control form-control-sm pc-cfg-input" id="pcTextX" value="116" min="20" max="300">
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label small mb-1">TSPL Font Size</label>
+                                            <select class="form-select form-select-sm pc-cfg-input" id="pcFont">
+                                                <option value="1">Font 1 (Compact)</option>
+                                                <option value="2" selected>Font 2 (Standard)</option>
+                                                <option value="3">Font 3 (Large)</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-4"><label class="form-label small mb-1">Header Y</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcHeaderY" value="14"></div>
+                                        <div class="col-4"><label class="form-label small mb-1">Title Y</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcTitleY" value="34"></div>
+                                        <div class="col-4"><label class="form-label small mb-1">Variant Y</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcVariantY" value="58"></div>
+                                        <div class="col-4"><label class="form-label small mb-1">Date Y</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcDateY" value="84"></div>
+                                        <div class="col-4"><label class="form-label small mb-1">MRP Y</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcMrpY" value="106"></div>
+                                        <div class="col-4"><label class="form-label small mb-1">Disc Y</label><input type="number" class="form-control form-control-sm pc-cfg-input" id="pcDiscY" value="128"></div>
+                                    </div>
+
+                                    <div class="fw-bold small text-primary mb-2"><i class="bi bi-eye me-1"></i>4. Header &amp; Visible Fields</div>
+                                    <div class="mb-2">
+                                        <input type="text" class="form-control form-control-sm pc-cfg-input" id="pcHeaderText" value="GRM APPARELS" maxlength="30">
+                                    </div>
+                                    <div class="row g-1 small">
+                                        <div class="col-6"><label class="form-check form-switch mb-1"><input class="form-check-input pc-cfg-input" type="checkbox" id="pcShowHeader" checked> <span class="form-check-label">Show Header</span></label></div>
+                                        <div class="col-6"><label class="form-check form-switch mb-1"><input class="form-check-input pc-cfg-input" type="checkbox" id="pcShowCode" checked> <span class="form-check-label">Show Code</span></label></div>
+                                        <div class="col-6"><label class="form-check form-switch mb-1"><input class="form-check-input pc-cfg-input" type="checkbox" id="pcShowDate" checked> <span class="form-check-label">Show Date</span></label></div>
+                                        <div class="col-6"><label class="form-check form-switch mb-1"><input class="form-check-input pc-cfg-input" type="checkbox" id="pcShowMrp" checked> <span class="form-check-label">Show MRP</span></label></div>
+                                        <div class="col-6"><label class="form-check form-switch mb-0"><input class="form-check-input pc-cfg-input" type="checkbox" id="pcShowDisc" checked> <span class="form-check-label">Show Disc</span></label></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right: Diagrammatic Live Preview -->
+                        <div class="col-lg-7">
+                            <div class="card border shadow-xs h-100">
+                                <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+                                    <span class="small fw-bold text-primary"><i class="bi bi-broadcast me-1"></i>Diagrammatic Live Preview (2 Stickers Per Row)</span>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge bg-primary-subtle text-primary border" id="pcPreviewBadge">Dual Roll 40×25mm</span>
+                                        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold py-0 px-2" id="btnTestPrintPrinterConfig">
+                                            <i class="bi bi-printer me-1"></i>Test Print
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="card-body d-flex flex-column align-items-center justify-content-center bg-light p-4" style="min-height: 380px;">
+                                    <div id="pcLivePreviewStage" class="d-flex gap-3 align-items-center justify-content-center p-3 bg-white border rounded shadow-sm" style="max-width: 100%; overflow-x: auto;"></div>
+                                    <div class="small text-muted mt-3 text-center" id="pcPreviewMeta"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <script>
+                (function () {
+                    const VERSIONS_KEY = 'tsc_printer_versions_v1';
+                    const ACTIVE_KEY = 'tsc_te244_label_config_v1';
+                    const DEFAULT_CFG = {
+                        widthMm: 40, heightMm: 25, columns: 2, gapMm: 2, col2ShiftDots: 0,
+                        qrX: 16, qrY: 34, qrCell: 3, codeX: 16, codeY: 128,
+                        textX: 116, font: 2, headerY: 14, titleY: 34, variantY: 58,
+                        dateY: 84, mrpY: 106, discY: 128, headerText: 'GRM APPARELS',
+                        showHeader: true, showCode: true, showDate: true, showMrp: true, showDisc: true
+                    };
+
+                    function loadVersions() {
+                        try {
+                            const raw = localStorage.getItem(VERSIONS_KEY);
+                            if (raw) {
+                                const parsed = JSON.parse(raw);
+                                if (Array.isArray(parsed) && parsed.length) return parsed;
+                            }
+                        } catch (e) {}
+                        let initialCfg = { ...DEFAULT_CFG };
+                        try {
+                            const activeRaw = localStorage.getItem(ACTIVE_KEY);
+                            if (activeRaw) initialCfg = { ...DEFAULT_CFG, ...JSON.parse(activeRaw) };
+                        } catch (e) {}
+                        const init = [{ id: 'v1', name: 'Version 1 (Default)', active: true, config: initialCfg }];
+                        localStorage.setItem(VERSIONS_KEY, JSON.stringify(init));
+                        localStorage.setItem(ACTIVE_KEY, JSON.stringify(initialCfg));
+                        return init;
+                    }
+
+                    let versions = loadVersions();
+                    let editingId = (versions.find(v => v.active) || versions[0]).id;
+
+                    function saveVersions() {
+                        localStorage.setItem(VERSIONS_KEY, JSON.stringify(versions));
+                        const act = versions.find(v => v.active);
+                        if (act) localStorage.setItem(ACTIVE_KEY, JSON.stringify(act.config));
+                    }
+
+                    function readFormCfg() {
+                        const n = (id, def) => parseFloat(document.getElementById(id)?.value ?? def) || 0;
+                        const b = (id) => !!document.getElementById(id)?.checked;
+                        return {
+                            widthMm: Math.max(15, n('pcWidth', 40)),
+                            heightMm: Math.max(15, n('pcHeight', 25)),
+                            columns: parseInt(document.getElementById('pcColumns')?.value || '2', 10),
+                            gapMm: Math.max(0, n('pcGap', 2)),
+                            col2ShiftDots: n('pcCol2Shift', 0),
+                            qrX: n('pcQrX', 16), qrY: n('pcQrY', 34),
+                            qrCell: parseInt(document.getElementById('pcQrCell')?.value || '3', 10),
+                            codeX: n('pcCodeX', 16), codeY: n('pcCodeY', 128),
+                            textX: n('pcTextX', 116), font: parseInt(document.getElementById('pcFont')?.value || '2', 10),
+                            headerY: n('pcHeaderY', 14), titleY: n('pcTitleY', 34), variantY: n('pcVariantY', 58),
+                            dateY: n('pcDateY', 84), mrpY: n('pcMrpY', 106), discY: n('pcDiscY', 128),
+                            headerText: document.getElementById('pcHeaderText')?.value || 'GRM APPARELS',
+                            showHeader: b('pcShowHeader'), showCode: b('pcShowCode'),
+                            showDate: b('pcShowDate'), showMrp: b('pcShowMrp'), showDisc: b('pcShowDisc')
+                        };
+                    }
+
+                    function loadFormFromVersion(v) {
+                        editingId = v.id;
+                        const c = { ...DEFAULT_CFG, ...v.config };
+                        document.getElementById('pcEditingNameBadge').textContent = v.name;
+                        document.getElementById('pcVersionName').value = v.name;
+                        document.getElementById('pcWidth').value = c.widthMm;
+                        document.getElementById('pcHeight').value = c.heightMm;
+                        document.getElementById('pcColumns').value = String(c.columns);
+                        document.getElementById('pcGap').value = c.gapMm;
+                        document.getElementById('pcCol2Shift').value = c.col2ShiftDots;
+                        document.getElementById('pcQrX').value = c.qrX;
+                        document.getElementById('pcQrY').value = c.qrY;
+                        document.getElementById('pcQrCell').value = String(c.qrCell);
+                        document.getElementById('pcCodeX').value = c.codeX;
+                        document.getElementById('pcCodeY').value = c.codeY;
+                        document.getElementById('pcTextX').value = c.textX;
+                        document.getElementById('pcFont').value = String(c.font);
+                        document.getElementById('pcHeaderY').value = c.headerY;
+                        document.getElementById('pcTitleY').value = c.titleY;
+                        document.getElementById('pcVariantY').value = c.variantY;
+                        document.getElementById('pcDateY').value = c.dateY;
+                        document.getElementById('pcMrpY').value = c.mrpY;
+                        document.getElementById('pcDiscY').value = c.discY;
+                        document.getElementById('pcHeaderText').value = c.headerText;
+                        document.getElementById('pcShowHeader').checked = !!c.showHeader;
+                        document.getElementById('pcShowCode').checked = !!c.showCode;
+                        document.getElementById('pcShowDate').checked = !!c.showDate;
+                        document.getElementById('pcShowMrp').checked = !!c.showMrp;
+                        document.getElementById('pcShowDisc').checked = !!c.showDisc;
+                        renderPreview();
+                    }
+
+                    function renderPreview() {
+                        const c = readFormCfg();
+                        const stage = document.getElementById('pcLivePreviewStage');
+                        const badge = document.getElementById('pcPreviewBadge');
+                        const meta = document.getElementById('pcPreviewMeta');
+                        if (!stage) return;
+                        const dotsW = Math.round(c.widthMm * 8);
+                        const dotsH = Math.round(c.heightMm * 8);
+                        const scale = Math.min(1.1, 260 / dotsW);
+                        const pxW = Math.round(dotsW * scale);
+                        const pxH = Math.round(dotsH * scale);
+                        badge.textContent = `${c.columns === 2 ? 'Dual Roll (2/row)' : 'Single Roll'} · ${c.widthMm}×${c.heightMm}mm`;
+                        meta.textContent = `Scale preview (${dotsW}×${dotsH} dots) · Gap ${c.gapMm}mm · Col 2 shift: ${c.col2ShiftDots} dots`;
+
+                        const qrPx = Math.round((c.qrCell * 25) * scale);
+                        const stickerHtml = (idx) => `
+                            <div style="position:relative;width:${pxW}px;height:${pxH}px;border:1.5px dashed #94a3b8;border-radius:6px;background:#fff;overflow:hidden;flex-shrink:0;">
+                                <span style="position:absolute;top:2px;right:4px;font-size:9px;color:#94a3b8;">#${idx}</span>
+                                <div style="position:absolute;left:${Math.round(c.qrX * scale)}px;top:${Math.round(c.qrY * scale)}px;width:${qrPx}px;height:${qrPx}px;border:2px solid #111;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;background:#f8fafc;">QR</div>
+                                ${c.showCode ? `<div style="position:absolute;left:${Math.round(c.codeX * scale)}px;top:${Math.round(c.codeY * scale)}px;font-size:9px;font-family:monospace;">VID-001</div>` : ''}
+                                ${c.showHeader ? `<div style="position:absolute;left:${Math.round(c.textX * scale)}px;top:${Math.round(c.headerY * scale)}px;font-size:9px;font-weight:700;color:#475569;">${c.headerText}</div>` : ''}
+                                <div style="position:absolute;left:${Math.round(c.textX * scale)}px;top:${Math.round(c.titleY * scale)}px;font-size:10px;font-weight:700;color:var(--primary);">COTTON ROLL</div>
+                                <div style="position:absolute;left:${Math.round(c.textX * scale)}px;top:${Math.round(c.variantY * scale)}px;font-size:9px;">22.5kg / Blue</div>
+                                ${c.showDate ? `<div style="position:absolute;left:${Math.round(c.textX * scale)}px;top:${Math.round(c.dateY * scale)}px;font-size:8px;color:#64748b;">10-12-2026</div>` : ''}
+                                ${c.showMrp ? `<div style="position:absolute;left:${Math.round(c.textX * scale)}px;top:${Math.round(c.mrpY * scale)}px;font-size:9px;">MRP: ₹500</div>` : ''}
+                                ${c.showDisc ? `<div style="position:absolute;left:${Math.round(c.textX * scale)}px;top:${Math.round(c.discY * scale)}px;font-size:9px;font-weight:700;color:#16a34a;">Disc: ₹450</div>` : ''}
+                            </div>`;
+                        stage.innerHTML = c.columns === 2 ? stickerHtml(1) + stickerHtml(2) : stickerHtml(1);
+                    }
+
+                    function renderVersionsList() {
+                        const box = document.getElementById('printerVersionsList');
+                        if (!box) return;
+                        box.innerHTML = versions.map(v => `
+                            <div class="col-md-4">
+                                <div class="card h-100 border ${v.active ? 'border-primary shadow-sm' : ''}">
+                                    <div class="card-body p-2.5 d-flex flex-column justify-content-between">
+                                        <div class="d-flex justify-content-between align-items-start mb-1">
+                                            <strong class="small">${v.name}</strong>
+                                            ${v.active ? '<span class="badge bg-success">Active Globally</span>' : '<span class="badge bg-light text-secondary border">Inactive</span>'}
+                                        </div>
+                                        <div class="text-muted mb-2" style="font-size:11px;">${v.config.widthMm}×${v.config.heightMm}mm · ${v.config.columns === 2 ? '2 Stickers/Row' : '1 Sticker/Row'}</div>
+                                        <div class="d-flex gap-1 flex-wrap">
+                                            ${!v.active ? `<button type="button" class="btn btn-xs btn-success py-0 px-2 pc-act-btn" data-id="${v.id}">Activate</button>` : ''}
+                                            <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 pc-edit-btn" data-id="${v.id}">Edit</button>
+                                            ${versions.length > 1 ? `<button type="button" class="btn btn-xs btn-outline-danger py-0 px-2 pc-del-btn" data-id="${v.id}">Delete</button>` : ''}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        `).join('');
+                    }
+
+                    document.getElementById('btnAddPrinterVersion')?.addEventListener('click', () => {
+                        const nextNum = versions.length + 1;
+                        const newV = { id: 'v' + Date.now(), name: `Version ${nextNum}`, active: false, config: readFormCfg() };
+                        versions.push(newV);
+                        saveVersions();
+                        renderVersionsList();
+                        loadFormFromVersion(newV);
+                    });
+
+                    document.getElementById('btnSavePrinterVersion')?.addEventListener('click', () => {
+                        const v = versions.find(x => x.id === editingId);
+                        if (!v) return;
+                        v.name = document.getElementById('pcVersionName').value.trim() || v.name;
+                        v.config = readFormCfg();
+                        saveVersions();
+                        renderVersionsList();
+                        document.getElementById('pcEditingNameBadge').textContent = v.name;
+                    });
+
+                    document.getElementById('printerVersionsList')?.addEventListener('click', (e) => {
+                        const act = e.target.closest('.pc-act-btn');
+                        const edt = e.target.closest('.pc-edit-btn');
+                        const del = e.target.closest('.pc-del-btn');
+                        if (act) {
+                            versions.forEach(v => v.active = (v.id === act.dataset.id));
+                            saveVersions();
+                            renderVersionsList();
+                        } else if (edt) {
+                            const v = versions.find(x => x.id === edt.dataset.id);
+                            if (v) loadFormFromVersion(v);
+                        } else if (del) {
+                            if (versions.length <= 1) return;
+                            const idx = versions.findIndex(x => x.id === del.dataset.id);
+                            if (idx === -1) return;
+                            const wasActive = versions[idx].active;
+                            versions.splice(idx, 1);
+                            if (wasActive && versions[0]) versions[0].active = true;
+                            saveVersions();
+                            renderVersionsList();
+                            loadFormFromVersion(versions.find(v => v.active) || versions[0]);
+                        }
+                    });
+
+                    document.querySelectorAll('.pc-cfg-input').forEach(el => {
+                        el.addEventListener('input', renderPreview);
+                        el.addEventListener('change', renderPreview);
+                    });
+
+                    document.getElementById('btnTestPrintPrinterConfig')?.addEventListener('click', () => {
+                        const stage = document.getElementById('pcLivePreviewStage');
+                        if (!stage) return;
+                        let printRoot = document.getElementById('pcPrintTestStage');
+                        if (!printRoot) {
+                            printRoot = document.createElement('div');
+                            printRoot.id = 'pcPrintTestStage';
+                            document.body.appendChild(printRoot);
+                            const st = document.createElement('style');
+                            st.textContent = '@page { margin: 0; } @media print { body.pc-test-printing > *:not(#pcPrintTestStage) { display: none !important; } #pcPrintTestStage { display: flex !important; gap: 2mm; padding: 0; margin: 0; background: #fff; align-items: flex-start; transform-origin: top left; transform: scale(0.55); } }';
+                            document.head.appendChild(st);
+                        }
+                        printRoot.innerHTML = stage.innerHTML;
+                        document.body.classList.add('pc-test-printing');
+                        window.print();
+                        setTimeout(() => {
+                            document.body.classList.remove('pc-test-printing');
+                            printRoot.innerHTML = '';
+                        }, 300);
+                    });
+
+                    renderVersionsList();
+                    loadFormFromVersion(versions.find(v => v.active) || versions[0]);
+                })();
+                </script>
+                <?php endif; ?>
+
                 <?php if (isset($visibleTabs['versions'])): ?>
                 <div class="tab-pane fade <?= $activeTab === 'versions' ? 'show active' : '' ?>" id="versions-pane">
                     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
