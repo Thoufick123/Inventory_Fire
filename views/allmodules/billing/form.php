@@ -3212,7 +3212,7 @@ document.addEventListener('DOMContentLoaded', () => {
         tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Loading stock...</td></tr>';
         const billId = <?= (int)($bill['id'] ?? 0) ?>;
         const unitId = document.getElementById('productionUnitSelect')?.value || 0;
-        const concernId = document.getElementById('concernSelect')?.value || 0;
+        const concernId = document.getElementById('billTargetConcernSelect')?.value || document.querySelector('select[name="concern_id"]')?.value || 0;
         fetch(`<?= url('api/production/billing/search') ?>?all=1&q=&bill_id=${billId}&production_unit_id=${unitId}&concern_id=${concernId}`)
             .then(r => r.json())
             .then(res => {
