@@ -8,6 +8,37 @@ require_once __DIR__ . '/../Models/MediaImage.php';
  */
 
 class CloudinaryService {
+    public static function inventoryImages(?string $cursor): ?array {
+        if (!self::isConfigured() || !function_exists('curl_init')) {
+            return null;
+        }
+        $cloud = rawurlencode((string)env('CLOUDINARY_CLOUD_NAME'));
+        $params = ['prefix' => 'grm_inventory/', 'max_results' => 100];
+        if ($cursor !== null) {
+            $params['next_cursor'] = $cursor;
+        }
+        return self::cloudinaryJson("https://api.cloudinary.com/v1_1/{$cloud}/resources/image/upload?" . http_build_query($params), [
+            CURLOPT_HTTPAUTH => CURLAUTH_BASIC,
+            CURLOPT_USERNAME => env('CLOUDINARY_API_KEY'),
+            CURLOPT_PASSWORD => env('CLOUDINARY_API_SECRET'),
+        ]);
+    }
+
+    public static function imageChecksum(string $url): ?string {
+        $publicId = self::libraryPublicId($url);
+        if ($publicId === null || !self::isConfigured() || !function_exists('curl_init')) {
+            return null;
+        }
+        $cloud = rawurlencode((string)env('CLOUDINARY_CLOUD_NAME'));
+        $result = self::cloudinaryJson("https://api.cloudinary.com/v1_1/{$cloud}/resources/image/upload/" . rawurlencode($publicId), [
+            CURLOPT_HTTPAUTH => CURLAUTH_BASIC,
+            CURLOPT_USERNAME => env('CLOUDINARY_API_KEY'),
+            CURLOPT_PASSWORD => env('CLOUDINARY_API_SECRET'),
+            CURLOPT_TIMEOUT => 3,
+        ]);
+        $checksum = strtolower(trim((string)($result['etag'] ?? ''), '"'));
+        return preg_match('/^[a-f0-9]{32}$/D', $checksum) ? $checksum : null;
+    }
 
     public static function storageUsage(): ?array {
         if (!self::isConfigured() || !function_exists('curl_init')) {
@@ -275,7 +306,8 @@ class CloudinaryService {
         $assetKey = null;
         if ($hash !== false) {
             try {
-                $existing = MediaImage::findByHash($scope, $hash);
+                $existing = MediaImage::findByHash($scope, $hash)
+                    ?? MediaImage::findByCloudChecksum($scope, $tmpPath);
                 $existingUrl = $existing['storage_url'] ?? null;
                 if (!empty($existing['archived_at']) && !MediaImage::reactivate((int)$existing['id'])) {
                     $existingUrl = null;
@@ -284,6 +316,9 @@ class CloudinaryService {
                     || is_file(BASE_PATH . '/public/' . $existingUrl))) {
                     if (empty($existing['catalog_reusable']) && MediaImage::catalogSource($folder)) {
                         MediaImage::allowCatalogReuse((int)$existing['id'], $scope);
+                    }
+                    if ($existing['sha256'] !== $hash) {
+                        MediaImage::rememberHash((int)$existing['id'], $scope, $hash);
                     }
                     return $existingUrl;
                 }
@@ -308,6 +343,20 @@ class CloudinaryService {
         }
 
         try {
+            if ($hash !== false && $isConverted) {
+                try {
+                    $matched = MediaImage::findByCloudChecksum($scope, $uploadPath);
+                    if ($matched && (empty($matched['archived_at']) || MediaImage::reactivate((int)$matched['id']))) {
+                        MediaImage::rememberHash((int)$matched['id'], $scope, $hash);
+                        if (MediaImage::catalogSource($folder)) {
+                            MediaImage::allowCatalogReuse((int)$matched['id'], $scope);
+                        }
+                        return $matched['storage_url'];
+                    }
+                } catch (PDOException $e) {
+                    error_log('[Media Manager] Could not match optimized image: ' . $e->getCode());
+                }
+            }
             $url = self::isConfigured() && function_exists('curl_init')
                 ? self::uploadToCloudinaryApi($uploadPath, $storageFolder, $uploadName, $uploadMime, $effectiveResourceType, $assetKey)
                 : null;

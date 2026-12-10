@@ -36,16 +36,106 @@ class MediaImage {
 
     public static function findByHash(int $scope, string $hash): ?array {
         return Database::fetchOne(
-            'SELECT id, storage_url, catalog_reusable, archived_at FROM media_images WHERE concern_id = ? AND sha256 = ?',
+            'SELECT id, sha256, storage_url, catalog_reusable, archived_at FROM media_images WHERE concern_id = ? AND sha256 = ?',
             [$scope, $hash]
         );
     }
 
     public static function hasLegacyUrl(string $url): bool {
         return Database::fetchOne(
-            'SELECT id FROM media_images WHERE sha256 = ? AND storage_url = ? LIMIT 1',
-            [hash('sha256', 'legacy:' . $url), $url]
+            'SELECT id FROM media_images WHERE storage_url = ? LIMIT 1',
+            [$url]
         ) !== null;
+    }
+
+    public static function findByCloudChecksum(int $scope, string $path): ?array {
+        $checksum = md5_file($path);
+        $bytes = filesize($path);
+        if ($checksum === false || !$bytes) {
+            return null;
+        }
+        try {
+            $existing = Database::fetchOne(
+                'SELECT id, sha256, storage_url, catalog_reusable, archived_at FROM media_images
+                 WHERE concern_id = ? AND content_md5 = ? AND size_bytes = ?
+                 ORDER BY archived_at IS NULL DESC, id ASC LIMIT 1',
+                [$scope, $checksum, $bytes]
+            );
+            if ($existing || !CloudinaryService::isConfigured()) {
+                return $existing;
+            }
+            // Some older Cloudinary list responses omit ETags. Look up only same-size candidates.
+            $candidates = Database::fetchAll(
+                "SELECT id, sha256, storage_url, catalog_reusable, archived_at FROM media_images
+                 WHERE concern_id = ? AND size_bytes = ? AND content_md5 IS NULL
+                   AND storage_url LIKE 'https://res.cloudinary.com/%'
+                 ORDER BY archived_at IS NULL DESC, id ASC LIMIT 3",
+                [$scope, $bytes]
+            );
+            foreach ($candidates as $candidate) {
+                $storedChecksum = CloudinaryService::imageChecksum($candidate['storage_url']);
+                if ($storedChecksum === null) {
+                    continue;
+                }
+                Database::execute('UPDATE media_images SET content_md5 = ? WHERE id = ?', [$storedChecksum, $candidate['id']]);
+                if (hash_equals($storedChecksum, $checksum)) {
+                    return $candidate;
+                }
+            }
+            return null;
+        } catch (PDOException $e) {
+            if ($e->getCode() !== '42S22') {
+                throw $e;
+            }
+            return null;
+        }
+    }
+
+    public static function rememberHash(int $id, int $scope, string $hash): void {
+        Database::execute('UPDATE IGNORE media_images SET sha256 = ? WHERE id = ? AND concern_id = ?', [$hash, $id, $scope]);
+    }
+
+    public static function importExistingReferences(): void {
+        $migration = BASE_PATH . '/database/migrations/2026_12_26_add_media_manager.sql';
+        $sql = is_readable($migration) ? file_get_contents($migration) : false;
+        $statement = $sql === false ? false : strstr($sql, 'INSERT INTO media_images (');
+        if ($statement === false) {
+            throw new LogicException('Media image import statement is unavailable.');
+        }
+        Database::execute(trim(explode(';', $statement, 2)[0]));
+    }
+
+    public static function importCloudImage(array $asset): void {
+        $url = $asset['secure_url'] ?? '';
+        $publicId = $asset['public_id'] ?? '';
+        if (!is_string($url) || strlen($url) > 500 || !is_string($publicId)
+            || CloudinaryService::libraryPublicId($url) !== $publicId || $publicId === '') {
+            return;
+        }
+        $format = strtolower((string)($asset['format'] ?? ''));
+        if (!in_array($format, ['avif', 'bmp', 'gif', 'jpeg', 'jpg', 'png', 'webp'], true)) {
+            return;
+        }
+        $bytes = max(0, (int)($asset['bytes'] ?? 0));
+        $etag = strtolower(trim((string)($asset['etag'] ?? ''), '"'));
+        $checksum = preg_match('/^[a-f0-9]{32}$/D', $etag) ? $etag : null;
+        $updated = Database::execute(
+            'UPDATE media_images SET size_bytes = IF(? > 0, ?, size_bytes), content_md5 = COALESCE(?, content_md5) WHERE storage_url = ?',
+            [$bytes, $bytes, $checksum, $url]
+        );
+        if ($updated > 0 || self::hasLegacyUrl($url)) {
+            return;
+        }
+        $managed = preg_match('#^' . self::FOLDER . '/([0-9]+)/([a-f0-9]{64})$#D', $publicId, $matches);
+        $scope = $managed ? (int)$matches[1] : 0;
+        $hash = $managed ? $matches[2] : hash('sha256', 'legacy:' . $url);
+        $name = $asset['display_name'] ?? basename($publicId) . '.' . $format;
+        Database::execute(
+            'INSERT IGNORE INTO media_images (concern_id, sha256, original_name, mime_type, size_bytes, storage_url, source_folder, content_md5)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [$scope, $hash, mb_substr((string)$name, 0, 255), 'image/' . ($format === 'jpg' ? 'jpeg' : $format),
+                $bytes, $url, mb_substr(dirname($publicId), 0, 150), $checksum]
+        );
     }
 
     public static function catalogSource(string $folder): bool {

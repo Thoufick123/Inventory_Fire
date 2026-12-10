@@ -41,7 +41,59 @@ class MediaController {
             'canUpload' => $schemaReady && MediaImage::libraryScope() !== -1 && hasPermission('media_manager', 'create'),
             'canEdit' => hasPermission('media_manager', 'edit'),
             'canDelete' => hasPermission('media_manager', 'delete'),
+            'canSync' => $schemaReady && MediaImage::libraryScope() === null,
         ]);
+    }
+
+    public function sync(): void {
+        if (MediaImage::libraryScope() !== null) {
+            Response::jsonError('Switch to Global Admin to sync existing images.', [], 403);
+            return;
+        }
+        if (!$this->schemaReady()) {
+            Response::jsonError(self::MIGRATION_MESSAGE, [], 503);
+            return;
+        }
+        $cursor = Session::get('media_cloud_sync_cursor');
+        $force = ($_POST['force'] ?? '') === '1';
+        if ($force) {
+            $cursor = null;
+            Session::remove('media_cloud_sync_cursor');
+        } elseif ($cursor === null && time() - (int)Session::get('media_cloud_sync_completed', 0) < 900) {
+            Response::jsonSuccess('Library is up to date.', ['more' => false, 'reload' => false]);
+            return;
+        }
+
+        if ($cursor === null && !SettingsService::get('media_reference_backfill_completed')) {
+            try {
+                MediaImage::importExistingReferences();
+                SettingsService::set('media_reference_backfill_completed', '1', 'media_manager');
+            } catch (PDOException | LogicException $e) {
+                error_log('[Media Manager] Older record import: ' . $e->getMessage());
+            }
+        }
+        if (CloudinaryService::isConfigured()) {
+            Database::ensureColumn('media_images', 'content_md5', 'CHAR(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL');
+            Database::ensureIndex('media_images', 'idx_media_concern_md5', '`concern_id`, `content_md5`');
+            $page = CloudinaryService::inventoryImages(is_string($cursor) ? $cursor : null);
+            if (!is_array($page['resources'] ?? null)) {
+                Response::jsonError('Cloudinary image sync is temporarily unavailable.', [], 503);
+                return;
+            }
+            foreach ($page['resources'] as $asset) {
+                if (is_array($asset)) {
+                    MediaImage::importCloudImage($asset);
+                }
+            }
+            if (is_string($page['next_cursor'] ?? null) && $page['next_cursor'] !== '' && $page['next_cursor'] !== $cursor) {
+                Session::set('media_cloud_sync_cursor', $page['next_cursor']);
+                Response::jsonSuccess('Syncing existing images.', ['more' => true, 'reload' => false]);
+                return;
+            }
+        }
+        Session::remove('media_cloud_sync_cursor');
+        Session::set('media_cloud_sync_completed', time());
+        Response::jsonSuccess('Image library synced.', ['more' => false, 'reload' => true]);
     }
 
     public function usage(): void {
@@ -127,7 +179,7 @@ class MediaController {
         try {
             $hash = hash_file('sha256', $path);
             $scope = resolveSubmittedConcernId();
-            $existing = $hash ? MediaImage::findByHash($scope, $hash) : null;
+            $existing = $hash ? (MediaImage::findByHash($scope, $hash) ?? MediaImage::findByCloudChecksum($scope, $path)) : null;
             if (!empty($existing['archived_at']) && !hasPermission('media_manager', 'edit')) {
                 Response::redirect(url('admin/media?archived=1'), 'error', 'This image is archived. Ask a staff member with Media Manager edit access to restore it.');
                 return;

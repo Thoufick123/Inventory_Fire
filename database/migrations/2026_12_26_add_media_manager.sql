@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS `media_images` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `concern_id` int unsigned NOT NULL DEFAULT 0,
   `sha256` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `content_md5` char(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `original_name` varchar(255) NOT NULL,
   `mime_type` varchar(64) NOT NULL,
   `size_bytes` bigint unsigned NOT NULL,
@@ -13,6 +14,7 @@ CREATE TABLE IF NOT EXISTS `media_images` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_media_concern_hash` (`concern_id`, `sha256`),
   KEY `idx_media_hash` (`sha256`),
+  KEY `idx_media_concern_md5` (`concern_id`, `content_md5`),
   KEY `idx_media_concern_archive_id` (`concern_id`, `archived_at`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -82,4 +84,5 @@ FROM (
 WHERE (file_url LIKE 'https://res.cloudinary.com/%/image/upload/%' OR file_url LIKE 'uploads/%' OR file_url LIKE 'public/uploads/%')
   AND file_url NOT LIKE '%/media_library/%'
   AND LOWER(SUBSTRING_INDEX(file_url, '?', 1)) REGEXP '[.](avif|bmp|gif|jpeg|jpg|png|webp)$'
+  AND NOT EXISTS (SELECT 1 FROM media_images m WHERE m.concern_id = scope_id AND m.storage_url = file_url)
 ON DUPLICATE KEY UPDATE catalog_reusable = GREATEST(media_images.catalog_reusable, VALUES(catalog_reusable));
