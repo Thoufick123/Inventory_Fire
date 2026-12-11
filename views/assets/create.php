@@ -125,30 +125,9 @@
                                 <input type="text" name="floor_area" class="form-control" placeholder="e.g. Floor 2 - Stitching Line A">
                             </div>
 
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold small">Assigned Staff</label>
-                                <select name="custodian_id" id="assetAssignedStaffSelect" class="form-select" onchange="const opt=this.options[this.selectedIndex]; const cn=document.getElementById('assetCustodianName'); if(cn && opt && opt.dataset.name){ cn.value=opt.dataset.name; }">
-                                    <option value="">-- Select Staff (Optional) --</option>
-                                    <?php foreach ($staffUsers ?? [] as $su): ?>
-                                        <option value="<?= (int)$su['id'] ?>" data-name="<?= e($su['full_name']) ?>">
-                                            <?= e($su['full_name']) ?><?= !empty($su['emp_id']) ? ' [' . e($su['emp_id']) . ']' : '' ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                            <div class="col-md-6">
+                            <div class="col-md-12">
                                 <label class="form-label fw-semibold small">Custodian / Machine Operator</label>
                                 <input type="text" name="custodian_name" id="assetCustodianName" class="form-control" placeholder="Operator or supervisor in-charge">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold small">Current Condition <span class="text-danger">*</span></label>
-                                <select name="condition_state" id="assetConditionSelect" class="form-select" required>
-                                    <option value="EXCELLENT">Excellent (Brand New / Pristine)</option>
-                                    <option value="GOOD" selected>Good (Fully Operational)</option>
-                                    <option value="FAIR">Fair (Minor Wear &amp; Tear)</option>
-                                    <option value="POOR">Poor (Requires Service)</option>
-                                    <option value="CRITICAL">Critical (Breakdown)</option>
-                                </select>
                             </div>
                         </div>
                     </div>
