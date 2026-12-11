@@ -5140,6 +5140,7 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
         docInput.closest('form')?.addEventListener('submit', function () {
             try { sessionStorage.removeItem(DOCS_STORAGE_KEY); } catch (e) {}
         });
+        <?php if (!empty($draft['id'])): ?>
         try {
             const rawSaved = sessionStorage.getItem(DOCS_STORAGE_KEY);
             if (rawSaved) {
@@ -5155,6 +5156,9 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
                 }
             }
         } catch (e) {}
+        <?php else: ?>
+        try { sessionStorage.removeItem(DOCS_STORAGE_KEY); } catch (e) {}
+        <?php endif; ?>
     }
 
     window.clearAllSelectedDocumentFiles = function () {

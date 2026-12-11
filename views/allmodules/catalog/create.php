@@ -16,7 +16,7 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
 <form method="POST" action="<?= url('production/catalog/store') ?>" id="catalogForm">
     <?= CSRF::field() ?>
     <?php $concernSelectWrapCard = true; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard); ?>
-    <?php include BASE_PATH . '/views/partials/catalog_media_picker.php'; ?>
+   
 
     <div class="row">
         <div class="col-12">
@@ -229,7 +229,7 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                                     HSN Code <span class="text-muted fw-normal">(Optional)</span>
                                 </label>
                                 <div class="input-group">
-                                    <input type="text" name="hsn_code" id="hsn_code" class="form-control text-uppercase fw-bold" placeholder="e.g. 6109" maxlength="15">
+                                    <input type="text" name="hsn_code" id="hsn_code" class="form-control bg-light text-uppercase fw-bold" placeholder="e.g. 6109" maxlength="15" readonly>
                                     <button class="btn btn-outline-secondary" type="button" onclick="clearHsnFields()" title="Clear HSN">
                                         <i class="bi bi-x-lg"></i>
                                     </button>
@@ -240,7 +240,7 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                             <div class="col-md-3">
                                 <label class="form-label small fw-semibold text-dark mb-1">Default GST Rate (%)</label>
                                 <div class="input-group">
-                                    <input type="number" step="0.01" min="0" max="28" name="gst_percentage" id="gst_percentage" class="form-control fw-bold" value="5.00" placeholder="5.00">
+                                    <input type="number" step="0.01" min="0" max="28" name="gst_percentage" id="gst_percentage" class="form-control bg-light fw-bold" value="5.00" placeholder="5.00" readonly>
                                     <span class="input-group-text">%</span>
                                 </div>
                             </div>

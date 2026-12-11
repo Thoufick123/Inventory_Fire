@@ -308,11 +308,6 @@ function toggleRemoveLogo() {
             check: v => /^[0-9]{10}$/.test(v)
         },
         {
-            id: 'concernEmail',
-            live: false,
-            check: v => /^[^\s@]+@[^\s@]+\.(com|in)$/i.test(v)
-        },
-        {
             id: 'concernAddress',
             live: false,
             check: v => v.length >= 10 && v.length <= 500

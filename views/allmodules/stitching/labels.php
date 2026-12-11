@@ -3,8 +3,9 @@ $items = $gen['items'] ?? [];
 $totalLabels = count($items);
 $concernName = trim((string)($concern['name'] ?? ($batch['concern_name'] ?? '')));
 $brandLabel = trim((string)($gen['brand_name'] ?? '')) ?: ($concernName ?: 'GRM APPARELS');
-$productTitle = trim((string)($gen['product_name'] ?? ($batch['product_name'] ?? ($batch['program_name'] ?? ($batch['name'] ?? 'Finished Garment')))));
 $defaultSubSub = trim((string)($batch['sub_subcategory_name'] ?? ''));
+$rawProductTitle = trim((string)($gen['product_name'] ?? ($batch['product_name'] ?? ($batch['program_name'] ?? ($batch['name'] ?? 'Finished Garment')))));
+$productTitle = $defaultSubSub !== '' ? $defaultSubSub : (strpos($rawProductTitle, ' - ') !== false ? trim(substr($rawProductTitle, strrpos($rawProductTitle, ' - ') + 3)) : $rawProductTitle);
 $isPrinted = !empty($gen['labels_printed_at']);
 $printCount = (int)($gen['labels_print_count'] ?? 0);
 $stitchDateCaption = function_exists('formatQrStickerDateLine')
