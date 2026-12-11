@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 /**
  * Production HSN Config – View (Read-only)
  */
@@ -49,7 +49,7 @@
                         <dt class="col-sm-4 text-muted">Subcategories</dt>
                         <dd class="col-sm-8"><?= htmlspecialchars($record['subcategories'] ?? '—') ?></dd>
 
-                        <dt class="col-sm-4 text-muted">Sub-subcategories</dt>
+                        <dt class="col-sm-4 text-muted">Product Names</dt>
                         <dd class="col-sm-8"><?= htmlspecialchars($record['sub_subcategories'] ?? '—') ?></dd>
 
                         <dt class="col-sm-4 text-muted">Product</dt>

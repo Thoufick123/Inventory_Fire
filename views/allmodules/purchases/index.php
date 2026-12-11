@@ -14,28 +14,28 @@
 <!-- Metrics Cards -->
 <div class="row g-3 mb-4">
     <div class="col-md-3 col-sm-6">
-        <div class="card revenue-kpi-card border-0 border-start border-success border-4 p-3 shadow-sm h-100">
+        <div class="card revenue-kpi-card border-0 border-start border-primary border-4 p-3 shadow-sm h-100">
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Total Purchases</div>
-                    <div class="fs-3 fw-bold text-success mt-1"><?= number_format((int)($metrics['total_count'] ?? count($purchases))) ?></div>
-                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-currency-rupee text-success me-1"></i><?= formatCurrency((float)((float)$totalPurchaseValue)) ?> spend</div>
+                    <div class="fs-3 fw-bold text-primary mt-1"><?= number_format((int)($metrics['total_count'] ?? count($purchases))) ?></div>
+                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-currency-rupee text-primary me-1"></i><?= formatCurrency((float)((float)$totalPurchaseValue)) ?> spend</div>
                 </div>
-                <div class="bg-success-subtle text-success revenue-kpi-icon">
+                <div class="bg-primary-subtle text-primary revenue-kpi-icon">
                     <i class="bi bi-bag-check fs-4"></i>
                 </div>
             </div>
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
-        <div class="card revenue-kpi-card border-0 border-start border-primary border-4 p-3 shadow-sm h-100">
+        <div class="card revenue-kpi-card border-0 border-start border-4 p-3 shadow-sm h-100" style="border-left-color: #00BFFF !important;">
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
-                    <div class="text-uppercase fw-semibold text-muted small">Fabric Roll Purchases</div>
-                    <div class="fs-3 fw-bold text-primary mt-1"><?= number_format((int)($metrics['fabric_roll_count'] ?? 0)) ?></div>
-                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-vinyl text-primary me-1"></i>Fabric roll orders</div>
+                    <div class="text-uppercase fw-semibold text-muted small">Fabric &amp; Materials Roll</div>
+                    <div class="fs-3 fw-bold mt-1" style="color: #00BFFF;"><?= number_format((int)($metrics['fabric_roll_count'] ?? 0)) ?></div>
+                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-vinyl me-1" style="color: #00BFFF;"></i><?= formatCurrency((float)($metrics['fabric_roll_value'] ?? 0)) ?> spend</div>
                 </div>
-                <div class="bg-primary-subtle text-primary revenue-kpi-icon">
+                <div class="revenue-kpi-icon" style="background-color: rgba(0, 191, 255, 0.12); color: #00BFFF;">
                     <i class="bi bi-vinyl fs-4"></i>
                 </div>
             </div>
@@ -45,9 +45,9 @@
         <div class="card revenue-kpi-card border-0 border-start border-warning border-4 p-3 shadow-sm h-100">
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
-                    <div class="text-uppercase fw-semibold text-muted small">Raw Materials Purchases</div>
+                    <div class="text-uppercase fw-semibold text-muted small">Raw Materials &amp; Third Party</div>
                     <div class="fs-3 fw-bold text-warning-emphasis mt-1"><?= number_format((int)($metrics['raw_material_count'] ?? 0)) ?></div>
-                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-boxes text-warning me-1"></i>Yarn, threads &amp; accessories</div>
+                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-boxes text-warning me-1"></i><?= formatCurrency((float)($metrics['raw_material_value'] ?? 0)) ?> spend</div>
                 </div>
                 <div class="bg-warning-subtle text-warning-emphasis revenue-kpi-icon">
                     <i class="bi bi-boxes fs-4"></i>
@@ -56,14 +56,14 @@
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
-        <div class="card revenue-kpi-card border-0 border-start border-info border-4 p-3 shadow-sm h-100">
+        <div class="card revenue-kpi-card border-0 border-start border-4 p-3 shadow-sm h-100" style="border-left-color: #6f42c1 !important;">
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
-                    <div class="text-uppercase fw-semibold text-muted small">Third-Party Purchases</div>
-                    <div class="fs-3 fw-bold text-info-emphasis mt-1"><?= number_format((int)($metrics['third_party_count'] ?? 0)) ?></div>
-                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-shop text-info me-1"></i>Third-party orders</div>
+                    <div class="text-uppercase fw-semibold text-muted small">QR Generation</div>
+                    <div class="fs-3 fw-bold mt-1" style="color: #6f42c1;"><?= number_format((int)($metrics['mapping_count'] ?? $metrics['third_party_count'] ?? 0)) ?></div>
+                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-shop me-1" style="color: #6f42c1;"></i><?= formatCurrency((float)($metrics['mapping_value'] ?? 0)) ?> spend</div>
                 </div>
-                <div class="bg-info-subtle text-info-emphasis revenue-kpi-icon">
+                <div class="revenue-kpi-icon" style="background-color: rgba(111, 66, 193, 0.12); color: #6f42c1;">
                     <i class="bi bi-shop fs-4"></i>
                 </div>
             </div>
@@ -103,10 +103,10 @@
             </div>
             <div class="d-flex gap-2 align-items-center flex-wrap">
                 <div class="btn-group btn-group-sm me-2">
-                    <a href="<?= url('purchases') ?>" class="btn <?= empty($filterType) ? 'btn-primary' : 'btn-outline-secondary' ?>">All</a>
-                    <a href="<?= url('purchases?type=FABRIC_ROLL') ?>" class="btn <?= ($filterType === 'FABRIC_ROLL') ? 'btn-primary' : 'btn-outline-secondary' ?>">Rolls</a>
-                    <a href="<?= url('purchases?type=RAW_MATERIAL') ?>" class="btn <?= ($filterType === 'RAW_MATERIAL') ? 'btn-warning text-dark fw-bold' : 'btn-outline-secondary' ?>">Raw Materials</a>
-                    <a href="<?= url('purchases?type=MAPPING') ?>" class="btn <?= ($filterType === 'MAPPING') ? 'text-white' : 'btn-outline-secondary' ?>" style="<?= ($filterType === 'MAPPING') ? 'background-color:#6f42c1;' : '' ?>" title="Purchases created or linked from Purchase Item Mapping"><i class="bi bi-diagram-3 me-1"></i>From Mapping<?php if (!empty($pendingMappingCount)): ?> <span class="badge bg-warning text-dark ms-1"><?= (int)$pendingMappingCount ?> Pending</span><?php endif; ?></a>
+                    <a href="<?= url('purchases') ?>" class="btn <?= empty($filterType) ? 'btn-primary' : 'btn-outline-secondary' ?>">All Details</a>
+                    <a href="<?= url('purchases?type=FABRIC_ROLL') ?>" class="btn <?= ($filterType === 'FABRIC_ROLL') ? 'text-white' : 'btn-outline-secondary' ?>" style="<?= ($filterType === 'FABRIC_ROLL') ? 'background-color:#00BFFF; border-color:#00BFFF;' : '' ?>">Fabric & Materials Roll</a>
+                    <a href="<?= url('purchases?type=RAW_MATERIAL') ?>" class="btn <?= ($filterType === 'RAW_MATERIAL') ? 'btn-warning text-dark fw-bold' : 'btn-outline-secondary' ?>">Raw Materials & Third Party</a>
+                    <a href="<?= url('purchases?type=MAPPING') ?>" class="btn <?= ($filterType === 'MAPPING') ? 'text-white' : 'btn-outline-secondary' ?>" style="<?= ($filterType === 'MAPPING') ? 'background-color:#6f42c1;' : '' ?>" title="Purchases created or linked from QR Generation">QR Generation<?php if (!empty($pendingMappingCount)): ?> <span class="badge bg-warning text-dark ms-1"><?= (int)$pendingMappingCount ?> Pending</span><?php endif; ?></a>
                 </div>
                 <input type="text" id="purchasesSearchInput" class="form-control form-control-sm" placeholder="🔍 Search PO #, supplier, invoice..." style="width: 240px;" oninput="filterPurchasesTable(this.value)">
             </div>

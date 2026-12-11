@@ -885,7 +885,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 });
-
+</script>
+<script>
 // Replaced Rolls dataset formatted specifically for CSV export
 const replacedRollsData = <?= json_encode(array_map(function($idx, $rr) {
     // Dynamic damaged title

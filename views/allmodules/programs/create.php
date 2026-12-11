@@ -1,4 +1,4 @@
-<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
+﻿<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
     <div>
         <h2 class="mb-1 fw-bold text-dark"><i class="bi bi-calendar-plus me-2 text-primary"></i>Create Production Program</h2>
     </div>
@@ -510,7 +510,7 @@ function buildSubcategoryOptionsHtml(catId, selectedSubcatId = '') {
 }
 
 function buildSubSubcategoryOptionsHtml(subcatId, selectedSubSubcatId = '') {
-    let html = '<option value="">-- Select Sub Sub Category --</option>';
+    let html = '<option value="">-- Select Product Name --</option>';
     if (!subcatId) return html;
     const filtered = (allSubSubcategories || []).filter(s => String(s.subcategory_id) === String(subcatId));
     if (filtered.length > 0) {
@@ -519,7 +519,7 @@ function buildSubSubcategoryOptionsHtml(subcatId, selectedSubSubcatId = '') {
             html += `<option value="${item.id}" ${isSel}>${escapeHtml(item.name)}</option>`;
         });
     } else {
-        html = '<option value="">-- No Sub-Subcategories --</option>';
+        html = '<option value="">-- No Product Names --</option>';
     }
     return html;
 }
@@ -714,7 +714,7 @@ function addProgramRollRow(rollData = null) {
                     </select>
                 </div>
                 <div class="col-6">
-                    <label class="form-label small text-muted mb-1 fw-semibold" style="font-size: 11px;">Sub Sub Category</label>
+                    <label class="form-label small text-muted mb-1 fw-semibold" style="font-size: 11px;">Product Name</label>
                     <select name="rolls[${idx}][sub_subcategory_id]" class="form-select form-select-sm roll-subsubcat-select" id="roll_subsubcat_${idx}" onchange="handleRollSubSubcategoryChange(${idx}, this.value)" ${subcatId ? '' : 'disabled'}>
                         ${subSubcategoryOptionsHtml}
                     </select>
@@ -1202,7 +1202,7 @@ function handleRollCategoryChange(counterId, catId) {
             subcatSelect.disabled = true;
         }
         if (subSubcatSelect) {
-            subSubcatSelect.innerHTML = '<option value="">-- Sub Sub Category --</option>';
+            subSubcatSelect.innerHTML = '<option value="">-- Product Name --</option>';
             subSubcatSelect.disabled = true;
         }
         updateRollCatalogBadge(counterId);
@@ -1215,7 +1215,7 @@ function handleRollCategoryChange(counterId, catId) {
         subcatSelect.innerHTML = buildSubcategoryOptionsHtml(catId);
     }
     if (subSubcatSelect) {
-        subSubcatSelect.innerHTML = '<option value="">-- Sub Sub Category --</option>';
+        subSubcatSelect.innerHTML = '<option value="">-- Product Name --</option>';
         subSubcatSelect.disabled = true;
     }
     updateRollCatalogBadge(counterId);
@@ -1248,7 +1248,7 @@ function handleRollSubcategoryChange(counterId, subcatId) {
 
     if (!subcatId) {
         if (subSubcatSelect) {
-            subSubcatSelect.innerHTML = '<option value="">-- Sub Sub Category --</option>';
+            subSubcatSelect.innerHTML = '<option value="">-- Product Name --</option>';
             subSubcatSelect.disabled = true;
         }
         updateRollCatalogBadge(counterId);
@@ -1264,13 +1264,13 @@ function handleRollSubcategoryChange(counterId, subcatId) {
     loadRollCategoryAttributes(counterId, currentCatId, subcatId, '');
 
     // Fetch via API to ensure latest catalog sync
-    fetch(`${baseUrl}/api/sub-subcategories/${subcatId}`)
+    fetch(`${baseUrl}/api/Product Names/${subcatId}`)
         .then(res => res.json())
         .then(res => {
             const list = (res.success && res.data) ? res.data : (Array.isArray(res) ? res : []);
             if (list.length > 0 && subSubcatSelect) {
                 const currentVal = subSubcatSelect.value;
-                let options = '<option value="">-- Select Sub Sub Category --</option>';
+                let options = '<option value="">-- Select Product Name --</option>';
                 list.forEach(item => {
                     const isSel = (currentVal && String(item.id) === String(currentVal)) ? 'selected' : '';
                     options += `<option value="${item.id}" ${isSel}>${escapeHtml(item.name)}</option>`;
@@ -1280,7 +1280,7 @@ function handleRollSubcategoryChange(counterId, subcatId) {
             updateRollCatalogBadge(counterId);
         })
         .catch(err => {
-            console.warn('API sub-subcategory notice for roll ' + counterId, err);
+            console.warn('API Product Name notice for roll ' + counterId, err);
         });
 }
 
@@ -1336,12 +1336,12 @@ function loadRollSubSubcategories(counterId, subcatId, selectedSubSubcatId = '')
     updateRollCatalogBadge(counterId);
 
     // Secondary fetch from API to ensure sync
-    fetch(`${baseUrl}/api/sub-subcategories/${subcatId}`)
+    fetch(`${baseUrl}/api/Product Names/${subcatId}`)
         .then(res => res.json())
         .then(res => {
             const list = (res.success && res.data) ? res.data : (Array.isArray(res) ? res : []);
             if (list.length > 0) {
-                let options = '<option value="">-- Select Sub Sub Category --</option>';
+                let options = '<option value="">-- Select Product Name --</option>';
                 list.forEach(item => {
                     const isSel = (selectedSubSubcatId && String(item.id) === String(selectedSubSubcatId)) ? 'selected' : '';
                     options += `<option value="${item.id}" ${isSel}>${escapeHtml(item.name)}</option>`;
@@ -1351,7 +1351,7 @@ function loadRollSubSubcategories(counterId, subcatId, selectedSubSubcatId = '')
             updateRollCatalogBadge(counterId);
         })
         .catch(err => {
-            console.warn('API sub-subcategories fetch notice:', err);
+            console.warn('API Product Names fetch notice:', err);
         });
 }
 

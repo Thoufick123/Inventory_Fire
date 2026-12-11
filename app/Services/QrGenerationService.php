@@ -2358,7 +2358,7 @@ class QrGenerationService {
         self::ensureSourceSchema();
 
         $gen = Database::fetchOne(
-            "SELECT qrg.*, pv.variant_code, COALESCE(NULLIF(qrg.product_name, ''), p.name) as product_name,
+            "SELECT qrg.*, pv.variant_code, p.name as product_name,
                     sb.batch_number as stitching_batch_number, sb.name as stitching_batch_name,
                     pp.program_number, pp.name as program_name,
                     qb.id as qc_batch_id_resolved, qb.batch_number as qc_batch_number, qb.status as qc_batch_status, qb.passed_qty as qc_passed_qty,

@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 $canDeleteCutting = hasPermission('cutting', 'delete');
 ?>
 <div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
@@ -487,9 +487,9 @@ function addCuttingRollRow(rollData = null) {
                     </select>
                 </div>
                 <div class="col-6">
-                    <label class="form-label small text-muted mb-0" style="font-size: 11px;">Sub Sub Category</label>
+                    <label class="form-label small text-muted mb-0" style="font-size: 11px;">Product Name</label>
                     <select name="rolls[${idx}][sub_subcategory_id]" class="form-select form-select-sm roll-subsubcat-select bg-light text-dark" style="cursor: not-allowed; pointer-events: none;" tabindex="-1" onchange="handleRollSubSubcategoryChange(${idx}, this.value)">
-                        <option value="">-- Sub Sub Category --</option>
+                        <option value="">-- Product Name --</option>
                     </select>
                 </div>
             </div>
@@ -760,7 +760,7 @@ function handleRollCategoryChange(rowIdx, categoryId) {
     const subSubcatSelect = row.querySelector('.roll-subsubcat-select');
     
     subcatSelect.innerHTML = '<option value="">-- Sub Category --</option>';
-    subSubcatSelect.innerHTML = '<option value="">-- Sub Sub Category --</option>';
+    subSubcatSelect.innerHTML = '<option value="">-- Product Name --</option>';
 
     updateRollCatalogBadge(rowIdx);
 
@@ -841,7 +841,7 @@ function handleRollSubcategoryChange(rowIdx, subcategoryId) {
     if (!row) return;
 
     const subSubcatSelect = row.querySelector('.roll-subsubcat-select');
-    subSubcatSelect.innerHTML = '<option value="">-- Sub Sub Category --</option>';
+    subSubcatSelect.innerHTML = '<option value="">-- Product Name --</option>';
 
     updateRollCatalogBadge(rowIdx);
 
@@ -857,13 +857,13 @@ function loadRollSubSubcategories(rowIdx, subcategoryId, selectedSubSubcatId) {
     const row = document.getElementById('cutting_roll_row_' + rowIdx);
     if (!row) return;
 
-    fetch(`${baseUrl}/api/sub-subcategories/${encodeURIComponent(subcategoryId)}`, {
+    fetch(`${baseUrl}/api/Product Names/${encodeURIComponent(subcategoryId)}`, {
         headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
     })
         .then(res => res.json())
         .then(data => {
             const subSubcatSelect = row.querySelector('.roll-subsubcat-select');
-            subSubcatSelect.innerHTML = '<option value="">-- Sub Sub Category --</option>';
+            subSubcatSelect.innerHTML = '<option value="">-- Product Name --</option>';
             if (data && Array.isArray(data) && data.length > 0) {
                 data.forEach(ssc => {
                     const opt = document.createElement('option');
@@ -881,13 +881,13 @@ function loadRollSubSubcategories(rowIdx, subcategoryId, selectedSubSubcatId) {
         .catch(err => {
             console.error('Error loading sub subcategories for roll ' + rowIdx + ':', err);
             // Fallback
-            fetch(`${baseUrl ? baseUrl : ''}/api/sub-subcategories/${encodeURIComponent(subcategoryId)}`, {
+            fetch(`${baseUrl ? baseUrl : ''}/api/Product Names/${encodeURIComponent(subcategoryId)}`, {
                 headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
             })
             .then(res => res.json())
             .then(data => {
                 const subSubcatSelect = row.querySelector('.roll-subsubcat-select');
-                subSubcatSelect.innerHTML = '<option value="">-- Sub Sub Category --</option>';
+                subSubcatSelect.innerHTML = '<option value="">-- Product Name --</option>';
                 if (data && Array.isArray(data) && data.length > 0) {
                     data.forEach(ssc => {
                         const opt = document.createElement('option');

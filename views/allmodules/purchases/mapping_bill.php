@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 /**
  * Modern ERP QR Generations Workspace — Map Purchase Bill Lines
  * Matches Image 2, 3, 4 & 5 Format with User Refinements:
@@ -497,7 +497,7 @@ tr.table-danger, tr.table-danger > td {
                 <?php endforeach; ?>
             </select>
             <select id="selectTier3" name="sub_subcategory_id">
-                <option value="">-- Select Sub Sub Category --</option>
+                <option value="">-- Select Product Name --</option>
                 <?php foreach ($subSubcategories as $ssc): ?>
                     <option value="<?= (int)$ssc['id'] ?>"
                             data-code="<?= e($ssc['code'] ?? '') ?>"
@@ -623,12 +623,12 @@ tr.table-danger, tr.table-danger > td {
                 </div>
                 <div class="input-group input-group-sm">
                     <select class="form-select form-select-sm var-subsubcategory" name="variants[<?= $index ?>][sub_subcategory_id]">
-                        <option value="">-- Sub Sub Category --</option>
+                        <option value="">-- Product Name --</option>
                         <?php foreach ($allSubSubcategories as $ssc): ?>
                             <option value="<?= (int)$ssc['id'] ?>" data-parent="<?= (int)$ssc['subcategory_id'] ?>" <?= $vSubSubcatId === (int)$ssc['id'] ? 'selected' : '' ?> <?= (int)$ssc['subcategory_id'] !== $vSubcatId ? 'hidden' : '' ?>><?= e($ssc['name']) ?></option>
                         <?php endforeach; ?>
                     </select>
-                    <button type="button" class="btn btn-outline-success btn-quick-add-tier3" title="Create Sub Sub Category"><i class="bi bi-plus-lg"></i></button>
+                    <button type="button" class="btn btn-outline-success btn-quick-add-tier3" title="Create Product Name"><i class="bi bi-plus-lg"></i></button>
                 </div>
             </td>
             <td style="width: 155px; min-width: 145px;">
@@ -723,7 +723,7 @@ tr.table-danger, tr.table-danger > td {
                             </select>
                         </div>
                         <div class="col-md-2">
-                            <label class="form-label small fw-semibold mb-1">Sub Sub Category</label>
+                            <label class="form-label small fw-semibold mb-1">Product Name</label>
                             <select class="form-select form-select-sm" id="billGenSubSubcategory">
                                 <option value="">-- Sub Sub --</option>
                                 <?php foreach ($allSubSubcategories as $ssc): ?>
@@ -1126,17 +1126,17 @@ tr.table-danger, tr.table-danger > td {
     </div>
 </div>
 
-<!-- Quick Add Tier 3 Sub-Subcategory Modal -->
+<!-- Quick Add Tier 3 Product Name Modal -->
 <div class="modal fade" id="modalQuickAddSubSubcategory" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-success text-white">
-                <h5 class="modal-title fw-bold"><i class="bi bi-folder-plus me-2"></i>New Sub Sub Category (Tier 3)</h5>
+                <h5 class="modal-title fw-bold"><i class="bi bi-folder-plus me-2"></i>New Product Name (Tier 3)</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
                 <div class="mb-3">
-                    <label class="form-label fw-semibold">Sub Sub Category Name <span class="text-danger">*</span></label>
+                    <label class="form-label fw-semibold">Product Name Name <span class="text-danger">*</span></label>
                     <input type="text" class="form-control" id="modalTier3Name" placeholder="e.g. Normal Sleeve, Slim Fit, Party Wear">
                 </div>
                 <div class="mb-3">
@@ -1146,7 +1146,7 @@ tr.table-danger, tr.table-danger > td {
             </div>
             <div class="modal-footer bg-light">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-success" id="btnSubmitModalTier3">Add Sub Sub Category</button>
+                <button type="button" class="btn btn-success" id="btnSubmitModalTier3">Add Product Name</button>
             </div>
         </div>
     </div>
@@ -1264,7 +1264,7 @@ tr.table-danger, tr.table-danger > td {
                                  data-qr-code="<?= e($q['qr_code']) ?>"
                                  data-vid="<?= !empty($itemVar['variant_id']) ? 'VID: #' . (int)$itemVar['variant_id'] : '' ?>"
                                  data-brand="<?= e(strtoupper((string)(function_exists('currentConcern') ? (currentConcern()['code'] ?? 'GRM') : 'GRM'))) ?>"
-                                 data-sub-subcategory="<?= e($itemVar['sub_subcategory_name'] ?? '') ?>"
+                                 data-Product Name="<?= e($itemVar['sub_subcategory_name'] ?? '') ?>"
                                  data-product-name="<?= e($activeItem['item_name']) ?>"
                                  data-attributes="<?= e(trim(implode(' / ', array_filter([$itemVar['size'] ?? '', $itemVar['color'] ?? ''])))) ?>"
                                  data-date-caption="<?= e($billDateCaption) ?>"
@@ -2191,7 +2191,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
             if (!name) {
-                showModernAlert('Please enter a Sub Sub Category name.');
+                showModernAlert('Please enter a Product Name name.');
                 return;
             }
 
@@ -2203,7 +2203,7 @@ document.addEventListener('DOMContentLoaded', function () {
             formData.append('_csrf_token', '<?= CSRF::token() ?>');
             formData.append('csrf_token', '<?= CSRF::token() ?>');
 
-            fetch(`${BASE_URL}/api/sub-subcategories/quick-add`, { method: 'POST', body: formData })
+            fetch(`${BASE_URL}/api/Product Names/quick-add`, { method: 'POST', body: formData })
                 .then(res => res.json())
                 .then(data => {
                     if (data.success) {
@@ -2231,10 +2231,10 @@ document.addEventListener('DOMContentLoaded', function () {
                         nameInput.value = '';
                         codeInput.value = '';
                     } else {
-                        showModernAlert(data.message || 'Error creating sub sub category.');
+                        showModernAlert(data.message || 'Error creating Product Name.');
                     }
                 })
-                .catch(err => showModernAlert('Failed to create sub sub category: ' + err.message));
+                .catch(err => showModernAlert('Failed to create Product Name: ' + err.message));
         });
     }
 

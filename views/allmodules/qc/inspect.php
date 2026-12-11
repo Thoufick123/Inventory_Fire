@@ -1,4 +1,4 @@
-<div class="page-header mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+﻿<div class="page-header mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
     <div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <h2 class="mb-0"><i class="bi bi-patch-check me-2 text-danger"></i>QC Inspection Workstation — Batch #<?= $batch['id'] ?></h2>
@@ -25,7 +25,7 @@
             return strtoupper(trim($it['qr_code_prefix']));
         }
         
-        // Extract 3-letter abbreviation from category, subcategory, sub-subcategory
+        // Extract 3-letter abbreviation from category, subcategory, Product Name
         $c1 = trim($it['category_name'] ?? $batch['category_name'] ?? '');
         $c2 = trim($it['subcategory_name'] ?? $batch['subcategory_name'] ?? '');
         $c3 = trim($it['sub_subcategory_name'] ?? $batch['sub_subcategory_name'] ?? '');

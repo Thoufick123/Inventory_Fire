@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 /**
  * Production HSN Config – Create View
  */
@@ -92,11 +92,11 @@
                                 </select>
                             </div>
 
-                            <!-- Field 5: Sub-subcategories -->
+                            <!-- Field 5: Product Names -->
                             <div class="col-md-6">
-                                <label for="sub_subcategories" class="form-label fw-semibold">Sub-subcategories</label>
+                                <label for="sub_subcategories" class="form-label fw-semibold">Product Names</label>
                                 <select class="form-select" id="sub_subcategories" name="sub_subcategories">
-                                    <option value="">-- Select Sub-subcategory --</option>
+                                    <option value="">-- Select Product Name --</option>
                                     <?php foreach ($hsnCatalogSubSubs as $ss): ?>
                                         <option value="<?= htmlspecialchars($ss['name']) ?>" data-sub-id="<?= (int)$ss['subcategory_id'] ?>" <?= (($_POST['sub_subcategories'] ?? '') === $ss['name']) ? 'selected' : '' ?>>
                                             <?= htmlspecialchars($ss['name']) ?>
