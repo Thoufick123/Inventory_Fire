@@ -1,4 +1,4 @@
-<div class="page-header mb-4">
+﻿<div class="page-header mb-4">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 w-100">
         <div>
             <h2 class="mb-0"><i class="bi bi-exclamation-octagon me-2 text-danger"></i>Fabric &amp; Roll Damages</h2>
@@ -893,7 +893,7 @@
                                             </select>
                                         </div>
                                         <div class="col-lg-3 col-md-6">
-                                            <label class="form-label small fw-bold text-nowrap">Sub Sub Category</label>
+                                            <label class="form-label small fw-bold text-nowrap">Product Name</label>
                                             <select name="tp_sub_sub_category" id="inputTpSubSubCategory" class="form-select">
                                                 <option value="">-- Sub Sub --</option>
                                             </select>

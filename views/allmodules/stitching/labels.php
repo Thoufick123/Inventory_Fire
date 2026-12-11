@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 $items = $gen['items'] ?? [];
 $totalLabels = count($items);
 $concernName = trim((string)($concern['name'] ?? ($batch['concern_name'] ?? '')));
@@ -11,7 +11,7 @@ $stitchDateCaption = function_exists('formatQrStickerDateLine')
     ? formatQrStickerDateLine(!empty($batch['stitching_date']) ? $batch['stitching_date'] : ($gen['purchased_date'] ?? null), null)
     : '';
 
-// Map stitching batch item sub-subcategories per variant_id or Size|Color
+// Map stitching batch item Product Names per variant_id or Size|Color
 $subSubByVid = [];
 $subSubByAttr = [];
 $srcBatchItems = $batchItems ?? (class_exists('StitchingBatch') && !empty($batch['id']) ? StitchingBatch::getItems((int)$batch['id']) : []);
@@ -171,7 +171,7 @@ $totalVariants = count($variantCards);
                      data-qr-code="<?= e($vCode) ?>"
                      data-concern="<?= e($concernName) ?>"
                      data-brand="<?= e($brandLabel) ?>"
-                     data-sub-subcategory="<?= e($subSubName) ?>"
+                     data-Product Name="<?= e($subSubName) ?>"
                      data-product-name="<?= e($productTitle) ?>"
                      data-size="<?= e($vc['size_name']) ?>"
                      data-color="<?= e($vc['color_name']) ?>"
@@ -198,7 +198,7 @@ $totalVariants = count($variantCards);
                                     <div class="variant-qr-box shadow-xs" id="variant_qr_<?= $vNum ?>" data-qr="<?= e($vCode) ?>"></div>
                                     <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 11.5px; letter-spacing: 0.4px;"><?= e($vCode) ?></div>
                                 </div>
-                                <!-- Right Side: Brand, Product Name, Sub-Subcategory, Size / Color, MRP, Disc -->
+                                <!-- Right Side: Brand, Product Name, Product Name, Size / Color, MRP, Disc -->
                                 <div class="min-w-0 text-start">
                                     <div class="fw-bolder text-truncate text-uppercase" style="font-size: 13.5px; letter-spacing: 0.3px; color: #881337;">
                                         <?= e($brandLabel) ?>

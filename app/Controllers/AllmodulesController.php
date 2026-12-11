@@ -1502,8 +1502,12 @@ class AllmodulesController {
                 COUNT(*) AS total_count,
                 COALESCE(SUM(total_amount), 0) AS total_value,
                 COUNT(CASE WHEN purchase_type = 'FABRIC_ROLL' OR EXISTS (SELECT 1 FROM production_purchase_items ppi_fr WHERE ppi_fr.purchase_id = production_purchases.id AND ppi_fr.item_type = 'FABRIC_ROLL') THEN 1 END) AS fabric_roll_count,
+                COALESCE(SUM(CASE WHEN purchase_type = 'FABRIC_ROLL' OR EXISTS (SELECT 1 FROM production_purchase_items ppi_fr WHERE ppi_fr.purchase_id = production_purchases.id AND ppi_fr.item_type = 'FABRIC_ROLL') THEN total_amount ELSE 0 END), 0) AS fabric_roll_value,
                 COUNT(CASE WHEN purchase_type = 'RAW_MATERIAL' OR EXISTS (SELECT 1 FROM production_purchase_items ppi_rm WHERE ppi_rm.purchase_id = production_purchases.id AND ppi_rm.item_type = 'RAW_MATERIAL') THEN 1 END) AS raw_material_count,
+                COALESCE(SUM(CASE WHEN purchase_type = 'RAW_MATERIAL' OR EXISTS (SELECT 1 FROM production_purchase_items ppi_rm WHERE ppi_rm.purchase_id = production_purchases.id AND ppi_rm.item_type = 'RAW_MATERIAL') THEN total_amount ELSE 0 END), 0) AS raw_material_value,
                 COUNT(CASE WHEN purchase_type = 'THIRD_PARTY' OR EXISTS (SELECT 1 FROM production_purchase_items ppi_tp WHERE ppi_tp.purchase_id = production_purchases.id AND ppi_tp.item_type = 'THIRD_PARTY') THEN 1 END) AS third_party_count,
+                COUNT(CASE WHEN EXISTS (SELECT 1 FROM third_party_mapping_bills mb_cnt WHERE mb_cnt.purchase_id = production_purchases.id AND COALESCE(mb_cnt.source_module, 'QR_GENERATION') = 'QR_GENERATION') OR COALESCE(notes, '') LIKE '%Mapping Invoice%' THEN 1 END) AS mapping_count,
+                COALESCE(SUM(CASE WHEN EXISTS (SELECT 1 FROM third_party_mapping_bills mb_cnt WHERE mb_cnt.purchase_id = production_purchases.id AND COALESCE(mb_cnt.source_module, 'QR_GENERATION') = 'QR_GENERATION') OR COALESCE(notes, '') LIKE '%Mapping Invoice%' THEN total_amount ELSE 0 END), 0) AS mapping_value,
                 COUNT(CASE WHEN purchase_type = 'OWN_PRODUCT' THEN 1 END) AS own_product_count,
                 COUNT(CASE WHEN purchase_type = 'MIXED' THEN 1 END) AS mixed_count
              FROM production_purchases

@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 /**
  * Production HSN Config – Index View
  */
@@ -54,7 +54,7 @@
                             <th>GST %</th>
                             <th>Categories</th>
                             <th>Subcategories</th>
-                            <th>Sub-subcategories</th>
+                            <th>Product Names</th>
                             <th>Product</th>
                             <th>Status</th>
                             <th class="text-end">Actions</th>

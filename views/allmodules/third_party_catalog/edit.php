@@ -1,4 +1,4 @@
-<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
+﻿<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
     <div>
         <h2 class="mb-1"><i class="bi bi-pencil-square me-2 text-primary"></i>Edit Third-Party Catalog Style</h2>
         <span class="text-muted small">Update master catalog details for <strong><?= e($product['name']) ?></strong></span>
@@ -50,16 +50,16 @@
                             <button type="button" class="btn btn-link btn-sm px-0" onclick="addTpTaxonomy('subcategory')">+ Add subcategory</button>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold">Sub-Subcategory</label>
+                            <label class="form-label fw-semibold">Product Name</label>
                             <select name="sub_subcategory_id" id="tp_sub_subcategory_id" class="form-select">
-                                <option value="">-- Select Sub-Subcategory --</option>
+                                <option value="">-- Select Product Name --</option>
                                 <?php foreach ($subSubcategories as $ssc): ?>
                                     <option value="<?= (int)$ssc['id'] ?>" <?= ((int)$product['third_party_sub_subcategory_id'] === (int)$ssc['id']) ? 'selected' : '' ?>>
                                         <?= e($ssc['name']) ?> (<?= e($ssc['code']) ?>)
                                     </option>
                                 <?php endforeach; ?>
                             </select>
-                            <button type="button" class="btn btn-link btn-sm px-0" onclick="addTpTaxonomy('subsubcategory')">+ Add sub-subcategory</button>
+                            <button type="button" class="btn btn-link btn-sm px-0" onclick="addTpTaxonomy('subsubcategory')">+ Add Product Name</button>
                         </div>
 
                         <div class="col-md-4">
@@ -157,7 +157,7 @@ function loadTpSubcategories() {
     const subSubSelect = document.getElementById('tp_sub_subcategory_id');
 
     subSelect.innerHTML = '<option value="">-- Select Subcategory --</option>';
-    subSubSelect.innerHTML = '<option value="">-- Select Sub-Subcategory --</option>';
+    subSubSelect.innerHTML = '<option value="">-- Select Product Name --</option>';
 
     if (!catId) return;
 
@@ -183,11 +183,11 @@ function loadTpSubSubcategories() {
     const subId = document.getElementById('tp_subcategory_id').value;
     const subSubSelect = document.getElementById('tp_sub_subcategory_id');
 
-    subSubSelect.innerHTML = '<option value="">-- Select Sub-Subcategory --</option>';
+    subSubSelect.innerHTML = '<option value="">-- Select Product Name --</option>';
 
     if (!subId) return;
 
-    fetch('<?= url("api/sub-subcategories") ?>/' + subId + '?catalog_source=THIRD_PARTY')
+    fetch('<?= url("api/Product Names") ?>/' + subId + '?catalog_source=THIRD_PARTY')
         .then(res => res.json())
         .then(data => {
             if (Array.isArray(data) && data.length > 0) {
@@ -199,7 +199,7 @@ function loadTpSubSubcategories() {
                 });
                 subSubSelect.disabled = false;
             } else {
-                subSubSelect.innerHTML = '<option value="">-- No Sub-Subcategories --</option>';
+                subSubSelect.innerHTML = '<option value="">-- No Product Names --</option>';
             }
         })
         .catch(err => console.error(err));
@@ -209,7 +209,7 @@ async function addTpTaxonomy(level) {
     const labels = {
         category: 'third-party category',
         subcategory: 'subcategory',
-        subsubcategory: 'sub-subcategory'
+        subsubcategory: 'Product Name'
     };
     const name = window.prompt('Enter the ' + labels[level] + ' name:');
     if (!name || !name.trim()) return;
@@ -228,7 +228,7 @@ async function addTpTaxonomy(level) {
     const endpoints = {
         category: '<?= url("api/categories/quick-add") ?>',
         subcategory: '<?= url("api/subcategories/quick-add") ?>',
-        subsubcategory: '<?= url("api/sub-subcategories/quick-add") ?>'
+        subsubcategory: '<?= url("api/Product Names/quick-add") ?>'
     };
     const payload = new URLSearchParams({ name: name.trim(), catalog_source: 'THIRD_PARTY' });
     if (level === 'subcategory') payload.set('category_id', category.value);

@@ -1,4 +1,4 @@
-<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
+﻿<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
     <div>
         <div class="d-flex align-items-center gap-2 mb-1">
             <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 fs-6">
@@ -66,7 +66,7 @@
                     <?php endif; ?>
                     <?php if (!empty($product['sub_subcategory_name'])): ?>
                     <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
-                        <span class="text-muted small">Sub Sub Category:</span>
+                        <span class="text-muted small">Product Name:</span>
                         <span class="fw-semibold"><?= e($product['sub_subcategory_name']) ?></span>
                     </li>
                     <?php endif; ?>

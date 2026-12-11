@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 /**
  * Production HSN Config – Edit View
  */
@@ -83,9 +83,9 @@
                                        value="<?= htmlspecialchars($record['subcategories'] ?? '') ?>">
                             </div>
 
-                            <!-- Field 5: Sub-subcategories -->
+                            <!-- Field 5: Product Names -->
                             <div class="col-md-6">
-                                <label for="sub_subcategories" class="form-label fw-semibold">Sub-subcategories</label>
+                                <label for="sub_subcategories" class="form-label fw-semibold">Product Names</label>
                                 <input type="text"
                                        class="form-control"
                                        id="sub_subcategories"

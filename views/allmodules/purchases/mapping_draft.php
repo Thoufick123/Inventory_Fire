@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 $mappingBillId = (int)($bill['id'] ?? 0);
 $isCreateMode = !empty($isCreateMode) || $mappingBillId <= 0;
 $billConcernName = trim((string)($bill['concern_name'] ?? ''));
@@ -58,7 +58,7 @@ $variantRow = static function (int $pIndex = 0, int $vIndex = 0) use ($categorie
                 <?php endforeach; ?>
             </select>
             <select class="form-select form-select-sm mt-1 mapping-subsubcategory" name="products[<?= $pIndex ?>][variants][<?= $vIndex ?>][sub_subcategory_id]">
-                <option value="">Sub-subcategory (Optional)</option>
+                <option value="">Product Name (Optional)</option>
                 <?php foreach ($subSubcategories as $subSubcategory): ?>
                     <option value="<?= (int)$subSubcategory['id'] ?>" data-parent="<?= (int)$subSubcategory['subcategory_id'] ?>"><?= e($subSubcategory['name']) ?></option>
                 <?php endforeach; ?>
@@ -332,37 +332,127 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                         <span>Category <span class="text-danger">*</span></span>
                                         <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle d-none gen-category-comp-badge"><i class="bi bi-gift-fill me-1"></i>Complementary</span>
                                     </label>
-                                    <select class="form-select form-select-sm gen-category">
-                                        <option value="">-- Category --</option>
-                                        <?php foreach ($categories as $cat): ?>
-                                            <option value="<?= (int)$cat['id'] ?>" data-complementary="<?= !empty($cat['is_complementary']) ? '1' : '0' ?>"><?= e($cat['name']) ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
+                                    <div class="position-relative">
+                                        <input type="text" class="form-control form-control-sm gen-category-input" required placeholder="Type category..." autocomplete="off">
+                                        <div class="list-group position-absolute w-100 shadow-sm d-none gen-category-suggestions" style="z-index: 1055; max-height: 220px; overflow-y: auto; top: 100%; left: 0;"></div>
+                                        <select class="form-select form-select-sm gen-category d-none">
+                                            <option value="">-- Category --</option>
+                                            <?php foreach ($categories as $cat): ?>
+                                                <option value="<?= (int)$cat['id'] ?>" data-complementary="<?= !empty($cat['is_complementary']) ? '1' : '0' ?>"><?= e($cat['name']) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
                                 </div>
-                                <div class="col-md-2">
+                                <div class="col-md-3 position-relative">
                                     <label class="form-label small fw-semibold mb-1">Sub Category</label>
-                                    <select class="form-select form-select-sm gen-subcategory">
+                                    <input type="text" class="form-control form-control-sm gen-subcategory-input" placeholder="Type sub category..." autocomplete="off">
+                                    <div class="list-group position-absolute w-100 shadow-sm d-none gen-subcategory-suggestions" style="z-index: 1055; max-height: 220px; overflow-y: auto; top: 100%; left: 0;"></div>
+                                    <select class="form-select form-select-sm gen-subcategory d-none">
                                         <option value="">-- Sub Category --</option>
                                         <?php foreach ($subcategories as $sc): ?>
                                             <option value="<?= (int)$sc['id'] ?>" data-parent="<?= (int)$sc['category_id'] ?>" hidden><?= e($sc['name']) ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </div>
-                                <div class="col-md-2">
-                                    <label class="form-label small fw-semibold mb-1">Sub Sub Category</label>
-                                    <select class="form-select form-select-sm gen-subsubcategory">
+                                <script>
+                                (function() {
+                                    const row = document.currentScript.closest('.row');
+                                    if (!row) return;
+                                    function setupSelectSearch(inputSel, suggSel, selectSel, parentSelectSel) {
+                                        const input = row.querySelector(inputSel);
+                                        const suggBox = row.querySelector(suggSel);
+                                        const hiddenSel = row.querySelector(selectSel);
+                                        if (!input || !suggBox || !hiddenSel) return;
+                                        function render() {
+                                            const q = input.value.trim().toLowerCase();
+                                            if (!q) { suggBox.classList.add('d-none'); suggBox.innerHTML = ''; return; }
+                                            const parentId = parentSelectSel ? (row.querySelector(parentSelectSel)?.value || '') : '';
+                                            const opts = Array.from(hiddenSel.options).filter(o => o.value !== '');
+                                            const matches = opts.filter(o => (!parentId || o.dataset.parent === parentId) && o.textContent.toLowerCase().includes(q)).slice(0, 15);
+                                            if (!matches.length) { suggBox.classList.add('d-none'); suggBox.innerHTML = ''; return; }
+                                            suggBox.innerHTML = matches.map(o => `<button type="button" class="list-group-item list-group-item-action py-1 px-2 small" data-val="${o.value}">${o.textContent}</button>`).join('');
+                                            suggBox.classList.remove('d-none');
+                                        }
+                                        input.addEventListener('input', render);
+                                        suggBox.addEventListener('click', (e) => {
+                                            const btn = e.target.closest('button[data-val]');
+                                            if (!btn) return;
+                                            input.value = btn.textContent.trim();
+                                            hiddenSel.value = btn.dataset.val;
+                                            hiddenSel.dispatchEvent(new Event('change', { bubbles: true }));
+                                            suggBox.classList.add('d-none');
+                                        });
+                                        document.addEventListener('click', (e) => {
+                                            if (!input.parentElement.contains(e.target)) suggBox.classList.add('d-none');
+                                        });
+                                    }
+                                    setupSelectSearch('.gen-category-input', '.gen-category-suggestions', '.gen-category', null);
+                                    setupSelectSearch('.gen-subcategory-input', '.gen-subcategory-suggestions', '.gen-subcategory', '.gen-category');
+                                })();
+                                </script>
+                                <div class="col-md-3 position-relative">
+                                    <label class="form-label small fw-semibold mb-1">Product Name <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control form-control-sm tp-product-name-input" name="products[0][product_name]" required maxlength="255" placeholder="Type product name..." autocomplete="off">
+                                    <div class="list-group position-absolute w-100 shadow-sm d-none gen-subsub-suggestions" style="z-index: 1055; max-height: 220px; overflow-y: auto; top: 100%; left: 0;"></div>
+                                    <select class="form-select form-select-sm gen-subsubcategory d-none">
                                         <option value="">-- Sub Sub --</option>
                                         <?php foreach ($subSubcategories as $ssc): ?>
                                             <option value="<?= (int)$ssc['id'] ?>" data-parent="<?= (int)$ssc['subcategory_id'] ?>" hidden><?= e($ssc['name']) ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </div>
+                                <script>
+                                (function() {
+                                    const container = document.currentScript.previousElementSibling;
+                                    if (!container) return;
+                                    const input = container.querySelector('.tp-product-name-input');
+                                    const suggBox = container.querySelector('.gen-subsub-suggestions');
+                                    const hiddenSel = container.querySelector('.gen-subsubcategory');
+                                    if (!input || !suggBox || !hiddenSel) return;
+
+                                    function renderSuggestions() {
+                                        const q = input.value.trim().toLowerCase();
+                                        if (!q) {
+                                            suggBox.classList.add('d-none');
+                                            suggBox.innerHTML = '';
+                                            return;
+                                        }
+                                        const subSel = container.closest('.row')?.querySelector('.gen-subcategory');
+                                        const subId = subSel ? subSel.value : '';
+                                        const opts = Array.from(hiddenSel.options).filter(o => o.value !== '');
+                                        const matches = opts.filter(o => {
+                                            const parentMatch = !subId || o.dataset.parent === subId;
+                                            const textMatch = !q || o.textContent.toLowerCase().includes(q);
+                                            return parentMatch && textMatch;
+                                        }).slice(0, 15);
+
+                                        if (!matches.length) {
+                                            suggBox.classList.add('d-none');
+                                            suggBox.innerHTML = '';
+                                            return;
+                                        }
+                                        suggBox.innerHTML = matches.map(o =>
+                                            `<button type="button" class="list-group-item list-group-item-action py-1 px-2 small" data-val="${o.value}">${o.textContent}</button>`
+                                        ).join('');
+                                        suggBox.classList.remove('d-none');
+                                    }
+
+                                    input.addEventListener('input', renderSuggestions);
+                                    input.addEventListener('focus', renderSuggestions);
+                                    suggBox.addEventListener('click', (e) => {
+                                        const btn = e.target.closest('button[data-val]');
+                                        if (!btn) return;
+                                        input.value = btn.textContent.trim();
+                                        hiddenSel.value = btn.dataset.val;
+                                        hiddenSel.dispatchEvent(new Event('change', { bubbles: true }));
+                                        suggBox.classList.add('d-none');
+                                    });
+                                    document.addEventListener('click', (e) => {
+                                        if (!container.contains(e.target)) suggBox.classList.add('d-none');
+                                    });
+                                })();
+                                </script>
                                 <div class="col-md-3">
-                                    <label class="form-label small fw-semibold mb-1">Product Name <span class="text-danger">*</span></label>
-                                    <input class="form-control form-control-sm tp-product-name-input" name="products[0][product_name]" required maxlength="255" placeholder="e.g. Shirt, Pant..." autocomplete="off">
-                                    <div class="small text-success mt-1 gen-hsn-config-preview d-none" aria-live="polite"></div>
-                                </div>
-                                <div class="col-md-2">
                                     <label class="form-label small fw-semibold mb-1">Brand</label>
                                     <input class="form-control form-control-sm" name="products[0][brand_name]" placeholder="E.G. GRM..." maxlength="120" autocomplete="off">
                                 </div>
@@ -1858,7 +1948,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!matches && option.selected) option.selected = false;
         });
 
-        // Sub-subcategory options: only show if belongs to chosen subcategory
+        // Product Name options: only show if belongs to chosen subcategory
         Array.from(subSubcatSelect.options).forEach(function (option) {
             if (!option.value) return;
             const matches = Boolean(subcategoryId && option.dataset.parent === subcategoryId);
@@ -2405,7 +2495,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                  data-vid="<?= e($itemVarCode !== '' ? $itemVarCode : ('VID: #' . $itemVarId)) ?>"
                                  data-concern="<?= e($billConcernName) ?>"
                                  data-brand="<?= e($brandDisplay) ?>"
-                                 data-sub-subcategory="<?= e($item['sub_subcategory_name'] ?? '') ?>"
+                                 data-Product Name="<?= e($item['sub_subcategory_name'] ?? '') ?>"
                                  data-product-name="<?= e($item['item_name']) ?>"
                                  data-category="<?= e($catTrail) ?>"
                                  data-attributes="<?= e($attrText) ?>"
@@ -3605,7 +3695,7 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         });
     });
-    // Compact Variant Attribute Generator (Category -> Subcategory -> Sub-Subcategory + Dynamic Attributes + HSN Auto-Suggest + Direct Save)
+    // Compact Variant Attribute Generator (Category -> Subcategory -> Product Name + Dynamic Attributes + HSN Auto-Suggest + Direct Save)
     const draftCategoryAttrMap = <?= json_encode($categoryAttributesMap ?? [], JSON_UNESCAPED_UNICODE) ?>;
     const draftMasterSizes = <?= json_encode(array_values(array_filter(array_map(static fn($s) => trim((string)($s['name'] ?? '')), $masterSizes ?? []))), JSON_UNESCAPED_UNICODE) ?>;
     const draftMasterColors = <?= json_encode(array_values(array_filter(array_map(static fn($c) => trim((string)($c['name'] ?? '')), $masterColors ?? []))), JSON_UNESCAPED_UNICODE) ?>;

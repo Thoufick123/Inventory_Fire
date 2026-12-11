@@ -28,7 +28,7 @@ $purchaseLogo = !empty($concernBrand['logo_url']) ? $concernBrand['logo_url'] : 
     </div>
     <div class="d-flex gap-2 flex-wrap">
         <?php if (!$qrWorkspace && hasPermission('production_purchase_mapping', 'view')): ?>
-            <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#purchaseQrDetails"><i class="bi bi-qr-code me-1"></i>Product Details</button>
+            <button class="btn btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#purchaseQrDetails">Product Details</button>
         <?php elseif ($qrWorkspace): ?>
             <a class="btn btn-outline-secondary" href="<?= url('purchases/view/' . (int)$purchase['id']) ?>">Purchase details</a>
         <?php endif; ?>

@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 $catalogQrNotices = Session::getFlash('catalog_qr_notice');
 $catalogQrNotice = $catalogQrNotices[0] ?? null;
 ?>
@@ -80,18 +80,18 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                             </select>
                         </div>
 
-                        <!-- Sub-Subcategory -->
+                        <!-- Product Name -->
                         <div class="col-md-4">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label fw-semibold mb-0">Sub Sub Category</label>
+                                <label class="form-label fw-semibold mb-0">Product Name</label>
                                 <div class="d-flex align-items-center gap-2">
                                     <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-primary" id="btnOpenSubSubcatModal" disabled>
                                         <i class="bi bi-plus-circle"></i> New
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-warning d-none" id="btnEditSubSubcatModal" title="Edit Selected Sub Sub Category">
+                                    <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-warning d-none" id="btnEditSubSubcatModal" title="Edit Selected Product Name">
                                         <i class="bi bi-pencil-square"></i> Edit
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-danger d-none" id="btnDeleteSubSubcat" title="Delete Selected Sub Sub Category">
+                                    <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-danger d-none" id="btnDeleteSubSubcat" title="Delete Selected Product Name">
                                         <i class="bi bi-trash"></i> Delete
                                     </button>
                                 </div>
@@ -124,7 +124,7 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                                 <input type="text" name="subcategory_code" id="subcategory_code" class="form-control text-uppercase fw-semibold" placeholder="e.g. M" oninput="this.dataset.userEdited='1'; updateCombinedQRCode(true);">
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label small fw-semibold text-muted mb-1">Sub Sub Category Code</label>
+                                <label class="form-label small fw-semibold text-muted mb-1">Product Name Code</label>
                                 <input type="text" name="sub_subcategory_code" id="sub_subcategory_code" class="form-control text-uppercase fw-semibold" placeholder="e.g. F" oninput="this.dataset.userEdited='1'; updateCombinedQRCode(true);">
                             </div>
                             <div class="col-md-3">
@@ -464,12 +464,12 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
     </div>
 </div>
 
-<!-- QUICK ADD SUB-SUBCATEGORY MODAL -->
+<!-- QUICK ADD Product Name MODAL -->
 <div class="modal fade" id="modalAddSubSubcategory" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content shadow-lg border-0">
             <div class="modal-header bg-light border-bottom py-3">
-                <h5 class="modal-title fw-bold text-dark"><i class="bi bi-diagram-3 me-2 text-primary"></i> Quick Add Sub-Sub Category</h5>
+                <h5 class="modal-title fw-bold text-dark"><i class="bi bi-diagram-3 me-2 text-primary"></i> Quick Add Product Name</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
@@ -481,7 +481,7 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                     </div>
                 </div>
 
-                <!-- Existing Sub-Subcategories List -->
+                <!-- Existing Product Names List -->
                 <div class="mb-3 p-3 bg-light rounded border">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <label class="form-label mb-0 small fw-bold text-secondary text-uppercase">
@@ -495,7 +495,7 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                 </div>
 
                 <div class="mb-2">
-                    <label class="form-label fw-semibold text-dark">Sub-Subcategory Name <span class="text-danger">*</span></label>
+                    <label class="form-label fw-semibold text-dark">Product Name Name <span class="text-danger">*</span></label>
                     <div class="input-group">
                         <span class="input-group-text bg-white"><i class="bi bi-tag text-muted"></i></span>
                         <input type="text" id="modalSubSubcatName" class="form-control text-uppercase fw-semibold" placeholder="E.G. FEEDING ZIP NIGHTY" autocomplete="off" required>
@@ -506,31 +506,31 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
             <div class="modal-footer bg-light py-2">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-primary fw-semibold" id="btnSaveQuickSubSubcat">
-                    <i class="bi bi-plus-lg me-1"></i> Add Sub-Sub Category
+                    <i class="bi bi-plus-lg me-1"></i> Add Product Name
                 </button>
             </div>
         </div>
     </div>
 </div>
 
-<!-- EDIT SUB-SUBCATEGORY MODAL -->
+<!-- EDIT Product Name MODAL -->
 <div class="modal fade" id="modalEditSubSubcategory" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content shadow-lg border-0">
             <div class="modal-header bg-light border-bottom py-3">
-                <h5 class="modal-title fw-bold text-dark"><i class="bi bi-pencil-square me-2 text-warning"></i> Edit Sub Sub Category</h5>
+                <h5 class="modal-title fw-bold text-dark"><i class="bi bi-pencil-square me-2 text-warning"></i> Edit Product Name</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
                 <div class="mb-3">
-                    <label class="form-label fw-semibold text-dark">Sub Sub Category Name <span class="text-danger">*</span></label>
+                    <label class="form-label fw-semibold text-dark">Product Name Name <span class="text-danger">*</span></label>
                     <input type="text" id="modalEditSubSubcatNameInput" class="form-control text-uppercase fw-semibold" required>
                 </div>
             </div>
             <div class="modal-footer bg-light py-2">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-primary fw-semibold" id="btnSaveEditSubSubcat">
-                    <i class="bi bi-check-lg me-1"></i> Update Sub Sub Category
+                    <i class="bi bi-check-lg me-1"></i> Update Product Name
                 </button>
             </div>
         </div>
@@ -853,10 +853,10 @@ document.addEventListener('DOMContentLoaded', function() {
             });
     });
 
-    // Subcategory Change -> Load Sub-Subcategories & Toggle Action Buttons
+    // Subcategory Change -> Load Product Names & Toggle Action Buttons
     subcategorySelect?.addEventListener('change', function() {
         const subcatId = this.value;
-        subSubcategorySelect.innerHTML = '<option value="">-- Loading Sub-Subcategories... --</option>';
+        subSubcategorySelect.innerHTML = '<option value="">-- Loading Product Names... --</option>';
         subSubcategorySelect.disabled = true;
         btnOpenSubSubcatModal.disabled = !subcatId;
 
@@ -877,10 +877,10 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        fetch(`${baseUrl}/api/sub-subcategories/${subcatId}`)
+        fetch(`${baseUrl}/api/Product Names/${subcatId}`)
             .then(res => res.json())
             .then(data => {
-                subSubcategorySelect.innerHTML = '<option value="">-- Select Sub Sub Category --</option>';
+                subSubcategorySelect.innerHTML = '<option value="">-- Select Product Name --</option>';
                 if (Array.isArray(data) && data.length > 0) {
                     data.forEach(item => {
                         const opt = document.createElement('option');
@@ -893,14 +893,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 updateHierarchyBreadcrumb('subcategory');
             })
             .catch(err => {
-                console.error('Error fetching sub-subcategories:', err);
-                subSubcategorySelect.innerHTML = '<option value="">-- No Sub-Subcategories Found --</option>';
+                console.error('Error fetching Product Names:', err);
+                subSubcategorySelect.innerHTML = '<option value="">-- No Product Names Found --</option>';
                 subSubcategorySelect.disabled = false;
                 updateHierarchyBreadcrumb('subcategory');
             });
     });
 
-    // Sub-Subcategory Change -> Toggle Action Buttons & Update Breadcrumb
+    // Product Name Change -> Toggle Action Buttons & Update Breadcrumb
     subSubcategorySelect?.addEventListener('change', function() {
         const subSubcatId = this.value;
         if (subSubcatId) {
@@ -1408,7 +1408,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // -------------------------------------------------------------
-    // 3. SUB-SUBCATEGORY QUICK ADD & EXISTING LIST
+    // 3. Product Name QUICK ADD & EXISTING LIST
     // -------------------------------------------------------------
     function refreshExistingSubSubcategories() {
         const list = document.getElementById('existingSubSubcatList');
@@ -1430,7 +1430,7 @@ document.addEventListener('DOMContentLoaded', function() {
         countSpan.textContent = subSubcats.length;
 
         if (subSubcats.length === 0) {
-            list.innerHTML = `<span class="text-muted small fst-italic p-1">No sub-subcategories created yet in "${parentName}".</span>`;
+            list.innerHTML = `<span class="text-muted small fst-italic p-1">No Product Names created yet in "${parentName}".</span>`;
             return;
         }
 
@@ -1538,7 +1538,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const subcatId = subcategorySelect.value;
         const name = document.getElementById('modalSubSubcatName').value.trim().toUpperCase();
         if (!subcatId || !name) {
-            alert('Please enter a sub-subcategory name.');
+            alert('Please enter a Product Name name.');
             return;
         }
 
@@ -1546,7 +1546,7 @@ document.addEventListener('DOMContentLoaded', function() {
         formData.append('subcategory_id', subcatId);
         formData.append('name', name);
 
-        fetch(`${baseUrl}/api/sub-subcategories/quick-add`, {
+        fetch(`${baseUrl}/api/Product Names/quick-add`, {
             method: 'POST',
             body: formData
         })
@@ -1572,17 +1572,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 bootstrap.Modal.getInstance(document.getElementById('modalAddSubSubcategory')).hide();
                 document.getElementById('modalSubSubcatName').value = '';
             } else {
-                alert(data.message || 'Error adding sub-subcategory.');
+                alert(data.message || 'Error adding Product Name.');
             }
         })
         .catch(err => {
-            console.error('Error adding sub-subcategory:', err);
-            alert('Server error while adding sub-subcategory.');
+            console.error('Error adding Product Name:', err);
+            alert('Server error while adding Product Name.');
         });
     });
 
     // -------------------------------------------------------------
-    // Edit & Delete Sub Sub Category Handlers
+    // Edit & Delete Product Name Handlers
     // -------------------------------------------------------------
     const modalEditSubSubcatNameInput = document.getElementById('modalEditSubSubcatNameInput');
 
@@ -1599,14 +1599,14 @@ document.addEventListener('DOMContentLoaded', function() {
         const subSubcatId = subSubcategorySelect.value;
         const name = modalEditSubSubcatNameInput.value.trim().toUpperCase();
         if (!subSubcatId || !name) {
-            alert('Please enter a sub-subcategory name.');
+            alert('Please enter a Product Name name.');
             return;
         }
 
         const formData = new FormData();
         formData.append('name', name);
 
-        fetch(`${baseUrl}/api/sub-subcategories/update/${subSubcatId}`, {
+        fetch(`${baseUrl}/api/Product Names/update/${subSubcatId}`, {
             method: 'POST',
             body: formData
         })
@@ -1620,24 +1620,24 @@ document.addEventListener('DOMContentLoaded', function() {
                 refreshExistingSubSubcategories();
                 bootstrap.Modal.getInstance(document.getElementById('modalEditSubSubcategory')).hide();
             } else {
-                alert(data.message || 'Error updating sub-subcategory.');
+                alert(data.message || 'Error updating Product Name.');
             }
         })
         .catch(err => {
-            console.error('Error updating sub-subcategory:', err);
-            alert('Server error while updating sub-subcategory.');
+            console.error('Error updating Product Name:', err);
+            alert('Server error while updating Product Name.');
         });
     });
 
     btnDeleteSubSubcat?.addEventListener('click', function() {
         const subSubcatId = subSubcategorySelect.value;
         if (!subSubcatId) return;
-        const currentName = subSubcategorySelect.options[subSubcategorySelect.selectedIndex]?.text || 'this sub-subcategory';
-        if (!confirm(`Are you sure you want to delete the sub sub category "${currentName}"?`)) {
+        const currentName = subSubcategorySelect.options[subSubcategorySelect.selectedIndex]?.text || 'this Product Name';
+        if (!confirm(`Are you sure you want to delete the Product Name "${currentName}"?`)) {
             return;
         }
 
-        fetch(`${baseUrl}/api/sub-subcategories/delete/${subSubcatId}`, {
+        fetch(`${baseUrl}/api/Product Names/delete/${subSubcatId}`, {
             method: 'POST'
         })
         .then(async res => {
@@ -1649,12 +1649,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 subSubcategorySelect.dispatchEvent(new Event('change'));
                 refreshExistingSubSubcategories();
             } else {
-                alert(data.message || 'Error deleting sub-subcategory.');
+                alert(data.message || 'Error deleting Product Name.');
             }
         })
         .catch(err => {
-            console.error('Error deleting sub-subcategory:', err);
-            alert('Server error while deleting sub-subcategory.');
+            console.error('Error deleting Product Name:', err);
+            alert('Server error while deleting Product Name.');
         });
     });
 
