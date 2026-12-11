@@ -14,9 +14,6 @@
             <h5 class="card-title mb-0 fw-bold text-danger">
                 <i class="bi bi-qr-code-scan me-2"></i><?= $isSupplyLabel ? 'Damaged Garment Supply QR Label' : 'Damaged Fabric Piece QR Label' ?>
             </h5>
-            <button type="button" class="btn btn-danger btn-sm fw-bold text-white shadow-sm px-3 d-inline-flex align-items-center gap-1.5" onclick="printDamageRecordQrLabel()" style="background-color: #dc3545 !important; border-color: #dc3545 !important; color: #ffffff !important;">
-                <i class="bi bi-printer-fill me-1" style="color: #ffffff !important;"></i> <span style="color: #ffffff !important;">Print Label Sticker</span>
-            </button>
         </div>
         <div class="card-body">
             <?php if ($isSupplyLabel): ?>

@@ -273,16 +273,15 @@
                 </div>
             <?php endif; ?>
         </div>
+        <?php
+        $paginationPrefix = 'returns';
+        $paginationItemName = 'returns';
+        $paginationTotal = count($returns ?? []);
+        $paginationDefaultSize = 10;
+        include BASE_PATH . '/views/partials/pagination_bar.php';
+        ?>
     </div>
 </div>
-
-<?php
-$paginationPrefix = 'returns';
-$paginationItemName = 'returns';
-$paginationTotal = count($returns ?? []);
-$paginationDefaultSize = 10;
-include BASE_PATH . '/views/partials/pagination_bar.php';
-?>
 
 <script>
 let returnsPagination = null;

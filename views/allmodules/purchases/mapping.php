@@ -209,15 +209,14 @@ foreach (($mappingDrafts ?? []) as $md) {
             </tbody>
         </table>
     </div>
+    <?php
+    $paginationPrefix = 'mappingLog';
+    $paginationItemName = 'invoices';
+    $paginationTotal = count($mappingDrafts ?? []);
+    $paginationDefaultSize = 10;
+    include BASE_PATH . '/views/partials/pagination_bar.php';
+    ?>
 </div>
-
-<?php
-$paginationPrefix = 'mappingLog';
-$paginationItemName = 'invoices';
-$paginationTotal = count($mappingDrafts ?? []);
-$paginationDefaultSize = 10;
-include BASE_PATH . '/views/partials/pagination_bar.php';
-?>
 
 <!-- Edit Invoice Info Modal -->
 <div class="modal fade" id="editInvoiceLogModal" tabindex="-1" aria-labelledby="editInvoiceLogModalLabel" aria-hidden="true">

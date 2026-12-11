@@ -12774,34 +12774,20 @@ class AllmodulesController {
                     foreach ($stocks as $stk) {
                         if ($qtyRemaining <= 0) break;
                         $balQty = (float)$stk['quantity'];
+                        if ($balQty <= 0) continue;
                         $deduct = min($balQty, $qtyRemaining);
-                        $newBal = $balQty - $deduct;
 
-                        if ($newBal <= 0) {
-                            Database::execute("DELETE FROM stock_balances WHERE id = ?", [(int)$stk['id']]);
-                        } else {
-                            Database::execute("UPDATE stock_balances SET quantity = ?, updated_at = NOW() WHERE id = ?", [$newBal, (int)$stk['id']]);
-                        }
-
-                        // Audit transaction in stock_transactions
-                        Database::execute(
-                            "INSERT INTO stock_transactions (
-                                variant_id, location_type, location_id, stock_state, transaction_type,
-                                quantity, before_quantity, after_quantity, reference_type, reference_id,
-                                user_id, notes, created_at
-                            ) VALUES (?, ?, ?, ?, 'DAMAGE', ?, ?, ?, 'roll_damages', ?, ?, ?, NOW())",
-                            [
-                                $varId,
-                                $stk['location_type'],
-                                $stk['location_id'],
-                                $stk['stock_state'],
-                                -$deduct,
-                                $balQty,
-                                $newBal,
-                                $damageId,
-                                $userId,
-                                "Damage deletion: {$damageNumber} (QR: {$qrCode}, Qty: {$deduct})"
-                            ]
+                        StockService::decrease(
+                            variantId: $varId,
+                            locationType: (string)$stk['location_type'],
+                            locationId: (int)$stk['location_id'],
+                            stockState: (string)$stk['stock_state'],
+                            quantity: $deduct,
+                            transactionType: 'DAMAGE',
+                            referenceType: 'roll_damages',
+                            referenceId: $damageId,
+                            userId: $userId,
+                            notes: "Damage deletion: {$damageNumber} (QR: {$qrCode}, Qty: {$deduct})"
                         );
 
                         $qtyRemaining -= $deduct;
@@ -13250,7 +13236,10 @@ class AllmodulesController {
     private function saveSupplierReplacementRoll(array $damage, int $userId): array {
         $sellerId = (int)($damage['seller_id'] ?? 0);
         if ($sellerId < 1) {
-            throw new RuntimeException('A supplier is required for a replacement roll.');
+            $sellerId = (int)($_POST['seller_id'] ?? $_POST['supplier_id'] ?? 0);
+        }
+        if ($sellerId < 1) {
+            throw new RuntimeException('A supplier is required for a replacement roll. Select a Supplier / Seller from the dropdown in the resolution modal before clicking Save Resolution.');
         }
 
         $origRoll = null;
@@ -19556,10 +19545,10 @@ class AllmodulesController {
                     );
                 }
 
-                // Ensure exact stock_balances matches $newQty
+                // Ensure exact stock_balances matches $newQty for this warehouse
                 Database::execute(
-                    "UPDATE stock_balances SET quantity = ? WHERE variant_id = ? AND stock_state = 'AVAILABLE'",
-                    [$newQty, $variantId]
+                    "UPDATE stock_balances SET quantity = ? WHERE variant_id = ? AND location_type = 'WAREHOUSE' AND location_id = ? AND stock_state = 'AVAILABLE'",
+                    [$newQty, $variantId, $warehouseId]
                 );
             }
 
@@ -20496,10 +20485,10 @@ class AllmodulesController {
                     );
                 }
 
-                // Ensure exact stock_balances matches $newQty
+                // Ensure exact stock_balances matches $newQty for this warehouse
                 Database::execute(
-                    "UPDATE stock_balances SET quantity = ? WHERE variant_id = ? AND stock_state = 'AVAILABLE'",
-                    [$newQty, $variantId]
+                    "UPDATE stock_balances SET quantity = ? WHERE variant_id = ? AND location_type = 'WAREHOUSE' AND location_id = ? AND stock_state = 'AVAILABLE'",
+                    [$newQty, $variantId, $warehouseId]
                 );
             }
 

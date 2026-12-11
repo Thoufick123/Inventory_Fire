@@ -233,15 +233,14 @@
         </div>
 
     </div>
+    <?php
+    $paginationPrefix = 'purchases';
+    $paginationItemName = 'purchases';
+    $paginationTotal = count($purchases ?? []);
+    $paginationDefaultSize = 10;
+    include BASE_PATH . '/views/partials/pagination_bar.php';
+    ?>
 </div>
-
-<?php
-$paginationPrefix = 'purchases';
-$paginationItemName = 'purchases';
-$paginationTotal = count($purchases ?? []);
-$paginationDefaultSize = 10;
-include BASE_PATH . '/views/partials/pagination_bar.php';
-?>
 
 <script>
 let purchasesPagination = null;
