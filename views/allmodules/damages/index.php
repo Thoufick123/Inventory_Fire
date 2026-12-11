@@ -436,15 +436,6 @@
                             <div id="damageQrInputs"></div>
                         </div>
 
-                        <div class="col-12">
-                            <div class="alert alert-danger py-2 mb-0 small d-flex align-items-center">
-                                <i class="bi bi-exclamation-triangle-fill fs-5 me-2 text-danger flex-shrink-0"></i>
-                                <div>
-                                    <strong>Permanent Deletion &amp; Stock Deduction:</strong> Once submitted, scanned QR codes are <strong>deleted from the system</strong> across all modules and corresponding counts are deducted from active inventory.
-                                </div>
-                            </div>
-                        </div>
-
                         <!-- Damaged Quantity (Auto-calculated from items) -->
                         <div class="col-md-4">
                             <label class="form-label fw-bold text-dark">
