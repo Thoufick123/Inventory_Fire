@@ -164,17 +164,6 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                             </span>
                         </div>
 
-                        <!-- Category Default HSN Quick Alert -->
-                        <div id="categoryHsnAlert" class="alert alert-primary py-2 px-3 small d-flex align-items-center justify-content-between mb-3" style="display: none;">
-                            <div class="d-flex align-items-center gap-2">
-                                <i class="bi bi-info-circle-fill text-primary"></i>
-                                <span>Category Default: <strong id="catHsnCodeDisplay">6109</strong> (<span id="catHsnGstDisplay">5.00</span>% GST)</span>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-primary py-0 px-2 fw-semibold" onclick="applyCategoryHsn()" style="font-size: 11px;">
-                                <i class="bi bi-arrow-down-left me-1"></i> Apply Category HSN
-                            </button>
-                        </div>
-
                         <div class="row g-3">
                             <!-- Live Searchable HSN Selector -->
                             <div class="col-md-5">
@@ -182,9 +171,6 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                                     <label class="form-label small fw-semibold text-dark mb-0">
                                         <i class="bi bi-search me-1 text-primary"></i>Search HSN Code or Commodity
                                     </label>
-                                    <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:11px;" data-bs-toggle="modal" data-bs-target="#modalAddHsnCode">
-                                        <i class="bi bi-plus-circle me-1"></i>+ Add New HSN
-                                    </button>
                                 </div>
                                 <div class="position-relative" id="hsnSearchContainer">
                                     <div class="input-group">

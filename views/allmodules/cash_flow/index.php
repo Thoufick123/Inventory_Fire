@@ -14,6 +14,24 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
 };
 ?>
 
+<style>
+.open-denomination-grid .input-group-sm > .input-group-text,
+.open-denomination-grid .input-group-sm > .form-control {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    border-width: 2px;
+    border-radius: 8px;
+}
+.denomination-editor .save-denomination-option {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    border-width: 2px;
+    border-radius: 8px;
+}
+</style>
+
 <div class="container-fluid py-3 cash-flow-page">
 <div class="mb-4">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
@@ -31,20 +49,20 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
             <?php endif; ?>
         </div>
         <div class="d-flex align-items-center flex-wrap gap-2">
-            <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCashDynamicExport">
+            <button type="button" class="btn btn-outline-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCashDynamicExport">
                 <i class="bi bi-file-earmark-spreadsheet me-1"></i>Dynamic Export (Excel / PDF)
             </button>
             <?php if (!empty($activeShift)): ?>
                 <?php if (hasPermission('cash_flow', 'delete')): ?>
-                    <button type="button" class="btn btn-outline-danger btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCloseShift">
+                    <button type="button" class="btn btn-outline-danger fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCloseShift">
                         <i class="bi bi-lock me-1"></i>Close Shift / End Day
                     </button>
                 <?php endif; ?>
                 <?php if (hasPermission('cash_flow', 'create')): ?>
-                    <button type="button" class="btn btn-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCashTopUp">
+                    <button type="button" class="btn btn-success fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCashTopUp">
                         <i class="bi bi-plus-circle me-1"></i>Cash Top-Up
                     </button>
-                    <button type="button" class="btn btn-info text-white btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalBankDrop">
+                    <button type="button" class="btn btn-info text-white fw-semibold" data-bs-toggle="modal" data-bs-target="#modalBankDrop">
                         <i class="bi bi-bank me-1"></i>Bank Deposit
                     </button>
                 <?php endif; ?>
@@ -155,11 +173,6 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                     </div>
                 </div>
             </div>
-            <?php if (hasPermission('cash_flow', 'create') || hasPermission('cash_flow', 'edit')): ?>
-            <button type="button" class="btn btn-outline-danger btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalCloseShift">
-                <i class="bi bi-lock me-1"></i>Close &amp; Reconcile Shift
-            </button>
-            <?php endif; ?>
         </div>
 
         <!-- Formula Balance Row -->
@@ -616,7 +629,7 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                                 </div>
                                 <div class="col-md-3 col-6">
                                     <label class="form-label small mb-1">Value (₹)</label>
-                                    <input type="number" class="form-control form-control-sm new-denomination-amount" min="0.01" max="1000000" step="0.01" placeholder="2000">
+                                    <input type="text" inputmode="decimal" pattern="^\d+(\.\d{1,2})?$" class="form-control form-control-sm new-denomination-amount decimal-only-input" placeholder="2000">
                                 </div>
                                 <div class="col-md-4 col-6">
                                     <button type="button" class="btn btn-primary btn-sm save-denomination-option w-100">
@@ -729,7 +742,6 @@ foreach ($openDenomSpecs as $spec) {
                     <h5 class="modal-title fw-bold text-primary d-flex align-items-center mb-0" id="modalOpenShiftLabel">
                         <i class="bi bi-door-open me-2"></i>Open Cashier Shift Register
                     </h5>
-                    <div class="small text-muted">Count and verify starting cash float before opening till drawer.</div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -774,11 +786,12 @@ foreach ($openDenomSpecs as $spec) {
                                 <div class="text-muted small mb-2"><?= $hasLastClosed ? 'Unmodified closing balance from previous shift.' : 'Enter initial loose change float placed in drawer.' ?></div>
                                 <div class="input-group input-group-lg">
                                     <span class="input-group-text bg-white fw-bold">₹</span>
+                                    <?php $carriedFloatRounded = round((float)$carriedFloat, 2); ?>
                                     <input type="number" step="0.01" min="0"
                                            class="form-control fw-bold fs-4 text-primary bg-light"
                                            id="openShiftFloatInput"
                                            name="opening_float"
-                                           value="<?= number_format($carriedFloat, 2, '.', '') ?>"
+                                           value="<?= abs($carriedFloatRounded - round($carriedFloatRounded)) < 0.0001 ? number_format($carriedFloatRounded, 0, '.', '') : number_format($carriedFloatRounded, 2, '.', '') ?>"
                                            readonly>
                                     <?php if ($hasLastClosed): ?>
                                     <span class="input-group-text bg-light text-muted small"><i class="bi bi-lock-fill me-1"></i>Unmodified</span>
@@ -805,7 +818,8 @@ foreach ($openDenomSpecs as $spec) {
                                         <i class="bi bi-plus-circle me-1"></i>Add denomination
                                     </button>
                                 <?php endif; ?>
-                                <span class="badge bg-primary" id="openDenomTotalBadge">Denom Total: <?= formatCurrency($openDenomTotal) ?></span>
+                                <?php $openDenomTotalRounded = round((float)$openDenomTotal, 2); ?>
+                                <span class="btn btn-primary btn-sm pe-none" id="openDenomTotalBadge">Denom Total: <?= abs($openDenomTotalRounded - round($openDenomTotalRounded)) < 0.0001 ? ('₹' . number_format($openDenomTotalRounded, 0)) : formatCurrency($openDenomTotalRounded) ?></span>
                             </div>
                         </div>
                         <?php if (hasPermission('cash_flow', 'create') || hasPermission('cash_flow', 'edit')): ?>
@@ -816,7 +830,7 @@ foreach ($openDenomSpecs as $spec) {
                                 </div>
                                 <div class="col-md-3 col-6">
                                     <label class="form-label small mb-1">Value (₹)</label>
-                                    <input type="number" class="form-control form-control-sm new-denomination-amount" min="0.01" max="1000000" step="0.01" placeholder="2000">
+                                    <input type="text" inputmode="decimal" pattern="^\d+(\.\d{1,2})?$" class="form-control form-control-sm new-denomination-amount decimal-only-input" placeholder="2000">
                                 </div>
                                 <div class="col-md-4 col-6">
                                     <button type="button" class="btn btn-primary btn-sm save-denomination-option w-100">
@@ -835,7 +849,8 @@ foreach ($openDenomSpecs as $spec) {
                                     <span class="input-group-text bg-light fw-bold justify-content-center denomination-option-label" style="width: 74px;"><?= e($spec['label']) ?></span>
                                     <input type="text"
                                            inputmode="numeric"
-                                           class="form-control text-center fw-semibold open-denom-input"
+                                           pattern="^\d+$"
+                                           class="form-control text-center fw-semibold open-denom-input numeric-only-input"
                                            name="<?= e($spec['post']) ?>"
                                            data-multiplier="<?= number_format((float)$spec['mult'], 2, '.', '') ?>"
                                            value="<?= e((string)$val) ?>"
@@ -1353,12 +1368,18 @@ document.addEventListener('DOMContentLoaded', function() {
             denomTotal += (count * mult);
         });
 
+        const roundedDenomTotal = Math.round(denomTotal * 100) / 100;
+        const isWholeDenomTotal = Number.isInteger(roundedDenomTotal);
+
         if (openDenomBadge) {
-            openDenomBadge.textContent = 'Denom Total: ₹' + denomTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            openDenomBadge.textContent = 'Denom Total: ₹' + roundedDenomTotal.toLocaleString('en-IN', {
+                minimumFractionDigits: isWholeDenomTotal ? 0 : 2,
+                maximumFractionDigits: 2
+            });
         }
 
         if (!hasLastClosedShift && syncFloatFromDenominations && openFloatInput) {
-            openFloatInput.value = denomTotal.toFixed(2);
+            openFloatInput.value = isWholeDenomTotal ? String(roundedDenomTotal) : roundedDenomTotal.toFixed(2);
         }
 
         const floatVal = parseFloat(openFloatInput ? openFloatInput.value : 0) || 0;
@@ -1476,15 +1497,16 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             });
         } else {
-            input.type = 'number';
-            input.min = '0';
-            input.step = denomination.step || '1';
-            input.className = 'form-control text-center fw-semibold open-denom-input';
+            input.type = 'text';
+            input.inputMode = 'numeric';
+            input.pattern = '^\\d+$';
+            input.className = 'form-control text-center fw-semibold open-denom-input numeric-only-input';
             input.readOnly = hasLastClosedShift;
             if (Array.isArray(window.cashFlowOpenDenominationInputs)) {
                 window.cashFlowOpenDenominationInputs.push(input);
             }
             input.addEventListener('input', function() {
+                input.value = input.value.replace(/[^0-9]/g, '');
                 if (typeof window.cashFlowRecalculateOpenShiftFloat === 'function') {
                     window.cashFlowRecalculateOpenShiftFloat(true);
                 }
@@ -1619,10 +1641,11 @@ document.addEventListener('DOMContentLoaded', function() {
             const label = labelInput ? labelInput.value.trim() : '';
             const amount = amountInput ? amountInput.value.trim() : '';
             const editingId = editor.dataset.editId || '';
-            if (!label || !amount || Number(amount) <= 0) {
+            const numericAmount = Number(amount);
+            if (!label || !amount || !Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 1000000) {
                 if (message) {
                     message.className = 'small text-danger denomination-editor-message';
-                    message.textContent = 'Enter an option label and a value greater than zero.';
+                    message.textContent = 'Enter an option label and a valid value between 0.01 and 1,000,000.';
                 }
                 return;
             }
