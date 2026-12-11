@@ -1,5 +1,10 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-    <h3 class="mb-0"><i class="bi bi-images me-2 text-primary"></i>Media Manager</h3>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <h3 class="mb-0"><i class="bi bi-images me-2 text-primary"></i>Media Manager</h3>
+        <span class="badge bg-primary-subtle text-primary border fw-semibold">
+            Showing <?= count($images ?? []) ?> of <?= number_format((int)($totalCount ?? count($images ?? []))) ?> images
+        </span>
+    </div>
     <?php if ($canUpload): ?>
         <button type="button" class="btn btn-primary btn-sm fw-semibold px-3" data-bs-toggle="modal" data-bs-target="#mediaUploadModal">
             <i class="bi bi-plus-circle me-1"></i>Add
@@ -140,7 +145,11 @@
     <?php endforeach; ?>
 </div>
 <?php if ($next !== null): ?>
-    <a class="btn btn-outline-primary btn-sm mt-3" href="<?= e(url('admin/media?' . http_build_query(['q' => $query, 'archived' => (int)$archived, 'before' => $next]))) ?>">Next page</a>
+    <div class="mt-3 d-flex justify-content-center">
+        <a class="btn btn-outline-primary btn-sm px-4 fw-semibold" href="<?= e(url('admin/media?' . http_build_query(['q' => $query, 'archived' => (int)$archived, 'before' => $next]))) ?>">
+            Load Older Images <i class="bi bi-arrow-right ms-1"></i>
+        </a>
+    </div>
 <?php endif; ?>
 <script>
 const librarySync = document.getElementById('media-library-sync');
@@ -196,16 +205,19 @@ function formatStorage(bytes) {
     return formatUsage.format(bytes) + ' ' + units[unit];
 }
 
-async function loadCloudinaryUsage() {
+async function loadCloudinaryUsage(force = false) {
     if (refreshUsage.disabled) return;
     refreshUsage.disabled = true;
     usageStatus.textContent = 'Checking storage usage…';
     try {
-        const response = await fetch(usagePanel.dataset.endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+        const endpoint = usagePanel.dataset.endpoint + (force ? (usagePanel.dataset.endpoint.includes('?') ? '&' : '?') + 'force=1' : '');
+        const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store' });
         const report = await response.json();
         if (!response.ok || !report.success) throw new Error(report.message);
         const usage = report.data;
-        let storage = formatStorage(usage.storage_bytes) + ' used';
+        const libCount = Number(usage.library_count || 0);
+        const libBytes = Number(usage.library_bytes || 0);
+        let storage = `Live Library: ${formatStorage(libBytes)} (${libCount} image${libCount === 1 ? '' : 's'}) · Cloudinary Account Snapshot: ${formatStorage(usage.storage_bytes)} used`;
         usageProgress.hidden = usage.storage_limit_bytes === null;
         if (!usageProgress.hidden) {
             const percent = usage.storage_bytes / usage.storage_limit_bytes * 100;
@@ -216,8 +228,11 @@ async function loadCloudinaryUsage() {
         usagePanel.querySelector('[data-usage-credits]').textContent = usage.credits_used === null ? ''
             : 'Cloudinary credits used: ' + formatUsage.format(usage.credits_used)
                 + (usage.credits_limit === null ? '' : ' of ' + formatUsage.format(usage.credits_limit));
+        const dailyNote = usage.last_updated
+            ? `Cloudinary daily report as of ${usage.last_updated} (deletes take up to 24h to reflect in Cloudinary's snapshot)`
+            : 'Product environment total';
         usagePanel.querySelector('[data-usage-checked]').textContent =
-            'Product environment total · Checked ' + new Date(usage.checked_at).toLocaleString();
+            `${dailyNote} · Checked ${new Date(usage.checked_at).toLocaleString()}`;
         usageValues.hidden = false;
         usageStatus.textContent = '';
     } catch (error) {
@@ -226,8 +241,8 @@ async function loadCloudinaryUsage() {
         refreshUsage.disabled = false;
     }
 }
-refreshUsage.addEventListener('click', loadCloudinaryUsage);
-loadCloudinaryUsage();
+refreshUsage.addEventListener('click', () => loadCloudinaryUsage(true));
+loadCloudinaryUsage(false);
 setInterval(() => {
     if (!document.hidden) loadCloudinaryUsage();
 }, 120000);

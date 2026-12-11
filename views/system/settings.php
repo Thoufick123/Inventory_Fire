@@ -63,9 +63,15 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                     <div class="row g-3">
                         <div class="col-lg-5">
                             <div class="card border shadow-xs">
-                                <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+                                <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                                     <span class="fw-bold small text-primary"><i class="bi bi-sliders me-1"></i>Edit Version: <span id="pcEditingNameBadge" class="badge bg-primary-subtle text-primary border ms-1">v1</span></span>
-                                    <div class="d-flex align-items-center gap-2">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <div class="input-group input-group-sm" style="width: auto;">
+                                            <select class="form-select form-select-sm" id="pcSwitchVersionSelect" title="Select version to switch"></select>
+                                            <button type="button" class="btn btn-outline-success fw-semibold" id="btnSwitchPrinterVersion" title="Switch active version and update UI">
+                                                <i class="bi bi-arrow-left-right me-1"></i>Switch
+                                            </button>
+                                        </div>
                                         <span id="pcDbSyncBadge" class="badge bg-success-subtle text-success border d-none">Saved to DB</span>
                                         <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btnSavePrinterVersion">
                                             <i class="bi bi-check-lg me-1"></i>Save Version
@@ -404,20 +410,45 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                         stage.innerHTML = c.columns === 2 ? stickerHtml(1) + stickerHtml(2) : stickerHtml(1);
                     }
 
+                    function renderSwitchSelect() {
+                        const sel = document.getElementById('pcSwitchVersionSelect');
+                        if (!sel) return;
+                        sel.innerHTML = versions.map(v =>
+                            `<option value="${v.id}" ${v.id === editingId ? 'selected' : ''}>${v.name}${v.active ? ' (Active)' : ''}</option>`
+                        ).join('');
+                    }
+
+                    function switchToVersion(targetId, activateGlobally = true) {
+                        const target = versions.find(v => v.id === targetId);
+                        if (!target) return;
+                        if (activateGlobally) {
+                            versions.forEach(v => v.active = (v.id === target.id));
+                        }
+                        loadFormFromVersion(target);
+                        renderVersionsList();
+                        renderSwitchSelect();
+                        if (activateGlobally) {
+                            saveVersions();
+                        }
+                    }
+
                     function renderVersionsList() {
                         const box = document.getElementById('printerVersionsList');
                         if (!box) return;
                         box.innerHTML = versions.map(v => `
                             <div class="col-md-4">
-                                <div class="card h-100 border ${v.active ? 'border-primary shadow-sm' : ''}">
+                                <div class="card h-100 border ${v.active ? 'border-primary shadow-sm' : (v.id === editingId ? 'border-info' : '')}">
                                     <div class="card-body p-2.5 d-flex flex-column justify-content-between">
                                         <div class="d-flex justify-content-between align-items-start mb-1">
                                             <strong class="small">${v.name}</strong>
-                                            ${v.active ? '<span class="badge bg-success">Active Globally</span>' : '<span class="badge bg-light text-secondary border">Inactive</span>'}
+                                            <div class="d-flex gap-1">
+                                                ${v.id === editingId ? '<span class="badge bg-primary-subtle text-primary border">Loaded</span>' : ''}
+                                                ${v.active ? '<span class="badge bg-success">Active Globally</span>' : '<span class="badge bg-light text-secondary border">Inactive</span>'}
+                                            </div>
                                         </div>
                                         <div class="text-muted mb-2" style="font-size:11px;">${v.config.widthMm}×${v.config.heightMm}mm · ${v.config.columns === 2 ? '2 Stickers/Row' : '1 Sticker/Row'}</div>
                                         <div class="d-flex gap-1 flex-wrap">
-                                            ${!v.active ? `<button type="button" class="btn btn-xs btn-success py-0 px-2 pc-act-btn" data-id="${v.id}">Activate</button>` : ''}
+                                            ${!v.active ? `<button type="button" class="btn btn-xs btn-success py-0 px-2 pc-act-btn" data-id="${v.id}"><i class="bi bi-arrow-left-right me-1"></i>Switch</button>` : ''}
                                             <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 pc-edit-btn" data-id="${v.id}">Edit</button>
                                             ${versions.length > 1 ? `<button type="button" class="btn btn-xs btn-outline-danger py-0 px-2 pc-del-btn" data-id="${v.id}">Delete</button>` : ''}
                                         </div>
@@ -425,15 +456,31 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                 </div>
                             </div>
                         `).join('');
+                        renderSwitchSelect();
                     }
+
+                    document.getElementById('btnSwitchPrinterVersion')?.addEventListener('click', () => {
+                        const sel = document.getElementById('pcSwitchVersionSelect');
+                        if (!sel || !versions.length) return;
+                        let nextId = sel.value;
+                        if (nextId === editingId && versions.length > 1) {
+                            const curIdx = versions.findIndex(v => v.id === editingId);
+                            nextId = versions[(curIdx + 1) % versions.length].id;
+                        }
+                        switchToVersion(nextId, true);
+                    });
+
+                    document.getElementById('pcSwitchVersionSelect')?.addEventListener('change', (e) => {
+                        switchToVersion(e.target.value, true);
+                    });
 
                     document.getElementById('btnAddPrinterVersion')?.addEventListener('click', () => {
                         const nextNum = versions.length + 1;
                         const newV = { id: 'v' + Date.now(), name: `Version ${nextNum}`, active: false, config: readFormCfg() };
                         versions.push(newV);
                         saveVersions();
-                        renderVersionsList();
                         loadFormFromVersion(newV);
+                        renderVersionsList();
                     });
 
                     document.getElementById('btnSavePrinterVersion')?.addEventListener('click', () => {
@@ -451,12 +498,9 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                         const edt = e.target.closest('.pc-edit-btn');
                         const del = e.target.closest('.pc-del-btn');
                         if (act) {
-                            versions.forEach(v => v.active = (v.id === act.dataset.id));
-                            saveVersions();
-                            renderVersionsList();
+                            switchToVersion(act.dataset.id, true);
                         } else if (edt) {
-                            const v = versions.find(x => x.id === edt.dataset.id);
-                            if (v) loadFormFromVersion(v);
+                            switchToVersion(edt.dataset.id, false);
                         } else if (del) {
                             if (versions.length <= 1) return;
                             const idx = versions.findIndex(x => x.id === del.dataset.id);
@@ -465,8 +509,8 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                             versions.splice(idx, 1);
                             if (wasActive && versions[0]) versions[0].active = true;
                             saveVersions();
-                            renderVersionsList();
                             loadFormFromVersion(versions.find(v => v.active) || versions[0]);
+                            renderVersionsList();
                         }
                     });
 

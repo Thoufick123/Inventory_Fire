@@ -123,7 +123,7 @@ class MediaImage {
             'UPDATE media_images SET size_bytes = IF(? > 0, ?, size_bytes), content_md5 = COALESCE(?, content_md5) WHERE storage_url = ?',
             [$bytes, $bytes, $checksum, $url]
         );
-        if ($updated > 0 || self::hasLegacyUrl($url)) {
+        if ($updated > 0) {
             return;
         }
         $managed = preg_match('#^' . self::FOLDER . '/([0-9]+)/([a-f0-9]{64})$#D', $publicId, $matches);
@@ -245,7 +245,7 @@ class MediaImage {
         $where = [$archived ? 'archived_at IS NOT NULL' : 'archived_at IS NULL'];
         $params = [];
         if ($scope !== null) {
-            $where[] = 'concern_id = ?';
+            $where[] = 'concern_id IN (?, 0)';
             $params[] = $scope;
         }
         if ($query !== '') {
@@ -264,6 +264,24 @@ class MediaImage {
              FROM media_images WHERE ' . implode(' AND ', $where) . ' ORDER BY id DESC LIMIT 49',
             $params
         );
+    }
+
+    public static function countTotal(?int $scope, string $query, bool $archived): int {
+        $where = [$archived ? 'archived_at IS NOT NULL' : 'archived_at IS NULL'];
+        $params = [];
+        if ($scope !== null) {
+            $where[] = 'concern_id IN (?, 0)';
+            $params[] = $scope;
+        }
+        if ($query !== '') {
+            $where[] = 'INSTR(original_name, ?) > 0';
+            $params[] = $query;
+        }
+        $row = Database::fetchOne(
+            'SELECT COUNT(*) AS cnt FROM media_images WHERE ' . implode(' AND ', $where),
+            $params
+        );
+        return (int)($row['cnt'] ?? 0);
     }
 
     public static function update(int $id, ?int $scope, string $name, bool $archive): void {

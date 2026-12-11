@@ -27,13 +27,16 @@ class MediaController {
         $archived = ($_GET['archived'] ?? '') === '1';
         $before = max(0, (int)($_GET['before'] ?? 0));
         $schemaReady = $this->schemaReady();
-        $images = $schemaReady ? MediaImage::browse(MediaImage::libraryScope(), $query, $archived, $before) : [];
+        $scope = MediaImage::libraryScope();
+        $images = $schemaReady ? MediaImage::browse($scope, $query, $archived, $before) : [];
+        $totalCount = $schemaReady ? MediaImage::countTotal($scope, $query, $archived) : 0;
         $next = count($images) > 48 ? (int)$images[47]['id'] : null;
         Response::view('admin.media', [
             'pageTitle' => 'Media Manager',
             'activeModule' => 'system',
             'activeMenu' => 'media-manager',
             'images' => array_slice($images, 0, 48),
+            'totalCount' => $totalCount,
             'query' => $query,
             'archived' => $archived,
             'next' => $next,
@@ -64,7 +67,7 @@ class MediaController {
             return;
         }
 
-        if ($cursor === null && !SettingsService::get('media_reference_backfill_completed')) {
+        if (($force || !SettingsService::get('media_reference_backfill_completed')) && $cursor === null) {
             try {
                 MediaImage::importExistingReferences();
                 SettingsService::set('media_reference_backfill_completed', '1', 'media_manager');
@@ -98,20 +101,28 @@ class MediaController {
 
     public function usage(): void {
         header('Cache-Control: private, no-store');
+        $force = ($_GET['force'] ?? '') === '1';
         $cached = Session::get('media_cloudinary_usage', []);
-        if (isset($cached['data']) && (int)($cached['expires'] ?? 0) > time()) {
-            Response::jsonSuccess('Cloudinary usage loaded.', $cached['data']);
-            return;
+        if (!$force && isset($cached['data']) && (int)($cached['expires'] ?? 0) > time()) {
+            $data = $cached['data'];
+        } else {
+            $data = CloudinaryService::storageUsage();
+            if ($data === null) {
+                $message = CloudinaryService::isConfigured()
+                    ? 'Cloudinary usage is temporarily unavailable.'
+                    : 'Cloudinary credentials are not configured.';
+                Response::jsonError($message, [], 503);
+                return;
+            }
+            Session::set('media_cloudinary_usage', ['data' => $data, 'expires' => time() + 60]);
         }
-        $data = CloudinaryService::storageUsage();
-        if ($data === null) {
-            $message = CloudinaryService::isConfigured()
-                ? 'Cloudinary usage is temporarily unavailable.'
-                : 'Cloudinary credentials are not configured.';
-            Response::jsonError($message, [], 503);
-            return;
-        }
-        Session::set('media_cloudinary_usage', ['data' => $data, 'expires' => time() + 60]);
+
+        $libStats = $this->schemaReady()
+            ? Database::fetchOne('SELECT COUNT(*) AS cnt, COALESCE(SUM(size_bytes), 0) AS bytes FROM media_images WHERE archived_at IS NULL')
+            : ['cnt' => 0, 'bytes' => 0];
+        $data['library_count'] = (int)($libStats['cnt'] ?? 0);
+        $data['library_bytes'] = (float)($libStats['bytes'] ?? 0);
+
         Response::jsonSuccess('Cloudinary usage loaded.', $data);
     }
 

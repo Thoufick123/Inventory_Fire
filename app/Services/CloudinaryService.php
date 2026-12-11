@@ -13,7 +13,7 @@ class CloudinaryService {
             return null;
         }
         $cloud = rawurlencode((string)env('CLOUDINARY_CLOUD_NAME'));
-        $params = ['prefix' => 'grm_inventory/', 'max_results' => 100];
+        $params = ['max_results' => 100];
         if ($cursor !== null) {
             $params['next_cursor'] = $cursor;
         }
@@ -61,6 +61,7 @@ class CloudinaryService {
             'storage_limit_bytes' => is_numeric($storageLimit) && $storageLimit > 0 ? (float)$storageLimit : null,
             'credits_used' => is_numeric($creditsUsed) ? (float)$creditsUsed : null,
             'credits_limit' => is_numeric($creditsLimit) && $creditsLimit > 0 ? (float)$creditsLimit : null,
+            'last_updated' => is_string($result['last_updated'] ?? null) ? $result['last_updated'] : null,
             'checked_at' => gmdate(DATE_ATOM),
         ];
     }
@@ -77,7 +78,7 @@ class CloudinaryService {
             return null;
         }
         $path = preg_replace('#^v[0-9]+/#', '', substr($path, strlen($prefix)));
-        if (!preg_match('#^(grm_inventory/[a-zA-Z0-9_./ -]+)\.(?:avif|bmp|gif|jpe?g|png|webp)$#iD', $path, $matches)
+        if (!preg_match('#^([a-zA-Z0-9_./ -]+)\.(?:avif|bmp|gif|jpe?g|png|webp)$#iD', $path, $matches)
             || preg_match('#(?:^|/)\.{1,2}(?:/|$)#', $matches[1])) {
             return null;
         }
