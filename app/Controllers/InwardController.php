@@ -340,7 +340,11 @@ class InwardController {
                 $aoIds = array_column($incomingAssetOutwards, 'id');
                 $ph = implode(',', array_fill(0, count($aoIds), '?'));
                 $aoItems = Database::fetchAll(
-                    "SELECT * FROM asset_outward_items WHERE asset_outward_id IN ($ph) ORDER BY id ASC",
+                    "SELECT aoi.*, a.barcode_qr AS qr_code, a.qr_count, a.asset_labels_json
+                     FROM asset_outward_items aoi
+                     LEFT JOIN assets a ON a.id = aoi.asset_id
+                     WHERE aoi.asset_outward_id IN ($ph)
+                     ORDER BY aoi.id ASC",
                     $aoIds
                 ) ?: [];
                 $aoItemMap = [];

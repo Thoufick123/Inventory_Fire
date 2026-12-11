@@ -405,6 +405,59 @@ class AssetController {
         ]);
     }
 
+    public function saveLabels(string $id): void {
+        if (!hasPermission('asset_register', 'edit') && !hasPermission('assets', 'edit')) {
+            Response::json(['success' => false, 'message' => 'Access denied.'], 403);
+            return;
+        }
+        if (!CSRF::validateRequest()) {
+            Response::json(['success' => false, 'message' => 'Invalid security token.'], 403);
+            return;
+        }
+        $assetId = (int)$id;
+        $asset = Asset::find($assetId);
+        if (!$asset) {
+            Response::json(['success' => false, 'message' => 'Asset not found.'], 404);
+            return;
+        }
+        $assetCode = trim((string)($_POST['asset_code'] ?? $asset['asset_code']));
+        $name = trim((string)($_POST['name'] ?? $asset['name']));
+        $floorArea = trim((string)($_POST['floor_area'] ?? ($asset['floor_area'] ?? '')));
+        $rawCodes = is_array($_POST['unit_codes'] ?? null) ? $_POST['unit_codes'] : [];
+
+        $existingLabels = [];
+        if (!empty($asset['asset_labels_json'])) {
+            $decoded = json_decode((string)$asset['asset_labels_json'], true);
+            if (is_array($decoded)) $existingLabels = $decoded;
+        }
+        $qrCount = max(1, count($rawCodes) ?: (int)($asset['qr_count'] ?? 1));
+        $updatedLabels = [];
+        for ($i = 0; $i < $qrCount; $i++) {
+            $code = trim((string)($rawCodes[$i] ?? ($existingLabels[$i]['label_code'] ?? ($assetCode . ' - ' . ($i + 1) . '/' . $qrCount))));
+            $updatedLabels[] = [
+                'label_code'      => $code,
+                'staff_name'      => (string)($existingLabels[$i]['staff_name'] ?? ($asset['custodian_name'] ?? '')),
+                'condition_state' => (string)($existingLabels[$i]['condition_state'] ?? ($asset['condition_state'] ?? 'GOOD')),
+            ];
+        }
+
+        Asset::update($assetId, [
+            'name'              => $name !== '' ? $name : $asset['name'],
+            'floor_area'        => $floorArea,
+            'qr_count'          => $qrCount,
+            'asset_labels_json' => json_encode($updatedLabels, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+        if ($assetCode !== '' && $assetCode !== $asset['asset_code']) {
+            Database::execute("UPDATE assets SET asset_code = ? WHERE id = ?", [$assetCode, $assetId]);
+        }
+
+        Response::json([
+            'success' => true,
+            'message' => 'Asset labels updated.',
+            'print_url' => url('assets/print/' . $assetId),
+        ]);
+    }
+
     public function printLabelBatch(): void {
         if (!hasPermission('asset_register', 'view') && !hasPermission('assets', 'view')) {
             Response::error(403, 'Access denied.');
@@ -950,6 +1003,38 @@ class AssetController {
             }
             Response::redirect('assets/transfers', 'error', 'Asset Transfer failed: ' . $e->getMessage());
         }
+    }
+
+    public function updateTransfer(string $id): void {
+        if (!hasPermission('asset_register', 'edit') && !hasPermission('assets', 'edit') && !isSuperAdmin()) {
+            Response::error(403, 'Access denied.');
+            return;
+        }
+        if (!CSRF::validateRequest()) {
+            Response::redirect('assets/transfers', 'error', 'Invalid security token.');
+            return;
+        }
+        $transferId = (int)$id;
+        $row = Database::fetchOne("SELECT * FROM asset_outwards WHERE id = ?", [$transferId]);
+        if (!$row) {
+            Response::redirect('assets/transfers', 'error', 'Assets Outward record not found.');
+            return;
+        }
+        if (!empty($row['inwarded_at'])) {
+            Response::redirect('assets/transfers', 'error', 'Cannot edit an outward that has already been received.');
+            return;
+        }
+        $date = trim((string)($_POST['outward_date'] ?? $row['outward_date']));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) $date = $row['outward_date'];
+        $vehicle = trim((string)($_POST['vehicle_number'] ?? ''));
+        $driver = trim((string)($_POST['driver_name'] ?? ''));
+        $notes = trim((string)($_POST['notes'] ?? ''));
+
+        Database::execute(
+            "UPDATE asset_outwards SET outward_date = ?, vehicle_number = ?, driver_name = ?, notes = ? WHERE id = ?",
+            [$date, $vehicle ?: null, $driver ?: null, $notes ?: null, $transferId]
+        );
+        Response::redirect('assets/transfers', 'success', "Updated Assets Outward {$row['outward_number']}.");
     }
 
     public function deleteTransfer(string $id): void {

@@ -84,9 +84,7 @@ $renderStaffTable = static function (array $rows, string $emptyMsg) {
                                     <?php if (!empty($s['shop_name'])): ?>
                                         <span><i class="bi bi-shop me-1"></i><?= e($s['shop_name']) ?></span>
                                     <?php endif; ?>
-                                    <?php if (empty($s['production_unit_name']) && empty($s['warehouse_name']) && empty($s['channel_name']) && empty($s['shop_name'])): ?>
-                                        <span class="fst-italic text-muted">All Units / Channels</span>
-                                    <?php endif; ?>
+                                   
                                 </div>
                             </td>
                             <td>

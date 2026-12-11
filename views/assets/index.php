@@ -228,8 +228,31 @@
                                         <i class="bi bi-pencil"></i>
                                     </a>
                                     <?php endif; ?>
-                                    <a href="<?= url('assets/print/' . $ast['id']) ?>" target="_blank" class="btn btn-sm btn-outline-dark" title="Print QR Sticker">
+                                    <?php
+                                        $astLabels = [];
+                                        if (!empty($ast['asset_labels_json'])) {
+                                            $dec = json_decode((string)$ast['asset_labels_json'], true);
+                                            if (is_array($dec)) $astLabels = $dec;
+                                        }
+                                        $astLabelPayload = [
+                                            'id'           => (int)$ast['id'],
+                                            'asset_code'   => (string)$ast['asset_code'],
+                                            'name'         => (string)$ast['name'],
+                                            'category'     => (string)($ast['category_name'] ?? ''),
+                                            'location'     => (string)($ast['floor_area'] ?? ($ast['location_type'] ?? '')),
+                                            'concern_name' => (string)($ast['concern_name'] ?? 'GRM Inventory'),
+                                            'qr_count'     => max(1, (int)($ast['qr_count'] ?? 1)),
+                                            'labels'       => $astLabels,
+                                            'save_url'     => url('assets/save-labels/' . (int)$ast['id']),
+                                            'print_url'    => url('assets/print/' . (int)$ast['id']),
+                                        ];
+                                    ?>
+                                    <button type="button" class="btn btn-sm btn-outline-dark" title="Label Edit &amp; Print QR"
+                                            onclick='openAssetLabelEditModal(<?= json_encode($astLabelPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                         <i class="bi bi-qr-code"></i>
+                                    </button>
+                                    <a href="<?= url('assets/print-batch?ids=' . (int)$ast['id']) ?>" target="_blank" class="btn btn-sm btn-outline-primary" title="Browser Print QR (<?= max(1, (int)($ast['qr_count'] ?? 1)) ?> pcs)">
+                                        <i class="bi bi-printer"></i>
                                     </a>
                                     <?php if (hasPermission('asset_register', 'delete') || hasPermission('assets', 'delete') || isSuperAdmin()): ?>
                                     <form method="POST" action="<?= url('assets/delete/' . $ast['id']) ?>" class="d-inline js-asset-delete-form" data-asset-name="<?= e($ast['name']) ?>" data-asset-code="<?= e($ast['asset_code']) ?>">
@@ -326,4 +349,199 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }, true);
 });
+</script>
+
+<!-- Label Edit & Regenerate Modal -->
+<div class="modal fade" id="assetLabelEditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-3">
+            <div class="modal-header bg-white border-bottom py-3 px-4">
+                <h5 class="modal-title fw-bold mb-0"><i class="bi bi-qr-code text-warning me-2"></i>Label Edit &amp; Regenerate</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <div class="border rounded-3 p-3 bg-light h-100">
+                            <div class="small text-muted fw-bold text-uppercase mb-2">EXISTING LABEL &amp; DETAILS</div>
+                            <div class="d-flex align-items-center gap-3">
+                                <div id="alExistingQr" class="bg-white p-1 border rounded"></div>
+                                <div class="small">
+                                    <div class="fw-bold font-monospace" id="alExistingCode"></div>
+                                    <div class="fw-semibold" id="alExistingName"></div>
+                                    <div class="text-muted" id="alExistingCat"></div>
+                                    <div class="text-muted" id="alExistingLoc"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="border border-warning rounded-3 p-3 bg-warning bg-opacity-10 h-100">
+                            <div class="small text-warning-emphasis fw-bold text-uppercase mb-2">NEW LABEL PREVIEW</div>
+                            <div class="d-flex align-items-center gap-3">
+                                <div id="alNewQr" class="bg-white p-1 border rounded"></div>
+                                <div class="small">
+                                    <div class="fw-bold font-monospace text-warning-emphasis" id="alNewCode"></div>
+                                    <div class="fw-semibold" id="alNewName"></div>
+                                    <div class="text-muted" id="alNewCat"></div>
+                                    <div class="text-muted" id="alNewLoc"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Asset Code <span class="text-danger">*</span></label>
+                        <input type="text" id="alInputCode" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Asset Name (Label Title) <span class="text-danger">*</span></label>
+                        <input type="text" id="alInputName" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Category</label>
+                        <input type="text" id="alInputCategory" class="form-control form-control-sm" readonly>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Location / Room</label>
+                        <input type="text" id="alInputLocation" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Concern Name on Label</label>
+                        <input type="text" id="alInputConcern" class="form-control form-control-sm" readonly>
+                    </div>
+                </div>
+
+                <div class="border rounded-3 p-3 bg-light">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-bold text-dark"><i class="bi bi-upc-scan me-1 text-warning"></i>Unit Label Codes</span>
+                        <button type="button" class="btn btn-outline-warning btn-sm fw-semibold" id="btnRegenDefaultCodes">
+                            <i class="bi bi-arrow-clockwise me-1"></i>Regenerate Default Codes
+                        </button>
+                    </div>
+                    <div id="alUnitCodesContainer" style="max-height: 200px; overflow-y: auto;"></div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-4">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-outline-warning btn-sm fw-semibold" id="btnSaveAssetLabelsOnly">Save Label Changes</button>
+                <button type="button" class="btn btn-warning text-dark btn-sm fw-bold" id="btnSaveAndPrintAssetLabels">
+                    <i class="bi bi-printer me-1"></i>Save &amp; Print New Labels
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentAssetLabelCtx = null;
+const assetLabelCsrf = <?= json_encode(CSRF::token()) ?>;
+
+function renderMiniQr(el, text) {
+    if (!el) return;
+    el.innerHTML = '';
+    if (typeof QRCode !== 'undefined') {
+        new QRCode(el, { text: text || 'ASSET', width: 56, height: 56, correctLevel: QRCode.CorrectLevel.M });
+    } else {
+        el.innerHTML = `<div class="p-2 font-monospace small fw-bold">${text || 'QR'}</div>`;
+    }
+}
+
+function updateNewLabelPreview() {
+    if (!currentAssetLabelCtx) return;
+    const code = document.getElementById('alInputCode').value.trim() || currentAssetLabelCtx.asset_code;
+    const name = document.getElementById('alInputName').value.trim() || currentAssetLabelCtx.name;
+    const cat = document.getElementById('alInputCategory').value.trim();
+    const loc = document.getElementById('alInputLocation').value.trim();
+    const con = document.getElementById('alInputConcern').value.trim();
+    const firstUnit = document.querySelector('#alUnitCodesContainer .al-unit-input')?.value.trim() || `${code} - 1/${currentAssetLabelCtx.qr_count}`;
+
+    document.getElementById('alNewCode').textContent = firstUnit;
+    document.getElementById('alNewName').textContent = name;
+    document.getElementById('alNewCat').textContent = cat;
+    document.getElementById('alNewLoc').textContent = [con, loc].filter(Boolean).join(' | ');
+    renderMiniQr(document.getElementById('alNewQr'), firstUnit);
+}
+
+function renderUnitCodeRows(codes) {
+    const box = document.getElementById('alUnitCodesContainer');
+    if (!box) return;
+    box.innerHTML = codes.map((c, idx) => `
+        <div class="input-group input-group-sm mb-2">
+            <span class="input-group-text bg-white text-muted fw-semibold" style="min-width: 72px;">Unit #${idx + 1}</span>
+            <input type="text" class="form-control font-monospace al-unit-input" value="${String(c).replace(/"/g, '&quot;')}">
+        </div>
+    `).join('');
+    box.querySelectorAll('.al-unit-input').forEach(inp => inp.addEventListener('input', updateNewLabelPreview));
+    updateNewLabelPreview();
+}
+
+function openAssetLabelEditModal(ctx) {
+    currentAssetLabelCtx = ctx;
+    const count = Math.max(1, parseInt(ctx.qr_count || 1, 10));
+    const codes = [];
+    for (let i = 0; i < count; i++) {
+        codes.push((ctx.labels && ctx.labels[i] && ctx.labels[i].label_code) ? ctx.labels[i].label_code : `${ctx.asset_code} - ${i + 1}/${count}`);
+    }
+
+    document.getElementById('alExistingCode').textContent = codes[0];
+    document.getElementById('alExistingName').textContent = ctx.name;
+    document.getElementById('alExistingCat').textContent = ctx.category;
+    document.getElementById('alExistingLoc').textContent = [ctx.concern_name, ctx.location].filter(Boolean).join(' | ');
+    renderMiniQr(document.getElementById('alExistingQr'), codes[0]);
+
+    document.getElementById('alInputCode').value = ctx.asset_code;
+    document.getElementById('alInputName').value = ctx.name;
+    document.getElementById('alInputCategory').value = ctx.category;
+    document.getElementById('alInputLocation').value = ctx.location;
+    document.getElementById('alInputConcern').value = ctx.concern_name;
+
+    renderUnitCodeRows(codes);
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('assetLabelEditModal')).show();
+}
+
+['alInputCode', 'alInputName', 'alInputLocation'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', updateNewLabelPreview);
+});
+
+document.getElementById('btnRegenDefaultCodes')?.addEventListener('click', () => {
+    if (!currentAssetLabelCtx) return;
+    const code = document.getElementById('alInputCode').value.trim() || currentAssetLabelCtx.asset_code;
+    const count = Math.max(1, parseInt(currentAssetLabelCtx.qr_count || 1, 10));
+    const codes = Array.from({ length: count }, (_, i) => `${code} - ${i + 1}/${count}`);
+    renderUnitCodeRows(codes);
+});
+
+async function submitAssetLabelChanges(andPrint) {
+    if (!currentAssetLabelCtx) return;
+    const body = new URLSearchParams();
+    body.set('_csrf_token', assetLabelCsrf);
+    body.set('asset_code', document.getElementById('alInputCode').value.trim());
+    body.set('name', document.getElementById('alInputName').value.trim());
+    body.set('floor_area', document.getElementById('alInputLocation').value.trim());
+    document.querySelectorAll('#alUnitCodesContainer .al-unit-input').forEach((inp, idx) => {
+        body.set(`unit_codes[${idx}]`, inp.value.trim());
+    });
+    const res = await fetch(currentAssetLabelCtx.save_url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: body.toString()
+    });
+    const data = await res.json();
+    if (data && data.success) {
+        bootstrap.Modal.getInstance(document.getElementById('assetLabelEditModal'))?.hide();
+        if (andPrint) {
+            window.open(data.print_url || currentAssetLabelCtx.print_url, '_blank', 'noopener');
+        } else {
+            window.location.reload();
+        }
+    } else {
+        alert((data && data.message) ? data.message : 'Failed to save label changes.');
+    }
+}
+
+document.getElementById('btnSaveAssetLabelsOnly')?.addEventListener('click', () => submitAssetLabelChanges(false));
+document.getElementById('btnSaveAndPrintAssetLabels')?.addEventListener('click', () => submitAssetLabelChanges(true));
 </script>

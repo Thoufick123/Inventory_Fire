@@ -11,7 +11,7 @@ $canDeleteTransfer = hasPermission('asset_transfers', 'delete') || hasPermission
         <div class="d-flex gap-2">
             <?php if ($canCreateTransfer): ?>
             <button type="button" class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#newAssetTransferModal">
-                <i class="bi bi-send me-1"></i> New Asset Transfer
+                <i class="bi bi-send me-1"></i> New Assets Outward
             </button>
             <?php endif; ?>
         </div>
@@ -96,7 +96,7 @@ $canDeleteTransfer = hasPermission('asset_transfers', 'delete') || hasPermission
                         <tr>
                             <td colspan="10" class="text-center py-5 text-muted">
                                 <i class="bi bi-arrow-left-right fs-1 d-block mb-2 text-secondary"></i>
-                                No asset transfers created yet.
+                                No assets outward records created yet.
                                 <?php if ($canCreateTransfer): ?>
                                 <div class="mt-2">
                                     <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#newAssetTransferModal">Create First Transfer</button>
@@ -171,6 +171,18 @@ $canDeleteTransfer = hasPermission('asset_transfers', 'delete') || hasPermission
                                             onclick="openAssetTransferViewModal(this)">
                                         <i class="bi bi-eye"></i>
                                     </button>
+                                    <?php if (!$isReceived && (hasPermission('asset_register', 'edit') || hasPermission('assets', 'edit') || isSuperAdmin())): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" title="Edit Outward Details"
+                                            data-id="<?= (int)$tr['id'] ?>"
+                                            data-number="<?= e($tr['outward_number']) ?>"
+                                            data-date="<?= e($tr['outward_date']) ?>"
+                                            data-vehicle="<?= e($tr['vehicle_number'] ?? '') ?>"
+                                            data-driver="<?= e($tr['driver_name'] ?? '') ?>"
+                                            data-notes="<?= e($tr['notes'] ?? '') ?>"
+                                            onclick="openAssetTransferEditModal(this)">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <?php endif; ?>
                                     <?php if (!$isReceived && $canDeleteTransfer): ?>
                                     <form method="POST" action="<?= url('assets/transfers/delete/' . $tr['id']) ?>" class="d-inline m-0" onsubmit="return confirm('Cancel pending Asset Transfer <?= e($tr['outward_number']) ?>? Selected assets will be restored to this concern.');">
                                         <?= CSRF::field() ?>
@@ -198,7 +210,7 @@ $canDeleteTransfer = hasPermission('asset_transfers', 'delete') || hasPermission
             <form method="POST" action="<?= url('assets/transfers/store') ?>" id="newAssetTransferForm">
                 <?= CSRF::field() ?>
                 <div class="modal-header bg-light">
-                    <h5 class="modal-title fw-bold"><i class="bi bi-send text-primary me-2"></i>New Asset Transfer (Concern Outward)</h5>
+                    <h5 class="modal-title fw-bold"><i class="bi bi-send text-primary me-2"></i>New Assets Outward (Concern Outward)</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -250,6 +262,9 @@ $canDeleteTransfer = hasPermission('asset_transfers', 'delete') || hasPermission
                                 <button type="button" class="btn btn-outline-primary btn-sm" id="transferQrCameraBtn">
                                     <i class="bi bi-camera me-1"></i>Scan QR
                                 </button>
+                                <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btnOpenAssetStockModal" data-bs-toggle="modal" data-bs-target="#assetStockPickerModal">
+                                    <i class="bi bi-boxes me-1"></i>Stock
+                                </button>
                                 <?php endif; ?>
                                 <input type="text" id="transferAssetSearch" class="form-control form-control-sm" placeholder="Filter assets..." style="max-width: 190px;">
                             </div>
@@ -261,10 +276,10 @@ $canDeleteTransfer = hasPermission('asset_transfers', 'delete') || hasPermission
                         </div>
                         <?php endif; ?>
                         <div id="transferQrFeedback" class="small text-muted mb-2" role="status" aria-live="polite"></div>
-                        <div id="transferNoAssetsMessage" class="text-center text-muted py-4 small <?= empty($transferableAssets) ? '' : 'd-none' ?>">
-                            <?= $canCreateTransfer ? 'No transferable assets listed. Scan an asset QR code or enter its asset code to find it.' : 'No transferable assets available in the current concern.' ?>
+                        <div id="transferNoAssetsMessage" class="text-center text-muted py-4 small">
+                            <?= $canCreateTransfer ? 'Click <strong>Stock</strong> or scan an asset QR code to pick assets for outward.' : 'No transferable assets available in the current concern.' ?>
                         </div>
-                        <div id="transferAssetTableContainer" class="table-responsive <?= empty($transferableAssets) ? 'd-none' : '' ?>" style="max-height: 290px;">
+                        <div id="transferAssetTableContainer" class="table-responsive d-none" style="max-height: 290px;">
                             <table class="table table-sm table-hover align-middle mb-0 bg-white">
                                 <thead class="table-light sticky-top small">
                                     <tr>
@@ -304,7 +319,7 @@ $canDeleteTransfer = hasPermission('asset_transfers', 'delete') || hasPermission
                 <div class="modal-footer bg-light">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
                     <button type="submit" class="btn btn-primary fw-semibold" <?= empty($transferableAssets) ? 'disabled' : '' ?>>
-                        <i class="bi bi-send me-1"></i> Dispatch Asset Transfer
+                        <i class="bi bi-send me-1"></i> Dispatch Assets Outward
                     </button>
                 </div>
             </form>
@@ -331,9 +346,12 @@ $canDeleteTransfer = hasPermission('asset_transfers', 'delete') || hasPermission
                     <div class="col-12"><strong>Vehicle / Driver:</strong> <span id="atViewVehicle">—</span></div>
                     <div class="col-12"><strong>Notes:</strong> <span id="atViewNotes">—</span></div>
                 </div>
-                <div class="border rounded p-2 bg-light">
-                    <div class="fw-semibold mb-1">Transferred Asset(s)</div>
-                    <div id="atViewItems" class="font-monospace"></div>
+                <div class="border rounded p-2 bg-light d-flex justify-content-between align-items-center gap-3">
+                    <div>
+                        <div class="fw-semibold mb-1">Transferred Asset(s)</div>
+                        <div id="atViewItems" class="font-monospace"></div>
+                    </div>
+                    <div id="atViewQrBox" class="p-1 bg-white border rounded flex-shrink-0"></div>
                 </div>
             </div>
             <div class="modal-footer bg-light">
@@ -620,7 +638,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function openAssetTransferViewModal(btn) {
     if (!btn) return;
-    document.getElementById('atViewTitle').textContent = 'Asset Transfer — ' + (btn.dataset.number || '');
+    document.getElementById('atViewTitle').textContent = 'Assets Outward — ' + (btn.dataset.number || '');
     document.getElementById('atViewDate').textContent = btn.dataset.date || '—';
     document.getElementById('atViewStatus').textContent = btn.dataset.status || 'PENDING';
     document.getElementById('atViewFrom').textContent = btn.dataset.from || '—';
@@ -630,9 +648,177 @@ function openAssetTransferViewModal(btn) {
     document.getElementById('atViewVehicle').textContent = [btn.dataset.vehicle, btn.dataset.driver].filter(Boolean).join(' / ') || '—';
     document.getElementById('atViewNotes').textContent = btn.dataset.notes || '—';
     document.getElementById('atViewItems').textContent = btn.dataset.items || '—';
+    const qrBox = document.getElementById('atViewQrBox');
+    if (qrBox) {
+        qrBox.innerHTML = '';
+        if (typeof QRCode !== 'undefined' && btn.dataset.number) {
+            new QRCode(qrBox, { text: btn.dataset.number, width: 76, height: 76 });
+        }
+    }
     const modalEl = document.getElementById('assetTransferViewModal');
     if (modalEl && typeof bootstrap !== 'undefined') {
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
+}
+</script>
+
+<!-- Modal: Asset Stock Picker -->
+<div class="modal fade" id="assetStockPickerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-3">
+            <div class="modal-header bg-white border-bottom py-3 px-4">
+                <h5 class="modal-title fw-bold mb-0"><i class="bi bi-boxes text-primary me-2"></i>Select Assets from Stock</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="input-group mb-3">
+                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" class="form-control border-start-0" id="assetStockSearchInput" placeholder="Search by asset code, name, category, serial #...">
+                </div>
+                <div class="table-responsive border rounded" style="max-height: 380px; overflow-y: auto;">
+                    <table class="table table-hover table-sm align-middle mb-0">
+                        <thead class="table-light sticky-top small">
+                            <tr>
+                                <th style="width: 36px;"><input type="checkbox" class="form-check-input" id="assetStockSelectAll"></th>
+                                <th>Asset Code</th>
+                                <th>Asset Name</th>
+                                <th>Category</th>
+                                <th>Concern</th>
+                                <th>Status</th>
+                                <th class="text-end">Book Value</th>
+                            </tr>
+                        </thead>
+                        <tbody id="assetStockPickerBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-4 d-flex justify-content-between align-items-center">
+                <span class="small fw-semibold text-muted" id="assetStockPickedCount">0 selected</span>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary btn-sm fw-semibold px-4" id="btnAssetStockDone">
+                        <i class="bi bi-check2-circle me-1"></i>Done
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const stockModalEl = document.getElementById('assetStockPickerModal');
+    const stockBody = document.getElementById('assetStockPickerBody');
+    const stockSearch = document.getElementById('assetStockSearchInput');
+    const stockSelectAll = document.getElementById('assetStockSelectAll');
+    const stockCountEl = document.getElementById('assetStockPickedCount');
+    const stockDoneBtn = document.getElementById('btnAssetStockDone');
+    const mainTbody = document.getElementById('transferAssetPickerTbody');
+    const mainContainer = document.getElementById('transferAssetTableContainer');
+    const mainEmpty = document.getElementById('transferNoAssetsMessage');
+    if (!stockModalEl || !stockBody || !mainTbody) return;
+
+    function updateStockCount() {
+        const cnt = stockBody.querySelectorAll('.ast-stock-chk:checked').length;
+        if (stockCountEl) stockCountEl.textContent = `${cnt} selected`;
+    }
+
+    function renderStockPickerRows() {
+        const q = (stockSearch ? stockSearch.value : '').trim().toLowerCase();
+        const sourceRows = Array.from(mainTbody.querySelectorAll('.transfer-picker-row'));
+        const rows = sourceRows.filter(tr => !q || (tr.textContent || '').toLowerCase().includes(q));
+        if (!rows.length) {
+            stockBody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No matching assets found.</td></tr>';
+            updateStockCount();
+            return;
+        }
+        stockBody.innerHTML = rows.map(tr => {
+            const chk = tr.querySelector('.js-transfer-asset-chk');
+            const id = chk ? chk.value : '';
+            const isChecked = chk && chk.checked;
+            const cells = Array.from(tr.children).slice(1).map(td => td.outerHTML).join('');
+            return `<tr><td><input type="checkbox" class="form-check-input ast-stock-chk" value="${id}" ${isChecked ? 'checked' : ''}></td>${cells}</tr>`;
+        }).join('');
+        updateStockCount();
+    }
+
+    stockModalEl.addEventListener('shown.bs.modal', () => {
+        if (stockSelectAll) stockSelectAll.checked = false;
+        if (stockSearch) stockSearch.value = '';
+        renderStockPickerRows();
+    });
+    stockSearch?.addEventListener('input', renderStockPickerRows);
+    stockSelectAll?.addEventListener('change', () => {
+        stockBody.querySelectorAll('.ast-stock-chk').forEach(c => { c.checked = stockSelectAll.checked; });
+        updateStockCount();
+    });
+    stockBody.addEventListener('change', e => {
+        if (e.target.classList.contains('ast-stock-chk')) updateStockCount();
+    });
+
+    stockDoneBtn?.addEventListener('click', () => {
+        const pickedIds = new Set(Array.from(stockBody.querySelectorAll('.ast-stock-chk:checked')).map(c => c.value));
+        let anyChecked = false;
+        mainTbody.querySelectorAll('.transfer-picker-row').forEach(tr => {
+            const chk = tr.querySelector('.js-transfer-asset-chk');
+            if (!chk) return;
+            const checked = pickedIds.has(chk.value);
+            chk.checked = checked;
+            tr.style.display = checked ? '' : 'none';
+            if (checked) anyChecked = true;
+            chk.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        if (mainContainer) mainContainer.classList.toggle('d-none', !anyChecked);
+        if (mainEmpty) mainEmpty.classList.toggle('d-none', anyChecked);
+        bootstrap.Modal.getInstance(stockModalEl)?.hide();
+    });
+})();
+</script>
+
+<!-- Modal: Edit Assets Outward -->
+<div class="modal fade" id="assetTransferEditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" id="atEditForm" action="" class="modal-content border-0 shadow">
+            <?= CSRF::field() ?>
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold" id="atEditTitle">Edit Assets Outward</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Transfer Date</label>
+                    <input type="date" name="outward_date" id="atEditDate" class="form-control form-control-sm" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Vehicle Number</label>
+                    <input type="text" name="vehicle_number" id="atEditVehicle" class="form-control form-control-sm">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Driver / Handler Name</label>
+                    <input type="text" name="driver_name" id="atEditDriver" class="form-control form-control-sm">
+                </div>
+                <div class="mb-0">
+                    <label class="form-label small fw-semibold">Notes / Reason</label>
+                    <textarea name="notes" id="atEditNotes" class="form-control form-control-sm" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                <button type="submit" class="btn btn-primary btn-sm fw-semibold">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script src="<?= asset('js/qrcode.min.js') ?>"></script>
+<script>
+function openAssetTransferEditModal(btn) {
+    if (!btn) return;
+    document.getElementById('atEditTitle').textContent = 'Edit Assets Outward — ' + (btn.dataset.number || '');
+    document.getElementById('atEditForm').action = '<?= url('assets/transfers/update/') ?>' + (btn.dataset.id || '');
+    document.getElementById('atEditDate').value = btn.dataset.date || '';
+    document.getElementById('atEditVehicle').value = btn.dataset.vehicle || '';
+    document.getElementById('atEditDriver').value = btn.dataset.driver || '';
+    document.getElementById('atEditNotes').value = btn.dataset.notes || '';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('assetTransferEditModal')).show();
 }
 </script>

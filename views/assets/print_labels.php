@@ -7,7 +7,8 @@ if (!empty($concernObj['name']) && strtoupper(trim((string)($concernObj['code'] 
 }
 foreach ($assets as $asset) {
     $location = array_filter([trim((string)($asset['location_type'] ?? '')), trim((string)($asset['floor_area'] ?? ''))]);
-    $qrItems[] = [
+    $copies = max(1, (int)($asset['qr_count'] ?? 1));
+    $itemData = [
         'code' => (string)($asset['barcode_qr'] ?: $asset['asset_code']),
         'payload' => Asset::getQrPayload($asset),
         'variantId' => ($asset['qr_type'] ?? '') === 'VARIANT_ID' ? (string)$asset['barcode_qr'] : '',
@@ -18,6 +19,9 @@ foreach ($assets as $asset) {
         'location' => $location ? implode(' / ', $location) : 'Standard',
         'cost' => (float)($asset['purchase_cost'] ?? 0),
     ];
+    for ($copyIdx = 0; $copyIdx < $copies; $copyIdx++) {
+        $qrItems[] = $itemData;
+    }
 }
 $assetLabelConfigKey = 'grm_asset_label_config_v1';
 ?>

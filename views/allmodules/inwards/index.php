@@ -822,6 +822,7 @@ $canVerify = hasPermission('inward', 'verify');
                                                             data-date="<?= !empty($ao['outward_date']) ? e(date('d M Y', strtotime($ao['outward_date']))) : '—' ?>"
                                                             data-from="<?= e(($ao['source_concern_name'] ?? 'Concern') . (!empty($ao['source_concern_code']) ? ' (' . $ao['source_concern_code'] . ')' : '')) ?>"
                                                             data-items="<?= e(!empty($ao['items_summary']) ? $ao['items_summary'] : '—') ?>"
+                                                            data-items-json="<?= e(json_encode($ao['items'] ?? [], JSON_UNESCAPED_UNICODE)) ?>"
                                                             data-count="<?= (int)($ao['total_assets'] ?? 0) ?> asset(s) (<?= formatCurrency((float)($ao['total_book_value'] ?? 0)) ?>)"
                                                             data-vehicle="<?= e($ao['vehicle_number'] ?? '') ?>"
                                                             data-driver="<?= e($ao['driver_name'] ?? '') ?>"
@@ -915,7 +916,46 @@ function openOutwardInwardViewModal(btn) {
     document.getElementById('oiViewReceivedAt').textContent = btn.dataset.receivedAt || '—';
     document.getElementById('oiViewCount').textContent = btn.dataset.count || '—';
     document.getElementById('oiViewVehicle').textContent = [btn.dataset.vehicle, btn.dataset.driver].filter(Boolean).join(' / ') || '—';
-    document.getElementById('oiViewItems').textContent = btn.dataset.items || '—';
+    const itemsEl = document.getElementById('oiViewItems');
+    let parsedAssetItems = [];
+    if (btn.dataset.itemsJson) {
+        try { parsedAssetItems = JSON.parse(btn.dataset.itemsJson); } catch (e) { parsedAssetItems = []; }
+    }
+    if (Array.isArray(parsedAssetItems) && parsedAssetItems.length > 0) {
+        const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        itemsEl.innerHTML = '<div class="d-flex flex-column gap-2 mt-1">' + parsedAssetItems.map((it, idx) => {
+            const code = escHtml(it.asset_code || '');
+            const name = escHtml(it.asset_name || '');
+            const qrVal = String(it.qr_code || it.asset_code || '');
+            const qrCount = parseInt(it.qr_count || 1, 10) || 1;
+            const val = Number(it.book_value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            let labelsHtml = '';
+            if (it.asset_labels_json) {
+                try {
+                    const labels = JSON.parse(it.asset_labels_json);
+                    if (Array.isArray(labels) && labels.length) {
+                        labelsHtml = '<div class="mt-1 d-flex flex-wrap gap-1">' + labels.slice(0, 6).map(l => {
+                            const lbl = typeof l === 'string' ? l : (l.label || l.code || '');
+                            return lbl ? `<span class="badge bg-light text-dark border" style="font-size:0.7rem;">${escHtml(lbl)}</span>` : '';
+                        }).join('') + (labels.length > 6 ? `<span class="badge bg-light text-muted border" style="font-size:0.7rem;">+${labels.length - 6} more</span>` : '') + '</div>';
+                    }
+                } catch (e) {}
+            }
+            const qrImgUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=72x72&data=' + encodeURIComponent(qrVal);
+            return `<div class="d-flex align-items-center gap-3 p-2 border rounded bg-light-subtle">
+                <div class="flex-shrink-0 bg-white p-1 border rounded" style="width:68px;height:68px;display:flex;align-items:center;justify-content:center;" id="oiAssetQrBox_${idx}">
+                    <img src="${qrImgUrl}" alt="QR ${code}" style="width:60px;height:60px;object-fit:contain;" />
+                </div>
+                <div class="flex-grow-1 min-w-0">
+                    <div class="fw-bold text-dark" style="font-size:0.88rem;">${code} <span class="text-muted fw-normal">•</span> ${name}</div>
+                    <div class="text-muted" style="font-size:0.78rem;">Book Value: <strong class="text-dark">₹${val}</strong> &nbsp;|&nbsp; QR: <code>${escHtml(qrVal)}</code> &nbsp;|&nbsp; Units: <strong>${qrCount}</strong></div>
+                    ${labelsHtml}
+                </div>
+            </div>`;
+        }).join('') + '</div>';
+    } else {
+        itemsEl.textContent = btn.dataset.items || '—';
+    }
     document.getElementById('oiViewNotes').textContent = btn.dataset.notes || '—';
 
     const photoSection = document.getElementById('oiViewPhotoSection');

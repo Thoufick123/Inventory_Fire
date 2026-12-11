@@ -205,7 +205,7 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             textX: Math.round(assetCfg.textLeftMm * 8), fontSize: '1',
             headerY: 8, titleY: Math.round(assetCfg.textTopMm * 8), varY: Math.round((assetCfg.textTopMm + 4) * 8), dateY: -1, mrpY: -1, spY: Math.round((assetCfg.textTopMm + 11) * 8)
         };
-        printer.printDirect([{
+        var singleLabel = {
             code: <?= json_encode((string)($qrPayload ?? '')) ?>,
             subtitle: <?= json_encode((string)($qrCodeVal ?? '')) ?>,
             concern: <?= json_encode((string)($companyTitle ?? '')) ?>,
@@ -213,7 +213,11 @@ $assetLabelConfigKey = 'grm_asset_label_config_v1';
             productName: <?= json_encode((string)($assetTitle ?? 'ASSET')) ?>,
             attributes: <?= json_encode((string)($locLine ?? '')) ?>,
             sellingPrice: <?= json_encode(($costVal ?? 0) > 0 ? ('Cost: Rs.' . number_format((float)$costVal, 0)) : '') ?>
-        }], config).then(function(ok) {
+        };
+        var copies = <?= (int)max(1, $qrCount ?? 1) ?>;
+        var labels = [];
+        for (var i = 0; i < copies; i++) { labels.push(singleLabel); }
+        printer.printDirect(labels, config).then(function(ok) {
             if (ok === false) return;
         }).catch(function(error) {
             alert((error && error.message) ? error.message : 'Could not print to the label printer.');

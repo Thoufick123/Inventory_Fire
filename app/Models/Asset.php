@@ -204,6 +204,8 @@ class Asset {
 
         if (!empty($filters['transferable_only'])) {
             $sql .= " AND a.status NOT IN ('OUTWARDED', 'DISPOSED', 'WRITTEN_OFF')";
+        } elseif (empty($filters['status'])) {
+            $sql .= " AND a.status != 'OUTWARDED'";
         }
 
         if (!empty($filters['search'])) {
