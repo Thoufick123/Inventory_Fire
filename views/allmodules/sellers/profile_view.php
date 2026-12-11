@@ -865,10 +865,14 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('#supplierTabsContent .tab-pane').forEach(pane => {
         const body = pane.querySelector('tbody');
         if (!body) return;
+        const footerEl = pane.querySelector('[id$="PaginationFooter"]');
         const pager = window.initClientPagination({
             container: body,
             itemSelector: 'tr',
-            footer: pane.querySelector('[id$="PaginationFooter"]'),
+            footer: footerEl,
+            infoEl: footerEl ? footerEl.querySelector('[id$="PageInfo"]') : null,
+            paginationList: footerEl ? footerEl.querySelector('[id$="PaginationList"]') : null,
+            pageSizeSelect: footerEl ? footerEl.querySelector('[id$="PageSizeSelect"]') : null,
             emptyStateEl: pane.querySelector('#auditNoMatches')
         });
         const search = pane.querySelector('#auditLogSearch');

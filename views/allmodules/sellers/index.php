@@ -56,7 +56,7 @@
         <span class="badge bg-primary-subtle text-primary" id="supplierCount"><?= number_format(count($sellers)) ?> suppliers</span>
     </div>
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover align-middle mb-0" id="sellersTable">
             <thead class="table-light">
                 <tr>
                     <th>Supplier / Contact</th>
@@ -146,7 +146,31 @@
             </tbody>
         </table>
     </div>
+    <?php
+    $paginationPrefix = 'sellers';
+    $paginationItemName = 'suppliers';
+    $paginationTotal = count($sellers ?? []);
+    $paginationDefaultSize = 10;
+    include BASE_PATH . '/views/partials/pagination_bar.php';
+    ?>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof window.initClientPagination === 'function' && document.getElementById('sellersTable')) {
+        window.initClientPagination({
+            container: '#sellersTable tbody',
+            itemSelector: 'tr:not(#supplierLiveNoResults)',
+            footer: '#sellersPaginationFooter',
+            infoEl: '#sellersPageInfo',
+            paginationList: '#sellersPaginationList',
+            pageSizeSelect: '#sellersPageSizeSelect',
+            pageSize: 10,
+            itemName: 'suppliers'
+        });
+    }
+});
+</script>
 
 <!-- Modal: Delete Supplier Confirmation Popup -->
 <div class="modal fade" id="deleteSupplierModal" tabindex="-1" aria-labelledby="deleteSupplierModalLabel" aria-hidden="true" data-bs-backdrop="static">
