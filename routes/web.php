@@ -432,9 +432,17 @@ class Router {
         $this->get('api/allmodules/stock-requests/bulk-stock', 'AllmodulesStockRequestController', 'ajaxBulkStock', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'view']]);
         $this->get('api/allmodules/stock-requests/scan-product', 'AllmodulesStockRequestController', 'ajaxScanProduct', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'view']]);
         $this->get('allmodules/stock-requests/view/{id}', 'AllmodulesStockRequestController', 'view', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'view']]);
+        $this->get('allmodules/stock-requests/edit/{id}', 'AllmodulesStockRequestController', 'edit', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'edit']]);
+        $this->post('allmodules/stock-requests/update/{id}', 'AllmodulesStockRequestController', 'update', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'edit']]);
         $this->post('allmodules/stock-requests/receive/{id}', 'AllmodulesStockRequestController', 'receiveBySendArea', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'edit']]);
+        $this->post('allmodules/stock-requests/reply/{id}', 'AllmodulesStockRequestController', 'reply', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'edit']]);
+        $this->post('allmodules/stock-requests/reject/{id}', 'AllmodulesStockRequestController', 'reject', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'edit']]);
         $this->post('allmodules/stock-requests/send-stocks/{id}', 'AllmodulesStockRequestController', 'sendStocks', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'edit']]);
         $this->post('allmodules/stock-requests/confirm-received/{id}', 'AllmodulesStockRequestController', 'confirmReceived', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'edit']]);
+        $this->post('allmodules/stock-requests/cancel/{id}', 'AllmodulesStockRequestController', 'cancel', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'delete']]);
+        $this->post('allmodules/stock-requests/reopen/{id}', 'AllmodulesStockRequestController', 'reopen', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'edit']]);
+        $this->post('allmodules/stock-requests/delete/{id}', 'AllmodulesStockRequestController', 'delete', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'delete']]);
+        $this->get('allmodules/stock-requests/challan/{id}', 'AllmodulesStockRequestController', 'challan', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'view']]);
         $this->post('allmodules/stock-requests/update-status/{id}', 'AllmodulesStockRequestController', 'updateStatus', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'edit']]);
 
         // Stock Requirements Aliases

@@ -38,11 +38,11 @@ $isSentTab = ($activeTab === 'sent');
 
                 <!-- Tab 2: Requests Received -->
                 <li class="nav-item position-relative">
-                    <a class="nav-link py-2 px-3 fw-bold rounded-pill <?= !$isSentTab ? 'active bg-warning text-dark shadow-sm' : 'bg-light text-dark border' ?>" 
-                       href="<?= url('production/stock-requests?tab=received') ?>">
-                        <i class="bi bi-inbox-fill me-1.5 <?= !$isSentTab ? 'text-dark' : 'text-warning' ?>"></i>
+                    <a class="nav-link py-2 px-3 fw-bold rounded-pill <?= !$isSentTab ? 'active bg-primary text-white shadow-sm' : 'bg-light text-dark border' ?>" 
+                       href="<?= url('allmodules/stock-requests?tab=received') ?>">
+                        <i class="bi bi-inbox-fill me-1.5 <?= !$isSentTab ? 'text-white' : 'text-warning' ?>"></i>
                         Requests Received (To Fulfill)
-                        <span class="badge <?= !$isSentTab ? 'bg-dark text-white' : 'bg-warning text-dark' ?> rounded-pill ms-1.5 px-2">
+                        <span class="badge <?= !$isSentTab ? 'bg-white text-primary' : 'bg-warning text-dark' ?> rounded-pill ms-1.5 px-2">
                             <?= number_format($receivedCount ?? 0) ?>
                         </span>
                         <?php if (($pendingReceivedCount ?? 0) > 0): ?>
@@ -212,12 +212,16 @@ $isSentTab = ($activeTab === 'sent');
                 <div class="col-md-2">
                     <select name="status" class="form-select form-select-sm">
                         <option value="">-- All Statuses --</option>
-                        <option value="PENDING" <?= ($status === 'PENDING') ? 'selected' : '' ?>>1. Awaiting Send Area Receipt</option>
-                        <option value="RECEIVED_BY_SEND_AREA" <?= ($status === 'RECEIVED_BY_SEND_AREA') ? 'selected' : '' ?>>2. Received by Send Area</option>
-                        <option value="READY_FOR_DISPATCH" <?= ($status === 'READY_FOR_DISPATCH') ? 'selected' : '' ?>>3. Ready for Dispatch</option>
-                        <option value="DISPATCHED" <?= ($status === 'DISPATCHED') ? 'selected' : '' ?>>4. Stocks Dispatched / In Transit</option>
-                        <option value="FULFILLED" <?= ($status === 'FULFILLED') ? 'selected' : '' ?>>5. Fulfilled &amp; Received</option>
+                        <option value="PENDING" <?= ($status === 'PENDING') ? 'selected' : '' ?>>Pending Review</option>
+                        <option value="REPLIED" <?= ($status === 'REPLIED') ? 'selected' : '' ?>>Replied</option>
+                        <option value="RECEIVED_BY_SEND_AREA" <?= ($status === 'RECEIVED_BY_SEND_AREA') ? 'selected' : '' ?>>Acknowledged</option>
+                        <option value="IN_TRANSIT" <?= ($status === 'IN_TRANSIT') ? 'selected' : '' ?>>In Transit</option>
+                        <option value="DISPATCHED" <?= ($status === 'DISPATCHED') ? 'selected' : '' ?>>Dispatched (Legacy)</option>
+                        <option value="RECEIVED" <?= ($status === 'RECEIVED') ? 'selected' : '' ?>>Received</option>
+                        <option value="SHORTAGE" <?= ($status === 'SHORTAGE') ? 'selected' : '' ?>>Shortage</option>
+                        <option value="FULFILLED" <?= ($status === 'FULFILLED') ? 'selected' : '' ?>>Fulfilled</option>
                         <option value="REJECTED" <?= ($status === 'REJECTED') ? 'selected' : '' ?>>Rejected</option>
+                        <option value="CANCELLED" <?= ($status === 'CANCELLED') ? 'selected' : '' ?>>Cancelled</option>
                     </select>
                 </div>
                 <div class="col-md-2">
@@ -358,49 +362,47 @@ $isSentTab = ($activeTab === 'sent');
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-center">
-                                        <?php if ($r['status'] === 'PENDING'): ?>
-                                            <span class="badge bg-warning text-dark px-2 py-1 shadow-sm">
-                                                <i class="bi bi-clock me-1"></i>Awaiting Send Area
-                                            </span>
-                                        <?php elseif ($r['status'] === 'RECEIVED_BY_SEND_AREA'): ?>
-                                            <span class="badge bg-info text-white px-2 py-1 shadow-sm">
-                                                <i class="bi bi-box-arrow-in-down me-1"></i>Received by Send Area
-                                            </span>
-                                        <?php elseif ($r['status'] === 'READY_FOR_DISPATCH'): ?>
-                                            <span class="badge bg-primary-subtle text-primary border px-2 py-1">
-                                                <i class="bi bi-box-seam me-1"></i>Ready for Dispatch
-                                            </span>
-                                        <?php elseif ($r['status'] === 'DISPATCHED'): ?>
-                                            <span class="badge bg-primary text-white px-2 py-1 shadow-sm">
-                                                <i class="bi bi-truck me-1"></i>Stocks Sent
-                                            </span>
-                                        <?php elseif ($r['status'] === 'FULFILLED'): ?>
-                                            <span class="badge bg-success text-white px-2 py-1 shadow-sm">
-                                                <i class="bi bi-check2-all me-1"></i>Fulfilled
-                                            </span>
-                                        <?php elseif ($r['status'] === 'IN_PRODUCTION'): ?>
-                                            <span class="badge bg-info text-dark border px-2 py-1">
-                                                <i class="bi bi-gear me-1"></i>In Production
-                                            </span>
+                                        <?php $st = strtoupper((string)$r['status']); ?>
+                                        <?php if ($st === 'PENDING'): ?>
+                                            <span class="badge bg-warning text-dark px-2 py-1 shadow-sm"><i class="bi bi-clock me-1"></i>Pending</span>
+                                        <?php elseif ($st === 'REPLIED'): ?>
+                                            <span class="badge bg-info-subtle text-info-emphasis border px-2 py-1"><i class="bi bi-chat-dots me-1"></i>Replied</span>
+                                        <?php elseif ($st === 'RECEIVED_BY_SEND_AREA' || $st === 'READY_FOR_DISPATCH'): ?>
+                                            <span class="badge bg-info text-white px-2 py-1 shadow-sm"><i class="bi bi-box-seam me-1"></i>Ready for Dispatch</span>
+                                        <?php elseif ($st === 'IN_TRANSIT' || $st === 'DISPATCHED'): ?>
+                                            <span class="badge bg-primary text-white px-2 py-1 shadow-sm"><i class="bi bi-truck me-1"></i>In Transit</span>
+                                        <?php elseif ($st === 'RECEIVED' || $st === 'FULFILLED'): ?>
+                                            <span class="badge bg-success text-white px-2 py-1 shadow-sm"><i class="bi bi-check2-all me-1"></i>Received</span>
+                                        <?php elseif ($st === 'SHORTAGE'): ?>
+                                            <span class="badge bg-warning-subtle text-danger border border-danger px-2 py-1"><i class="bi bi-exclamation-triangle me-1"></i>Shortage</span>
+                                        <?php elseif ($st === 'CANCELLED'): ?>
+                                            <span class="badge bg-secondary text-white px-2 py-1"><i class="bi bi-slash-circle me-1"></i>Cancelled</span>
                                         <?php else: ?>
-                                            <span class="badge bg-danger text-white px-2 py-1">Rejected</span>
+                                            <span class="badge bg-danger text-white px-2 py-1"><i class="bi bi-x-circle me-1"></i>Rejected</span>
                                         <?php endif; ?>
                                     </td>
                                     <td><?= renderConcernBadge($r) ?></td>
                                     <td class="text-end pe-3">
-                                        <?php if (!$isSentTab && $r['status'] === 'PENDING'): ?>
-                                            <a href="<?= url('production/stock-requests/view/' . $r['id']) ?>" class="btn btn-sm btn-warning text-dark fw-bold shadow-xs">
-                                                <i class="bi bi-box-arrow-in-down me-1"></i>Acknowledge
+                                        <?php $act = $r['eligible_actions'] ?? []; ?>
+                                        <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                                            <?php if (!empty($act['dispatch']) && !$isSentTab): ?>
+                                                <a href="<?= url('allmodules/stock-requests/view/' . $r['id']) ?>#dispatchSection" class="btn btn-sm btn-primary fw-semibold">
+                                                    <i class="bi bi-truck me-1"></i>Dispatch
+                                                </a>
+                                            <?php elseif (!empty($act['receive']) && $isSentTab): ?>
+                                                <a href="<?= url('allmodules/stock-requests/view/' . $r['id']) ?>#receiptSection" class="btn btn-sm btn-success fw-semibold">
+                                                    <i class="bi bi-check2-circle me-1"></i>Confirm receipt
+                                                </a>
+                                            <?php endif; ?>
+                                            <?php if (!empty($act['edit'])): ?>
+                                                <a href="<?= url('allmodules/stock-requests/edit/' . $r['id']) ?>" class="btn btn-sm btn-outline-secondary fw-semibold">
+                                                    <i class="bi bi-pencil me-1"></i>Edit
+                                                </a>
+                                            <?php endif; ?>
+                                            <a href="<?= url('allmodules/stock-requests/view/' . $r['id']) ?>" class="btn btn-sm btn-outline-primary fw-semibold">
+                                                View request
                                             </a>
-                                        <?php elseif (!$isSentTab && in_array($r['status'], ['RECEIVED_BY_SEND_AREA', 'READY_FOR_DISPATCH'])): ?>
-                                            <a href="<?= url('production/stock-requests/view/' . $r['id']) ?>" class="btn btn-sm btn-info text-white fw-bold shadow-xs">
-                                                <i class="bi bi-truck me-1"></i>Dispatch
-                                            </a>
-                                        <?php else: ?>
-                                            <a href="<?= url('production/stock-requests/view/' . $r['id']) ?>" class="btn btn-sm btn-outline-primary fw-semibold" title="View Details and Process Flow">
-                                                Process Flow <i class="bi bi-arrow-right ms-1"></i>
-                                            </a>
-                                        <?php endif; ?>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
