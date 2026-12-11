@@ -115,8 +115,8 @@
                             <div class="invalid-feedback">Phone number must be exactly 10 numeric digits.</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold">Official Email <span class="text-danger">*</span></label>
-                            <input type="email" name="email" id="concernEmail" class="form-control" value="<?= e($concern['email'] ?? '') ?>" required>
+                            <label class="form-label fw-semibold">Official Email</label>
+                            <input type="email" name="email" id="concernEmail" class="form-control" value="<?= e($concern['email'] ?? '') ?>">
                             <div class="invalid-feedback">Enter a valid email address ending with .com or .in (e.g. billing@company.com).</div>
                         </div>
                         <div class="col-md-12">

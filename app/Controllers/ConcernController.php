@@ -1058,7 +1058,7 @@ class ConcernController {
             return 'Official Phone / Mobile must be exactly 10 numeric digits.';
         }
 
-        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || !preg_match('/\.(com|in)$/i', $email)) {
+        if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || !preg_match('/\.(com|in)$/i', $email))) {
             return 'Please enter a valid Official Email address ending with .com or .in.';
         }
 
