@@ -436,14 +436,79 @@
             selectedDocFiles.splice(index, 1);
             syncDocInputFiles();
             renderDocumentPreviews();
+            persistPurchaseDocFiles();
         }
     };
 
     window.clearAllSelectedDocumentFiles = function() {
         selectedDocFiles = [];
         if (docInput) docInput.value = '';
+        try {
+            const billKey = new URLSearchParams(window.location.search).get('mapping_bill_id') || 'new';
+            sessionStorage.removeItem('purchase_create_docs_' + billKey);
+            sessionStorage.removeItem('purchase_create_docs_new');
+        } catch (e) {}
         renderDocumentPreviews();
     };
+
+    function persistPurchaseDocFiles() {
+        if (!docInput) return;
+        const billKey = new URLSearchParams(window.location.search).get('mapping_bill_id') || 'new';
+        const storageKey = 'purchase_create_docs_' + billKey;
+        if (selectedDocFiles.length === 0) {
+            try { sessionStorage.removeItem(storageKey); } catch (e) {}
+            return;
+        }
+        Promise.all(selectedDocFiles.map(file => new Promise(resolve => {
+            if (file.size > 3 * 1024 * 1024) { resolve(null); return; }
+            const reader = new FileReader();
+            reader.onload = () => resolve({ name: file.name, type: file.type, dataUrl: reader.result });
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+        }))).then(items => {
+            const valid = items.filter(Boolean);
+            try {
+                if (valid.length > 0) sessionStorage.setItem(storageKey, JSON.stringify(valid));
+                else sessionStorage.removeItem(storageKey);
+            } catch (e) {}
+        });
+    }
+
+    if (docInput) {
+        docInput.addEventListener('change', () => setTimeout(persistPurchaseDocFiles, 50));
+        form.addEventListener('submit', () => {
+            try {
+                const billKey = new URLSearchParams(window.location.search).get('mapping_bill_id') || 'new';
+                sessionStorage.removeItem('purchase_create_docs_' + billKey);
+                sessionStorage.removeItem('purchase_create_docs_new');
+            } catch (e) {}
+        });
+        const mappingId = new URLSearchParams(window.location.search).get('mapping_bill_id');
+        if (mappingId) {
+            try {
+                let raw = sessionStorage.getItem('purchase_create_docs_' + mappingId);
+                if (!raw) {
+                    raw = sessionStorage.getItem('purchase_create_docs_new');
+                    if (raw) {
+                        sessionStorage.setItem('purchase_create_docs_' + mappingId, raw);
+                        sessionStorage.removeItem('purchase_create_docs_new');
+                    }
+                }
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        Promise.all(parsed.map(it => fetch(it.dataUrl).then(r => r.blob()).then(b => new File([b], it.name, { type: it.type || b.type })))).then(files => {
+                            selectedDocFiles = files;
+                            syncDocInputFiles();
+                            renderDocumentPreviews();
+                        }).catch(() => {});
+                    }
+                }
+            } catch (e) {}
+        } else {
+            try { sessionStorage.removeItem('purchase_create_docs_new'); } catch (e) {}
+        }
+    }
 
     const invInput = document.getElementById('invoiceNumber');
     const concernSelect = form.elements.namedItem('concern_id');

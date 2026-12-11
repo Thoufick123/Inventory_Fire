@@ -747,6 +747,9 @@ function validateBulkPriceBar() {
     return true;
 }
 
+document.getElementById('quickBulkBasePrice')?.addEventListener('input', validateBulkPriceBar);
+document.getElementById('quickBulkDiscPrice')?.addEventListener('input', validateBulkPriceBar);
+
 function onCatalogPriceDropdownChange(targetCatalog) {
     const baseInp = document.getElementById('quickBulkBasePrice');
     const discInp = document.getElementById('quickBulkDiscPrice');

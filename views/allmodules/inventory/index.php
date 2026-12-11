@@ -2435,12 +2435,13 @@ function openVariantLotsModal(payload) {
             const typeBadge = typeLabels[src.source_type] || `<span class="badge bg-light text-dark border">${escHtmlInv(src.source_type || 'Lot')}</span>`;
             const poText = escHtmlInv(src.purchase_number || src.program_number || '—');
             const dtText = escHtmlInv(src.date || '—');
-            const viewBtn = src.view_url
-                ? `<a href="${escHtmlInv(src.view_url)}" class="btn btn-sm btn-outline-secondary me-1" title="View Source"><i class="bi bi-eye me-1"></i>View</a>`
+            const viewUrlWithFilter = src.view_url
+                ? (src.view_url + (payload.variant_code ? ((src.view_url.includes('?') ? '&' : '?') + 'variant_code=' + encodeURIComponent(payload.variant_code)) : ''))
                 : '';
-            const packBtn = src.pack_url
-                ? `<a href="${escHtmlInv(src.pack_url)}" class="btn btn-sm btn-outline-success" title="Pack into Boxes"><i class="bi bi-box-seam me-1"></i>Pack</a>`
+            const viewBtn = viewUrlWithFilter
+                ? `<a href="${escHtmlInv(viewUrlWithFilter)}" class="btn btn-sm btn-outline-secondary me-1" title="View Source"><i class="bi bi-eye me-1"></i>View</a>`
                 : '';
+            const packBtn = '';
             return `<tr>
                 <td class="fw-semibold font-monospace text-dark">${escHtmlInv(src.source_label || '—')}</td>
                 <td>${typeBadge}</td>

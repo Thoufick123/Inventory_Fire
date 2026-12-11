@@ -156,6 +156,7 @@ input[type=number] {
                             <div class="d-flex flex-column gap-1">
                                 <?php if (!empty($distinctCatalogs)): ?>
                                     <?php foreach ($distinctCatalogs as $dCat): ?>
+                                        <?php if ((int)($dCat['item_count'] ?? 0) <= 0 && (int)($dCat['total_qty'] ?? 0) <= 0) continue; ?>
                                         <div class="badge bg-primary-subtle text-primary border text-start p-2 d-flex justify-content-between align-items-center flex-wrap gap-1">
                                             <span><i class="bi bi-diagram-3-fill me-1 text-primary"></i><strong><?= e($dCat['name']) ?></strong></span>
                                             <span class="badge bg-white text-primary border"><?= $dCat['item_count'] ?> items &bull; <?= $dCat['total_qty'] ?> pcs</span>
@@ -309,6 +310,7 @@ input[type=number] {
                                     <i class="bi bi-grid-fill me-1"></i>All Catalogs <span class="badge bg-white text-primary ms-1"><?= count($items) ?></span>
                                 </button>
                                 <?php foreach ($distinctCatalogs as $dCat): ?>
+                                    <?php if ((int)($dCat['item_count'] ?? 0) <= 0 && (int)($dCat['total_qty'] ?? 0) <= 0) continue; ?>
                                     <button type="button" class="btn btn-outline-primary fw-semibold btn-catalog-filter text-truncate" style="max-width: 250px;" data-target-catalog="<?= e($dCat['name']) ?>" onclick="filterTableByCatalog('<?= e($dCat['name']) ?>')">
                                         <i class="bi bi-tag-fill me-1"></i><?= e($dCat['name']) ?> <span class="badge bg-primary-subtle text-primary ms-1"><?= $dCat['item_count'] ?></span>
                                     </button>

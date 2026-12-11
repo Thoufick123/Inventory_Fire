@@ -161,17 +161,6 @@
                                                 </a>
                                             <?php endif; ?>
                                         <?php endif; ?>
-                                        <?php if (hasPermission('batches', 'create')): ?>
-                                            <?php if (($b['remaining_qty'] ?? $b['passed_qty']) > 0): ?>
-                                                <a href="<?= url('production/batches/create?qc_batch_id=' . $b['id']) ?>" class="btn btn-outline-success btn-action-icon" title="Pack Passed Items into Box Batch (<?= $b['remaining_qty'] ?? $b['passed_qty'] ?> pcs remaining)">
-                                                    <i class="bi bi-box-seam"></i>
-                                                </a>
-                                            <?php elseif (!empty($b['already_packed_qty']) && (int)$b['already_packed_qty'] > 0): ?>
-                                                <a href="<?= url('production/batches?search=' . urlencode($b['packed_batch_number'] ?? $b['program_number'] ?? '')) ?>" class="btn btn-outline-secondary btn-action-icon" title="Already Packed into Batch #<?= e($b['packed_batch_number'] ?? '') ?> (<?= $b['already_packed_qty'] ?> pcs)">
-                                                    <i class="bi bi-check2-all"></i>
-                                                </a>
-                                            <?php endif; ?>
-                                        <?php endif; ?>
                                         <?php if (hasPermission('qc', 'delete')): ?>
                                         <form method="POST" action="<?= url('production/qc/delete/' . $b['id']) ?>" class="d-inline" onsubmit="return confirm('Are you sure you want to delete QC Inspection Batch #<?= $b['id'] ?>? This cannot be undone.');">
                                             <?= CSRF::field() ?>

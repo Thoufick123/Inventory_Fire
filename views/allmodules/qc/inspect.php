@@ -237,6 +237,7 @@
                             <i class="bi bi-grid-fill me-1"></i>All Catalogs <span class="badge bg-white text-primary ms-1"><?= $totalPieces ?></span>
                         </button>
                         <?php foreach ($distinctCatalogs as $c): ?>
+                            <?php if ((int)($c['total_qty'] ?? 0) <= 0) continue; ?>
                             <button type="button" class="btn btn-outline-primary qc-cat-filter-btn fw-semibold text-truncate" style="max-width: 250px;" data-catalog="<?= e($c['name']) ?>" onclick="filterByCatalog('<?= e(addslashes($c['name'])) ?>', this)">
                                 <i class="bi bi-tag-fill me-1"></i><?= e($c['name']) ?> <span class="badge bg-primary-subtle text-primary ms-1"><?= $c['total_qty'] ?></span>
                             </button>

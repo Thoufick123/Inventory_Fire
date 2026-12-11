@@ -4,6 +4,29 @@
 $batchDate = new DateTime($batchInfo['batch_created_at'] ?? 'now');
 $primarySkuDisplay = $primarySku ?? ($batchInfo['variant_code'] ?? ($batchInfo['product_name'] ?? 'Batch'));
 $activeWhName = $activeWarehouse['name'] ?? ($batchInfo['warehouse_name'] ?? 'warehouse');
+$filterVariantCode = strtoupper(trim((string)($_GET['variant_code'] ?? '')));
+if ($filterVariantCode !== '' && !empty($pieceItems)) {
+    $pieceItems = array_values(array_filter($pieceItems, static function ($pi) use ($filterVariantCode) {
+        $vc = strtoupper(trim((string)($pi['variant_code'] ?? ($pi['display_qr_code'] ?? ''))));
+        return $vc === $filterVariantCode || strpos($vc, $filterVariantCode . '-') === 0;
+    }));
+    $remainingPieces = count(array_filter($pieceItems, static function ($pi) {
+        return strtoupper((string)($pi['status'] ?? 'AVAILABLE')) === 'AVAILABLE';
+    }));
+    if (!empty($rawItems)) {
+        $rawItems = array_values(array_filter($rawItems, static function ($ri) use ($filterVariantCode) {
+            $vc = strtoupper(trim((string)($ri['variant_code'] ?? '')));
+            return $vc === $filterVariantCode;
+        }));
+    }
+    $combinedTotal = $remainingPieces;
+    if (!empty($locationBreakdown) && is_array($locationBreakdown)) {
+        foreach ($locationBreakdown as &$lb) {
+            $lb['qty'] = $remainingPieces;
+        }
+        unset($lb);
+    }
+}
 $totalPcs = count($pieceItems ?? []);
 $inStockPcs = $remainingPieces ?? 0;
 $soldPcs = $totalBilledPieces ?? 0;
