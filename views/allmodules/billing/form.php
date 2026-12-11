@@ -2942,6 +2942,11 @@ document.addEventListener('DOMContentLoaded', () => {
             showStockToast('Price Cross-Check', item.price_alert);
         }
     }
+    window.__posAddStockItem = (item) => {
+        if (!item) return;
+        const tag = item.matched_tag || (Array.isArray(item.available_tags) && item.available_tags[0]) || item.variant_code || null;
+        addResult(item, tag);
+    };
 
     // Hardware Scanner & Input Handling
     function handleScanAdd(query) {
@@ -3245,9 +3250,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
-                <div class="input-group mb-3">
-                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" class="form-control border-start-0" id="posStockSearchInput" placeholder="Search by product name, variant, code, color, size...">
+                <div class="d-flex gap-2 mb-3">
+                    <div class="input-group">
+                        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" class="form-control border-start-0" id="posStockSearchInput" placeholder="Search by product name, variant, code, color, size...">
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary flex-shrink-0" id="btnRefreshPosStock" title="Refresh live stock">
+                        <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+                    </button>
                 </div>
                 <div class="table-responsive border rounded" style="max-height: 420px; overflow-y: auto;">
                     <table class="table table-hover align-middle mb-0">
@@ -3288,9 +3298,49 @@ document.addEventListener('DOMContentLoaded', () => {
     const selectAllEl = document.getElementById('posStockSelectAll');
     const countEl = document.getElementById('posStockSelectedCount');
     const doneBtn = document.getElementById('btnPosStockDone');
+    const refreshBtn = document.getElementById('btnRefreshPosStock');
     if (!modalEl || !tbody) return;
 
+    const STOCK_CACHE_TTL_MS = 60000;
+    const stockCache = new Map();
     let allStockItems = [];
+    let inflightFetch = null;
+
+    function getStockContext() {
+        const billId = <?= (int)($bill['id'] ?? 0) ?>;
+        const unitId = document.getElementById('productionUnitSelect')?.value || 0;
+        const concernId = document.getElementById('adminTargetConcernSelect')?.value
+            || document.getElementById('billTargetConcernSelect')?.value
+            || document.querySelector('select[name="concern_id"]')?.value
+            || document.querySelector('input[name="concern_id"]')?.value
+            || 0;
+        return { billId, unitId, concernId, key: `${billId}:${unitId}:${concernId}` };
+    }
+
+    function fetchStockItems(forceRefresh = false) {
+        const ctx = getStockContext();
+        const cached = stockCache.get(ctx.key);
+        if (!forceRefresh && cached && (Date.now() - cached.ts) < STOCK_CACHE_TTL_MS) {
+            allStockItems = cached.items;
+            return Promise.resolve(allStockItems);
+        }
+        if (!forceRefresh && inflightFetch && inflightFetch.key === ctx.key) {
+            return inflightFetch.promise;
+        }
+        const promise = fetch(`<?= url('api/production/billing/search') ?>?all=1&q=&bill_id=${ctx.billId}&production_unit_id=${ctx.unitId}&concern_id=${ctx.concernId}`)
+            .then(r => r.json())
+            .then(res => {
+                const items = (res && res.data && Array.isArray(res.data.items)) ? res.data.items : [];
+                stockCache.set(ctx.key, { ts: Date.now(), items });
+                allStockItems = items;
+                return items;
+            })
+            .finally(() => {
+                if (inflightFetch && inflightFetch.key === ctx.key) inflightFetch = null;
+            });
+        inflightFetch = { key: ctx.key, promise };
+        return promise;
+    }
 
     function updateSelectedCount() {
         const checked = tbody.querySelectorAll('.pos-stock-chk:checked').length;
@@ -3299,7 +3349,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderStockRows(filterText) {
         const q = (filterText || '').trim().toLowerCase();
-        const filtered = !q ? allStockItems : allStockItems.filter(it => {
+        const indexed = allStockItems.map((it, idx) => ({ it, idx }));
+        const filtered = !q ? indexed : indexed.filter(({ it }) => {
             const hay = `${it.product_name || ''} ${it.variant_name || ''} ${it.variant_code || ''} ${it.color || ''} ${it.size || ''} ${it.brand_name || ''}`.toLowerCase();
             return hay.includes(q);
         });
@@ -3308,14 +3359,14 @@ document.addEventListener('DOMContentLoaded', () => {
             updateSelectedCount();
             return;
         }
-        tbody.innerHTML = filtered.map((it, idx) => {
+        tbody.innerHTML = filtered.map(({ it, idx }) => {
             const code = it.variant_code || (Array.isArray(it.available_tags) && it.available_tags[0]) || ('V' + String(it.variant_id || '').padStart(4, '0'));
             const avail = it.available_qty ?? (Array.isArray(it.available_tags) ? it.available_tags.length : 1);
             const mrp = Number(it.mrp || 0).toLocaleString('en-IN');
             const sp = Number(it.selling_price || it.unit_price || 0).toLocaleString('en-IN');
             return `
                 <tr>
-                    <td><input type="checkbox" class="form-check-input pos-stock-chk" data-code="${String(code).replace(/"/g, '&quot;')}"></td>
+                    <td><input type="checkbox" class="form-check-input pos-stock-chk" data-idx="${idx}" data-code="${String(code).replace(/"/g, '&quot;')}"></td>
                     <td>
                         <div class="fw-semibold text-dark">${it.product_name || 'Item'}</div>
                         <div class="small text-muted">${[it.brand_name, it.color, it.size].filter(Boolean).join(' · ') || '—'}</div>
@@ -3329,22 +3380,31 @@ document.addEventListener('DOMContentLoaded', () => {
         updateSelectedCount();
     }
 
-    modalEl.addEventListener('shown.bs.modal', () => {
-        if (selectAllEl) selectAllEl.checked = false;
-        if (searchInput) searchInput.value = '';
+    function loadIntoModal(forceRefresh = false) {
+        const ctx = getStockContext();
+        const cached = stockCache.get(ctx.key);
+        if (!forceRefresh && cached && (Date.now() - cached.ts) < STOCK_CACHE_TTL_MS) {
+            allStockItems = cached.items;
+            renderStockRows(searchInput ? searchInput.value : '');
+            return;
+        }
         tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Loading stock...</td></tr>';
-        const billId = <?= (int)($bill['id'] ?? 0) ?>;
-        const unitId = document.getElementById('productionUnitSelect')?.value || 0;
-        const concernId = document.getElementById('billTargetConcernSelect')?.value || document.querySelector('select[name="concern_id"]')?.value || 0;
-        fetch(`<?= url('api/production/billing/search') ?>?all=1&q=&bill_id=${billId}&production_unit_id=${unitId}&concern_id=${concernId}`)
-            .then(r => r.json())
-            .then(res => {
-                allStockItems = (res && res.data && Array.isArray(res.data.items)) ? res.data.items : [];
-                renderStockRows('');
-            })
+        fetchStockItems(forceRefresh)
+            .then(() => renderStockRows(searchInput ? searchInput.value : ''))
             .catch(() => {
                 tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-4">Failed to load stock.</td></tr>';
             });
+    }
+
+    modalEl.addEventListener('shown.bs.modal', () => {
+        if (selectAllEl) selectAllEl.checked = false;
+        if (searchInput) searchInput.value = '';
+        loadIntoModal(false);
+    });
+
+    refreshBtn?.addEventListener('click', () => {
+        if (selectAllEl) selectAllEl.checked = false;
+        loadIntoModal(true);
     });
 
     searchInput?.addEventListener('input', () => renderStockRows(searchInput.value));
@@ -3357,17 +3417,33 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     doneBtn?.addEventListener('click', () => {
-        const codes = Array.from(tbody.querySelectorAll('.pos-stock-chk:checked')).map(c => c.dataset.code).filter(Boolean);
+        const checkedBoxes = Array.from(tbody.querySelectorAll('.pos-stock-chk:checked'));
         bootstrap.Modal.getInstance(modalEl)?.hide();
+        if (typeof window.__posAddStockItem === 'function') {
+            checkedBoxes.forEach(chk => {
+                const idx = parseInt(chk.dataset.idx || '-1', 10);
+                const item = idx >= 0 ? allStockItems[idx] : null;
+                if (item) window.__posAddStockItem(item);
+            });
+            return;
+        }
+        const codes = checkedBoxes.map(c => c.dataset.code).filter(Boolean);
         const scanInput = document.getElementById('scanItemSearch') || document.querySelector('input[placeholder*="Scan finished-goods"]');
         const scanBtn = document.getElementById('scanAddButton');
         if (!scanInput || !scanBtn) return;
-        codes.forEach((code, idx) => {
-            setTimeout(() => {
-                scanInput.value = code;
-                scanBtn.click();
-            }, idx * 180);
+        codes.forEach((code) => {
+            scanInput.value = code;
+            scanBtn.click();
         });
+    });
+
+    // Pre-warm stock list shortly after page load so clicking Stock is instant
+    setTimeout(() => { fetchStockItems(false).catch(() => {}); }, 250);
+    document.getElementById('adminTargetConcernSelect')?.addEventListener('change', () => {
+        setTimeout(() => { fetchStockItems(true).catch(() => {}); }, 100);
+    });
+    document.getElementById('productionUnitSelect')?.addEventListener('change', () => {
+        setTimeout(() => { fetchStockItems(true).catch(() => {}); }, 100);
     });
 })();
 </script>

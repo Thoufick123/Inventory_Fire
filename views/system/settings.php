@@ -40,9 +40,20 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                             <h5 class="fw-bold mb-1"><i class="bi bi-upc-scan text-primary me-2"></i>Global Sticker &amp; Label Printer Configuration</h5>
                             <p class="text-muted small mb-0">Create up to 3+ layout versions, preview 2 stickers per row diagrammatically, and activate the version to apply globally to all sticker prints.</p>
                         </div>
-                        <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btnAddPrinterVersion">
-                            <i class="bi bi-plus-circle me-1"></i>Add New Version
-                        </button>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <?php if (Role::canAccessSettingsTab('printer_config', 'edit')): ?>
+                            <form method="POST" action="<?= url('system/settings/printer-config/feed') ?>" id="feedPrinterConfigForm" class="d-inline">
+                                <?= CSRF::field() ?>
+                                <input type="hidden" name="versions_json" id="feedPrinterVersionsInput" value="">
+                                <button type="submit" class="btn btn-outline-success btn-sm fw-semibold" id="btnFeedPrinterConfig">
+                                    <i class="bi bi-database-add me-1"></i>Feed Printer Config
+                                </button>
+                            </form>
+                            <?php endif; ?>
+                            <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btnAddPrinterVersion">
+                                <i class="bi bi-plus-circle me-1"></i>Add New Version
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Saved Versions List -->
@@ -54,9 +65,12 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                             <div class="card border shadow-xs">
                                 <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
                                     <span class="fw-bold small text-primary"><i class="bi bi-sliders me-1"></i>Edit Version: <span id="pcEditingNameBadge" class="badge bg-primary-subtle text-primary border ms-1">v1</span></span>
-                                    <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btnSavePrinterVersion">
-                                        <i class="bi bi-check-lg me-1"></i>Save Version
-                                    </button>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span id="pcDbSyncBadge" class="badge bg-success-subtle text-success border d-none">Saved to DB</span>
+                                        <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btnSavePrinterVersion">
+                                            <i class="bi bi-check-lg me-1"></i>Save Version
+                                        </button>
+                                    </div>
                                 </div>
                                 <div class="card-body p-3" style="max-height: 62vh; overflow-y: auto;">
                                     <div class="mb-3">
@@ -198,6 +212,9 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                 (function () {
                     const VERSIONS_KEY = 'tsc_printer_versions_v1';
                     const ACTIVE_KEY = 'tsc_te244_label_config_v1';
+                    const DB_PRINTER_VERSIONS = <?= json_encode($printerVersions ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+                    const SAVE_PRINTER_URL = <?= json_encode(url('system/settings/printer-config/save')) ?>;
+                    const CSRF_TOKEN = <?= json_encode(CSRF::token()) ?>;
                     const DEFAULT_CFG = {
                         widthMm: 40, heightMm: 25, columns: 2, gapMm: 2, col2ShiftDots: 0,
                         qrX: 16, qrY: 34, qrCell: 3, codeX: 16, codeY: 128,
@@ -212,7 +229,17 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                         showHeader: true, showCode: true, showDate: true, showMrp: true, showDisc: true
                     };
 
+                    function syncLocalStorage(list) {
+                        localStorage.setItem(VERSIONS_KEY, JSON.stringify(list));
+                        const act = list.find(v => v.active) || list[0];
+                        if (act && act.config) localStorage.setItem(ACTIVE_KEY, JSON.stringify(act.config));
+                    }
+
                     function loadVersions() {
+                        if (Array.isArray(DB_PRINTER_VERSIONS) && DB_PRINTER_VERSIONS.length) {
+                            syncLocalStorage(DB_PRINTER_VERSIONS);
+                            return DB_PRINTER_VERSIONS;
+                        }
                         try {
                             const raw = localStorage.getItem(VERSIONS_KEY);
                             if (raw) {
@@ -226,19 +253,56 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                             if (activeRaw) initialCfg = { ...DEFAULT_CFG, ...JSON.parse(activeRaw) };
                         } catch (e) {}
                         const init = [{ id: 'v1', name: 'Version 1 (Default)', active: true, config: initialCfg }];
-                        localStorage.setItem(VERSIONS_KEY, JSON.stringify(init));
-                        localStorage.setItem(ACTIVE_KEY, JSON.stringify(initialCfg));
+                        syncLocalStorage(init);
                         return init;
                     }
 
                     let versions = loadVersions();
                     let editingId = (versions.find(v => v.active) || versions[0]).id;
 
-                    function saveVersions() {
-                        localStorage.setItem(VERSIONS_KEY, JSON.stringify(versions));
-                        const act = versions.find(v => v.active);
-                        if (act) localStorage.setItem(ACTIVE_KEY, JSON.stringify(act.config));
+                    function showSyncBadge(text, isError = false) {
+                        const badge = document.getElementById('pcDbSyncBadge');
+                        if (!badge) return;
+                        badge.textContent = text;
+                        badge.className = 'badge border ' + (isError ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success');
+                        badge.classList.remove('d-none');
+                        clearTimeout(badge._hideTimer);
+                        badge._hideTimer = setTimeout(() => badge.classList.add('d-none'), 3000);
                     }
+
+                    async function saveVersions(syncToDb = true) {
+                        syncLocalStorage(versions);
+                        if (!syncToDb) return;
+                        try {
+                            const body = new URLSearchParams();
+                            body.set('_csrf_token', CSRF_TOKEN);
+                            body.set('versions_json', JSON.stringify(versions));
+                            const res = await fetch(SAVE_PRINTER_URL, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest' },
+                                body: body.toString()
+                            });
+                            const data = await res.json();
+                            if (data && data.success) {
+                                if (Array.isArray(data.versions) && data.versions.length) {
+                                    versions = data.versions;
+                                    syncLocalStorage(versions);
+                                }
+                                showSyncBadge('Saved to DB');
+                            } else {
+                                showSyncBadge((data && data.message) ? data.message : 'DB sync failed', true);
+                            }
+                        } catch (err) {
+                            showSyncBadge('Saved locally (DB offline)', true);
+                        }
+                    }
+
+                    document.getElementById('feedPrinterConfigForm')?.addEventListener('submit', () => {
+                        const input = document.getElementById('feedPrinterVersionsInput');
+                        if (input) {
+                            input.value = localStorage.getItem(VERSIONS_KEY) || JSON.stringify(versions);
+                        }
+                    });
 
                     function readFormCfg() {
                         const n = (id, def) => parseFloat(document.getElementById(id)?.value ?? def) || 0;
@@ -503,11 +567,16 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                             </td>
                                             <td class="small"><?= e((string)($ver['changed_by_name'] ?? 'Admin')) ?></td>
                                             <td class="small text-muted"><?= e((string)$ver['created_at']) ?></td>
-                                            <td class="text-end">
+                                            <?php
+                                                $canApplyVer = Role::canAccessSettingsTab((string)$ver['setting_group'], 'edit');
+                                            ?>
+                                            <td class="text-end text-nowrap">
                                                 <button type="button"
                                                         class="btn btn-sm btn-outline-primary btn-view-version"
                                                         data-bs-toggle="modal"
                                                         data-bs-target="#modalVersionDetail"
+                                                        data-ver-id="<?= (int)$ver['id'] ?>"
+                                                        data-can-apply="<?= $canApplyVer ? '1' : '0' ?>"
                                                         data-version="v<?= (int)$ver['version_number'] ?>"
                                                         data-group="<?= e($groupLabel) ?>"
                                                         data-user="<?= e((string)($ver['changed_by_name'] ?? 'Admin')) ?>"
@@ -515,6 +584,18 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                                         data-json="<?= e((string)($ver['settings_json'] ?? '{}')) ?>">
                                                     <i class="bi bi-eye me-1"></i> View
                                                 </button>
+                                                <?php if ($canApplyVer): ?>
+                                                <form method="POST"
+                                                      action="<?= url('system/settings/versions/apply') ?>"
+                                                      class="d-inline ms-1"
+                                                      onsubmit="return confirm('Apply v<?= (int)$ver['version_number'] ?> (<?= e($groupLabel) ?>)? This will load and overwrite the current configuration for this section.');">
+                                                    <?= CSRF::field() ?>
+                                                    <input type="hidden" name="version_id" value="<?= (int)$ver['id'] ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline-success">
+                                                        <i class="bi bi-check2-circle me-1"></i> Apply
+                                                    </button>
+                                                </form>
+                                                <?php endif; ?>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -551,19 +632,41 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                     </table>
                                 </div>
                             </div>
-                            <div class="modal-footer bg-light">
-                                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                            <div class="modal-footer bg-light d-flex justify-content-between align-items-center">
+                                <form method="POST"
+                                      action="<?= url('system/settings/versions/apply') ?>"
+                                      id="verModalApplyForm"
+                                      class="d-none"
+                                      onsubmit="return confirm('Apply this configuration version? This will load and overwrite the current settings for this section.');">
+                                    <?= CSRF::field() ?>
+                                    <input type="hidden" name="version_id" id="verModalApplyId" value="">
+                                    <button type="submit" class="btn btn-success btn-sm fw-semibold">
+                                        <i class="bi bi-check2-circle me-1"></i> Apply This Version
+                                    </button>
+                                </form>
+                                <button type="button" class="btn btn-secondary btn-sm ms-auto" data-bs-dismiss="modal">Close</button>
                             </div>
                         </div>
                     </div>
                 </div>
                 <script>
                 document.addEventListener('DOMContentLoaded', function () {
+                    const applyForm = document.getElementById('verModalApplyForm');
+                    const applyIdInput = document.getElementById('verModalApplyId');
                     document.querySelectorAll('.btn-view-version').forEach(function (btn) {
                         btn.addEventListener('click', function () {
                             document.getElementById('verModalBadge').textContent = btn.dataset.version || '';
                             document.getElementById('verModalGroup').textContent = btn.dataset.group || '';
                             document.getElementById('verModalMeta').textContent = 'Changed by ' + (btn.dataset.user || 'Admin') + ' on ' + (btn.dataset.date || '');
+                            if (applyForm && applyIdInput) {
+                                if (btn.dataset.canApply === '1' && btn.dataset.verId) {
+                                    applyIdInput.value = btn.dataset.verId;
+                                    applyForm.classList.remove('d-none');
+                                } else {
+                                    applyIdInput.value = '';
+                                    applyForm.classList.add('d-none');
+                                }
+                            }
                             const tbody = document.getElementById('verModalBody');
                             tbody.innerHTML = '';
                             let data = {};
@@ -576,12 +679,38 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                 return;
                             }
                             entries.forEach(function ([key, val]) {
+                                if (key === 'printer_versions_json') {
+                                    let pvList = [];
+                                    try { pvList = typeof val === 'string' ? JSON.parse(val) : val; } catch (e) {}
+                                    if (Array.isArray(pvList) && pvList.length) {
+                                        pvList.forEach(function (pv, idx) {
+                                            const c = pv.config || {};
+                                            const tr = document.createElement('tr');
+                                            const tdKey = document.createElement('td');
+                                            tdKey.className = 'ps-3 fw-semibold small text-dark';
+                                            tdKey.textContent = 'Layout #' + (idx + 1) + ': ' + (pv.name || pv.id || 'Unnamed');
+                                            if (pv.active) {
+                                                const b = document.createElement('span');
+                                                b.className = 'badge bg-success ms-1';
+                                                b.textContent = 'Active';
+                                                tdKey.appendChild(b);
+                                            }
+                                            const tdVal = document.createElement('td');
+                                            tdVal.className = 'pe-3 small';
+                                            tdVal.textContent = `${c.widthMm ?? 40}×${c.heightMm ?? 25}mm · ${c.columns === 2 ? 'Dual Roll (2/row)' : 'Single Roll'} · Gap ${c.gapMm ?? 2}mm · QR (${c.qrX ?? 16},${c.qrY ?? 34}) Size ${c.qrCell ?? 3} · Header: ${c.headerText ?? ''}`;
+                                            tr.appendChild(tdKey);
+                                            tr.appendChild(tdVal);
+                                            tbody.appendChild(tr);
+                                        });
+                                        return;
+                                    }
+                                }
                                 const tr = document.createElement('tr');
                                 const tdKey = document.createElement('td');
                                 tdKey.className = 'ps-3 fw-semibold small text-dark';
                                 tdKey.textContent = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
                                 const tdVal = document.createElement('td');
-                                tdVal.className = 'pe-3 font-monospace small';
+                                tdVal.className = 'pe-3 font-monospace small text-break';
                                 tdVal.textContent = (typeof val === 'object' && val !== null) ? JSON.stringify(val) : String(val);
                                 tr.appendChild(tdKey);
                                 tr.appendChild(tdVal);
@@ -1165,12 +1294,15 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                             <div class="form-text">Optional secondary / CC backup email.</div>
                                         </div>
                                     </div>
-                                    <div class="mt-3 pt-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
                                 </fieldset>
-                                        <div>
+                                    <div class="mt-3 pt-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div class="d-flex flex-wrap gap-2">
                                             <?php if ($canCreateBackup): ?>
                                                 <button type="submit" formaction="<?= url('system/backup/run-auto-now') ?>" class="btn btn-outline-info btn-sm fw-semibold" onclick="return confirm('Run the auto-backup now using your configured data range and email it to Primary & Secondary addresses?');">
                                                     <i class="bi bi-send-check me-1"></i> Run Auto-Backup Now
+                                                </button>
+                                                <button type="submit" formaction="<?= url('system/backup/download-local') ?>" class="btn btn-outline-success btn-sm fw-semibold" id="btnDownloadAutoConfigLocal">
+                                                    <i class="bi bi-download me-1"></i> Download Local Backup
                                                 </button>
                                             <?php endif; ?>
                                         </div>
@@ -1179,6 +1311,105 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                         <?php endif; ?>
                                     </div>
                             </form>
+                        </div>
+                    </div>
+
+                    <!-- 2. Manual Local Backup Download & Saved Archives -->
+                    <div class="card border shadow-xs rounded-3">
+                        <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span class="fw-bold small text-uppercase text-secondary"><i class="bi bi-hdd-stack me-1 text-success"></i>Manual Local Download &amp; Saved Archives</span>
+                            <span class="badge bg-secondary-subtle text-dark border small"><?= count($backups ?? []) ?> Archive<?= count($backups ?? []) === 1 ? '' : 's' ?></span>
+                        </div>
+                        <div class="card-body p-3">
+                            <?php if ($canCreateBackup): ?>
+                            <div class="d-flex flex-wrap gap-2 mb-3">
+                                <a href="<?= url('system/backup/export-sql') ?>" class="btn btn-sm btn-outline-primary fw-semibold">
+                                    <i class="bi bi-filetype-sql me-1"></i> Download DB (.sql)
+                                </a>
+                                <a href="<?= url('system/backup/export-zip') ?>" class="btn btn-sm btn-outline-primary fw-semibold">
+                                    <i class="bi bi-file-earmark-zip me-1"></i> Download DB (.zip)
+                                </a>
+                                <a href="<?= url('system/backup/export-report?format=EXCEL&start_date=' . urlencode(date('Y-m-01')) . '&end_date=' . urlencode(date('Y-m-d'))) ?>" class="btn btn-sm btn-outline-success fw-semibold">
+                                    <i class="bi bi-file-earmark-excel me-1"></i> Download Excel Report (.xlsx)
+                                </a>
+                                <a href="<?= url('system/backup/export-report?format=PDF&start_date=' . urlencode(date('Y-m-01')) . '&end_date=' . urlencode(date('Y-m-d'))) ?>" class="btn btn-sm btn-outline-danger fw-semibold">
+                                    <i class="bi bi-file-earmark-pdf me-1"></i> Download PDF Report (.pdf)
+                                </a>
+                            </div>
+
+                            <form method="POST" action="<?= url('system/backup/download-local') ?>" class="row g-2 align-items-end bg-light border rounded-3 p-3 mb-4">
+                                <?= CSRF::field() ?>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold mb-1">Package Content</label>
+                                    <select name="package_type" class="form-select form-select-sm">
+                                        <option value="ALL">Whole DB + Excel + PDF Reports (.zip)</option>
+                                        <option value="DB_AND_EXCEL">Whole DB + Excel Report (.zip)</option>
+                                        <option value="DB_AND_PDF">Whole DB + PDF Report (.zip)</option>
+                                        <option value="DB_ONLY">Database SQL Only (.zip)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold mb-1">Report From Date</label>
+                                    <input type="date" name="start_date" class="form-control form-control-sm" value="<?= e(date('Y-m-01')) ?>">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold mb-1">Report To Date</label>
+                                    <input type="date" name="end_date" class="form-control form-control-sm" value="<?= e(date('Y-m-d')) ?>">
+                                </div>
+                                <div class="col-md-2 d-grid">
+                                    <button type="submit" class="btn btn-success btn-sm fw-semibold">
+                                        <i class="bi bi-download me-1"></i> Download ZIP
+                                    </button>
+                                </div>
+                            </form>
+                            <?php endif; ?>
+
+                            <?php if (empty($backups)): ?>
+                                <div class="text-center py-4 text-muted small border rounded-3 bg-light">
+                                    <i class="bi bi-archive fs-4 d-block mb-1"></i>
+                                    No saved backup archives on server yet. Click <strong>Download Local Backup</strong> or <strong>Download ZIP</strong> above to generate and download one.
+                                </div>
+                            <?php else: ?>
+                                <div class="table-responsive border rounded-3">
+                                    <table class="table table-sm table-hover align-middle mb-0">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th class="ps-3">Filename</th>
+                                                <th>Type</th>
+                                                <th>Size</th>
+                                                <th>Created At</th>
+                                                <th class="text-end pe-3">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php foreach (array_slice($backups, 0, 15) as $bk): ?>
+                                                <tr>
+                                                    <td class="ps-3 font-monospace small fw-semibold text-dark"><?= e((string)($bk['filename'] ?? '')) ?></td>
+                                                    <td><span class="badge bg-light text-dark border small"><?= e((string)($bk['type'] ?? 'BACKUP')) ?></span></td>
+                                                    <td class="small text-muted"><?= e((string)($bk['size_formatted'] ?? '')) ?></td>
+                                                    <td class="small text-muted"><?= e((string)($bk['created_at'] ?? '')) ?></td>
+                                                    <td class="text-end pe-3 text-nowrap">
+                                                        <?php if ($canCreateBackup): ?>
+                                                            <a href="<?= url('system/backup/download/' . urlencode((string)$bk['filename'])) ?>" class="btn btn-xs btn-outline-success py-0 px-2 fw-semibold">
+                                                                <i class="bi bi-download me-1"></i>Download
+                                                            </a>
+                                                        <?php endif; ?>
+                                                        <?php if ($canDeleteBackup): ?>
+                                                            <form method="POST" action="<?= url('system/backup/delete/' . urlencode((string)$bk['filename'])) ?>" class="d-inline ms-1" onsubmit="return confirm('Delete backup archive <?= e((string)$bk['filename']) ?>?');">
+                                                                <?= CSRF::field() ?>
+                                                                <input type="hidden" name="redirect_to" value="settings">
+                                                                <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2" title="Delete">
+                                                                    <i class="bi bi-trash"></i>
+                                                                </button>
+                                                            </form>
+                                                        <?php endif; ?>
+                                                    </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php endif; ?>
                         </div>
                     </div>
 

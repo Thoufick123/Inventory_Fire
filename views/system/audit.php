@@ -707,6 +707,160 @@ document.addEventListener('DOMContentLoaded', function() {
         return {Value: raw};
     }
 
+    const PRINTER_CFG_LABELS = {
+        widthMm: 'Width (mm)',
+        heightMm: 'Height (mm)',
+        columns: 'Stickers Per Row',
+        gapMm: 'Row Gap (mm)',
+        col2ShiftDots: '2nd Sticker X Shift (dots)',
+        qrX: 'QR X (dots)',
+        qrY: 'QR Y (dots)',
+        qrCell: 'QR Size',
+        codeX: 'Code Subtitle X',
+        codeY: 'Code Subtitle Y',
+        textX: 'Default Right Text X',
+        font: 'TSPL Font Size',
+        headerX: 'Header X',
+        headerY: 'Header Y',
+        headerFont: 'Header Font (pt)',
+        titleX: 'Title X',
+        titleY: 'Title Y',
+        titleFont: 'Title Font (pt)',
+        variantX: 'Variant X',
+        variantY: 'Variant Y',
+        variantFont: 'Variant Font (pt)',
+        dateX: 'Date X',
+        dateY: 'Date Y',
+        dateFont: 'Date Font (pt)',
+        mrpX: 'MRP X',
+        mrpY: 'MRP Y',
+        mrpFont: 'MRP Font (pt)',
+        discX: 'Disc X',
+        discY: 'Disc Y',
+        discFont: 'Disc Font (pt)',
+        headerText: 'Header Text',
+        showHeader: 'Show Header',
+        showCode: 'Show Code',
+        showDate: 'Show Date',
+        showMrp: 'Show MRP',
+        showDisc: 'Show Disc'
+    };
+
+    function tryParseJson(val) {
+        if (typeof val !== 'string') return val;
+        const trimmed = val.trim();
+        if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) return val;
+        try {
+            return JSON.parse(trimmed);
+        } catch (e) {
+            return val;
+        }
+    }
+
+    function appendDiffRow(tbody, label, badgeText, badgeClass, oldVal, newVal, highlight) {
+        const tr = document.createElement('tr');
+        if (highlight) tr.className = 'table-warning bg-warning bg-opacity-10';
+
+        const keyCell = document.createElement('td');
+        keyCell.className = 'fw-bold text-dark';
+        keyCell.textContent = label;
+        if (badgeText) {
+            const badge = document.createElement('span');
+            badge.className = 'badge ms-1 ' + badgeClass;
+            badge.style.fontSize = '0.6rem';
+            badge.textContent = badgeText;
+            keyCell.appendChild(badge);
+        }
+
+        const oldCell = document.createElement('td');
+        oldCell.className = 'text-danger bg-danger bg-opacity-10 text-break';
+        oldCell.appendChild(formatValue(oldVal));
+
+        const newCell = document.createElement('td');
+        newCell.className = 'text-success bg-success bg-opacity-10 text-break';
+        newCell.appendChild(formatValue(newVal));
+
+        tr.append(keyCell, oldCell, newCell);
+        tbody.appendChild(tr);
+    }
+
+    function expandPrinterVersionsDiff(tbody, rawOld, rawNew) {
+        const oldArr = Array.isArray(tryParseJson(rawOld)) ? tryParseJson(rawOld) : [];
+        const newArr = Array.isArray(tryParseJson(rawNew)) ? tryParseJson(rawNew) : [];
+        const oldMap = new Map(oldArr.map(v => [String(v.id || v.name || ''), v]));
+        const newMap = new Map(newArr.map(v => [String(v.id || v.name || ''), v]));
+        const allIds = Array.from(new Set([...oldMap.keys(), ...newMap.keys()]));
+        let rowsAdded = 0;
+
+        allIds.forEach(id => {
+            const ov = oldMap.get(id);
+            const nv = newMap.get(id);
+            const vName = (nv && nv.name) || (ov && ov.name) || id || 'Unnamed Version';
+
+            if (!ov && nv) {
+                const c = nv.config || {};
+                const summary = `${c.widthMm ?? 40}×${c.heightMm ?? 25}mm · ${c.columns === 2 ? 'Dual Roll' : 'Single Roll'} · ${nv.active ? 'Active' : 'Inactive'}`;
+                appendDiffRow(tbody, `Version "${vName}"`, 'ADDED', 'bg-success text-white', null, summary, true);
+                rowsAdded++;
+                return;
+            }
+            if (ov && !nv) {
+                const c = ov.config || {};
+                const summary = `${c.widthMm ?? 40}×${c.heightMm ?? 25}mm · ${c.columns === 2 ? 'Dual Roll' : 'Single Roll'}`;
+                appendDiffRow(tbody, `Version "${vName}"`, 'DELETED', 'bg-danger text-white', summary, 'Removed', true);
+                rowsAdded++;
+                return;
+            }
+            if (ov && nv) {
+                if ((ov.name || '') !== (nv.name || '')) {
+                    appendDiffRow(tbody, `Version "${vName}" → Version Name`, 'RENAMED', 'bg-warning text-dark', ov.name, nv.name, true);
+                    rowsAdded++;
+                }
+                if (Boolean(ov.active) !== Boolean(nv.active)) {
+                    appendDiffRow(tbody, `Version "${vName}" → Active Globally`, 'MODIFIED', 'bg-warning text-dark', Boolean(ov.active), Boolean(nv.active), true);
+                    rowsAdded++;
+                }
+                const oc = ov.config || {};
+                const nc = nv.config || {};
+                const cfgKeys = Array.from(new Set([...Object.keys(oc), ...Object.keys(nc)]));
+                cfgKeys.forEach(ck => {
+                    if (JSON.stringify(oc[ck]) !== JSON.stringify(nc[ck])) {
+                        const label = PRINTER_CFG_LABELS[ck] || ck;
+                        appendDiffRow(tbody, `Version "${vName}" → ${label}`, 'MODIFIED', 'bg-warning text-dark', oc[ck], nc[ck], true);
+                        rowsAdded++;
+                    }
+                });
+            }
+        });
+
+        if (rowsAdded === 0) {
+            appendDiffRow(tbody, 'Printer Versions', 'UNCHANGED', 'bg-secondary text-white', `${oldArr.length} version(s)`, `${newArr.length} version(s)`, false);
+        }
+    }
+
+    function expandJsonObjectDiff(tbody, prefix, rawOld, rawNew) {
+        const oldObj = tryParseJson(rawOld);
+        const newObj = tryParseJson(rawNew);
+        const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+        if (!isObj(oldObj) && !isObj(newObj)) return false;
+
+        const o = isObj(oldObj) ? oldObj : {};
+        const n = isObj(newObj) ? newObj : {};
+        const subKeys = Array.from(new Set([...Object.keys(o), ...Object.keys(n)]));
+        let changed = 0;
+        subKeys.forEach(sk => {
+            if (JSON.stringify(o[sk]) !== JSON.stringify(n[sk])) {
+                const label = PRINTER_CFG_LABELS[sk] || sk;
+                appendDiffRow(tbody, `${prefix} → ${label}`, 'MODIFIED', 'bg-warning text-dark', o[sk], n[sk], true);
+                changed++;
+            }
+        });
+        if (changed === 0) {
+            appendDiffRow(tbody, prefix, 'UNCHANGED', 'bg-secondary text-white', 'Same configuration', 'Same configuration', false);
+        }
+        return true;
+    }
+
     document.querySelectorAll('.btn-diff-view').forEach(btn => {
         btn.addEventListener('click', function() {
             const user = this.getAttribute('data-user');
@@ -739,34 +893,19 @@ document.addEventListener('DOMContentLoaded', function() {
                 allKeys.forEach(key => {
                     let oldVal = prevObj[key];
                     let newVal = newObj[key];
-                    
-                    let isChanged = JSON.stringify(oldVal) !== JSON.stringify(newVal);
-                    let rowClass = isChanged ? 'table-warning bg-warning bg-opacity-10' : '';
-                    
-                    let tr = document.createElement('tr');
-                    if (rowClass) tr.className = rowClass;
 
-                    const keyCell = document.createElement('td');
-                    keyCell.className = 'fw-bold text-dark';
-                    keyCell.textContent = key;
-                    if (isChanged) {
-                        const badge = document.createElement('span');
-                        badge.className = 'badge bg-warning text-dark ms-1';
-                        badge.style.fontSize = '0.6rem';
-                        badge.textContent = 'MODIFIED';
-                        keyCell.appendChild(badge);
+                    if (key === 'printer_versions_json') {
+                        expandPrinterVersionsDiff(tbody, oldVal, newVal);
+                        return;
+                    }
+                    if (key === 'printer_active_config_json') {
+                        if (expandJsonObjectDiff(tbody, 'Active Printer Config', oldVal, newVal)) {
+                            return;
+                        }
                     }
 
-                    const oldCell = document.createElement('td');
-                    oldCell.className = 'text-danger bg-danger bg-opacity-10 text-break';
-                    oldCell.appendChild(formatValue(oldVal));
-
-                    const newCell = document.createElement('td');
-                    newCell.className = 'text-success bg-success bg-opacity-10 text-break';
-                    newCell.appendChild(formatValue(newVal));
-
-                    tr.append(keyCell, oldCell, newCell);
-                    tbody.appendChild(tr);
+                    let isChanged = JSON.stringify(oldVal) !== JSON.stringify(newVal);
+                    appendDiffRow(tbody, key, isChanged ? 'MODIFIED' : '', 'bg-warning text-dark', oldVal, newVal, isChanged);
                 });
             }
 

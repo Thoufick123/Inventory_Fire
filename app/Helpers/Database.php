@@ -62,7 +62,9 @@ class Database {
     private static bool $schemaCacheLoaded = false;
 
     private static function getSchemaCachePath(): string {
-        return __DIR__ . '/../../storage/cache/schema_meta.json';
+        $dbKey = ($_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: '127.0.0.1')
+            . '|' . ($_ENV['DB_DATABASE'] ?? getenv('DB_DATABASE') ?: 'default');
+        return __DIR__ . '/../../storage/cache/schema_meta_' . substr(md5((string)$dbKey), 0, 10) . '.json';
     }
 
     private static function loadSchemaCache(): void {

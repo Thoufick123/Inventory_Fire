@@ -132,7 +132,7 @@ class AllmodulesBillingController
             Database::ensureIndex('production_expenses', 'idx_pe_concern_date_status', 'concern_id, expense_date, payment_status, payment_method');
 
             if (session_status() === PHP_SESSION_ACTIVE) {
-                $_SESSION['_allmodules_billing_schema_v13_bill_discount_checked'] = true;
+                $_SESSION['_allmodules_billing_schema_v14_customer_channel_checked'] = true;
             }
         } catch (\Throwable $e) {}
     }
@@ -781,6 +781,13 @@ class AllmodulesBillingController
             $targetName = htmlspecialchars($targetConcernName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             return "{$productName} belongs to {$ownerName}. The bill is set to {$targetName}; scan a product from the selected concern.";
         };
+
+        if ($showAll && $query === '') {
+            $items = $this->getAvailableInventory($billId, $productionUnitId, $targetConcernId);
+            Response::jsonSuccess('Inventory items loaded.', ['items' => array_values($items)]);
+            return;
+        }
+
         $needle = strtoupper($query);
 
         $isVariantLookupNeedle = (bool)preg_match('/^V0*[0-9]+$/i', $needle);
@@ -874,6 +881,23 @@ class AllmodulesBillingController
         $needleNum = (int)preg_replace('/[^0-9]/', '', $needle);
         $needleIsVariantCode = (bool)preg_match('/^V0*([0-9]+)$/i', $needle);
 
+        // Batch-load variant_code & qr_code once instead of N+1 queries inside the loop
+        $variantMetaById = [];
+        $allVariantIds = array_values(array_unique(array_filter(array_map(
+            static fn(array $it): int => (int)($it['variant_id'] ?? 0),
+            $items
+        ), static fn(int $id): bool => $id > 0)));
+        if ($allVariantIds) {
+            $vPlaceholders = implode(',', array_fill(0, count($allVariantIds), '?'));
+            $vMetaRows = Database::fetchAll(
+                "SELECT id, variant_code, qr_code FROM product_variants WHERE id IN ($vPlaceholders)",
+                $allVariantIds
+            );
+            foreach ($vMetaRows as $vmr) {
+                $variantMetaById[(int)$vmr['id']] = $vmr;
+            }
+        }
+
         foreach ($items as $item) {
             $tagsUpper = array_map('strtoupper', array_map('trim', $item['available_tags']));
             $vCodeUpper = strtoupper(trim((string)($item['variant_code'] ?? '')));
@@ -882,16 +906,9 @@ class AllmodulesBillingController
             $formattedVCode = $vId > 0 ? sprintf('V%04d', $vId) : '';
             $shortVCode = $vId > 0 ? ('V' . $vId) : '';
 
-            // Load any explicit variant_code or qr_code from product_variants
-            $vDbCode = '';
-            $vDbQr = '';
-            if ($vId > 0) {
-                $vMetaRow = Database::fetchOne("SELECT variant_code, qr_code FROM product_variants WHERE id = ?", [$vId]);
-                if ($vMetaRow) {
-                    $vDbCode = strtoupper(trim((string)($vMetaRow['variant_code'] ?? '')));
-                    $vDbQr = strtoupper(trim((string)($vMetaRow['qr_code'] ?? '')));
-                }
-            }
+            $vMetaRow = $vId > 0 ? ($variantMetaById[$vId] ?? null) : null;
+            $vDbCode = $vMetaRow ? strtoupper(trim((string)($vMetaRow['variant_code'] ?? ''))) : '';
+            $vDbQr = $vMetaRow ? strtoupper(trim((string)($vMetaRow['qr_code'] ?? ''))) : '';
 
             $tagPrefixMatch = false;
             if (!empty($tagsUpper)) {

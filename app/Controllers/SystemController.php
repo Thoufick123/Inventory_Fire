@@ -156,11 +156,13 @@ class SystemController {
                 ['label' => 'System', 'url' => url('system/settings')],
                 ['label' => 'Settings'],
             ],
-            'settings'        => $groupedSettings,
-            'themePresets'    => isset($visibleTabs['theme']) ? SettingsService::getThemePresets() : [],
-            'visibleTabs'     => $visibleTabs,
-            'backups'         => $backups,
-            'settingVersions' => $settingVersions,
+            'settings'            => $groupedSettings,
+            'themePresets'        => isset($visibleTabs['theme']) ? SettingsService::getThemePresets() : [],
+            'visibleTabs'         => $visibleTabs,
+            'backups'             => $backups,
+            'settingVersions'     => $settingVersions,
+            'printerVersions'     => isset($visibleTabs['printer_config']) ? SettingsService::getPrinterVersions() : [],
+            'activePrinterConfig' => isset($visibleTabs['printer_config']) ? SettingsService::getActivePrinterConfig() : [],
         ]);
     }
 
@@ -377,6 +379,197 @@ class SystemController {
         Response::redirect(url('system/settings?tab=theme'));
     }
 
+    /**
+     * Save Printer Config versions & active layout to the database (AJAX JSON).
+     */
+    public function savePrinterConfig(): void {
+        if (!Role::canAccessSettingsTab('printer_config', 'edit')) {
+            Response::json(['success' => false, 'message' => 'Your assigned role does not have permission to update Printer Config.'], 403);
+            return;
+        }
+        if (!CSRF::validateRequest()) {
+            Response::json(['success' => false, 'message' => 'Invalid security token.'], 403);
+            return;
+        }
+
+        $rawJson = $_POST['versions_json'] ?? '';
+        if ($rawJson === '') {
+            $body = json_decode((string)file_get_contents('php://input'), true);
+            if (is_array($body) && isset($body['versions'])) {
+                $versions = $body['versions'];
+            } else {
+                $versions = [];
+            }
+        } else {
+            $versions = json_decode((string)$rawJson, true);
+        }
+
+        if (!is_array($versions) || !$versions) {
+            Response::json(['success' => false, 'message' => 'No valid printer configuration versions provided.'], 422);
+            return;
+        }
+
+        try {
+            $saved = SettingsService::savePrinterVersions($versions);
+            $activeConfig = SettingsService::getActivePrinterConfig();
+            $this->recordSettingsVersion('printer_config', [
+                'printer_versions_count' => count($saved),
+                'printer_versions_json'  => json_encode($saved, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+            Response::json([
+                'success'      => true,
+                'versions'     => $saved,
+                'activeConfig' => $activeConfig,
+                'message'      => 'Saved ' . count($saved) . ' printer configuration version(s) to database.',
+            ]);
+        } catch (Throwable $e) {
+            Response::json(['success' => false, 'message' => 'Failed to save printer configuration: ' . $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * Feed / Sync Printer Config versions between DB, standard defaults, and browser.
+     * Mirrors HSN Config's "Feed Standard HSN Master" button flow.
+     */
+    public function feedPrinterConfig(): void {
+        if (!Role::canAccessSettingsTab('printer_config', 'edit')) {
+            Response::error(403, 'Your assigned role does not have permission to feed Printer Config.');
+            return;
+        }
+        if (!CSRF::validateRequest()) {
+            Session::setFlash('error', 'Invalid security token.');
+            Response::redirect(url('system/settings?tab=printer_config'));
+            return;
+        }
+
+        try {
+            $dbVersions = SettingsService::getPrinterVersions();
+            $clientRaw = trim((string)($_POST['versions_json'] ?? ''));
+            $clientVersions = $clientRaw !== '' ? json_decode($clientRaw, true) : null;
+
+            if (!empty($dbVersions)) {
+                // DB already has saved versions: ensure standard default (v1) exists without overwriting custom ones
+                $hasV1 = false;
+                foreach ($dbVersions as $v) {
+                    if (($v['id'] ?? '') === 'v1') {
+                        $hasV1 = true;
+                        break;
+                    }
+                }
+                if (!$hasV1) {
+                    $defaultV1 = SettingsService::getDefaultPrinterVersions()[0];
+                    $defaultV1['active'] = false;
+                    array_unshift($dbVersions, $defaultV1);
+                }
+                $targetVersions = $dbVersions;
+            } elseif (is_array($clientVersions) && !empty($clientVersions)) {
+                // DB is empty: seed from current browser's saved versions
+                $targetVersions = $clientVersions;
+            } else {
+                // Both DB and browser are empty: seed canonical default version
+                $targetVersions = SettingsService::getDefaultPrinterVersions();
+            }
+
+            $saved = SettingsService::savePrinterVersions($targetVersions);
+            $this->recordSettingsVersion('printer_config', [
+                'printer_versions_count' => count($saved),
+                'printer_versions_json'  => json_encode($saved, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+            Session::setFlash('success', 'Fed ' . count($saved) . ' printer configuration version(s) from database.');
+        } catch (Throwable $e) {
+            Session::setFlash('error', 'Failed to feed printer configuration: ' . $e->getMessage());
+        }
+
+        Response::redirect(url('system/settings?tab=printer_config'));
+    }
+
+    /**
+     * Apply / restore a historical settings version snapshot from system_setting_versions.
+     */
+    public function applySettingsVersion(): void {
+        if (!CSRF::validateRequest()) {
+            Session::setFlash('error', 'Invalid security token.');
+            Response::redirect(url('system/settings?tab=versions'));
+            return;
+        }
+
+        $versionId = (int)($_POST['version_id'] ?? 0);
+        if ($versionId <= 0) {
+            Session::setFlash('error', 'Invalid settings version selected.');
+            Response::redirect(url('system/settings?tab=versions'));
+            return;
+        }
+
+        $this->ensureVersionSchema();
+        $row = Database::fetchOne("SELECT * FROM system_setting_versions WHERE id = ? LIMIT 1", [$versionId]);
+        if (!$row) {
+            Session::setFlash('error', 'Selected settings version was not found.');
+            Response::redirect(url('system/settings?tab=versions'));
+            return;
+        }
+
+        $group = (string)($row['setting_group'] ?? '');
+        if ($group === '' || !Role::canAccessSettingsTab($group, 'edit')) {
+            Response::error(403, 'Your assigned role does not have permission to apply settings for this section.');
+            return;
+        }
+
+        $decoded = json_decode((string)($row['settings_json'] ?? '{}'), true);
+        if (!is_array($decoded) || !$decoded) {
+            Session::setFlash('error', 'Selected version does not contain valid configuration data.');
+            Response::redirect(url('system/settings?tab=versions'));
+            return;
+        }
+
+        try {
+            if ($group === 'printer_config') {
+                $versionsRaw = $decoded['printer_versions_json'] ?? '[]';
+                $versionsArr = is_string($versionsRaw) ? json_decode($versionsRaw, true) : $versionsRaw;
+                if (!is_array($versionsArr) || !$versionsArr) {
+                    Session::setFlash('error', 'Selected Printer Config version has no valid layout versions.');
+                    Response::redirect(url('system/settings?tab=versions'));
+                    return;
+                }
+                $saved = SettingsService::savePrinterVersions($versionsArr);
+                $this->recordSettingsVersion('printer_config', [
+                    'printer_versions_count' => count($saved),
+                    'printer_versions_json'  => json_encode($saved, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                ]);
+            } else {
+                $defaults = SettingsService::getDefaults();
+                if (!isset($defaults[$group])) {
+                    Session::setFlash('error', 'Unsupported settings group: ' . $group);
+                    Response::redirect(url('system/settings?tab=versions'));
+                    return;
+                }
+                $allowedKeys = $defaults[$group];
+                if ($group === 'backup') {
+                    $allowedKeys += ['auto_backup_email' => '', 'auto_backup_secondary_email' => ''];
+                }
+                $settingsData = [];
+                foreach (array_intersect_key($decoded, $allowedKeys) as $k => $v) {
+                    $settingsData[$k] = is_scalar($v) ? (string)$v : json_encode($v, JSON_UNESCAPED_UNICODE);
+                }
+                if ($group === 'pos_terminal') {
+                    $settingsData = SettingsService::sanitizePosReceiptInput($settingsData);
+                } elseif ($group === 'assets_qr') {
+                    $settingsData = [
+                        'asset_variant_id_enabled' => ($settingsData['asset_variant_id_enabled'] ?? 'false') === 'true' ? 'true' : 'false',
+                    ];
+                }
+                SettingsService::updateGroup($group, $settingsData);
+                $this->recordSettingsVersion($group, $settingsData);
+            }
+
+            $groupLabel = strtoupper(str_replace('_', ' ', $group));
+            Session::setFlash('success', 'Applied v' . (int)$row['version_number'] . ' (' . $groupLabel . ') configuration.');
+            Response::redirect(url('system/settings?tab=' . $group));
+        } catch (Throwable $e) {
+            Session::setFlash('error', 'Failed to apply settings version: ' . $e->getMessage());
+            Response::redirect(url('system/settings?tab=versions'));
+        }
+    }
+
     // =========================================================================
     // DATA BACKUP & DISASTER RECOVERY
     // =========================================================================
@@ -468,6 +661,83 @@ class SystemController {
             Session::setFlash('error', 'Auto-backup failed: ' . $e->getMessage());
         }
         Response::redirect(url('system/settings?tab=backup'));
+    }
+
+    /**
+     * Create a backup package using the selected format/date range and stream it directly to the user's browser,
+     * keeping the snapshot in storage/backups/ for re-download or restore.
+     */
+    public function downloadLocalPackage(): void {
+        if (!$this->canBackupAction('create')) {
+            Response::error(403, 'Your assigned role does not have permission to download backups.');
+            return;
+        }
+        CSRF::verify();
+
+        $settingsPost = is_array($_POST['settings'] ?? null) ? $_POST['settings'] : [];
+        $packageType = strtoupper(trim((string)($_POST['package_type'] ?? $settingsPost['auto_backup_format'] ?? 'ALL')));
+        if (!in_array($packageType, ['ALL', 'DB_AND_EXCEL', 'DB_AND_PDF', 'DB_ONLY'], true)) {
+            $packageType = 'ALL';
+        }
+
+        $startDate = trim((string)($_POST['start_date'] ?? ''));
+        $endDate = trim((string)($_POST['end_date'] ?? ''));
+
+        if ($startDate === '' || $endDate === '') {
+            $dataRange = strtolower(trim((string)($settingsPost['auto_backup_data_range'] ?? 'current_month')));
+            $customStart = trim((string)($settingsPost['auto_backup_range_start'] ?? ''));
+            $customEnd = trim((string)($settingsPost['auto_backup_range_end'] ?? ''));
+            $nowTs = time();
+            $today = date('Y-m-d', $nowTs);
+            if ($dataRange === 'previous_month') {
+                $firstPrev = strtotime('first day of previous month', $nowTs);
+                $lastPrev = strtotime('last day of previous month', $nowTs);
+                $startDate = date('Y-m-d', $firstPrev);
+                $endDate = date('Y-m-d', $lastPrev);
+            } elseif ($dataRange === 'last_7_days') {
+                $startDate = date('Y-m-d', strtotime('-6 days', $nowTs));
+                $endDate = $today;
+            } elseif ($dataRange === 'last_30_days') {
+                $startDate = date('Y-m-d', strtotime('-29 days', $nowTs));
+                $endDate = $today;
+            } elseif ($dataRange === 'custom' && $customStart !== '' && $customEnd !== '') {
+                $startDate = $customStart;
+                $endDate = $customEnd;
+            } else {
+                $startDate = date('Y-m-01', $nowTs);
+                $endDate = $today;
+            }
+        }
+
+        try {
+            $filename = BackupService::createWholeBackupPackage(
+                $packageType,
+                $startDate,
+                $endDate,
+                'Manual Local Download (' . $packageType . ')',
+                'manual_local'
+            );
+            $backupDir = BASE_PATH . '/storage/backups/';
+            $filePath = realpath($backupDir . basename($filename));
+            if (!$filePath || !file_exists($filePath) || strpos($filePath, realpath($backupDir)) !== 0) {
+                throw new RuntimeException('Generated backup file could not be located.');
+            }
+            if (ob_get_level()) {
+                ob_end_clean();
+            }
+            header('Content-Description: File Transfer');
+            header('Content-Type: application/zip');
+            header('Content-Disposition: attachment; filename="' . basename($filePath) . '"');
+            header('Expires: 0');
+            header('Cache-Control: must-revalidate');
+            header('Pragma: public');
+            header('Content-Length: ' . filesize($filePath));
+            readfile($filePath);
+            exit;
+        } catch (Throwable $e) {
+            Session::setFlash('error', 'Local backup download failed: ' . $e->getMessage());
+            Response::redirect($this->backupRedirectUrl());
+        }
     }
 
     public function createBackup(): void {
@@ -650,7 +920,7 @@ class SystemController {
             Session::setFlash('error', 'Error: ' . $e->getMessage());
         }
 
-        Response::redirect(url('system/backup'));
+        Response::redirect($this->backupRedirectUrl());
     }
 
     public function emailLatestBackup(): void {
