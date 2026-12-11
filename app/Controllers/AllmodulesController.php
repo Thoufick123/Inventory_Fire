@@ -10474,9 +10474,6 @@ class AllmodulesController {
                     $availStock = (float)(Database::fetchColumn("SELECT COALESCE(SUM(quantity), 0) FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE'", [(int)$variant['id']]) ?? 0);
                 }
                 if ($availStock <= 0) {
-                    $availStock = (float)(Database::fetchColumn("SELECT COALESCE(SUM(quantity), 0) FROM stock WHERE variant_id = ? AND stock_state = 'AVAILABLE'", [(int)$variant['id']]) ?? 0);
-                }
-                if ($availStock <= 0) {
                     $availStock = (float)(Database::fetchColumn("SELECT COALESCE(SUM(COALESCE(NULLIF(received_qty, 0), quantity)), 0) FROM production_batch_items WHERE variant_id = ?", [(int)$variant['id']]) ?? 0);
                 }
                 if ($availStock <= 0) {
