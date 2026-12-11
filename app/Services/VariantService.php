@@ -42,9 +42,8 @@ class VariantService {
             }
         }
 
-        // Also check max id to prevent collisions if variant_code was manually formatted
-        $maxId = (int)Database::fetchOne("SELECT COALESCE(MAX(id), 0) as m FROM product_variants")['m'];
-        $next = max($maxNum, $maxId) + 1;
+        // Keep sequential Vxxxx numbering without skipping gaps from deleted/rolled-back IDs
+        $next = $maxNum + 1;
 
         // Verify collision-free loop
         do {
@@ -105,6 +104,42 @@ class VariantService {
         return $hash;
     }
 
+    public static function buildThirdPartyIdentityHash(
+        int $concernId,
+        int $catId,
+        int $subCatId,
+        int $subSubCatId,
+        float $sellingPrice,
+        int $colorId,
+        int $sizeId
+    ): string {
+        return sprintf(
+            'TP:%d:%d:%d:%d:SP=%s:%d:%d',
+            $concernId,
+            $catId,
+            $subCatId,
+            $subSubCatId,
+            number_format(max(0.0, round($sellingPrice, 2)), 2, '.', ''),
+            $colorId,
+            $sizeId
+        );
+    }
+
+    public static function buildRollIdentityHash(
+        int $concernId,
+        int $colorId,
+        int $designId,
+        float $materialAmount
+    ): string {
+        return sprintf(
+            'ROLL:%d:%d:%d:AMT=%s',
+            $concernId,
+            $colorId,
+            $designId,
+            number_format(max(0.0, round($materialAmount, 2)), 2, '.', '')
+        );
+    }
+
     /**
      * Create a new Variant record.
      */
@@ -137,14 +172,22 @@ class VariantService {
         $identitySellingPrice = array_key_exists('identity_selling_price', $data)
             ? max(0.0, round((float)$data['identity_selling_price'], 2))
             : null;
-        $attrHash = self::buildAttributeHash($productId, $colorVal, $designVal, $sizeVal, $identitySellingPrice);
+        if (!empty($data['attr_hash_override'])) {
+            $attrHash = (string)$data['attr_hash_override'];
+            $dupHash = Database::fetchOne("SELECT id FROM product_variants WHERE attr_hash = ?", [$attrHash]);
+            if ($dupHash) {
+                throw new RuntimeException("A variant with this exact identity already exists!");
+            }
+        } else {
+            $attrHash = self::buildAttributeHash($productId, $colorVal, $designVal, $sizeVal, $identitySellingPrice);
 
-        // Check duplicate combination
-        if (self::checkDuplicateCombination($productId, $colorId, $designId, $sizeId, null, $identitySellingPrice)) {
-            $identityFields = $identitySellingPrice !== null
-                ? 'Color, Design, Size, and Selling Price'
-                : 'Color, Design, and Size';
-            throw new RuntimeException("A variant with this exact combination of {$identityFields} already exists in this Catalog!");
+            // Check duplicate combination
+            if (self::checkDuplicateCombination($productId, $colorId, $designId, $sizeId, null, $identitySellingPrice)) {
+                $identityFields = $identitySellingPrice !== null
+                    ? 'Color, Design, Size, and Selling Price'
+                    : 'Color, Design, and Size';
+                throw new RuntimeException("A variant with this exact combination of {$identityFields} already exists in this Catalog!");
+            }
         }
 
         // Generate variant_code
@@ -584,14 +627,29 @@ class VariantService {
         $colorVal = $colorId ?: 0;
         $designVal = $designId ?: 0;
         $sizeVal = $sizeId ?: 0;
+        $identityMode = strtoupper(trim((string)($attrs['identity_mode'] ?? '')));
+        $concernVal = max(0, (int)($attrs['concern_id'] ?? 0));
         $identitySellingPrice = !empty($attrs['identity_include_selling_price'])
             ? max(0.0, round((float)($attrs['selling_price'] ?? 0), 2))
             : null;
-        $hash = self::buildAttributeHash($productId, $colorVal, $designVal, $sizeVal, $identitySellingPrice);
 
-        // Third-party callers may include selling price; cost and dates remain variant properties.
+        if ($identityMode === 'THIRD_PARTY') {
+            $catVal = max(0, (int)($attrs['category_id'] ?? 0));
+            $subCatVal = max(0, (int)($attrs['subcategory_id'] ?? 0));
+            $subSubCatVal = max(0, (int)($attrs['sub_subcategory_id'] ?? 0));
+            $tpSelling = max(0.0, round((float)($attrs['selling_price'] ?? 0), 2));
+            $hash = self::buildThirdPartyIdentityHash($concernVal, $catVal, $subCatVal, $subSubCatVal, $tpSelling, $colorVal, $sizeVal);
+            $identitySellingPrice = $tpSelling;
+        } elseif ($identityMode === 'FABRIC_ROLL') {
+            $rollAmt = max(0.0, round((float)($attrs['unit_price'] ?? 0), 2));
+            $hash = self::buildRollIdentityHash($concernVal, $colorVal, $designVal, $rollAmt);
+        } else {
+            $hash = self::buildAttributeHash($productId, $colorVal, $designVal, $sizeVal, $identitySellingPrice);
+        }
+
+        // Match existing variant by exact identity hash
         $existing = Database::fetchOne("SELECT * FROM product_variants WHERE attr_hash = ?", [$hash]);
-        if (!$existing && $identitySellingPrice !== null) {
+        if (!$existing && $identityMode === '' && $identitySellingPrice !== null) {
             $baseHash = self::buildAttributeHash($productId, $colorVal, $designVal, $sizeVal);
             $legacyVariant = Database::fetchOne("SELECT * FROM product_variants WHERE attr_hash = ?", [$baseHash]);
             if ($legacyVariant && round((float)$legacyVariant['selling_price'], 2) === $identitySellingPrice) {
@@ -650,6 +708,9 @@ class VariantService {
         ];
         if ($identitySellingPrice !== null) {
             $createData['identity_selling_price'] = $identitySellingPrice;
+        }
+        if ($identityMode === 'THIRD_PARTY' || $identityMode === 'FABRIC_ROLL') {
+            $createData['attr_hash_override'] = $hash;
         }
         return self::createVariant($createData, $allowDeferredProduction);
     }

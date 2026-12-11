@@ -5517,6 +5517,8 @@ class AllmodulesController {
                     );
 
                     $variant = VariantService::findOrCreateVariantForInward($productId, [
+                        'identity_mode' => 'FABRIC_ROLL',
+                        'concern_id' => !empty($bill['concern_id']) ? (int)$bill['concern_id'] : 1,
                         'color' => $color ?: null,
                         'size' => $sizeLabel,
                         'design_name' => $designName ?: null,
@@ -5814,6 +5816,11 @@ class AllmodulesController {
                     );
 
                     $resolvedVariant = VariantService::findOrCreateVariantForInward($productId, [
+                        'identity_mode' => 'THIRD_PARTY',
+                        'concern_id' => !empty($bill['concern_id']) ? (int)$bill['concern_id'] : 1,
+                        'category_id' => (int)($pData['third_party_category_id'] ?? ($productRow['third_party_category_id'] ?? ($productRow['category_id'] ?? 0))),
+                        'subcategory_id' => (int)($pData['third_party_subcategory_id'] ?? ($productRow['third_party_subcategory_id'] ?? ($productRow['subcategory_id'] ?? 0))),
+                        'sub_subcategory_id' => (int)($pData['third_party_sub_subcategory_id'] ?? ($productRow['third_party_sub_subcategory_id'] ?? 0)),
                         'color' => $color ?: null,
                         'size' => $size ?: null,
                         'hsn_code' => $hsn ?: null,
