@@ -765,6 +765,23 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
     </div>
 </div>
 <?php else: ?>
+<!-- Live Variant ID / Product Search Bar -->
+<div class="card border-0 shadow-sm mb-3 rounded-3">
+    <div class="card-body py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="input-group input-group-sm" style="max-width: 420px;">
+            <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+            <input type="text" id="inventorySearchInput" class="form-control border-start-0"
+                   placeholder="Search Variant ID (e.g. V0018), Product, Size, Color..."
+                   value="<?= e($search ?? '') ?>"
+                   oninput="if (typeof filterBatchesLive === 'function') filterBatchesLive(this.value)">
+            <button type="button" class="btn btn-outline-secondary" onclick="if (typeof clearLiveFilter === 'function') clearLiveFilter();" title="Clear Search">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+        <span class="small text-muted">Type a Variant ID like <code>V0018</code> to filter inventory rows instantly.</span>
+    </div>
+</div>
+
 <!-- Live filter empty state (hidden by default) -->
 <div id="noMatchingBatchesAlert" class="card border-0 shadow-sm mb-3" style="display: none;">
     <div class="card-body text-center py-5">
@@ -1095,6 +1112,35 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                                         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                     <i class="bi bi-pencil-square"></i>
                                 </button>
+                            <?php endif; ?>
+
+                            <?php if ($lotCount > 1 || count($viewableSources) > 1): ?>
+                                <button type="button"
+                                        class="btn btn-outline-secondary btn-action-icon"
+                                        title="View All Lots Breakdown (<?= $lotCount ?> Lots)"
+                                        onclick='openVariantLotsModal(<?= json_encode($breakdownPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            <?php elseif (count($viewableSources) === 1): ?>
+                                <a href="<?= e($viewableSources[0]['view_url']) ?>"
+                                   class="btn btn-outline-secondary btn-action-icon" title="View Source Details">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            <?php elseif (!empty($batch['is_inward'])): ?>
+                                <a href="<?= url('production/inventory/batch/INW-' . ($batch['production_batch_id'] ?? $batch['qc_batch_id'])) ?>"
+                                   class="btn btn-outline-secondary btn-action-icon" title="View Inwarded Batch Stock Ledger & Pieces">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            <?php elseif (!empty($batch['is_supply']) && !empty($batch['supply_item_id'])): ?>
+                                <a href="<?= url('production/inventory/supply/' . $batch['supply_item_id']) ?>"
+                                   class="btn btn-outline-secondary btn-action-icon" title="View Supply Batch & Inventory">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            <?php elseif (!empty($batch['is_qc']) && !empty($batch['qc_batch_id'])): ?>
+                                <a href="<?= url('production/inventory/batch/' . $batch['qc_batch_id']) ?>"
+                                   class="btn btn-outline-secondary btn-action-icon" title="View Batch Items (Size-wise & Piece-wise)">
+                                    <i class="bi bi-eye"></i>
+                                </a>
                             <?php endif; ?>
 
                             <?php if (hasPermission('inventory', 'delete')): ?>

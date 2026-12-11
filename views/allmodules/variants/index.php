@@ -80,10 +80,22 @@
             <!-- Category -->
             <div class="col-lg-2 col-md-3 col-sm-6">
                 <label class="form-label small text-muted fw-semibold mb-1">Category</label>
-                <select name="category_id" id="filterCategory" class="form-select" onchange="this.form.submit()">
+                <select name="category_id" id="filterCategory" class="form-select" onchange="document.getElementById('filterSubcategory').value=''; document.getElementById('filterCatalog').value=''; this.form.submit()">
                     <option value="">-- All Categories --</option>
                     <?php foreach ($categories as $c): ?>
                     <option value="<?= $c['id'] ?>" <?= ($filters['category_id'] ?? '') == $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <!-- Sub Category -->
+            <div class="col-lg-2 col-md-3 col-sm-6">
+                <label class="form-label small text-muted fw-semibold mb-1">Sub Category</label>
+                <select name="subcategory_id" id="filterSubcategory" class="form-select" onchange="document.getElementById('filterCatalog').value=''; this.form.submit()">
+                    <option value="">-- All Subcategories --</option>
+                    <?php foreach ($subcategories ?? [] as $sc): ?>
+                        <?php if (!empty($filters['category_id']) && (int)$sc['category_id'] !== (int)$filters['category_id']) continue; ?>
+                        <option value="<?= $sc['id'] ?>" data-category-id="<?= (int)$sc['category_id'] ?>" <?= ($filters['subcategory_id'] ?? '') == $sc['id'] ? 'selected' : '' ?>><?= e($sc['name']) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -94,7 +106,9 @@
                 <select name="product_id" id="filterCatalog" class="form-select" onchange="this.form.submit()">
                     <option value="">-- All Catalogs --</option>
                     <?php foreach ($catalogs as $cat): ?>
-                    <option value="<?= $cat['id'] ?>" <?= ($filters['product_id'] ?? '') == $cat['id'] ? 'selected' : '' ?>><?= e($cat['code'] . ' - ' . $cat['name']) ?></option>
+                        <?php if (!empty($filters['category_id']) && (int)$cat['category_id'] !== (int)$filters['category_id']) continue; ?>
+                        <?php if (!empty($filters['subcategory_id']) && (int)($cat['subcategory_id'] ?? 0) !== (int)$filters['subcategory_id']) continue; ?>
+                        <option value="<?= $cat['id'] ?>" data-category-id="<?= (int)$cat['category_id'] ?>" data-subcategory-id="<?= (int)($cat['subcategory_id'] ?? 0) ?>" <?= ($filters['product_id'] ?? '') == $cat['id'] ? 'selected' : '' ?>><?= e($cat['code'] . ' - ' . $cat['name']) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -161,13 +175,36 @@
     </div>
 </div>
 
+<?php
+$inwardedCount = count(array_filter($variants, static fn($v) => (int)($v['current_stock'] ?? 0) > 0));
+$notInwardedCount = count($variants) - $inwardedCount;
+?>
+<!-- Variant Stock Status Tabs -->
+<ul class="nav nav-pills gap-2 mb-3" id="variantInwardTabs">
+    <li class="nav-item">
+        <button type="button" class="nav-link active fw-semibold px-3 py-1.5 rounded-pill" data-inward-tab="all" onclick="switchVariantInwardTab('all', this)">
+            <i class="bi bi-collection me-1"></i>All Variants (<?= count($variants) ?>)
+        </button>
+    </li>
+    <li class="nav-item">
+        <button type="button" class="nav-link bg-white text-dark border fw-semibold px-3 py-1.5 rounded-pill" data-inward-tab="inwarded" onclick="switchVariantInwardTab('inwarded', this)">
+            <i class="bi bi-box-seam me-1 text-success"></i>Inwarded / In Stock (<?= $inwardedCount ?>)
+        </button>
+    </li>
+    <li class="nav-item">
+        <button type="button" class="nav-link bg-white text-dark border fw-semibold px-3 py-1.5 rounded-pill" data-inward-tab="not_inwarded" onclick="switchVariantInwardTab('not_inwarded', this)">
+            <i class="bi bi-hourglass-split me-1 text-warning"></i>Not Inwarded (<?= $notInwardedCount ?>)
+        </button>
+    </li>
+</ul>
+
 <!-- Variants Data Table -->
 <div class="card shadow-sm border-0">
     <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
         <h5 class="mb-0 fw-semibold text-dark">
             <i class="bi bi-list-columns me-2 text-primary"></i>Variants Roster
         </h5>
-        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-2 fw-semibold">
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-2 fw-semibold" id="variantsListedBadge">
             <?= count($variants) ?> Variants Listed
         </span>
     </div>
@@ -204,7 +241,7 @@
                     </tr>
                     <?php else: ?>
                     <?php foreach ($variants as $v): ?>
-                    <tr class="variant-row">
+                    <tr class="variant-row" data-inward-state="<?= ((int)($v['current_stock'] ?? 0) > 0) ? 'inwarded' : 'not_inwarded' ?>">
                         <!-- Variant ID -->
                         <td class="ps-3">
                             <span class="badge bg-dark-subtle text-dark border font-monospace px-2 py-1 fs-6 fw-bold">
@@ -593,3 +630,25 @@ function openDeleteVariantModal(btn) {
         </div>
     </div>
 </div>
+
+<script>
+function switchVariantInwardTab(tab, btn) {
+    document.querySelectorAll('#variantInwardTabs .nav-link').forEach(el => {
+        el.classList.remove('active');
+        el.classList.add('bg-white', 'text-dark', 'border');
+    });
+    if (btn) {
+        btn.classList.add('active');
+        btn.classList.remove('bg-white', 'text-dark', 'border');
+    }
+    let visibleCount = 0;
+    document.querySelectorAll('.variant-row').forEach(row => {
+        const state = row.dataset.inwardState || 'not_inwarded';
+        const show = (tab === 'all') || (state === tab);
+        row.style.display = show ? '' : 'none';
+        if (show) visibleCount++;
+    });
+    const badge = document.getElementById('variantsListedBadge');
+    if (badge) badge.textContent = `${visibleCount} Variants Listed`;
+}
+</script>
