@@ -82,7 +82,7 @@
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label fw-semibold small">QR Count <span class="text-danger">*</span></label>
-                                <input type="number" name="qr_count" class="form-control fw-semibold" value="1" min="1" max="1000" required>
+                                <input type="number" name="qr_count" id="assetQrCountInput" class="form-control fw-semibold" value="1" min="1" max="1000" required>
                             </div>
 
                             <div class="col-md-12">
@@ -142,7 +142,7 @@
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold small">Current Condition <span class="text-danger">*</span></label>
-                                <select name="condition_state" class="form-select" required>
+                                <select name="condition_state" id="assetConditionSelect" class="form-select" required>
                                     <option value="EXCELLENT">Excellent (Brand New / Pristine)</option>
                                     <option value="GOOD" selected>Good (Fully Operational)</option>
                                     <option value="FAIR">Fair (Minor Wear &amp; Tear)</option>
@@ -152,6 +152,15 @@
                             </div>
                         </div>
                     </div>
+                </div>
+
+                <!-- Dynamic Asset Labels, Condition & Staff Assignment -->
+                <div class="card border-0 shadow-sm mt-4">
+                    <div class="card-header bg-white py-2.5 d-flex justify-content-between align-items-center border-bottom">
+                        <h6 class="fw-bold mb-0 text-dark small"><i class="bi bi-qr-code text-primary me-2"></i>Asset Labels, Condition &amp; Staff Assignment</h6>
+                        <span class="badge bg-secondary-subtle text-dark border" id="assetLabelsCountBadge">1 label</span>
+                    </div>
+                    <div class="card-body p-3" id="assetLabelsContainer" style="max-height: 280px; overflow-y: auto;"></div>
                 </div>
             </div>
 
@@ -332,4 +341,61 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 });
+</script>
+
+<script>
+(function () {
+    const qrInput = document.getElementById('assetQrCountInput');
+    const codeInput = document.querySelector('input[name="asset_code"]');
+    const defaultStaffInput = document.getElementById('assetCustodianName');
+    const defaultCondSelect = document.getElementById('assetConditionSelect');
+    const container = document.getElementById('assetLabelsContainer');
+    const badge = document.getElementById('assetLabelsCountBadge');
+    if (!qrInput || !container) return;
+
+    function renderAssetLabels() {
+        const count = Math.max(1, Math.min(200, parseInt(qrInput.value || '1', 10) || 1));
+        const baseCode = (codeInput?.value || 'AST').trim();
+        const defStaff = (defaultStaffInput?.value || '').trim();
+        const defCond = defaultCondSelect?.value || 'GOOD';
+        if (badge) badge.textContent = `${count} label${count === 1 ? '' : 's'}`;
+
+        const prevValues = Array.from(container.querySelectorAll('.asset-label-row')).map(row => ({
+            staff: row.querySelector('.asset-lbl-staff')?.value ?? '',
+            cond: row.querySelector('.asset-lbl-cond')?.value ?? defCond,
+        }));
+
+        let html = '';
+        for (let i = 0; i < count; i++) {
+            const prev = prevValues[i] || { staff: defStaff, cond: defCond };
+            const safeStaff = String(prev.staff).replace(/"/g, '&quot;');
+            html += `
+                <div class="border rounded-2 p-2 mb-2 bg-light asset-label-row">
+                    <div class="mb-1.5">
+                        <span class="badge bg-dark text-white font-monospace">${baseCode} - ${i + 1}/${count}</span>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-7">
+                            <input type="text" name="asset_labels[${i}][staff_name]" class="form-control form-control-sm asset-lbl-staff" placeholder="Enter staff name..." value="${safeStaff}">
+                        </div>
+                        <div class="col-5">
+                            <select name="asset_labels[${i}][condition_state]" class="form-select form-select-sm asset-lbl-cond">
+                                <option value="EXCELLENT" ${prev.cond === 'EXCELLENT' ? 'selected' : ''}>Excellent</option>
+                                <option value="GOOD" ${prev.cond === 'GOOD' ? 'selected' : ''}>Good</option>
+                                <option value="FAIR" ${prev.cond === 'FAIR' ? 'selected' : ''}>Fair</option>
+                                <option value="POOR" ${prev.cond === 'POOR' ? 'selected' : ''}>Poor</option>
+                                <option value="CRITICAL" ${prev.cond === 'CRITICAL' ? 'selected' : ''}>Critical</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>`;
+        }
+        container.innerHTML = html;
+    }
+
+    qrInput.addEventListener('input', renderAssetLabels);
+    qrInput.addEventListener('change', renderAssetLabels);
+    codeInput?.addEventListener('input', renderAssetLabels);
+    renderAssetLabels();
+})();
 </script>

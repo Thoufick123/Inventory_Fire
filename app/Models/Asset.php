@@ -276,17 +276,18 @@ class Asset {
     public static function create(array $data): int {
         self::ensureTransferSchema();
         Database::ensureColumn('assets', 'qr_count', 'INT(10) UNSIGNED NOT NULL DEFAULT 1 AFTER `barcode_qr`');
+        Database::ensureColumn('assets', 'asset_labels_json', 'LONGTEXT DEFAULT NULL AFTER `qr_count`');
         $db = Database::getInstance();
         $sql = "INSERT INTO assets (
             concern_id, asset_code, name, category_id, location_type, location_id, floor_area, brand,
-            model_number, serial_number, barcode_qr, qr_count, qr_type, color_id, design_id, size_id,
+            model_number, serial_number, barcode_qr, qr_count, asset_labels_json, qr_type, color_id, design_id, size_id,
             specifications, purchase_date, purchase_cost,
             vendor_name, vendor_contact, invoice_number, warranty_expiry, useful_life_years,
             salvage_value, current_book_value, status, condition_state, custodian_id, custodian_name,
             notes, created_by, created_at
         ) VALUES (
             :concern_id, :asset_code, :name, :category_id, :location_type, :location_id, :floor_area, :brand,
-            :model_number, :serial_number, :barcode_qr, :qr_count, :qr_type, :color_id, :design_id, :size_id,
+            :model_number, :serial_number, :barcode_qr, :qr_count, :asset_labels_json, :qr_type, :color_id, :design_id, :size_id,
             :specifications, :purchase_date, :purchase_cost,
             :vendor_name, :vendor_contact, :invoice_number, :warranty_expiry, :useful_life_years,
             :salvage_value, :current_book_value, :status, :condition_state, :custodian_id, :custodian_name,
@@ -307,6 +308,7 @@ class Asset {
             ':serial_number'      => $data['serial_number'] ?? null,
             ':barcode_qr'         => $data['barcode_qr'],
             ':qr_count'           => max(1, (int)($data['qr_count'] ?? 1)),
+            ':asset_labels_json'  => $data['asset_labels_json'] ?? null,
             ':qr_type'            => $data['qr_type'] ?? 'ASSET_CODE',
             ':color_id'           => self::validateAttributeId('colors', $data['color_id'] ?? null),
             ':design_id'          => self::validateAttributeId('designs', $data['design_id'] ?? null),
@@ -335,13 +337,14 @@ class Asset {
     public static function update(int $id, array $data): bool {
         self::ensureTransferSchema();
         Database::ensureColumn('assets', 'qr_count', 'INT(10) UNSIGNED NOT NULL DEFAULT 1 AFTER `barcode_qr`');
+        Database::ensureColumn('assets', 'asset_labels_json', 'LONGTEXT DEFAULT NULL AFTER `qr_count`');
         $db = Database::getInstance();
         $fields = [];
         $params = [];
 
         $allowed = [
             'name', 'category_id', 'location_type', 'location_id', 'floor_area', 'brand',
-            'model_number', 'serial_number', 'qr_count', 'specifications', 'purchase_date', 'purchase_cost',
+            'model_number', 'serial_number', 'qr_count', 'asset_labels_json', 'specifications', 'purchase_date', 'purchase_cost',
             'vendor_name', 'vendor_contact', 'invoice_number', 'warranty_expiry', 'useful_life_years',
             'salvage_value', 'current_book_value', 'status', 'condition_state', 'custodian_id', 'custodian_name', 'notes',
             'color_id', 'design_id', 'size_id'

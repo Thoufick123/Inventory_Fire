@@ -165,6 +165,25 @@ class AssetController {
             }
         }
 
+        $rawLabels = is_array($_POST['asset_labels'] ?? null) ? $_POST['asset_labels'] : [];
+        $assetLabels = [];
+        for ($i = 0; $i < $qrCount; $i++) {
+            $row = is_array($rawLabels[$i] ?? null) ? $rawLabels[$i] : [];
+            $lblStaff = trim((string)($row['staff_name'] ?? $custodianName));
+            $lblCond = strtoupper(trim((string)($row['condition_state'] ?? $conditionState)));
+            if (!in_array($lblCond, ['EXCELLENT', 'GOOD', 'FAIR', 'POOR', 'CRITICAL'], true)) {
+                $lblCond = $conditionState;
+            }
+            $assetLabels[] = [
+                'label_code'      => $assetCode . ' - ' . ($i + 1) . '/' . $qrCount,
+                'staff_name'      => $lblStaff,
+                'condition_state' => $lblCond,
+            ];
+        }
+        if ($custodianName === '' && !empty($assetLabels[0]['staff_name'])) {
+            $custodianName = $assetLabels[0]['staff_name'];
+        }
+
         $assetCode = trim($_POST['asset_code'] ?? '') ?: Asset::generateAssetCode();
         $variantIdEnabled = SettingsService::get('asset_variant_id_enabled', false) === true;
         $barcodeQr = $variantIdEnabled
@@ -184,6 +203,7 @@ class AssetController {
             'serial_number'      => trim($_POST['serial_number'] ?? ''),
             'barcode_qr'         => $barcodeQr,
             'qr_count'           => $qrCount,
+            'asset_labels_json'  => json_encode($assetLabels, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'qr_type'            => $variantIdEnabled ? 'VARIANT_ID' : 'ASSET_CODE',
             'specifications'     => trim($_POST['specifications'] ?? ''),
             'purchase_date'      => trim($_POST['purchase_date'] ?? ''),
