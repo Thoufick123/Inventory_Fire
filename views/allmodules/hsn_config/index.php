@@ -133,10 +133,10 @@
             <?php endif; ?>
         </div>
         <?php if (!empty($items)): ?>
-        <div class="card-footer bg-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" id="hsnPaginationFooter">
-            <small class="text-muted" id="hsnPageInfo"></small>
+        <div class="card-footer bg-white py-3 px-3 px-md-4 border-top d-flex justify-content-between align-items-center flex-wrap gap-3" id="hsnPaginationFooter">
+            <span class="small text-muted fw-medium" id="hsnPageInfo"></span>
             <nav aria-label="HSN pagination">
-                <ul class="pagination pagination-sm mb-0" id="hsnPaginationList"></ul>
+                <ul class="pagination pagination-modern mb-0" id="hsnPaginationList"></ul>
             </nav>
         </div>
         <?php endif; ?>

@@ -272,7 +272,7 @@ $inventoryVariantCount = array_sum(array_map(
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
+            <table class="table table-hover table-sm align-middle mb-0 text-nowrap" style="font-size: 12px; --bs-table-cell-padding-y: 0.25rem; --bs-table-cell-padding-x: 0.45rem;">
                 <thead class="table-light">
                     <tr>
                         <th>Date &amp; Time</th>
@@ -497,7 +497,7 @@ $inventoryVariantCount = array_sum(array_map(
 </div>
 <?php else: ?>
 <div class="table-responsive card border-0 shadow-sm mb-3" id="fabricRollsTableWrap">
-    <table class="table table-hover align-middle mb-0">
+    <table class="table table-hover table-sm align-middle mb-0 text-nowrap" style="font-size: 12px; --bs-table-cell-padding-y: 0.25rem; --bs-table-cell-padding-x: 0.45rem;">
         <thead class="table-light">
             <tr>
                 <th>Batch / Roll #</th>
@@ -615,13 +615,11 @@ $inventoryVariantCount = array_sum(array_map(
         </tbody>
     </table>
 </div>
-<div class="card border-0 shadow-sm mt-3" id="fabricRollPaginationContainer">
-    <div class="card-body py-3 d-flex align-items-center justify-content-between flex-wrap gap-3">
-        <span class="small text-muted fw-medium" id="fabricRollPageInfo">
-            Showing 1 to <?= min(25, count($frRows)) ?> of <?= count($frRows) ?> fabric roll batches
-        </span>
-        <ul class="pagination pagination-modern mb-0" id="fabricRollPaginationList"></ul>
-    </div>
+<div class="card-footer bg-white py-3 px-3 px-md-4 border-top d-flex align-items-center justify-content-between flex-wrap gap-3" id="fabricRollPaginationContainer">
+    <span class="small text-muted fw-medium" id="fabricRollPageInfo">
+        Showing 1 to <?= min(25, count($frRows)) ?> of <?= count($frRows) ?> fabric roll batches
+    </span>
+    <ul class="pagination pagination-modern mb-0" id="fabricRollPaginationList"></ul>
 </div>
 <script>
 const FABRIC_ROLL_CSRF = <?= json_encode(CSRF::token()) ?>;
@@ -668,7 +666,11 @@ function renderFabricRollPagination() {
     const list = document.getElementById('fabricRollPaginationList');
     if (!list) return;
     if (totalPages <= 1) {
-        list.innerHTML = '<li class="page-item active"><span class="page-link">1</span></li>';
+        list.innerHTML = `
+            <li class="page-item disabled"><span class="page-link"><i class="bi bi-chevron-left me-1"></i> Prev</span></li>
+            <li class="page-item active"><span class="page-link">1</span></li>
+            <li class="page-item disabled"><span class="page-link">Next <i class="bi bi-chevron-right ms-1"></i></span></li>
+        `;
         return;
     }
     let html = '';
@@ -776,7 +778,7 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
 </div>
 
 <div class="table-responsive card border-0 shadow-sm mb-3" id="inventoryBatchList">
-    <table class="table table-hover align-middle mb-0">
+    <table class="table table-hover table-sm align-middle mb-0 text-nowrap" style="font-size: 12px; --bs-table-cell-padding-y: 0.25rem; --bs-table-cell-padding-x: 0.45rem;">
         <thead class="table-light">
             <tr>
                 <th class="price-checkbox-col" style="display: none; width: 40px;">
@@ -946,9 +948,6 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                                         <span class="badge bg-info-subtle text-info border px-2 py-1">Color: <?= e($bv['color_name']) ?></span>
                                     <?php endif; ?>
                                     <span class="badge bg-success-subtle text-success border font-monospace fw-bold px-2 py-1"><?= number_format($bv['remaining_qty']) ?> pcs</span>
-                                    <?php if (!empty($bv['sku'])): ?>
-                                        <small class="text-muted font-monospace d-none d-xl-inline ms-1"><?= e($bv['sku']) ?></small>
-                                    <?php endif; ?>
                                 </div>
                             <?php endforeach; ?>
                         </div>
@@ -1090,22 +1089,6 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                                    class="btn btn-outline-secondary btn-action-icon" title="View Batch Items (Size-wise & Piece-wise)">
                                     <i class="bi bi-eye"></i>
                                 </a>
-                            <?php endif; ?>
-
-                            <?php if (hasPermission('batches', 'create') && $totalInStock > 0 && count($packableQcSources) > 0): ?>
-                                <?php if (count($packableQcSources) === 1): ?>
-                                    <a href="<?= e($packableQcSources[0]['pack_url']) ?>"
-                                       class="btn btn-outline-success btn-action-icon" title="Pack into Boxes for Central Warehouse">
-                                        <i class="bi bi-box-seam"></i>
-                                    </a>
-                                <?php else: ?>
-                                    <button type="button"
-                                            class="btn btn-outline-success btn-action-icon"
-                                            title="Select QC Batch to Pack into Boxes"
-                                            onclick='openVariantLotsModal(<?= json_encode($breakdownPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
-                                        <i class="bi bi-box-seam"></i>
-                                    </button>
-                                <?php endif; ?>
                             <?php endif; ?>
 
                             <?php if (hasPermission('inventory', 'delete')): ?>
@@ -1313,26 +1296,24 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
 </div>
 
 <!-- Pagination Card Footer -->
-<div class="card border-0 shadow-sm mt-4" id="batchPaginationContainer">
-    <div class="card-body py-3 d-flex align-items-center justify-content-between flex-wrap gap-3">
-        <div class="d-flex align-items-center gap-3 flex-wrap">
-            <span class="small text-muted fw-medium" id="batchPageInfo">
-                Showing 1 to <?= min(25, count($batches)) ?> of <?= count($batches) ?> variants
-            </span>
-            <div class="d-flex align-items-center gap-2">
-                <label for="batchPageSizeSelect" class="small text-muted mb-0 fw-medium">Show:</label>
-                <select id="batchPageSizeSelect" class="form-select form-select-sm" style="width: auto; height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem; color: #334155; padding-left: 0.75rem; padding-right: 2.25rem;" onchange="changeBatchPageSize(this.value)">
-                    <option value="10">10 per page</option>
-                    <option value="25" selected>25 per page</option>
-                    <option value="50">50 per page</option>
-                    <option value="all">All items</option>
-                </select>
-            </div>
+<div class="card-footer bg-white py-3 px-3 px-md-4 border border-top-0 rounded-bottom shadow-sm d-flex align-items-center justify-content-between flex-wrap gap-3" id="batchPaginationContainer">
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+        <span class="small text-muted fw-medium" id="batchPageInfo">
+            Showing 1 to <?= min(25, count($batches)) ?> of <?= count($batches) ?> variants
+        </span>
+        <div class="d-flex align-items-center gap-2">
+            <label for="batchPageSizeSelect" class="small text-muted mb-0 fw-medium">Show:</label>
+            <select id="batchPageSizeSelect" class="form-select form-select-sm" style="width: auto; height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem; color: #334155; padding-left: 0.75rem; padding-right: 2.25rem;" onchange="changeBatchPageSize(this.value)">
+                <option value="10">10 per page</option>
+                <option value="25" selected>25 per page</option>
+                <option value="50">50 per page</option>
+                <option value="all">All items</option>
+            </select>
         </div>
-        <nav aria-label="Batch Pagination">
-            <ul class="pagination pagination-modern mb-0" id="batchPaginationList"></ul>
-        </nav>
     </div>
+    <nav aria-label="Batch Pagination">
+        <ul class="pagination pagination-modern mb-0" id="batchPaginationList"></ul>
+    </nav>
 </div>
 <?php endif; ?>
 <?php endif; ?>
@@ -1573,7 +1554,7 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
 
                 <div class="card border-0 shadow-sm">
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
+                        <table class="table table-hover table-sm align-middle mb-0 text-nowrap" style="font-size: 12px; --bs-table-cell-padding-y: 0.25rem; --bs-table-cell-padding-x: 0.45rem;">
                             <thead class="table-light">
                                 <tr>
                                     <th>Source #</th>

@@ -156,18 +156,18 @@
             </div>
         <?php else: ?>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0" id="damagesTable" style="font-size: 13px;">
+                <table class="table table-hover align-middle mb-0" id="damagesTable" style="font-size: 12.5px; --bs-table-cell-padding-y: 0.55rem; --bs-table-cell-padding-x: 0.55rem;">
                     <thead class="table-light small text-uppercase">
                         <tr>
                             <th>Damage # &amp; Date</th>
                             <th>Supplier &amp; Lot</th>
-                            <th>Roll Details</th>
+                            <th style="min-width: 210px;">Roll Details</th>
                             <th>Defect Reason &amp; Notes</th>
-                            <th class="text-end">Damaged Qty / Wt</th>
-                            <th class="text-end">Loss Valuation</th>
-                            <th class="text-center">Resolution &amp; Status</th>
+                            <th class="text-end text-nowrap">Damaged Qty / Wt</th>
+                            <th class="text-end text-nowrap">Loss Valuation</th>
+                            <th class="text-center">Status</th>
                             <th>Concern</th>
-                            <th class="text-center" style="width: 170px;">Actions</th>
+                            <th class="text-center text-nowrap" style="width: 120px;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -208,18 +208,18 @@
                                     ?>
                                     <div class="d-flex align-items-center gap-2">
                                         <!-- Scannable QR Code Thumbnail -->
-                                        <div class="damage-qr-thumb position-relative" style="width: 46px; height: 46px; background: #fff; border: 1.5px solid #0f172a; border-radius: 6px; padding: 2px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;" title="Click to view & scan Damaged Item QR Code" onclick="showDamageQrModal('<?= e($d['damage_number']) ?>', '<?= e($qrCodeVal) ?>', '<?= e(addslashes($displayName)) ?>', '<?= e(addslashes($d['damage_reason'])) ?>', '<?= number_format($d['damaged_weight'], 2) ?> kg', '<?= e(addslashes($supplierOrOrigin)) ?>')">
-                                            <div id="damage-qr-<?= $d['id'] ?>" class="damage-qr-canvas" data-qr="<?= e($qrCodeVal) ?>" style="width: 40px; height: 40px;"></div>
+                                        <div class="damage-qr-thumb position-relative" style="width: 40px; height: 40px; background: #fff; border: 1.5px solid #0f172a; border-radius: 6px; padding: 2px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;" title="Click to view & scan Damaged Item QR Code" onclick="showDamageQrModal('<?= e($d['damage_number']) ?>', '<?= e($qrCodeVal) ?>', '<?= e(addslashes($displayName)) ?>', '<?= e(addslashes($d['damage_reason'])) ?>', '<?= number_format($d['damaged_weight'], 2) ?> kg', '<?= e(addslashes($supplierOrOrigin)) ?>')">
+                                            <div id="damage-qr-<?= $d['id'] ?>" class="damage-qr-canvas" data-qr="<?= e($qrCodeVal) ?>" style="width: 34px; height: 34px;"></div>
                                         </div>
 
-                                        <div>
-                                            <div class="d-flex align-items-center gap-1.5 flex-wrap">
-                                                <span class="fw-bold text-dark fs-7"><?= e($displayName) ?></span>
+                                        <div class="min-w-0">
+                                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                <span class="fw-bold text-dark" style="font-size: 12.5px; line-height: 1.25;"><?= e($displayName) ?></span>
                                                 <span class="badge bg-danger text-white font-monospace" style="font-size: 10px; cursor: pointer;" title="Quarantined Damage QR - Click to inspect" onclick="showDamageQrModal('<?= e($d['damage_number']) ?>', '<?= e($qrCodeVal) ?>', '<?= e(addslashes($displayName)) ?>', '<?= e(addslashes($d['damage_reason'])) ?>', '<?= number_format($d['damaged_weight'], 2) ?> kg', '<?= e(addslashes($supplierOrOrigin)) ?>')">
                                                     <i class="bi bi-qr-code me-1"></i><?= e($qrCodeVal) ?>
                                                 </span>
                                             </div>
-                                            <div class="d-flex gap-1 flex-wrap mt-1">
+                                            <div class="d-flex gap-1 flex-wrap mt-1" style="font-size: 11px;">
                                                 <?php if ($isProductDamage): ?>
                                                     <?php if (!empty($d['variant_size_name'])): ?>
                                                         <span class="badge bg-light text-dark border px-1">Size: <?= e($d['variant_size_name']) ?></span>
@@ -261,7 +261,7 @@
                                 </td>
 
                                 <!-- Damaged Qty & Weight -->
-                                <td class="text-end">
+                                <td class="text-end text-nowrap">
                                     <?php if ($isSupplyDamage): ?>
                                         <div class="fw-bold text-dark"><?= (int)$d['damaged_quantity'] ?> Pc(s)</div>
                                         <small class="text-muted">Supply Item</small>
@@ -272,7 +272,7 @@
                                 </td>
 
                                 <!-- Loss Valuation -->
-                                <td class="text-end">
+                                <td class="text-end text-nowrap">
                                     <div class="fw-bold text-dark fs-7">₹ <?= number_format($d['loss_amount'], 2) ?></div>
                                     <?php if ($d['refund_amount'] > 0 && !in_array($d['status'] ?? '', ['REPLACEMENT_RECEIVED', 'REPLACEMENT_THIRD_PARTY'], true) && !in_array($d['resolution_type'] ?? '', ['SUPPLIER_REPLACEMENT', 'SUPPLIER_REPLACEMENT_THIRD_PARTY'], true)): ?>
                                         <small class="text-success fw-semibold d-block">
@@ -788,9 +788,6 @@
                                         <div class="col-lg-3 col-md-6">
                                             <div class="d-flex justify-content-between align-items-center mb-1">
                                                 <label class="form-label mb-0 small fw-bold">HSN Code</label>
-                                                <button type="button" class="btn btn-link p-0 text-decoration-none small text-primary fw-semibold btn-add-hsn-trigger" style="font-size: 11px;" title="Add new HSN Code">
-                                                    <i class="bi bi-plus-circle me-0.5"></i>+ Add HSN
-                                                </button>
                                             </div>
                                             <div class="dropdown hsn-dropdown w-100 position-relative">
                                                 <input type="hidden" name="replacement_hsn_code" id="inputReplacementHsn" class="roll-hsn" value="">
@@ -924,9 +921,6 @@
                                         <div class="col-lg-3 col-md-4">
                                             <div class="d-flex justify-content-between align-items-center mb-1">
                                                 <label class="form-label mb-0 small fw-bold">HSN Code</label>
-                                                <button type="button" class="btn btn-link p-0 text-decoration-none small text-primary fw-semibold btn-add-hsn-trigger" style="font-size: 11px;" title="Add new HSN Code">
-                                                    <i class="bi bi-plus-circle me-0.5"></i>+ Add HSN
-                                                </button>
                                             </div>
                                             <div class="dropdown hsn-dropdown w-100 position-relative">
                                                 <input type="hidden" name="tp_hsn_code" id="inputTpHsn" class="roll-hsn" value="">
@@ -1203,15 +1197,16 @@ function renderDamageScannedLabels() {
         decBtn.addEventListener('click', () => decrementDamageQty(index));
 
         const qtyInput = document.createElement('input');
-        qtyInput.type = 'number';
-        qtyInput.min = '1';
-        qtyInput.max = String(maxStock);
-        qtyInput.step = '1';
+        qtyInput.type = 'text';
+        qtyInput.inputMode = 'numeric';
+        qtyInput.pattern = '[0-9]*';
         qtyInput.className = 'form-control form-control-sm text-center fw-bold border-0 bg-transparent px-1 py-0';
         qtyInput.style.width = '55px';
         qtyInput.value = itemQty;
         qtyInput.title = `Available stock: ${maxStock} pcs`;
         qtyInput.addEventListener('input', () => {
+            qtyInput.value = qtyInput.value.replace(/\D+/g, '');
+            if (qtyInput.value === '') return;
             let v = parseInt(qtyInput.value, 10);
             if (!isNaN(v) && v > maxStock) {
                 qtyInput.value = maxStock;

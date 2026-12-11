@@ -414,7 +414,7 @@
                         </span>
                         <div class="d-flex align-items-center gap-2">
                             <label class="small text-muted mb-0 fw-medium">Show:</label>
-                            <select id="expensesPageSizeSelect" class="form-select form-select-sm" style="width: auto;">
+                            <select id="expensesPageSizeSelect" class="form-select form-select-sm" style="width: auto; height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem; color: #334155; padding-left: 0.75rem; padding-right: 2rem;">
                                 <option value="10" selected>10 per page</option>
                                 <option value="25">25 per page</option>
                                 <option value="50">50 per page</option>
@@ -423,7 +423,7 @@
                         </div>
                     </div>
                     <nav aria-label="Expenses table pagination">
-                        <ul class="pagination pagination-sm mb-0 gap-1" id="expensesPaginationNav">
+                        <ul class="pagination pagination-modern mb-0" id="expensesPaginationNav">
                             <!-- Populated dynamically via JavaScript -->
                         </ul>
                     </nav>

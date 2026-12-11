@@ -204,11 +204,8 @@
             </tbody>
         </table>
     </div>
-</div>
-
-<!-- Catalog Pagination Controls Card -->
-<div class="card bg-white mt-4 shadow-sm border" id="catalogPaginationFooter">
-    <div class="card-body py-3 px-3 px-md-4 d-flex align-items-center justify-content-between flex-wrap gap-3">
+    <!-- Catalog Pagination Controls Footer -->
+    <div class="card-footer bg-white py-3 px-3 px-md-4 border-top d-flex align-items-center justify-content-between flex-wrap gap-3" id="catalogPaginationFooter">
         <div class="d-flex align-items-center gap-3 flex-wrap">
             <span class="small text-muted fw-medium" id="catalogPageInfo">
                 Showing 1 to <?= min(15, count($products)) ?> of <?= count($products) ?> product styles

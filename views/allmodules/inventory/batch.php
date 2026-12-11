@@ -211,7 +211,7 @@ if ($hdrInvNum === '' || $hdrSupName === '' || $hdrInvDate === '') {
     }
 }
 ?>
-<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2 mb-3">
+<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2 mb-3">
     <div>
         <div class="d-flex align-items-center gap-2">
             <h2 class="mb-1"><i class="bi bi-qr-code text-primary me-2"></i>Inventory Stock Details: <span class="font-monospace text-primary"><?= e($hdrProgOrBatch) ?></span></h2>
@@ -325,39 +325,6 @@ if ($hdrInvNum === '' || $hdrSupName === '' || $hdrInvDate === '') {
                 </div>
 
             </div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <button type="button" class="btn btn-outline-secondary fw-semibold shadow-sm" onclick="openPrintSettingsModal()">
-                    <i class="bi bi-gear me-1.5"></i> Printer Settings
-                </button>
-                <button type="button" class="btn btn-success fw-bold shadow-sm" onclick="printAllBatchLabels()">
-                    <i class="bi bi-printer-fill me-1.5"></i> Print Available Stickers (<?= number_format($inStockPcs) ?>)
-                </button>
-            </div>
-        </div>
-
-        <!-- Search & Scanner Row matching Reference -->
-        <div class="card border-0 shadow-sm mb-4" style="border-radius: 10px;">
-            <div class="card-body p-3">
-                <div class="row g-2 align-items-center">
-                    <div class="col-lg-6 col-md-5">
-                        <div class="input-group">
-                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                            <input type="text" id="qrInventorySearch" class="form-control border-start-0 ps-1" 
-                                   placeholder="Find product by piece tag code, Variant ID, size, color... (e.g. <?= e($pieceItems[0]['display_qr_code'] ?? ($pieceItems[0]['tag_code'] ?? 'TAG')) ?>)" 
-                                   autofocus oninput="filterInventoryPieces()" onkeyup="if(event.key==='Enter') filterInventoryPieces()">
-                            <button type="button" class="btn btn-outline-secondary border-start-0" onclick="clearInventorySearch()" title="Clear">
-                                <i class="bi bi-x-lg"></i>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="col-lg-4 col-md-4 text-center text-md-start">
-                        <span class="badge bg-light text-secondary border px-3 py-2 fw-semibold rounded-pill" id="pieceCountsBadge">
-                            <?= $totalPcs ?> pieces &nbsp;·&nbsp; <strong class="text-success"><?= $inStockPcs ?> available</strong> &nbsp;·&nbsp; <?= $soldPcs ?> reserved/sold
-                        </span>
-                    </div>
-
-                </div>
-            </div>
         </div>
 
         <!-- View Mode Switch -->
@@ -460,18 +427,23 @@ if ($hdrInvNum === '' || $hdrSupName === '' || $hdrInvDate === '') {
         </div>
 
         <!-- Pagination Footer -->
-        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-4 pt-3 border-top" id="piecePaginationFooter">
-            <div class="d-flex align-items-center gap-2">
-                <span class="text-muted small">Items per page:</span>
-                <select class="form-select form-select-sm" id="inventoryPageSizeSelect" style="width: 80px;" onchange="changeInventoryPageSize(this.value)">
-                    <option value="6">6</option>
-                    <option value="12" selected>12</option>
-                    <option value="24">24</option>
-                    <option value="all">All</option>
-                </select>
-                <span class="text-muted small ms-2" id="paginationRangeInfo"></span>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mt-4 pt-3 border-top" id="piecePaginationFooter">
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+                <span class="small text-muted fw-medium" id="paginationRangeInfo"></span>
+                <div class="d-flex align-items-center gap-2">
+                    <label for="inventoryPageSizeSelect" class="small text-muted mb-0 fw-medium">Show:</label>
+                    <select class="form-select form-select-sm" id="inventoryPageSizeSelect" style="width: auto; height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem; color: #334155; padding-left: 0.75rem; padding-right: 2rem;" onchange="changeInventoryPageSize(this.value)">
+                        <option value="10" selected>10 per page</option>
+                        <option value="25">25 per page</option>
+                        <option value="50">50 per page</option>
+                        <option value="100">100 per page</option>
+                        <option value="all">All</option>
+                    </select>
+                </div>
             </div>
-            <ul class="pagination pagination-sm mb-0" id="piecePaginationNav"></ul>
+            <nav aria-label="Piece Pagination">
+                <ul class="pagination pagination-modern mb-0" id="piecePaginationNav"></ul>
+            </nav>
         </div>
     </div>
 
@@ -552,7 +524,7 @@ window.inventoryRawItems = <?= json_encode($rawItems ?? []) ?>;
 const COMPANY_TITLE = <?= json_encode($activeConcernTitle) ?>;
 const BRAND_CODE = <?= json_encode($activeBrandCode) ?>;
 let currentInventoryPage = 1;
-let inventoryPageSize = 12;
+let inventoryPageSize = 10;
 let matchingPieceElements = [];
 let currentInventoryView = 'card';
 const inventoryPieceCardsByNo = new Map();
@@ -1024,12 +996,12 @@ function renderInventoryPagination() {
     const nav = document.getElementById('piecePaginationNav');
     if (!nav) return;
     nav.innerHTML = '';
-    if (totalPages <= 1) return;
+    if (totalMatching === 0) return;
 
     // Prev
     nav.innerHTML += `
         <li class="page-item ${currentInventoryPage === 1 ? 'disabled' : ''}">
-            <button class="page-link" onclick="goToPage(${currentInventoryPage - 1})">&laquo;</button>
+            <button class="page-link" onclick="goToPage(${currentInventoryPage - 1})"><i class="bi bi-chevron-left"></i> Prev</button>
         </li>
     `;
 
@@ -1048,7 +1020,7 @@ function renderInventoryPagination() {
     // Next
     nav.innerHTML += `
         <li class="page-item ${currentInventoryPage === totalPages ? 'disabled' : ''}">
-            <button class="page-link" onclick="goToPage(${currentInventoryPage + 1})">&raquo;</button>
+            <button class="page-link" onclick="goToPage(${currentInventoryPage + 1})">Next <i class="bi bi-chevron-right"></i></button>
         </li>
     `;
 }
