@@ -777,29 +777,32 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
     </div>
 </div>
 
-<div class="table-responsive card border-0 shadow-sm mb-3" id="inventoryBatchList">
-    <table class="table table-hover table-sm align-middle mb-0 text-nowrap" style="font-size: 12px; --bs-table-cell-padding-y: 0.25rem; --bs-table-cell-padding-x: 0.45rem;">
+<div class="table-responsive card border-0 shadow-sm mb-3 rounded-3" id="inventoryBatchList">
+    <table class="table table-hover table-sm align-middle mb-0 text-nowrap" style="font-size: 11.5px; --bs-table-cell-padding-y: 0.32rem; --bs-table-cell-padding-x: 0.4rem;">
         <thead class="table-light">
             <tr>
-                <th class="price-checkbox-col" style="display: none; width: 40px;">
+                <th class="price-checkbox-col" style="display: none; width: 36px;">
                     <input type="checkbox" class="form-check-input" id="thSelectAllPrice" onchange="toggleSelectAllPrice(this)">
                 </th>
+                <th class="text-center text-muted" style="width: 34px;">#</th>
+                <th>Lot / Date</th>
                 <th>Variant / Source</th>
                 <th>Product &amp; Category</th>
-                <th>Variant (Size / Color)</th>
-                <th class="text-center">Inward / QC</th>
-                <th class="text-center">In Stock</th>
-                <th class="text-center">Outward</th>
-                <th>Stock State</th>
+                <th class="text-center">Size</th>
+                <th class="text-center">Color</th>
+                <th class="text-end">Inward / QC</th>
+                <th class="text-end">In Stock</th>
+                <th class="text-end">Outward</th>
+                <th class="text-center">Stock State</th>
                 <th class="text-end">MRP (₹)</th>
-                <th class="text-end">Discount Price (₹)</th>
+                <th class="text-end">Disc. Price (₹)</th>
                 <th class="text-end">Valuation (₹)</th>
-                <th>Concern</th>
-                <th class="text-end">Actions</th>
+                <th>Concern / Warehouse</th>
+                <th class="text-end pe-3">Actions</th>
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($batches as $batch): ?>
+            <?php foreach ($batches as $batchIdx => $batch): ?>
                 <?php
                     $batchStatus = $batch['stock_status'] ?? 'IN_STOCK';
                     $batchVariants = $batch['variants'] ?? [];
@@ -920,37 +923,72 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                                onchange="updateSelectedPriceCount()">
                     </td>
 
-                    <!-- Variant / Source Column -->
+                    <!-- # -->
+                    <td class="text-center text-muted fw-semibold inv-row-num"><?= $batchIdx + 1 ?></td>
+
+                    <!-- Lot / Date (clickable code opens Source Details) -->
                     <td class="text-nowrap">
-                        <div class="d-flex align-items-center gap-1.5 flex-wrap mb-1">
-                            <?php if (!empty($firstVariantCode)): ?>
-                                <span class="badge bg-dark text-white font-monospace"><?= e($firstVariantCode) ?></span>
+                        <div class="d-inline-flex align-items-center gap-1.5">
+                            <?php
+                                $lotBadgeText = $firstVariantCode ?: ('#' . $batch['qc_batch_id']);
+                                $sourceUrl = '';
+                                if (count($viewableSources) === 1) {
+                                    $sourceUrl = (string)$viewableSources[0]['view_url'];
+                                } elseif (!empty($batch['is_inward'])) {
+                                    $sourceUrl = url('production/inventory/batch/INW-' . ($batch['production_batch_id'] ?? $batch['qc_batch_id']));
+                                } elseif (!empty($batch['is_supply']) && !empty($batch['supply_item_id'])) {
+                                    $sourceUrl = url('production/inventory/supply/' . $batch['supply_item_id']);
+                                } elseif (!empty($batch['is_qc']) && !empty($batch['qc_batch_id'])) {
+                                    $sourceUrl = url('production/inventory/batch/' . $batch['qc_batch_id']);
+                                }
+                            ?>
+                            <?php if ($lotCount > 1 || count($viewableSources) > 1): ?>
+                                <button type="button" class="badge bg-dark text-white font-monospace border-0 px-2 py-1" title="View All Lots Breakdown (<?= $lotCount ?> Lots)" onclick='openVariantLotsModal(<?= json_encode($breakdownPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
+                                    <?= e($lotBadgeText) ?>
+                                </button>
+                            <?php elseif ($sourceUrl !== ''): ?>
+                                <a href="<?= e($sourceUrl) ?>" class="badge bg-dark text-white font-monospace text-decoration-none px-2 py-1" title="View Source Details">
+                                    <?= e($lotBadgeText) ?>
+                                </a>
+                            <?php else: ?>
+                                <span class="badge bg-dark text-white font-monospace px-2 py-1"><?= e($lotBadgeText) ?></span>
                             <?php endif; ?>
+                            <small class="text-muted"><?= (new DateTime($batch['batch_created_at'] ?? 'now'))->format('d M Y, g:i A') ?></small>
                         </div>
-                        <small class="text-muted d-block mt-1"><?= (new DateTime($batch['batch_created_at'] ?? 'now'))->format('d M Y, g:i A') ?></small>
                     </td>
 
-                    <!-- Product & Category -->
+                    <!-- Variant / Source (Category Badge) -->
                     <td>
-                        <div class="fw-semibold text-dark"><?= e($batch['product_name']) ?></div>
                         <?php if (!empty($batch['category_name'])): ?>
-                            <span class="badge bg-light text-secondary border mt-1"><?= e($batch['category_name']) ?></span>
+                            <span class="badge bg-light text-secondary border px-2 py-1 fw-semibold"><?= e($batch['category_name']) ?></span>
+                        <?php else: ?>
+                            <span class="text-muted">—</span>
                         <?php endif; ?>
                     </td>
 
-                    <!-- Variant (Size / Color) -->
+                    <!-- Product & Category (Product Title) -->
                     <td>
-                        <div class="d-flex flex-column gap-2 py-1">
-                            <?php foreach ($batchVariants as $bv): ?>
-                                <div class="d-inline-flex align-items-center gap-2 flex-wrap">
-                                    <span class="badge bg-secondary-subtle text-secondary border fw-bold px-2 py-1">Size: <?= e($bv['size_name'] ?: 'STD') ?></span>
-                                    <?php if (!empty($bv['color_name'])): ?>
-                                        <span class="badge bg-info-subtle text-info border px-2 py-1">Color: <?= e($bv['color_name']) ?></span>
-                                    <?php endif; ?>
-                                    <span class="badge bg-success-subtle text-success border font-monospace fw-bold px-2 py-1"><?= number_format($bv['remaining_qty']) ?> pcs</span>
-                                </div>
-                            <?php endforeach; ?>
-                        </div>
+                        <span class="fw-bold text-dark"><?= e($batch['product_name']) ?></span>
+                    </td>
+
+                    <!-- Size -->
+                    <?php
+                        $sizesList = array_values(array_unique(array_filter(array_map(static fn($bv) => trim((string)($bv['size_name'] ?? '')), $batchVariants))));
+                        $colorsList = array_values(array_unique(array_filter(array_map(static fn($bv) => trim((string)($bv['color_name'] ?? '')), $batchVariants))));
+                        $sizeLabel = !empty($sizesList) ? implode(', ', $sizesList) : (trim((string)($batch['size_name'] ?? '')) ?: 'STD');
+                        $colorLabel = !empty($colorsList) ? implode(', ', $colorsList) : trim((string)($batch['color_name'] ?? ''));
+                    ?>
+                    <td class="text-center">
+                        <span class="badge bg-secondary-subtle text-dark border px-2 py-1 fw-bold"><?= e($sizeLabel) ?></span>
+                    </td>
+
+                    <!-- Color -->
+                    <td class="text-center">
+                        <?php if ($colorLabel !== ''): ?>
+                            <span class="badge bg-success-subtle text-success border px-2 py-1 fw-semibold"><?= e($colorLabel) ?></span>
+                        <?php else: ?>
+                            <span class="text-muted">—</span>
+                        <?php endif; ?>
                     </td>
 
                     <!-- Inward / QC Qty -->
@@ -961,34 +999,31 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                         $isInwardOrQc = !$isThirdPartyRow && (!empty($batch['is_inward']) || !empty($batch['qc_batch_id']) || !empty($batch['production_batch_id']));
                         $displayInwardQcQty = $isInwardOrQc ? $totalPassed : 0;
                     ?>
-                    <td class="text-center">
-                        <div class="fw-semibold text-dark"><?= number_format($displayInwardQcQty) ?> pcs</div>
-                        <?php if ($lotCount > 1): ?>
-                            <small class="text-muted d-block" style="font-size: 11px;">Across <?= $lotCount ?> lots</small>
-                        <?php endif; ?>
+                    <td class="text-end">
+                        <span class="fw-semibold text-dark"><?= number_format($displayInwardQcQty) ?> pcs</span>
                     </td>
 
                     <!-- In Stock Qty -->
-                    <td class="text-center">
-                        <div class="fw-bold text-success row-stock-val"><?= number_format($totalInStock) ?> pcs</div>
+                    <td class="text-end">
+                        <span class="fw-bold text-success row-stock-val"><?= number_format($totalInStock) ?> pcs</span>
                     </td>
 
                     <!-- Outward Qty -->
-                    <td class="text-center fw-semibold text-danger"><?= number_format($totalOutward) ?> pcs</td>
+                    <td class="text-end fw-semibold text-danger"><?= number_format($totalOutward) ?> pcs</td>
 
                     <!-- Stock State -->
-                    <td>
+                    <td class="text-center">
                         <?php
                         $lowStockThreshold = class_exists('SettingsService') ? max(1, (int)SettingsService::get('low_stock_threshold', 10)) : 10;
                         ?>
                         <?php if ($totalInStock === 0): ?>
-                            <span class="badge bg-secondary-subtle text-secondary border">Fully Outwarded</span>
+                            <span class="badge bg-secondary-subtle text-secondary border px-2 py-1">Fully Outwarded</span>
                         <?php elseif ($totalInStock <= $lowStockThreshold): ?>
-                            <span class="badge bg-danger-subtle text-danger border">Low Stock (≤ <?= $lowStockThreshold ?>)</span>
+                            <span class="badge bg-danger-subtle text-danger border px-2 py-1">Low Stock (≤ <?= $lowStockThreshold ?>)</span>
                         <?php elseif ($totalOutward > 0): ?>
-                            <span class="badge bg-warning-subtle text-warning-emphasis border">Partially Outwarded</span>
+                            <span class="badge bg-warning-subtle text-warning-emphasis border px-2 py-1">Partially Outwarded</span>
                         <?php else: ?>
-                            <span class="badge bg-success-subtle text-success border">In Stock</span>
+                            <span class="badge bg-success-subtle text-success border px-2 py-1">In Stock</span>
                         <?php endif; ?>
                     </td>
 
@@ -999,23 +1034,23 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                         </span>
                     </td>
 
-                    <!-- Discount Price (₹) -->
+                    <!-- Disc. Price (₹) -->
                     <td class="text-end text-nowrap">
                         <span class="fw-bold text-success font-monospace row-selling-val">
                             <?= formatCurrency((float)($minPrice)) ?><?= ($maxPrice > $minPrice) ? ' - ₹' . number_format($maxPrice, 2) : '' ?>
                         </span>
                     </td>
 
-                    <!-- Total Valuation (₹) -->
+                    <!-- Valuation (₹) -->
                     <td class="text-end text-nowrap">
                         <span class="fw-bold text-primary font-monospace row-val-val"><?= formatCurrency((float)($batchVal)) ?></span>
                     </td>
 
-                    <!-- Concern -->
+                    <!-- Concern / Warehouse -->
                     <td><?= renderConcernBadge($batch) ?></td>
 
-                    <!-- Actions -->
-                    <td class="text-end">
+                    <!-- Actions (Edit & Delete only; clicking Lot badge opens Source Details) -->
+                    <td class="text-end pe-3">
                         <div class="action-btns-group justify-content-end">
                             <?php if (hasPermission('inventory', 'edit') || (function_exists('isAdmin') && isAdmin())): ?>
                                 <?php
@@ -1060,35 +1095,6 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                                         ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                     <i class="bi bi-pencil-square"></i>
                                 </button>
-                            <?php endif; ?>
-
-                            <?php if ($lotCount > 1 || count($viewableSources) > 1): ?>
-                                <button type="button"
-                                        class="btn btn-outline-secondary btn-action-icon"
-                                        title="View All Lots Breakdown (<?= $lotCount ?> Lots)"
-                                        onclick='openVariantLotsModal(<?= json_encode($breakdownPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
-                                    <i class="bi bi-eye"></i>
-                                </button>
-                            <?php elseif (count($viewableSources) === 1): ?>
-                                <a href="<?= e($viewableSources[0]['view_url']) ?>"
-                                   class="btn btn-outline-secondary btn-action-icon" title="View Source Details">
-                                    <i class="bi bi-eye"></i>
-                                </a>
-                            <?php elseif (!empty($batch['is_inward'])): ?>
-                                <a href="<?= url('production/inventory/batch/INW-' . ($batch['production_batch_id'] ?? $batch['qc_batch_id'])) ?>"
-                                   class="btn btn-outline-secondary btn-action-icon" title="View Inwarded Batch Stock Ledger & Pieces">
-                                    <i class="bi bi-eye"></i>
-                                </a>
-                            <?php elseif (!empty($batch['is_supply']) && !empty($batch['supply_item_id'])): ?>
-                                <a href="<?= url('production/inventory/supply/' . $batch['supply_item_id']) ?>"
-                                   class="btn btn-outline-secondary btn-action-icon" title="View Supply Batch & Inventory">
-                                    <i class="bi bi-eye"></i>
-                                </a>
-                            <?php elseif (!empty($batch['is_qc']) && !empty($batch['qc_batch_id'])): ?>
-                                <a href="<?= url('production/inventory/batch/' . $batch['qc_batch_id']) ?>"
-                                   class="btn btn-outline-secondary btn-action-icon" title="View Batch Items (Size-wise & Piece-wise)">
-                                    <i class="bi bi-eye"></i>
-                                </a>
                             <?php endif; ?>
 
                             <?php if (hasPermission('inventory', 'delete')): ?>
@@ -1501,7 +1507,7 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
 <!-- MODAL: Variant Lots Breakdown              -->
 <!-- ========================================== -->
 <div class="modal fade" id="variantLotsBreakdownModal" tabindex="-1" aria-labelledby="variantLotsBreakdownModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw; width: 96vw;">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-header bg-dark text-white py-3 px-4 border-0">
                 <div>
@@ -2436,7 +2442,7 @@ function confirmDeleteInventoryRow(btn, label, lotsList) {
 <!-- FLOATING MODAL: Stock Ledger (+/-)         -->
 <!-- ========================================== -->
 <div class="modal fade" id="floatingStockLedgerModal" tabindex="-1" aria-labelledby="floatingStockLedgerModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw; width: 96vw;">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-header bg-dark text-white py-3 px-4 border-0">
                 <div>
@@ -2596,7 +2602,10 @@ const FL_TX_LABEL_MAP = {
     'BILL_EDIT_REVERSAL':   ['Bill Edit Restored', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-pencil-square'],
     'BILL_DELETE_REVERSAL': ['Bill Deleted Restored', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-trash'],
     'STOCK_ADJUSTMENT':     ['Stock Adjustment', 'bg-primary-subtle text-primary border-primary-subtle', 'bi-sliders'],
-    'INVENTORY_ADJUSTMENT': ['Inventory Adjustment', 'bg-primary-subtle text-primary border-primary-subtle', 'bi-sliders']
+    'INVENTORY_ADJUSTMENT': ['Inventory Adjustment', 'bg-primary-subtle text-primary border-primary-subtle', 'bi-sliders'],
+    'TRANSFER_IN':          ['Transfer In / Received', 'bg-success-subtle text-success border-success-subtle', 'bi-box-arrow-in-down'],
+    'TRANSFER_OUT':         ['Transfer Out / Dispatched', 'bg-danger-subtle text-danger border-danger-subtle', 'bi-truck'],
+    'ADJUSTMENT':           ['Stock Adjustment', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-arrow-repeat']
 };
 
 function flEscapeHtml(str) {
@@ -2759,17 +2768,24 @@ function loadFloatingStockLedger() {
                 const isAdd = q > 0;
                 const absQ = Math.abs(q);
                 const tKey = String(le.transaction_type || '').toUpperCase();
-                const meta = FL_TX_LABEL_MAP[tKey] || [
+                const sState = String(le.stock_state || '').toUpperCase();
+                let meta = FL_TX_LABEL_MAP[tKey] || [
                     tKey.replace(/_/g, ' '),
                     isAdd ? 'bg-success-subtle text-success border-success-subtle' : 'bg-danger-subtle text-danger border-danger-subtle',
                     isAdd ? 'bi-plus-circle' : 'bi-dash-circle'
                 ];
+                if (sState === 'IN_TRANSIT') {
+                    meta = isAdd
+                        ? ['In-Transit Added', 'bg-info-subtle text-info-emphasis border-info-subtle', 'bi-truck']
+                        : ['In-Transit Cleared', 'bg-secondary-subtle text-secondary border-secondary-subtle', 'bi-check2-circle'];
+                }
                 const refType = String(le.reference_type || '');
                 const refId = parseInt(le.reference_id || 0, 10);
                 let refUrl = '';
                 if (refType === 'production_bills' && refId > 0) refUrl = `<?= url('allmodules/billing/view/') ?>${refId}`;
                 else if (refType === 'production_batches' && refId > 0) refUrl = `<?= url('allmodules/inwards/view/') ?>${refId}`;
                 else if (refType === 'production_outwards') refUrl = `<?= url('allmodules/outward') ?>`;
+                else if (refType === 'STOCK_REQUEST' && refId > 0) refUrl = `<?= url('allmodules/stock-requests/view/') ?>${refId}`;
 
                 const refLabel = (refType ? refType.replace(/_/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase()) : '') + (refId > 0 ? ` #${refId}` : '');
                 const dt = le.created_at ? new Date(String(le.created_at).replace(' ', 'T')) : null;
@@ -2799,10 +2815,10 @@ function loadFloatingStockLedger() {
                         <td class="text-end font-monospace fw-bold text-success">${isAdd ? '+' + flFormatQty(absQ) : '—'}</td>
                         <td class="text-end font-monospace fw-bold text-danger">${!isAdd ? '-' + flFormatQty(absQ) : '—'}</td>
                         <td class="text-end font-monospace fw-bold text-dark">${flFormatQty(le.balance_after || 0)} pcs</td>
-                        <td class="pe-3">
+                        <td class="pe-3" style="min-width: 240px;">
                             ${refLabel ? `<div class="small">${refUrl ? `<a href="${refUrl}" class="fw-semibold text-primary text-decoration-none font-monospace">${flEscapeHtml(refLabel)}</a>` : `<span class="fw-semibold text-dark font-monospace">${flEscapeHtml(refLabel)}</span>`}</div>` : ''}
-                            ${le.notes ? `<div class="small text-muted text-truncate" style="max-width: 220px;" title="${flEscapeHtml(le.notes)}">${flEscapeHtml(le.notes)}</div>` : ''}
-                            ${le.user_name ? `<div class="text-muted" style="font-size: 11px;"><i class="bi bi-person me-1"></i>${flEscapeHtml(le.user_name)}${le.user_emp_id ? ` [${flEscapeHtml(le.user_emp_id)}]` : ''}</div>` : ''}
+                            ${le.notes ? `<div class="small text-muted" style="white-space: normal; word-break: break-word;">${flEscapeHtml(le.notes)}</div>` : ''}
+                            ${le.user_name ? `<div class="text-muted mt-0.5" style="font-size: 11px;"><i class="bi bi-person me-1"></i>${flEscapeHtml(le.user_name)}${le.user_emp_id ? ` [${flEscapeHtml(le.user_emp_id)}]` : ''}</div>` : ''}
                         </td>
                     </tr>
                 `;

@@ -17,6 +17,152 @@ class AllmodulesStockRequestController
         'WhatsApp B2B Sales Hub'                  => 'WhatsApp Sales Hub',
     ];
 
+    public static function ensureSchema(): void
+    {
+        static $checked = false;
+        if ($checked) {
+            return;
+        }
+        $checked = true;
+
+        try {
+            $statusCol = Database::fetchOne("SHOW COLUMNS FROM production_stock_requests LIKE 'status'");
+            $statusType = (string)($statusCol['Type'] ?? '');
+            if ($statusCol && (stripos($statusType, "'REPLIED'") === false || stripos($statusType, "'IN_TRANSIT'") === false || stripos($statusType, "'CANCELLED'") === false || stripos($statusType, "'SHORTAGE'") === false)) {
+                Database::execute(
+                    "ALTER TABLE production_stock_requests MODIFY COLUMN status ENUM('PENDING','RECEIVED_BY_SEND_AREA','REPLIED','APPROVED','IN_PRODUCTION','READY_FOR_DISPATCH','DISPATCHED','IN_TRANSIT','RECEIVED','FULFILLED','SHORTAGE','REJECTED','CANCELLED') NOT NULL DEFAULT 'PENDING'"
+                );
+            }
+
+            $itemStatusCol = Database::fetchOne("SHOW COLUMNS FROM production_stock_request_items LIKE 'status'");
+            $itemStatusType = (string)($itemStatusCol['Type'] ?? '');
+            if ($itemStatusCol && (stripos($itemStatusType, "'IN_TRANSIT'") === false || stripos($itemStatusType, "'SHORTAGE'") === false || stripos($itemStatusType, "'CANCELLED'") === false)) {
+                Database::execute(
+                    "ALTER TABLE production_stock_request_items MODIFY COLUMN status ENUM('PENDING','RECEIVED_BY_SEND_AREA','PARTIAL','ALLOCATED','DISPATCHED','IN_TRANSIT','RECEIVED','FULFILLED','SHORTAGE','REJECTED','CANCELLED') NOT NULL DEFAULT 'PENDING'"
+                );
+            }
+
+            foreach (['stock_balances', 'stock_transactions', 'stock_lot_balances'] as $tbl) {
+                $col = Database::fetchOne("SHOW COLUMNS FROM `{$tbl}` LIKE 'stock_state'");
+                if ($col && stripos((string)($col['Type'] ?? ''), "'IN_TRANSIT'") === false) {
+                    Database::execute(
+                        "ALTER TABLE `{$tbl}` MODIFY COLUMN stock_state ENUM('AVAILABLE','RESERVED','IN_TRANSIT','DAMAGED','RETURNED') NOT NULL DEFAULT 'AVAILABLE'"
+                    );
+                }
+            }
+
+            Database::ensureColumn('production_stock_requests', 'challan_number', 'VARCHAR(60) DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'source_location_type', 'VARCHAR(30) DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'source_location_id', 'INT(10) UNSIGNED DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'dest_location_type', 'VARCHAR(30) DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'dest_location_id', 'INT(10) UNSIGNED DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'shortage_pieces', 'INT(10) UNSIGNED NOT NULL DEFAULT 0');
+            Database::ensureColumn('production_stock_requests', 'reply_note', 'TEXT DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'replied_by', 'VARCHAR(150) DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'replied_at', 'DATETIME DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'rejection_reason', 'TEXT DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'rejected_by', 'VARCHAR(150) DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'rejected_at', 'DATETIME DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'cancellation_reason', 'TEXT DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'cancelled_by', 'VARCHAR(150) DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'cancelled_at', 'DATETIME DEFAULT NULL');
+            Database::ensureColumn('production_stock_requests', 'audit_history', 'LONGTEXT DEFAULT NULL');
+            Database::ensureColumn('production_stock_request_items', 'shortage_qty', 'INT(10) UNSIGNED NOT NULL DEFAULT 0 AFTER `received_qty`');
+        } catch (Throwable $e) {
+            error_log('AllmodulesStockRequestController::ensureSchema error: ' . $e->getMessage());
+        }
+    }
+
+    private function resolveConcernLocation(int $concernId): array
+    {
+        if ($concernId <= 0) {
+            return ['location_type' => null, 'location_id' => null, 'location_name' => 'Unknown'];
+        }
+        $wh = Database::fetchOne(
+            "SELECT id, name FROM warehouses WHERE concern_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1",
+            [$concernId]
+        );
+        if ($wh) {
+            return ['location_type' => 'WAREHOUSE', 'location_id' => (int)$wh['id'], 'location_name' => (string)$wh['name']];
+        }
+        $pu = Database::fetchOne(
+            "SELECT id, name FROM production_units WHERE concern_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1",
+            [$concernId]
+        );
+        if ($pu) {
+            return ['location_type' => 'PRODUCTION_UNIT', 'location_id' => (int)$pu['id'], 'location_name' => (string)$pu['name']];
+        }
+        return ['location_type' => null, 'location_id' => null, 'location_name' => 'No active location'];
+    }
+
+    private function getRequestConcernIds(array $req): array
+    {
+        $requesterId = (int)($req['from_unit_id'] ?? $req['concern_id'] ?? 0);
+        $supplierId  = (int)($req['to_unit_id'] ?? 0);
+        return [$requesterId, $supplierId];
+    }
+
+    private function hasDispatchHistory(array $req): bool
+    {
+        return (int)($req['dispatched_pieces'] ?? 0) > 0 || !empty($req['dispatched_at']) || !empty($req['challan_number']);
+    }
+
+    private function getEligibleActions(array $req): array
+    {
+        $status = strtoupper((string)($req['status'] ?? 'PENDING'));
+        [$requesterId, $supplierId] = $this->getRequestConcernIds($req);
+        $activeConcernId = function_exists('currentConcernId') ? currentConcernId() : null;
+        $isGlobal = $activeConcernId === null || (function_exists('isSuperAdmin') && isSuperAdmin() && $activeConcernId === null);
+        $isRequester = $isGlobal || ($activeConcernId && $requesterId > 0 && (int)$activeConcernId === $requesterId);
+        $isSupplier  = $isGlobal || ($activeConcernId && $supplierId > 0 && (int)$activeConcernId === $supplierId);
+
+        $canView   = hasPermission('production_stock_requests', 'view');
+        $canEdit   = hasPermission('production_stock_requests', 'edit');
+        $canDelete = hasPermission('production_stock_requests', 'delete');
+        $hasDispatched = $this->hasDispatchHistory($req);
+
+        $awaitingSupplier = in_array($status, ['PENDING', 'REPLIED', 'RECEIVED_BY_SEND_AREA', 'APPROVED', 'IN_PRODUCTION', 'READY_FOR_DISPATCH'], true);
+        $inTransit = in_array($status, ['IN_TRANSIT', 'DISPATCHED'], true);
+        $isClosedNoMovement = in_array($status, ['CANCELLED', 'REJECTED'], true) && !$hasDispatched;
+
+        return [
+            'view'     => $canView && ($isGlobal || $isRequester || $isSupplier),
+            'edit'     => $canEdit && $isRequester && in_array($status, ['PENDING', 'REPLIED'], true) && !$hasDispatched,
+            'reply'    => $canEdit && $isSupplier && in_array($status, ['PENDING', 'REPLIED', 'RECEIVED_BY_SEND_AREA'], true),
+            'reject'   => $canEdit && $isSupplier && in_array($status, ['PENDING', 'REPLIED', 'RECEIVED_BY_SEND_AREA'], true) && !$hasDispatched,
+            'dispatch' => $canEdit && $isSupplier && $awaitingSupplier && !$hasDispatched,
+            'receive'  => $canEdit && $isRequester && $inTransit,
+            'cancel'   => $canDelete && ($isRequester || $isSupplier) && ($awaitingSupplier || $inTransit),
+            'reopen'   => $canEdit && ($isRequester || $isSupplier) && $isClosedNoMovement,
+            'delete'   => $canDelete && ($isRequester || $isSupplier) && $isClosedNoMovement,
+            'challan'  => $canView && ($isGlobal || $isRequester || $isSupplier) && $hasDispatched,
+        ];
+    }
+
+    private function canPerformAction(array $req, string $action): bool
+    {
+        $actions = $this->getEligibleActions($req);
+        return !empty($actions[$action]);
+    }
+
+    private function appendAuditEvent(array $req, string $event, string $actor, string $detail = ''): string
+    {
+        $history = [];
+        if (!empty($req['audit_history'])) {
+            $decoded = json_decode((string)$req['audit_history'], true);
+            if (is_array($decoded)) {
+                $history = $decoded;
+            }
+        }
+        $history[] = [
+            'at'     => date('Y-m-d H:i:s'),
+            'event'  => $event,
+            'actor'  => $actor,
+            'detail' => $detail,
+        ];
+        return json_encode($history, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
     /**
      * Retrieve all identity names associated with a concern (concern name, warehouses, production units)
      */
@@ -44,6 +190,7 @@ class AllmodulesStockRequestController
      */
     public function index(): void
     {
+        self::ensureSchema();
         $activeTab   = strtolower(trim((string)($_GET['tab'] ?? 'sent')));
         if ($activeTab !== 'received') {
             $activeTab = 'sent';
@@ -154,23 +301,32 @@ class AllmodulesStockRequestController
              WHERE " . implode(' AND ', $where) . "
              ORDER BY CASE psr.status 
                         WHEN 'PENDING' THEN 1 
-                        WHEN 'RECEIVED_BY_SEND_AREA' THEN 2 
-                        WHEN 'APPROVED' THEN 3 
-                        WHEN 'IN_PRODUCTION' THEN 4 
-                        WHEN 'READY_FOR_DISPATCH' THEN 5 
-                        WHEN 'DISPATCHED' THEN 6 
-                        WHEN 'FULFILLED' THEN 7 
-                        ELSE 8 END,
+                        WHEN 'REPLIED' THEN 2 
+                        WHEN 'RECEIVED_BY_SEND_AREA' THEN 3 
+                        WHEN 'APPROVED' THEN 4 
+                        WHEN 'IN_PRODUCTION' THEN 5 
+                        WHEN 'READY_FOR_DISPATCH' THEN 6 
+                        WHEN 'IN_TRANSIT' THEN 7 
+                        WHEN 'DISPATCHED' THEN 8 
+                        WHEN 'SHORTAGE' THEN 9 
+                        WHEN 'RECEIVED' THEN 10 
+                        WHEN 'FULFILLED' THEN 11 
+                        ELSE 12 END,
                       psr.id DESC",
             $params
         );
 
+        foreach ($requests as &$r) {
+            $r['eligible_actions'] = $this->getEligibleActions($r);
+        }
+        unset($r);
+
         $stats = [
             'total_requests'          => (int)(Database::fetchOne("SELECT COUNT(*) AS c FROM production_stock_requests psr WHERE $baseCond", $baseParams)['c'] ?? 0),
-            'pending_receipt_count'   => (int)(Database::fetchOne("SELECT COUNT(*) AS c FROM production_stock_requests psr WHERE psr.status = 'PENDING' AND $baseCond", $baseParams)['c'] ?? 0),
-            'received_send_area_count'=> (int)(Database::fetchOne("SELECT COUNT(*) AS c FROM production_stock_requests psr WHERE psr.status = 'RECEIVED_BY_SEND_AREA' AND $baseCond", $baseParams)['c'] ?? 0),
-            'dispatched_count'        => (int)(Database::fetchOne("SELECT COUNT(*) AS c FROM production_stock_requests psr WHERE psr.status = 'DISPATCHED' AND $baseCond", $baseParams)['c'] ?? 0),
-            'fulfilled_count'         => (int)(Database::fetchOne("SELECT COUNT(*) AS c FROM production_stock_requests psr WHERE psr.status = 'FULFILLED' AND $baseCond", $baseParams)['c'] ?? 0),
+            'pending_receipt_count'   => (int)(Database::fetchOne("SELECT COUNT(*) AS c FROM production_stock_requests psr WHERE psr.status IN ('PENDING','REPLIED') AND $baseCond", $baseParams)['c'] ?? 0),
+            'received_send_area_count'=> (int)(Database::fetchOne("SELECT COUNT(*) AS c FROM production_stock_requests psr WHERE psr.status IN ('RECEIVED_BY_SEND_AREA','APPROVED','READY_FOR_DISPATCH') AND $baseCond", $baseParams)['c'] ?? 0),
+            'dispatched_count'        => (int)(Database::fetchOne("SELECT COUNT(*) AS c FROM production_stock_requests psr WHERE psr.status IN ('IN_TRANSIT','DISPATCHED') AND $baseCond", $baseParams)['c'] ?? 0),
+            'fulfilled_count'         => (int)(Database::fetchOne("SELECT COUNT(*) AS c FROM production_stock_requests psr WHERE psr.status IN ('RECEIVED','FULFILLED','SHORTAGE') AND $baseCond", $baseParams)['c'] ?? 0),
             'total_requested_pieces'  => (int)(Database::fetchOne("SELECT COALESCE(SUM(psr.total_requested_pieces), 0) AS s FROM production_stock_requests psr WHERE $baseCond", $baseParams)['s'] ?? 0),
             'total_dispatched_pieces' => (int)(Database::fetchOne("SELECT COALESCE(SUM(psr.dispatched_pieces), 0) AS s FROM production_stock_requests psr WHERE $baseCond", $baseParams)['s'] ?? 0),
             'total_fulfilled_pieces'  => (int)(Database::fetchOne("SELECT COALESCE(SUM(psr.fulfilled_pieces), 0) AS s FROM production_stock_requests psr WHERE $baseCond", $baseParams)['s'] ?? 0),
@@ -324,24 +480,6 @@ class AllmodulesStockRequestController
                 $stockMap[$vId] = $qty;
             }
         }
-
-        $pbiRows = Database::fetchAll("
-            SELECT pbi.variant_id, COALESCE(SUM(COALESCE(NULLIF(pbi.received_qty, 0), pbi.quantity)), 0) AS qty
-            FROM production_batch_items pbi
-            JOIN production_batches pb ON pb.id = pbi.batch_id
-            WHERE pbi.variant_id > 0
-              AND (pb.concern_id = ? OR pb.destination_warehouse_id IN (SELECT id FROM warehouses WHERE concern_id = ?))
-            GROUP BY pbi.variant_id
-        ", [$concernId, $concernId]);
-        foreach ($pbiRows as $r) {
-            $vId = (int)$r['variant_id'];
-            if (!isset($stockMap[$vId]) || $stockMap[$vId] <= 0) {
-                $qty = max(0.0, (float)$r['qty']);
-                if ($qty > 0) {
-                    $stockMap[$vId] = $qty;
-                }
-            }
-        }
         return $stockMap;
     }
 
@@ -441,7 +579,7 @@ class AllmodulesStockRequestController
                 $stock = (float)(Database::fetchColumn("
                     SELECT COALESCE(SUM(COALESCE(NULLIF(pbi.received_qty, 0), pbi.quantity)), 0)
                     FROM production_batch_items pbi
-                    JOIN production_batches pb ON pb.id = pbi.batch_id
+                    JOIN production_batches pb ON pb.id = pbi.production_batch_id
                     WHERE pbi.variant_id = ? 
                       AND (pb.concern_id = ? OR pb.destination_warehouse_id IN (SELECT id FROM warehouses WHERE concern_id = ?))
                 ", [$variantId, $concernId, $concernId]) ?? 0);
@@ -462,8 +600,9 @@ class AllmodulesStockRequestController
                 $stock = (float)(Database::fetchColumn("
                     SELECT COALESCE(SUM(COALESCE(NULLIF(pbi.received_qty, 0), pbi.quantity)), 0)
                     FROM production_batch_items pbi
-                    JOIN production_batches pb ON pb.id = pbi.batch_id
-                    WHERE pbi.product_id = ? 
+                    JOIN production_batches pb ON pb.id = pbi.production_batch_id
+                    JOIN product_variants pv_pbi ON pv_pbi.id = pbi.variant_id
+                    WHERE pv_pbi.product_id = ? 
                       AND (pb.concern_id = ? OR pb.destination_warehouse_id IN (SELECT id FROM warehouses WHERE concern_id = ?))
                 ", [$productId, $concernId, $concernId]) ?? 0);
             }
@@ -636,46 +775,45 @@ class AllmodulesStockRequestController
      */
     public function view(string $id): void
     {
+        self::ensureSchema();
         $reqId = (int)$id;
         $req = Database::fetchOne("SELECT * FROM production_stock_requests WHERE id = ?", [$reqId]);
         if (!$req) {
             Session::setFlash('error', 'Stock requirement not found.');
-            Response::redirect(url('production/stock-requests'));
+            Response::redirect(url('allmodules/stock-requests'));
+            return;
+        }
+        if (!$this->canPerformAction($req, 'view')) {
+            Response::error(403, 'You do not have access to view this stock request.');
             return;
         }
 
+        [$requesterId, $supplierId] = $this->getRequestConcernIds($req);
+        $sourceLocation = !empty($req['source_location_type']) && !empty($req['source_location_id'])
+            ? ['location_type' => $req['source_location_type'], 'location_id' => (int)$req['source_location_id'], 'location_name' => $req['to_module']]
+            : $this->resolveConcernLocation($supplierId);
+        $destLocation = !empty($req['dest_location_type']) && !empty($req['dest_location_id'])
+            ? ['location_type' => $req['dest_location_type'], 'location_id' => (int)$req['dest_location_id'], 'location_name' => $req['from_module']]
+            : $this->resolveConcernLocation($requesterId);
+
         $items = Database::fetchAll("SELECT * FROM production_stock_request_items WHERE request_id = ? ORDER BY id ASC", [$reqId]);
 
-        // Calculate available inventory in Send Area and pending counts for each line item
         foreach ($items as &$it) {
             $availableStock = 0;
-
             if (!empty($it['variant_id'])) {
                 $vid = (int)$it['variant_id'];
-
-                // 1. Check stock_balances
-                $sb = Database::fetchOne(
-                    "SELECT COALESCE(SUM(quantity), 0) AS qty FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE'",
-                    [$vid]
-                );
-                $availableStock = (int)($sb['qty'] ?? 0);
-
-                // 2. If 0, check warehouse_qr_codes
-                if ($availableStock <= 0) {
-                    $qr = Database::fetchOne(
-                        "SELECT COUNT(*) AS c FROM warehouse_qr_codes WHERE variant_id = ?",
+                if (!empty($sourceLocation['location_type']) && !empty($sourceLocation['location_id'])) {
+                    $availableStock = (int)StockService::getAvailable(
+                        $vid,
+                        (string)$sourceLocation['location_type'],
+                        (int)$sourceLocation['location_id']
+                    );
+                } else {
+                    $sb = Database::fetchOne(
+                        "SELECT COALESCE(SUM(quantity), 0) AS qty FROM stock_balances WHERE variant_id = ? AND stock_state = 'AVAILABLE'",
                         [$vid]
                     );
-                    $availableStock = (int)($qr['c'] ?? 0);
-                }
-
-                // 3. If 0, check QC passed items
-                if ($availableStock <= 0) {
-                    $qc = Database::fetchOne(
-                        "SELECT COALESCE(SUM(passed_qty), 0) AS passed FROM qc_items WHERE variant_id = ?",
-                        [$vid]
-                    );
-                    $availableStock = (int)($qc['passed'] ?? 0);
+                    $availableStock = (int)($sb['qty'] ?? 0);
                 }
             } elseif (!empty($it['product_id'])) {
                 $pid = (int)$it['product_id'];
@@ -690,33 +828,50 @@ class AllmodulesStockRequestController
                 $availableStock = (int)($qc['passed'] ?? 0);
             }
 
+            $reqQty = (int)$it['requested_qty'];
+            $dispQty = (int)($it['dispatched_qty'] ?? 0);
+            $recQty = (int)($it['received_qty'] ?? 0);
+            $shortQty = (int)($it['shortage_qty'] ?? 0);
+            $inTransitQty = in_array(strtoupper((string)$req['status']), ['IN_TRANSIT', 'DISPATCHED'], true)
+                ? max(0, $dispQty - $recQty - $shortQty)
+                : 0;
+
             $it['available_stock'] = $availableStock;
-            $it['remaining_to_send'] = max(0, (int)$it['requested_qty'] - (int)($it['dispatched_qty'] ?? 0));
-            $it['remaining_to_receive'] = max(0, (int)($it['dispatched_qty'] ?? 0) - (int)($it['received_qty'] ?? 0));
+            $it['unshipped_qty'] = max(0, $reqQty - $dispQty);
+            $it['in_transit_qty'] = $inTransitQty;
+            $it['shortage_qty'] = $shortQty;
+            $it['remaining_to_send'] = max(0, $reqQty - $dispQty);
+            $it['remaining_to_receive'] = $inTransitQty;
         }
         unset($it);
 
-        // Determine workflow step active index
-        // Step 1: Asked / Pending Send Area Receipt
-        // Step 2: Received by Send Area (Ready to Send)
-        // Step 3: Stocks Sent / Dispatched (In Transit)
-        // Step 4: Stocks Confirmed Received & Fulfilled
+        $statusUpper = strtoupper((string)$req['status']);
         $workflowStep = 1;
-        if ($req['status'] === 'RECEIVED_BY_SEND_AREA' || $req['status'] === 'APPROVED' || $req['status'] === 'IN_PRODUCTION' || $req['status'] === 'READY_FOR_DISPATCH') {
+        if (in_array($statusUpper, ['REPLIED', 'RECEIVED_BY_SEND_AREA', 'APPROVED', 'IN_PRODUCTION', 'READY_FOR_DISPATCH'], true)) {
             $workflowStep = 2;
-        } elseif ($req['status'] === 'DISPATCHED') {
+        } elseif (in_array($statusUpper, ['IN_TRANSIT', 'DISPATCHED'], true)) {
             $workflowStep = 3;
-        } elseif ($req['status'] === 'FULFILLED') {
+        } elseif (in_array($statusUpper, ['RECEIVED', 'FULFILLED', 'SHORTAGE'], true)) {
             $workflowStep = 4;
         }
 
+        $auditHistory = [];
+        if (!empty($req['audit_history'])) {
+            $decoded = json_decode((string)$req['audit_history'], true);
+            if (is_array($decoded)) $auditHistory = $decoded;
+        }
+
         Response::view('allmodules.stock_requests.view', [
-            'pageTitle'    => 'Requirement #' . $req['request_number'] . ' | ' . e($req['from_module']) . ' -> ' . e($req['to_module']),
-            'activeModule' => 'production',
-            'activeMenu'   => 'prod-stock-requests',
-            'req'          => $req,
-            'items'        => $items,
-            'workflowStep' => $workflowStep,
+            'pageTitle'       => 'Requirement #' . $req['request_number'] . ' | ' . e($req['from_module']) . ' -> ' . e($req['to_module']),
+            'activeModule'    => 'production',
+            'activeMenu'      => 'prod-stock-requests',
+            'req'             => $req,
+            'items'           => $items,
+            'workflowStep'    => $workflowStep,
+            'eligibleActions' => $this->getEligibleActions($req),
+            'sourceLocation'  => $sourceLocation,
+            'destLocation'    => $destLocation,
+            'auditHistory'    => $auditHistory,
         ]);
     }
 
@@ -776,200 +931,805 @@ class AllmodulesStockRequestController
     }
 
     /**
-     * STEP 3: Send Area Dispatches / Sends the Asked Stocks
-     * ("then only send the asked stocks give it")
+     * Edit an un-dispatched stock request
      */
-    public function sendStocks(string $id): void
+    public function edit(string $id): void
     {
+        self::ensureSchema();
         $reqId = (int)$id;
         $req = Database::fetchOne("SELECT * FROM production_stock_requests WHERE id = ?", [$reqId]);
         if (!$req) {
             Session::setFlash('error', 'Stock requirement not found.');
-            Response::redirect(url('production/stock-requests'));
+            Response::redirect(url('allmodules/stock-requests'));
+            return;
+        }
+        if (!$this->canPerformAction($req, 'edit')) {
+            Session::setFlash('error', 'This stock request cannot be edited in its current state or by your active concern.');
+            Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
             return;
         }
 
-        // STRICT BUSINESS RULE: Must be received by Send Area first before sending!
-        if ($req['status'] === 'PENDING') {
-            Session::setFlash('error', 'Stocks CANNOT be sent yet! The Send Area must first receive and acknowledge the asked count before dispatching.');
-            Response::redirect(url('production/stock-requests/view/' . $reqId));
+        $items = Database::fetchAll("SELECT * FROM production_stock_request_items WHERE request_id = ? ORDER BY id ASC", [$reqId]);
+        $categories = Database::fetchAll("SELECT id, name, code FROM categories WHERE is_active = 1 ORDER BY name ASC");
+        $products = Database::fetchAll(
+            "SELECT p.id, p.name, p.code, p.category_id, c.name AS category_name, p.material, p.hsn_code
+             FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.is_active = 1 ORDER BY p.name ASC"
+        );
+        $variants = Database::fetchAll(
+            "SELECT pv.id, pv.product_id, pv.variant_code, s.name AS size_name, c.name AS color_name, d.name AS design_name, pv.mrp, pv.selling_price
+             FROM product_variants pv
+             LEFT JOIN sizes s ON pv.size_id = s.id
+             LEFT JOIN colors c ON pv.color_id = c.id
+             LEFT JOIN designs d ON pv.design_id = d.id
+             WHERE pv.is_active = 1 ORDER BY pv.id ASC"
+        );
+        $allConcerns = Database::fetchAll("SELECT id, name, code, concern_type FROM concerns WHERE is_active = 1 ORDER BY name ASC");
+        $fromConcernId = (int)($req['from_unit_id'] ?? $req['concern_id'] ?? 1);
+        $fulfillingConcerns = array_values(array_filter($allConcerns, static fn($c) => (int)$c['id'] !== $fromConcernId));
+
+        Response::view('allmodules.stock_requests.edit', [
+            'pageTitle'          => 'Edit Stock Request ' . $req['request_number'],
+            'activeModule'       => 'production',
+            'activeMenu'         => 'prod-stock-requests',
+            'req'                => $req,
+            'items'              => $items,
+            'categories'         => $categories,
+            'products'           => $products,
+            'variants'           => $variants,
+            'fulfillingConcerns' => $fulfillingConcerns,
+        ]);
+    }
+
+    /**
+     * Save changes to an un-dispatched stock request
+     */
+    public function update(string $id): void
+    {
+        self::ensureSchema();
+        $reqId = (int)$id;
+        if (!CSRF::validateRequest()) {
+            Session::setFlash('error', 'Invalid security token.');
+            Response::redirect(url('allmodules/stock-requests/edit/' . $reqId));
+            return;
+        }
+
+        $itemsInput = $_POST['items'] ?? [];
+        $priority = strtoupper(trim((string)($_POST['priority'] ?? 'NORMAL')));
+        if (!in_array($priority, ['LOW', 'NORMAL', 'HIGH', 'URGENT'], true)) $priority = 'NORMAL';
+        $requiredByDate = !empty($_POST['required_by_date']) ? $_POST['required_by_date'] : null;
+        $notes = trim((string)($_POST['notes'] ?? ''));
+        $toModule = trim((string)($_POST['to_module'] ?? ''));
+        $toConcernId = (int)($_POST['to_unit_id'] ?? 0);
+        $userName = Auth::user()['full_name'] ?? 'Staff';
+
+        Database::beginTransaction();
+        try {
+            $req = Database::fetchOne("SELECT * FROM production_stock_requests WHERE id = ? FOR UPDATE", [$reqId]);
+            if (!$req || !$this->canPerformAction($req, 'edit')) {
+                Database::rollBack();
+                Session::setFlash('error', 'This stock request can no longer be edited.');
+                Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+                return;
+            }
+
+            $totalPieces = 0;
+            $itemsToInsert = [];
+            foreach ($itemsInput as $it) {
+                $qtyRaw = $it['qty'] ?? '';
+                if ($qtyRaw === '' || !is_numeric($qtyRaw) || (int)$qtyRaw <= 0) continue;
+                $qty = (int)$qtyRaw;
+                $productId = (int)($it['product_id'] ?? 0);
+                $variantId = !empty($it['variant_id']) ? (int)$it['variant_id'] : null;
+                $prod = $productId > 0 ? Database::fetchOne("SELECT id, name FROM products WHERE id = ?", [$productId]) : null;
+                if (!$prod) continue;
+                $sizeName = '';
+                $colorName = '';
+                if ($variantId) {
+                    $v = Database::fetchOne(
+                        "SELECT s.name AS size_name, c.name AS color_name FROM product_variants pv
+                         LEFT JOIN sizes s ON pv.size_id = s.id LEFT JOIN colors c ON pv.color_id = c.id WHERE pv.id = ?",
+                        [$variantId]
+                    );
+                    if ($v) {
+                        $sizeName = (string)($v['size_name'] ?? '');
+                        $colorName = (string)($v['color_name'] ?? '');
+                    }
+                }
+                $totalPieces += $qty;
+                $itemsToInsert[] = [
+                    'product_id'    => $productId,
+                    'variant_id'    => $variantId,
+                    'product_name'  => $prod['name'],
+                    'size_name'     => $sizeName,
+                    'color_name'    => $colorName,
+                    'requested_qty' => $qty,
+                ];
+            }
+
+            if ($totalPieces <= 0 || !$itemsToInsert) {
+                Database::rollBack();
+                Session::setFlash('error', 'Please include at least one valid product line with a positive quantity.');
+                Response::redirect(url('allmodules/stock-requests/edit/' . $reqId));
+                return;
+            }
+
+            Database::execute("DELETE FROM production_stock_request_items WHERE request_id = ?", [$reqId]);
+            foreach ($itemsToInsert as $ins) {
+                Database::execute(
+                    "INSERT INTO production_stock_request_items
+                     (request_id, product_id, variant_id, product_name, size_name, color_name, requested_qty, dispatched_qty, received_qty, shortage_qty, fulfilled_qty, status, created_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 'PENDING', NOW())",
+                    [$reqId, $ins['product_id'], $ins['variant_id'], $ins['product_name'], $ins['size_name'], $ins['color_name'], $ins['requested_qty']]
+                );
+            }
+
+            $audit = $this->appendAuditEvent($req, 'EDITED', $userName, "Updated request ({$totalPieces} pcs).");
+            Database::execute(
+                "UPDATE production_stock_requests
+                 SET to_module = COALESCE(NULLIF(?, ''), to_module),
+                     to_unit_id = CASE WHEN ? > 0 THEN ? ELSE to_unit_id END,
+                     priority = ?, required_by_date = ?, notes = ?, total_requested_pieces = ?,
+                     audit_history = ?, updated_at = NOW()
+                 WHERE id = ?",
+                [$toModule, $toConcernId, $toConcernId, $priority, $requiredByDate, $notes, $totalPieces, $audit, $reqId]
+            );
+            Database::commit();
+            Session::setFlash('success', "Changes saved to {$req['request_number']}.");
+        } catch (Throwable $e) {
+            Database::rollBack();
+            Session::setFlash('error', 'Failed to save changes: ' . $e->getMessage());
+        }
+        Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+    }
+
+    /**
+     * Supplying concern replies to request (PENDING -> REPLIED)
+     */
+    public function reply(string $id): void
+    {
+        self::ensureSchema();
+        $reqId = (int)$id;
+        if (!CSRF::validateRequest()) {
+            Session::setFlash('error', 'Invalid security token.');
+            Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+            return;
+        }
+        $replyNote = trim((string)($_POST['reply_note'] ?? ''));
+        if ($replyNote === '') {
+            Session::setFlash('error', 'Please enter a reply message.');
+            Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+            return;
+        }
+        $userName = Auth::user()['full_name'] ?? 'Supplier';
+
+        Database::beginTransaction();
+        try {
+            $req = Database::fetchOne("SELECT * FROM production_stock_requests WHERE id = ? FOR UPDATE", [$reqId]);
+            if (!$req || !$this->canPerformAction($req, 'reply')) {
+                Database::rollBack();
+                Session::setFlash('error', 'You are not authorized to reply to this request in its current status.');
+                Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+                return;
+            }
+            $audit = $this->appendAuditEvent($req, 'REPLIED', $userName, $replyNote);
+            $logLine = '[' . date('d M Y, h:i A') . "] Reply by {$userName}: {$replyNote}";
+            Database::execute(
+                "UPDATE production_stock_requests
+                 SET status = 'REPLIED', reply_note = ?, replied_by = ?, replied_at = NOW(),
+                     notes = CASE WHEN notes IS NOT NULL AND notes != '' THEN CONCAT(notes, '\n', ?) ELSE ? END,
+                     audit_history = ?, updated_at = NOW()
+                 WHERE id = ?",
+                [$replyNote, $userName, $logLine, $logLine, $audit, $reqId]
+            );
+            Database::commit();
+            Session::setFlash('success', 'Reply saved. Request remains eligible for dispatch or rejection.');
+        } catch (Throwable $e) {
+            Database::rollBack();
+            Session::setFlash('error', 'Failed to save reply: ' . $e->getMessage());
+        }
+        Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+    }
+
+    /**
+     * Supplying concern rejects request with reason (no stock moved)
+     */
+    public function reject(string $id): void
+    {
+        self::ensureSchema();
+        $reqId = (int)$id;
+        if (!CSRF::validateRequest()) {
+            Session::setFlash('error', 'Invalid security token.');
+            Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+            return;
+        }
+        $reason = trim((string)($_POST['rejection_reason'] ?? ''));
+        if ($reason === '') {
+            Session::setFlash('error', 'Rejection reason is required.');
+            Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+            return;
+        }
+        $userName = Auth::user()['full_name'] ?? 'Supplier';
+
+        Database::beginTransaction();
+        try {
+            $req = Database::fetchOne("SELECT * FROM production_stock_requests WHERE id = ? FOR UPDATE", [$reqId]);
+            if (!$req || !$this->canPerformAction($req, 'reject')) {
+                Database::rollBack();
+                Session::setFlash('error', 'This request cannot be rejected in its current state.');
+                Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+                return;
+            }
+            $audit = $this->appendAuditEvent($req, 'REJECTED', $userName, $reason);
+            $logLine = '[' . date('d M Y, h:i A') . "] Rejected by {$userName}: {$reason}";
+            Database::execute(
+                "UPDATE production_stock_requests
+                 SET status = 'REJECTED', rejection_reason = ?, rejected_by = ?, rejected_at = NOW(),
+                     notes = CASE WHEN notes IS NOT NULL AND notes != '' THEN CONCAT(notes, '\n', ?) ELSE ? END,
+                     audit_history = ?, updated_at = NOW()
+                 WHERE id = ?",
+                [$reason, $userName, $logLine, $logLine, $audit, $reqId]
+            );
+            Database::execute("UPDATE production_stock_request_items SET status = 'REJECTED' WHERE request_id = ?", [$reqId]);
+            Database::commit();
+            Session::setFlash('success', 'Request rejected. No stock was moved.');
+        } catch (Throwable $e) {
+            Database::rollBack();
+            Session::setFlash('error', 'Failed to reject request: ' . $e->getMessage());
+        }
+        Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+    }
+
+    /**
+     * Single-shipment Dispatch: moves dispatched qty from source AVAILABLE -> IN_TRANSIT and issues a challan.
+     */
+    public function sendStocks(string $id): void
+    {
+        self::ensureSchema();
+        $reqId = (int)$id;
+        if (!CSRF::validateRequest()) {
+            Session::setFlash('error', 'Invalid security token.');
+            Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
             return;
         }
 
         $itemsInput = $_POST['items'] ?? [];
         $dispatchNotes = trim((string)($_POST['dispatch_notes'] ?? ''));
         $userName = Auth::user()['full_name'] ?? 'Dispatcher';
+        $userId = Auth::id() ?: null;
 
         if (empty($itemsInput) || !is_array($itemsInput)) {
-            Session::setFlash('error', 'Please specify the quantities to dispatch for each line item.');
-            Response::redirect(url('production/stock-requests/view/' . $reqId));
+            Session::setFlash('error', 'Please specify dispatch quantities for the request lines.');
+            Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
             return;
         }
 
         Database::beginTransaction();
         try {
-            $totalSentThisBatch = 0;
-            $items = Database::fetchAll("SELECT * FROM production_stock_request_items WHERE request_id = ?", [$reqId]);
-
-            foreach ($items as $item) {
-                $itemId = $item['id'];
-                $sendQty = isset($itemsInput[$itemId]['send_qty']) ? max(0, (int)$itemsInput[$itemId]['send_qty']) : 0;
-
-                if ($sendQty <= 0) {
-                    continue;
-                }
-
-                $newDispatched = (int)($item['dispatched_qty'] ?? 0) + $sendQty;
-                $newStatus = ($newDispatched >= (int)$item['requested_qty']) ? 'DISPATCHED' : 'PARTIAL';
-
-                Database::execute(
-                    "UPDATE production_stock_request_items 
-                     SET dispatched_qty = ?, status = ? 
-                     WHERE id = ?",
-                    [$newDispatched, $newStatus, $itemId]
-                );
-
-                $totalSentThisBatch += $sendQty;
-            }
-
-            if ($totalSentThisBatch <= 0) {
+            $req = Database::fetchOne("SELECT * FROM production_stock_requests WHERE id = ? FOR UPDATE", [$reqId]);
+            if (!$req) {
                 Database::rollBack();
-                Session::setFlash('error', 'Quantity to dispatch must be greater than zero.');
-                Response::redirect(url('production/stock-requests/view/' . $reqId));
+                Session::setFlash('error', 'Stock requirement not found.');
+                Response::redirect(url('allmodules/stock-requests'));
+                return;
+            }
+            if ($this->hasDispatchHistory($req)) {
+                Database::rollBack();
+                Session::setFlash('info', "This request was already dispatched under Challan {$req['challan_number']} (Status: {$req['status']}).");
+                Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+                return;
+            }
+            if (!$this->canPerformAction($req, 'dispatch')) {
+                Database::rollBack();
+                Session::setFlash('error', 'You are not authorized to dispatch this request in its current state.');
+                Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
                 return;
             }
 
-            // Recalculate totals on parent request
-            $totals = Database::fetchOne(
-                "SELECT COALESCE(SUM(dispatched_qty), 0) AS total_sent, 
-                        COALESCE(SUM(requested_qty), 0) AS total_asked 
-                 FROM production_stock_request_items WHERE request_id = ?",
-                [$reqId]
-            );
+            [$requesterId, $supplierId] = $this->getRequestConcernIds($req);
+            $srcLoc = $this->resolveConcernLocation($supplierId);
+            $dstLoc = $this->resolveConcernLocation($requesterId);
+            if (empty($srcLoc['location_type']) || empty($srcLoc['location_id'])) {
+                throw new RuntimeException("No active warehouse or production unit found for supplying concern.");
+            }
+            if (empty($dstLoc['location_type']) || empty($dstLoc['location_id'])) {
+                throw new RuntimeException("No active warehouse or production unit found for requesting concern.");
+            }
 
-            $allSent = (int)$totals['total_sent'];
-            $allAsked = (int)$totals['total_asked'];
-            $reqStatus = ($allSent >= $allAsked) ? 'DISPATCHED' : 'READY_FOR_DISPATCH';
+            $items = Database::fetchAll("SELECT * FROM production_stock_request_items WHERE request_id = ? FOR UPDATE", [$reqId]);
+            $itemsById = [];
+            foreach ($items as $it) {
+                $itemsById[(int)$it['id']] = $it;
+            }
+            foreach (array_keys($itemsInput) as $submittedId) {
+                if (!isset($itemsById[(int)$submittedId])) {
+                    throw new RuntimeException("Submitted line item #{$submittedId} does not belong to this request.");
+                }
+            }
 
-            $timestamp = date('d M Y, h:i A');
-            $dispatchLog = "[{$timestamp}] Sent {$totalSentThisBatch} pcs by {$userName} from {$req['to_module']}. " . ($dispatchNotes ? "Ref/Notes: {$dispatchNotes}" : '');
+            $totalSent = 0;
+            $challanNumber = 'CH-SR-' . date('Ymd') . '-' . str_pad((string)$reqId, 4, '0', STR_PAD_LEFT);
+
+            foreach ($items as $item) {
+                $itemId = (int)$item['id'];
+                if (!isset($itemsInput[$itemId]) || !array_key_exists('send_qty', $itemsInput[$itemId])) {
+                    throw new RuntimeException("Missing dispatch quantity field for {$item['product_name']}. Enter 0 explicitly to skip.");
+                }
+                $rawQty = trim((string)$itemsInput[$itemId]['send_qty']);
+                if ($rawQty === '' || !is_numeric($rawQty) || (int)$rawQty < 0 || (string)(int)$rawQty !== $rawQty) {
+                    throw new RuntimeException("Invalid dispatch quantity for {$item['product_name']}.");
+                }
+                $sendQty = (int)$rawQty;
+                if ($sendQty > (int)$item['requested_qty']) {
+                    throw new RuntimeException("Dispatch quantity ({$sendQty}) exceeds requested quantity ({$item['requested_qty']}) for {$item['product_name']}.");
+                }
+
+                if ($sendQty > 0 && !empty($item['variant_id'])) {
+                    $vId = (int)$item['variant_id'];
+                    $avail = StockService::getAvailable($vId, (string)$srcLoc['location_type'], (int)$srcLoc['location_id']);
+                    if ($avail < $sendQty) {
+                        throw new RuntimeException("Insufficient stock at {$srcLoc['location_name']} for {$item['product_name']}. Available: {$avail}, Requested dispatch: {$sendQty}.");
+                    }
+                    StockService::decrease(
+                        $vId,
+                        (string)$srcLoc['location_type'],
+                        (int)$srcLoc['location_id'],
+                        'AVAILABLE',
+                        (float)$sendQty,
+                        'TRANSFER_OUT',
+                        'STOCK_REQUEST',
+                        $reqId,
+                        $userId,
+                        "Dispatched {$sendQty} pcs for {$req['request_number']} ({$challanNumber})"
+                    );
+                    StockService::increase(
+                        $vId,
+                        (string)$srcLoc['location_type'],
+                        (int)$srcLoc['location_id'],
+                        'IN_TRANSIT',
+                        (float)$sendQty,
+                        'TRANSFER_OUT',
+                        'STOCK_REQUEST',
+                        $reqId,
+                        $userId,
+                        "In transit {$sendQty} pcs for {$req['request_number']} ({$challanNumber})"
+                    );
+                }
+
+                $itemStatus = $sendQty > 0 ? 'IN_TRANSIT' : 'PENDING';
+                Database::execute(
+                    "UPDATE production_stock_request_items SET dispatched_qty = ?, status = ? WHERE id = ?",
+                    [$sendQty, $itemStatus, $itemId]
+                );
+                $totalSent += $sendQty;
+            }
+
+            if ($totalSent <= 0) {
+                throw new RuntimeException('Total dispatch quantity must be greater than zero.');
+            }
+
+            $audit = $this->appendAuditEvent($req, 'DISPATCHED', $userName, "Dispatched {$totalSent} pcs under Challan {$challanNumber}.");
+            $dispatchLog = '[' . date('d M Y, h:i A') . "] Dispatched {$totalSent} pcs by {$userName} (Challan {$challanNumber})." . ($dispatchNotes ? " Notes: {$dispatchNotes}" : '');
 
             Database::execute(
-                "UPDATE production_stock_requests 
-                 SET status = ?,
+                "UPDATE production_stock_requests
+                 SET status = 'IN_TRANSIT',
                      dispatched_pieces = ?,
+                     challan_number = ?,
+                     source_location_type = ?,
+                     source_location_id = ?,
+                     dest_location_type = ?,
+                     dest_location_id = ?,
                      dispatched_at = NOW(),
                      dispatched_by = ?,
-                     notes = CASE WHEN notes != '' AND notes IS NOT NULL THEN CONCAT(notes, '\n', ?) ELSE ? END,
+                     notes = CASE WHEN notes IS NOT NULL AND notes != '' THEN CONCAT(notes, '\n', ?) ELSE ? END,
+                     audit_history = ?,
                      updated_at = NOW()
                  WHERE id = ?",
-                [$reqStatus, $allSent, $userName, $dispatchLog, $dispatchLog, $reqId]
+                [
+                    $totalSent, $challanNumber,
+                    $srcLoc['location_type'], $srcLoc['location_id'],
+                    $dstLoc['location_type'], $dstLoc['location_id'],
+                    $userName, $dispatchLog, $dispatchLog, $audit, $reqId,
+                ]
             );
 
             Database::commit();
-            Session::setFlash('success', "Successfully sent {$totalSentThisBatch} pieces of asked stock to {$req['from_module']}. Status updated to {$reqStatus}.");
+            Session::setFlash('success', "Dispatched {$totalSent} pcs under Challan {$challanNumber}. Stock moved to In Transit.");
         } catch (Throwable $e) {
             Database::rollBack();
             error_log('sendStocks error: ' . $e->getMessage());
-            Session::setFlash('error', 'Failed to dispatch stocks: ' . $e->getMessage());
+            Session::setFlash('error', 'Dispatch failed: ' . $e->getMessage());
         }
-
-        Response::redirect(url('production/stock-requests/view/' . $reqId));
+        Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
     }
 
     /**
-     * STEP 4: Requesting Module Confirms Stocks Received
-     * ("that count receive the send area then only send the asked stocks give it")
+     * Confirm Receipt: clears IN_TRANSIT, credits received_qty to destination AVAILABLE, records shortage_qty.
      */
     public function confirmReceived(string $id): void
     {
+        self::ensureSchema();
         $reqId = (int)$id;
-        $req = Database::fetchOne("SELECT * FROM production_stock_requests WHERE id = ?", [$reqId]);
-        if (!$req) {
-            Session::setFlash('error', 'Stock requirement not found.');
-            Response::redirect(url('production/stock-requests'));
-            return;
-        }
-
-        if ($req['status'] === 'PENDING' || $req['status'] === 'RECEIVED_BY_SEND_AREA') {
-            Session::setFlash('error', 'Cannot confirm receipt before stocks are dispatched by the Send Area.');
-            Response::redirect(url('production/stock-requests/view/' . $reqId));
+        if (!CSRF::validateRequest()) {
+            Session::setFlash('error', 'Invalid security token.');
+            Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
             return;
         }
 
         $itemsInput = $_POST['items'] ?? [];
         $receivingNotes = trim((string)($_POST['receiving_notes'] ?? ''));
-        $userName = Auth::user()['full_name'] ?? 'Receiving Incharge';
+        $userName = Auth::user()['full_name'] ?? 'Receiver';
+        $userId = Auth::id() ?: null;
+
+        if (empty($itemsInput) || !is_array($itemsInput)) {
+            Session::setFlash('error', 'Please enter the actual received quantity for each dispatched line.');
+            Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+            return;
+        }
 
         Database::beginTransaction();
         try {
-            $totalReceivedThisBatch = 0;
-            $items = Database::fetchAll("SELECT * FROM production_stock_request_items WHERE request_id = ?", [$reqId]);
-
-            foreach ($items as $item) {
-                $itemId = $item['id'];
-                $recQty = isset($itemsInput[$itemId]['received_qty']) ? max(0, (int)$itemsInput[$itemId]['received_qty']) : 0;
-
-                if ($recQty <= 0) {
-                    continue;
-                }
-
-                $newReceived = (int)($item['received_qty'] ?? 0) + $recQty;
-                $newStatus = ($newReceived >= (int)$item['requested_qty']) ? 'FULFILLED' : 'PARTIAL';
-
-                Database::execute(
-                    "UPDATE production_stock_request_items 
-                     SET received_qty = ?, fulfilled_qty = ?, status = ? 
-                     WHERE id = ?",
-                    [$newReceived, $newReceived, $newStatus, $itemId]
-                );
-
-                $totalReceivedThisBatch += $recQty;
-            }
-
-            if ($totalReceivedThisBatch <= 0) {
+            $req = Database::fetchOne("SELECT * FROM production_stock_requests WHERE id = ? FOR UPDATE", [$reqId]);
+            if (!$req) {
                 Database::rollBack();
-                Session::setFlash('error', 'Received quantity must be greater than zero.');
-                Response::redirect(url('production/stock-requests/view/' . $reqId));
+                Session::setFlash('error', 'Stock requirement not found.');
+                Response::redirect(url('allmodules/stock-requests'));
+                return;
+            }
+            if (in_array(strtoupper((string)$req['status']), ['RECEIVED', 'FULFILLED', 'SHORTAGE'], true)) {
+                Database::rollBack();
+                Session::setFlash('info', "Receipt was already confirmed for {$req['request_number']} (Status: {$req['status']}).");
+                Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+                return;
+            }
+            if (!$this->canPerformAction($req, 'receive')) {
+                Database::rollBack();
+                Session::setFlash('error', 'You are not authorized to confirm receipt for this request in its current state.');
+                Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
                 return;
             }
 
-            // Recalculate totals
-            $totals = Database::fetchOne(
-                "SELECT COALESCE(SUM(received_qty), 0) AS total_rec, 
-                        COALESCE(SUM(requested_qty), 0) AS total_asked 
-                 FROM production_stock_request_items WHERE request_id = ?",
-                [$reqId]
-            );
+            [$requesterId, $supplierId] = $this->getRequestConcernIds($req);
+            $srcType = (string)($req['source_location_type'] ?? '');
+            $srcId   = (int)($req['source_location_id'] ?? 0);
+            $dstType = (string)($req['dest_location_type'] ?? '');
+            $dstId   = (int)($req['dest_location_id'] ?? 0);
+            if ($srcType === '' || $srcId <= 0) {
+                $src = $this->resolveConcernLocation($supplierId);
+                $srcType = (string)$src['location_type'];
+                $srcId   = (int)$src['location_id'];
+            }
+            if ($dstType === '' || $dstId <= 0) {
+                $dst = $this->resolveConcernLocation($requesterId);
+                $dstType = (string)$dst['location_type'];
+                $dstId   = (int)$dst['location_id'];
+            }
 
-            $allRec = (int)$totals['total_rec'];
-            $allAsked = (int)$totals['total_asked'];
-            $reqStatus = ($allRec >= $allAsked) ? 'FULFILLED' : 'READY_FOR_DISPATCH';
+            $items = Database::fetchAll("SELECT * FROM production_stock_request_items WHERE request_id = ? FOR UPDATE", [$reqId]);
+            $itemsById = [];
+            foreach ($items as $it) {
+                $itemsById[(int)$it['id']] = $it;
+            }
+            foreach (array_keys($itemsInput) as $submittedId) {
+                if (!isset($itemsById[(int)$submittedId])) {
+                    throw new RuntimeException("Submitted line item #{$submittedId} does not belong to this request.");
+                }
+            }
 
-            $timestamp = date('d M Y, h:i A');
-            $receiveLog = "[{$timestamp}] Received & confirmed {$totalReceivedThisBatch} pcs by {$userName} at {$req['from_module']}. " . ($receivingNotes ? "Notes: {$receivingNotes}" : '');
+            $totalReceived = 0;
+            $totalShortage = 0;
+
+            foreach ($items as $item) {
+                $itemId = (int)$item['id'];
+                $dispatchedQty = (int)($item['dispatched_qty'] ?? 0);
+                if ($dispatchedQty <= 0) {
+                    continue;
+                }
+                if (!isset($itemsInput[$itemId]) || !array_key_exists('received_qty', $itemsInput[$itemId])) {
+                    throw new RuntimeException("Missing received quantity for {$item['product_name']}. Enter 0 explicitly if none arrived.");
+                }
+                $rawRec = trim((string)$itemsInput[$itemId]['received_qty']);
+                if ($rawRec === '' || !is_numeric($rawRec) || (int)$rawRec < 0 || (string)(int)$rawRec !== $rawRec) {
+                    throw new RuntimeException("Invalid received quantity for {$item['product_name']}.");
+                }
+                $recQty = (int)$rawRec;
+                if ($recQty > $dispatchedQty) {
+                    throw new RuntimeException("Received quantity ({$recQty}) cannot exceed dispatched quantity ({$dispatchedQty}) for {$item['product_name']}.");
+                }
+                $shortageQty = $dispatchedQty - $recQty;
+
+                if (!empty($item['variant_id'])) {
+                    $vId = (int)$item['variant_id'];
+                    if ($srcType !== '' && $srcId > 0) {
+                        StockService::decrease(
+                            $vId,
+                            $srcType,
+                            $srcId,
+                            'IN_TRANSIT',
+                            (float)$dispatchedQty,
+                            'TRANSFER_IN',
+                            'STOCK_REQUEST',
+                            $reqId,
+                            $userId,
+                            "Cleared {$dispatchedQty} pcs in-transit on receipt of {$req['request_number']}"
+                        );
+                    }
+                    if ($recQty > 0 && $dstType !== '' && $dstId > 0) {
+                        StockService::increase(
+                            $vId,
+                            $dstType,
+                            $dstId,
+                            'AVAILABLE',
+                            (float)$recQty,
+                            'TRANSFER_IN',
+                            'STOCK_REQUEST',
+                            $reqId,
+                            $userId,
+                            "Received {$recQty} pcs from {$req['request_number']} ({$req['challan_number']})"
+                        );
+                    }
+                }
+
+                $itemStatus = $shortageQty > 0 ? 'SHORTAGE' : 'RECEIVED';
+                Database::execute(
+                    "UPDATE production_stock_request_items
+                     SET received_qty = ?, shortage_qty = ?, fulfilled_qty = ?, status = ?
+                     WHERE id = ?",
+                    [$recQty, $shortageQty, $recQty, $itemStatus, $itemId]
+                );
+
+                $totalReceived += $recQty;
+                $totalShortage += $shortageQty;
+            }
+
+            $reqStatus = $totalShortage > 0 ? 'SHORTAGE' : 'RECEIVED';
+            $audit = $this->appendAuditEvent($req, $reqStatus, $userName, "Received {$totalReceived} pcs; Shortage {$totalShortage} pcs.");
+            $receiveLog = '[' . date('d M Y, h:i A') . "] Confirmed receipt: {$totalReceived} pcs received, {$totalShortage} pcs short by {$userName}." . ($receivingNotes ? " Notes: {$receivingNotes}" : '');
 
             Database::execute(
-                "UPDATE production_stock_requests 
+                "UPDATE production_stock_requests
                  SET status = ?,
                      fulfilled_pieces = ?,
+                     shortage_pieces = ?,
                      received_at = NOW(),
                      received_by = ?,
-                     notes = CASE WHEN notes != '' AND notes IS NOT NULL THEN CONCAT(notes, '\n', ?) ELSE ? END,
+                     notes = CASE WHEN notes IS NOT NULL AND notes != '' THEN CONCAT(notes, '\n', ?) ELSE ? END,
+                     audit_history = ?,
                      updated_at = NOW()
                  WHERE id = ?",
-                [$reqStatus, $allRec, $userName, $receiveLog, $receiveLog, $reqId]
+                [$reqStatus, $totalReceived, $totalShortage, $userName, $receiveLog, $receiveLog, $audit, $reqId]
             );
 
             Database::commit();
-            Session::setFlash('success', "Stocks confirmed received! {$totalReceivedThisBatch} pieces verified. Requirement is now marked as {$reqStatus}.");
+            Session::setFlash('success', $totalShortage > 0
+                ? "Receipt confirmed with shortage: {$totalReceived} pcs received, {$totalShortage} pcs recorded as shortage."
+                : "Receipt confirmed: all {$totalReceived} dispatched pcs credited to destination stock."
+            );
         } catch (Throwable $e) {
             Database::rollBack();
             error_log('confirmReceived error: ' . $e->getMessage());
             Session::setFlash('error', 'Failed to confirm receipt: ' . $e->getMessage());
         }
+        Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+    }
 
-        Response::redirect(url('production/stock-requests/view/' . $reqId));
+    /**
+     * Cancel Request: records reason & reverses exact outstanding IN_TRANSIT stock back to source AVAILABLE if dispatched.
+     */
+    public function cancel(string $id): void
+    {
+        self::ensureSchema();
+        $reqId = (int)$id;
+        if (!CSRF::validateRequest()) {
+            Session::setFlash('error', 'Invalid security token.');
+            Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+            return;
+        }
+        $reason = trim((string)($_POST['cancellation_reason'] ?? ''));
+        if ($reason === '') {
+            Session::setFlash('error', 'Cancellation reason is required.');
+            Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+            return;
+        }
+        $userName = Auth::user()['full_name'] ?? 'Staff';
+        $userId = Auth::id() ?: null;
+
+        Database::beginTransaction();
+        try {
+            $req = Database::fetchOne("SELECT * FROM production_stock_requests WHERE id = ? FOR UPDATE", [$reqId]);
+            if (!$req) {
+                Database::rollBack();
+                Session::setFlash('error', 'Stock requirement not found.');
+                Response::redirect(url('allmodules/stock-requests'));
+                return;
+            }
+            if (strtoupper((string)$req['status']) === 'CANCELLED') {
+                Database::rollBack();
+                Session::setFlash('info', 'This request is already cancelled.');
+                Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+                return;
+            }
+            if (!$this->canPerformAction($req, 'cancel')) {
+                Database::rollBack();
+                Session::setFlash('error', 'This request cannot be cancelled in its current state or by your active concern.');
+                Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+                return;
+            }
+
+            $statusUpper = strtoupper((string)$req['status']);
+            $reversedTotal = 0;
+            if (in_array($statusUpper, ['IN_TRANSIT', 'DISPATCHED'], true)) {
+                [$requesterId, $supplierId] = $this->getRequestConcernIds($req);
+                $srcType = (string)($req['source_location_type'] ?? '');
+                $srcId   = (int)($req['source_location_id'] ?? 0);
+                if ($srcType === '' || $srcId <= 0) {
+                    $src = $this->resolveConcernLocation($supplierId);
+                    $srcType = (string)$src['location_type'];
+                    $srcId   = (int)$src['location_id'];
+                }
+
+                $items = Database::fetchAll("SELECT * FROM production_stock_request_items WHERE request_id = ? FOR UPDATE", [$reqId]);
+                foreach ($items as $item) {
+                    $outstanding = max(0, (int)($item['dispatched_qty'] ?? 0) - (int)($item['received_qty'] ?? 0) - (int)($item['shortage_qty'] ?? 0));
+                    if ($outstanding > 0 && !empty($item['variant_id']) && $srcType !== '' && $srcId > 0) {
+                        $vId = (int)$item['variant_id'];
+                        StockService::decrease(
+                            $vId,
+                            $srcType,
+                            $srcId,
+                            'IN_TRANSIT',
+                            (float)$outstanding,
+                            'ADJUSTMENT',
+                            'STOCK_REQUEST',
+                            $reqId,
+                            $userId,
+                            "Reversed in-transit on cancellation of {$req['request_number']}: {$reason}"
+                        );
+                        StockService::increase(
+                            $vId,
+                            $srcType,
+                            $srcId,
+                            'AVAILABLE',
+                            (float)$outstanding,
+                            'ADJUSTMENT',
+                            'STOCK_REQUEST',
+                            $reqId,
+                            $userId,
+                            "Returned {$outstanding} pcs to available on cancellation of {$req['request_number']}"
+                        );
+                        $reversedTotal += $outstanding;
+                    }
+                }
+            }
+
+            $audit = $this->appendAuditEvent($req, 'CANCELLED', $userName, $reason . ($reversedTotal > 0 ? " (Reversed {$reversedTotal} pcs to source)" : ''));
+            $cancelLog = '[' . date('d M Y, h:i A') . "] Cancelled by {$userName}: {$reason}" . ($reversedTotal > 0 ? " | Reversed {$reversedTotal} pcs to available stock." : '');
+
+            Database::execute(
+                "UPDATE production_stock_requests
+                 SET status = 'CANCELLED',
+                     cancellation_reason = ?,
+                     cancelled_by = ?,
+                     cancelled_at = NOW(),
+                     notes = CASE WHEN notes IS NOT NULL AND notes != '' THEN CONCAT(notes, '\n', ?) ELSE ? END,
+                     audit_history = ?,
+                     updated_at = NOW()
+                 WHERE id = ?",
+                [$reason, $userName, $cancelLog, $cancelLog, $audit, $reqId]
+            );
+            Database::execute("UPDATE production_stock_request_items SET status = 'CANCELLED' WHERE request_id = ?", [$reqId]);
+
+            Database::commit();
+            Session::setFlash('success', $reversedTotal > 0
+                ? "Request cancelled and {$reversedTotal} in-transit pcs returned to source available stock."
+                : 'Request cancelled and retained in history.'
+            );
+        } catch (Throwable $e) {
+            Database::rollBack();
+            error_log('cancel error: ' . $e->getMessage());
+            Session::setFlash('error', 'Failed to cancel request: ' . $e->getMessage());
+        }
+        Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+    }
+
+    /**
+     * Explicit Reopen for closed (CANCELLED/REJECTED) requests with zero dispatch history.
+     */
+    public function reopen(string $id): void
+    {
+        self::ensureSchema();
+        $reqId = (int)$id;
+        if (!CSRF::validateRequest()) {
+            Session::setFlash('error', 'Invalid security token.');
+            Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+            return;
+        }
+        $userName = Auth::user()['full_name'] ?? 'Staff';
+
+        Database::beginTransaction();
+        try {
+            $req = Database::fetchOne("SELECT * FROM production_stock_requests WHERE id = ? FOR UPDATE", [$reqId]);
+            if (!$req || !$this->canPerformAction($req, 'reopen')) {
+                Database::rollBack();
+                Session::setFlash('error', 'This request cannot be reopened (only closed requests with zero dispatch history can be reopened).');
+                Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+                return;
+            }
+            $prevStatus = $req['status'];
+            $prevReason = $req['cancellation_reason'] ?: ($req['rejection_reason'] ?: '');
+            $audit = $this->appendAuditEvent($req, 'REOPENED', $userName, "Reopened from {$prevStatus}" . ($prevReason ? " (Previous reason: {$prevReason})" : ''));
+            $logLine = '[' . date('d M Y, h:i A') . "] Reopened from {$prevStatus} by {$userName}.";
+
+            Database::execute(
+                "UPDATE production_stock_requests
+                 SET status = 'PENDING',
+                     notes = CASE WHEN notes IS NOT NULL AND notes != '' THEN CONCAT(notes, '\n', ?) ELSE ? END,
+                     audit_history = ?,
+                     updated_at = NOW()
+                 WHERE id = ?",
+                [$logLine, $logLine, $audit, $reqId]
+            );
+            Database::execute("UPDATE production_stock_request_items SET status = 'PENDING' WHERE request_id = ?", [$reqId]);
+            Database::commit();
+            Session::setFlash('success', "Request {$req['request_number']} reopened to PENDING. Earlier history preserved.");
+        } catch (Throwable $e) {
+            Database::rollBack();
+            Session::setFlash('error', 'Failed to reopen request: ' . $e->getMessage());
+        }
+        Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+    }
+
+    /**
+     * Permanent Delete: only allowed on CANCELLED/REJECTED requests with zero dispatch/stock history.
+     */
+    public function delete(string $id): void
+    {
+        self::ensureSchema();
+        $reqId = (int)$id;
+        if (!CSRF::validateRequest()) {
+            Session::setFlash('error', 'Invalid security token.');
+            Response::redirect(url('allmodules/stock-requests'));
+            return;
+        }
+
+        Database::beginTransaction();
+        try {
+            $req = Database::fetchOne("SELECT * FROM production_stock_requests WHERE id = ? FOR UPDATE", [$reqId]);
+            if (!$req || !$this->canPerformAction($req, 'delete')) {
+                Database::rollBack();
+                Session::setFlash('error', 'Permanent deletion is only allowed for closed requests with no stock movement or challan history.');
+                Response::redirect(url('allmodules/stock-requests/view/' . $reqId));
+                return;
+            }
+            $reqNumber = $req['request_number'];
+            Database::execute("DELETE FROM production_stock_requests WHERE id = ?", [$reqId]);
+            Database::commit();
+            Session::setFlash('success', "Stock request {$reqNumber} permanently deleted.");
+        } catch (Throwable $e) {
+            Database::rollBack();
+            Session::setFlash('error', 'Failed to delete request: ' . $e->getMessage());
+        }
+        Response::redirect(url('allmodules/stock-requests'));
+    }
+
+    /**
+     * Printable Dispatch Challan
+     */
+    public function challan(string $id): void
+    {
+        self::ensureSchema();
+        $reqId = (int)$id;
+        $req = Database::fetchOne("SELECT * FROM production_stock_requests WHERE id = ?", [$reqId]);
+        if (!$req || !$this->canPerformAction($req, 'challan')) {
+            Response::error(403, 'Challan not available for this stock request.');
+            return;
+        }
+        $items = Database::fetchAll("SELECT * FROM production_stock_request_items WHERE request_id = ? ORDER BY id ASC", [$reqId]);
+        Response::view('allmodules.stock_requests.challan', [
+            'pageTitle' => 'Challan ' . ($req['challan_number'] ?: $req['request_number']),
+            'req'       => $req,
+            'items'     => $items,
+        ]);
     }
 
     /**

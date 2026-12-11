@@ -160,10 +160,11 @@
                             <table class="table align-middle mb-0" id="reqItemsTable">
                                 <thead class="table-light small text-uppercase">
                                     <tr>
-                                        <th style="width: 20%;">Category Selection</th>
-                                        <th style="width: 28%;">Parent Product Style</th>
-                                        <th style="width: 27%;">Specific Sellable Variant (V-ID)</th>
-                                        <th style="width: 19%;">Current Stock in Areas</th>
+                                        <th style="width: 18%;">Category Selection</th>
+                                        <th style="width: 26%;">Parent Product Style</th>
+                                        <th style="width: 24%;">Specific Sellable Variant (V-ID)</th>
+                                        <th style="width: 10%;" class="text-center">Asked Qty</th>
+                                        <th style="width: 16%;">Current Stock in Areas</th>
                                         <th style="width: 6%;" class="text-end pe-2">Action</th>
                                     </tr>
                                 </thead>
@@ -194,13 +195,17 @@
                                             <select name="items[0][variant_id]" id="variant-select-0" class="form-select form-select-sm variant-select" onchange="onVariantChange(this, 0)">
                                                 <option value="">-- Any / All Variants of Selected Style --</option>
                                                 <?php foreach ($variants as $v): ?>
-                                                    <option value="<?= $v['id'] ?>" data-product-id="<?= $v['product_id'] ?>" data-sku="<?= e($v['sku']) ?>">
-                                                        [<?= e($v['variant_code'] ?: ('V' . str_pad($v['id'], 4, '0', STR_PAD_LEFT))) ?>] <?= e($v['sku']) ?> 
+                                                    <option value="<?= $v['id'] ?>" data-product-id="<?= $v['product_id'] ?>" data-sku="<?= e($v['sku'] ?? '') ?>">
+                                                        [<?= e($v['variant_code'] ?: ('V' . str_pad($v['id'], 4, '0', STR_PAD_LEFT))) ?>] <?= e($v['sku'] ?? '') ?> 
                                                         <?= $v['color_name'] ? '· ' . e($v['color_name']) : '' ?> 
                                                         <?= $v['size_name'] ? '· ' . e($v['size_name']) : '' ?>
                                                     </option>
                                                 <?php endforeach; ?>
                                             </select>
+                                        </td>
+                                        <!-- Asked Qty -->
+                                        <td>
+                                            <input type="number" name="items[0][qty]" class="form-control form-control-sm text-center fw-bold req-qty-input" value="1" min="1" required oninput="calculateTotalAsked()">
                                         </td>
                                         <!-- Live Stock Display -->
                                         <td>
@@ -217,7 +222,6 @@
                                         </td>
                                         <!-- Action -->
                                         <td class="text-end pe-2">
-                                            <input type="hidden" name="items[0][qty]" class="req-qty-input" value="1">
                                             <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRequestRow(0)" title="Remove item" disabled>
                                                 <i class="bi bi-trash"></i>
                                             </button>
@@ -231,11 +235,11 @@
 
                 <!-- Submit Button Bar -->
                 <div class="d-flex justify-content-between align-items-center mb-5">
-                    <a href="<?= url('production/stock-requests') ?>" class="btn btn-outline-secondary px-4 fw-semibold">
-                        <i class="bi bi-x-circle me-1"></i> Cancel
+                    <a href="<?= url('allmodules/stock-requests') ?>" class="btn btn-outline-secondary px-4 fw-semibold" id="btnDiscardCreate">
+                        <i class="bi bi-x-circle me-1"></i> Discard changes
                     </a>
                     <button type="submit" class="btn btn-primary px-5 py-2 fw-bold shadow-sm">
-                        <i class="bi bi-send-check me-2"></i> Submit Requirement &amp; Notify Send Area
+                        <i class="bi bi-send-check me-2"></i> Submit request
                     </button>
                 </div>
             </div>
@@ -290,7 +294,7 @@ function onCategoryChange(selectElem, rowIndex) {
     onProductChange(productSelect, rowIndex);
 }
 
-function onProductChange(selectElem, rowIndex) {
+function onProductChange(selectElem, rowIndex, skipStockFetch = false) {
     const productId = selectElem.value;
     const variantSelect = document.getElementById('variant-select-' + rowIndex);
     const categorySelect = document.getElementById('category-select-' + rowIndex);
@@ -338,7 +342,9 @@ function onProductChange(selectElem, rowIndex) {
         variantSelect.appendChild(opt);
     }
 
-    fetchStockForRow(rowIndex);
+    if (!skipStockFetch) {
+        fetchStockForRow(rowIndex);
+    }
 }
 
 function onVariantChange(selectElem, rowIndex) {
@@ -357,7 +363,9 @@ function onVariantChange(selectElem, rowIndex) {
         }
     }
 
-    fetchStockForRow(rowIndex);
+    if (!skipStockFetch) {
+        fetchStockForRow(rowIndex);
+    }
 }
 
 function resetStockBadge(rowIndex) {
@@ -552,6 +560,9 @@ function addRequestRow() {
             </select>
         </td>
         <td>
+            <input type="number" name="items[${newIndex}][qty]" class="form-control form-control-sm text-center fw-bold req-qty-input" value="1" min="1" required oninput="calculateTotalAsked()">
+        </td>
+        <td>
             <div class="d-flex flex-column gap-1">
                 <div class="d-flex align-items-center justify-content-between" style="font-size: 11px;">
                     <span class="text-secondary fw-semibold"><i class="bi bi-box-seam me-1"></i>Requester:</span>
@@ -564,7 +575,6 @@ function addRequestRow() {
             </div>
         </td>
         <td class="text-end pe-2">
-            <input type="hidden" name="items[${newIndex}][qty]" class="req-qty-input" value="1">
             <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRequestRow(${newIndex})" title="Remove item">
                 <i class="bi bi-trash"></i>
             </button>
@@ -901,7 +911,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const prodSel = document.getElementById('product-select-' + useRowIdx);
             if (prodSel && v.product_id) {
                 prodSel.value = v.product_id;
-                onProductChange(prodSel, useRowIdx);
+                onProductChange(prodSel, useRowIdx, true);
             }
 
             const varSel = document.getElementById('variant-select-' + useRowIdx);
@@ -924,7 +934,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Pre-warm bulk stock in background
     setTimeout(() => { fetchBulkStock(false).catch(() => {}); }, 250);
-    document.getElementById('fulfillingSelect')?.addEventListener('change', () => {
+    document.getElementById('toModuleSelect')?.addEventListener('change', () => {
         setTimeout(() => { fetchBulkStock(true).catch(() => {}); }, 100);
     });
 })();

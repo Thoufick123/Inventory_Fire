@@ -866,13 +866,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const body = pane.querySelector('tbody');
         if (!body) return;
         const footerEl = pane.querySelector('[id$="PaginationFooter"]');
+        const infoEl = footerEl ? footerEl.querySelector('[id$="PageInfo"]') : null;
+        const listEl = footerEl ? footerEl.querySelector('[id$="PaginationList"]') : null;
+        const sizeEl = footerEl ? footerEl.querySelector('[id$="PageSizeSelect"]') : null;
         const pager = window.initClientPagination({
             container: body,
             itemSelector: 'tr',
-            footer: footerEl,
-            infoEl: footerEl ? footerEl.querySelector('[id$="PageInfo"]') : null,
-            paginationList: footerEl ? footerEl.querySelector('[id$="PaginationList"]') : null,
-            pageSizeSelect: footerEl ? footerEl.querySelector('[id$="PageSizeSelect"]') : null,
+            footer: footerEl ? ('#' + footerEl.id) : null,
+            infoEl: infoEl ? ('#' + infoEl.id) : null,
+            paginationList: listEl ? ('#' + listEl.id) : null,
+            pageSizeSelect: sizeEl ? ('#' + sizeEl.id) : null,
             emptyStateEl: pane.querySelector('#auditNoMatches')
         });
         const search = pane.querySelector('#auditLogSearch');
