@@ -57,7 +57,7 @@
     <div class="card-body p-4">
         <div class="row g-3">
             <!-- Raw Material Roll Info -->
-            <div class="col-12 border-bottom pb-3">
+            <div class="col-md-6 border-bottom pb-3">
                 <div class="small text-muted fw-semibold text-uppercase mb-1" style="font-size: 11px;">
                     <i class="bi bi-layers text-primary me-1"></i>Assigned Fabric Rolls
                 </div>
@@ -78,7 +78,7 @@
             </div>
 
             <!-- Roll Weight & Price -->
-            <div class="col-12 border-bottom pb-3">
+            <div class="col-md-6 border-bottom pb-3">
                 <div class="small text-muted fw-semibold text-uppercase mb-1" style="font-size: 11px;">
                     <i class="bi bi-speedometer2 text-success me-1"></i>Total Weight &amp; Price
                 </div>
@@ -87,7 +87,7 @@
             </div>
 
             <!-- Timeline / Dates -->
-            <div class="col-12 border-bottom pb-3">
+            <div class="col-md-6">
                 <div class="small text-muted fw-semibold text-uppercase mb-1" style="font-size: 11px;">
                     <i class="bi bi-calendar-range text-info me-1"></i>Schedule Timeline
                 </div>
@@ -96,7 +96,7 @@
             </div>
 
             <!-- Supervisor & Unit -->
-            <div class="col-12">
+            <div class="col-md-6">
                 <div class="small text-muted fw-semibold text-uppercase mb-1" style="font-size: 11px;">
                     <i class="bi bi-person-badge text-warning me-1"></i>Supervisor &amp; Unit
                 </div>
