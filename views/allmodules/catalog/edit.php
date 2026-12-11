@@ -984,7 +984,7 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        fetch(`${baseUrl}/api/Product Names/${subcatId}`)
+        fetch(`${baseUrl}/api/sub-subcategories/${subcatId}`)
             .then(res => res.json())
             .then(data => {
                 subSubcategorySelect.innerHTML = '<option value="">-- Select Product Name --</option>';
@@ -1653,7 +1653,7 @@ document.addEventListener('DOMContentLoaded', function() {
         formData.append('subcategory_id', subcatId);
         formData.append('name', name);
 
-        fetch(`${baseUrl}/api/Product Names/quick-add`, {
+        fetch(`${baseUrl}/api/sub-subcategories/quick-add`, {
             method: 'POST',
             body: formData
         })
@@ -1713,7 +1713,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const formData = new FormData();
         formData.append('name', name);
 
-        fetch(`${baseUrl}/api/Product Names/update/${subSubcatId}`, {
+        fetch(`${baseUrl}/api/sub-subcategories/update/${subSubcatId}`, {
             method: 'POST',
             body: formData
         })
@@ -1744,7 +1744,7 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        fetch(`${baseUrl}/api/Product Names/delete/${subSubcatId}`, {
+        fetch(`${baseUrl}/api/sub-subcategories/delete/${subSubcatId}`, {
             method: 'POST'
         })
         .then(async res => {
