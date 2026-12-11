@@ -257,6 +257,10 @@ class SettingsService {
                 'theme_navbar_bg'    => '#FFFFFF',
                 'theme_page_bg'      => '#FAF5F7',
             ],
+            'printer_config' => [
+                'printer_versions_json'      => '',
+                'printer_active_config_json' => '',
+            ],
         ];
     }
 
@@ -902,5 +906,228 @@ class SettingsService {
             $candidate = self::formatPosBillNumber($nextSeq, $posCfg, $activeConcern);
         }
         return $candidate;
+    }
+
+    /**
+     * Canonical default TSC / sticker label layout configuration.
+     */
+    public static function getDefaultPrinterConfig(): array {
+        return [
+            'widthMm'       => 40.0,
+            'heightMm'      => 25.0,
+            'columns'       => 2,
+            'gapMm'         => 2.0,
+            'col2ShiftDots' => 0,
+            'qrX'           => 16,
+            'qrY'           => 34,
+            'qrCell'        => 3,
+            'codeX'         => 16,
+            'codeY'         => 128,
+            'textX'         => 116,
+            'font'          => 2,
+            'headerX'       => 116,
+            'headerY'       => 14,
+            'headerFont'    => 6.0,
+            'titleX'        => 116,
+            'titleY'        => 34,
+            'titleFont'     => 7.0,
+            'variantX'      => 116,
+            'variantY'      => 58,
+            'variantFont'   => 6.0,
+            'dateX'         => 116,
+            'dateY'         => 84,
+            'dateFont'      => 5.5,
+            'mrpX'          => 116,
+            'mrpY'          => 106,
+            'mrpFont'       => 6.0,
+            'discX'         => 116,
+            'discY'         => 128,
+            'discFont'      => 6.0,
+            'headerText'    => 'GRM APPARELS',
+            'showHeader'    => true,
+            'showCode'      => true,
+            'showDate'      => true,
+            'showMrp'       => true,
+            'showDisc'      => true,
+        ];
+    }
+
+    /**
+     * Default list of printer layout versions.
+     */
+    public static function getDefaultPrinterVersions(): array {
+        return [
+            [
+                'id'     => 'v1',
+                'name'   => 'Version 1 (Default)',
+                'active' => true,
+                'config' => self::getDefaultPrinterConfig(),
+            ],
+        ];
+    }
+
+    /**
+     * Sanitize a single printer layout config array against defaults.
+     */
+    public static function sanitizePrinterConfig(array $cfg): array {
+        $def = self::getDefaultPrinterConfig();
+        $num = static function ($key, float $min, float $max, int $precision = 1) use ($cfg, $def): float {
+            $raw = $cfg[$key] ?? $def[$key];
+            $val = is_numeric($raw) ? (float)$raw : (float)$def[$key];
+            $val = max($min, min($max, $val));
+            return $precision === 0 ? (float)round($val) : round($val, $precision);
+        };
+        $intVal = static function ($key, int $min, int $max) use ($cfg, $def): int {
+            $raw = $cfg[$key] ?? $def[$key];
+            $val = is_numeric($raw) ? (int)round((float)$raw) : (int)$def[$key];
+            return max($min, min($max, $val));
+        };
+        $boolVal = static function ($key) use ($cfg, $def): bool {
+            if (!array_key_exists($key, $cfg)) return (bool)$def[$key];
+            $v = $cfg[$key];
+            if (is_bool($v)) return $v;
+            return in_array(strtolower((string)$v), ['1', 'true', 'yes', 'on'], true);
+        };
+
+        $columns = $intVal('columns', 1, 2);
+        $qrCell  = $intVal('qrCell', 2, 5);
+        $font    = $intVal('font', 1, 3);
+        $headerText = trim((string)($cfg['headerText'] ?? $def['headerText']));
+        if ($headerText === '') $headerText = $def['headerText'];
+        $headerText = mb_substr($headerText, 0, 30);
+
+        return [
+            'widthMm'       => $num('widthMm', 15, 110, 1),
+            'heightMm'      => $num('heightMm', 15, 150, 1),
+            'columns'       => $columns,
+            'gapMm'         => $num('gapMm', 0, 15, 1),
+            'col2ShiftDots' => $intVal('col2ShiftDots', -150, 150),
+            'qrX'           => $intVal('qrX', 0, 300),
+            'qrY'           => $intVal('qrY', 0, 300),
+            'qrCell'        => $qrCell,
+            'codeX'         => $intVal('codeX', 0, 300),
+            'codeY'         => $intVal('codeY', 0, 300),
+            'textX'         => $intVal('textX', 20, 300),
+            'font'          => $font,
+            'headerX'       => $intVal('headerX', 0, 300),
+            'headerY'       => $intVal('headerY', 0, 300),
+            'headerFont'    => $num('headerFont', 4, 24, 1),
+            'titleX'        => $intVal('titleX', 0, 300),
+            'titleY'        => $intVal('titleY', 0, 300),
+            'titleFont'     => $num('titleFont', 4, 24, 1),
+            'variantX'      => $intVal('variantX', 0, 300),
+            'variantY'      => $intVal('variantY', 0, 300),
+            'variantFont'   => $num('variantFont', 4, 24, 1),
+            'dateX'         => $intVal('dateX', 0, 300),
+            'dateY'         => $intVal('dateY', 0, 300),
+            'dateFont'      => $num('dateFont', 4, 24, 1),
+            'mrpX'          => $intVal('mrpX', 0, 300),
+            'mrpY'          => $intVal('mrpY', 0, 300),
+            'mrpFont'       => $num('mrpFont', 4, 24, 1),
+            'discX'         => $intVal('discX', 0, 300),
+            'discY'         => $intVal('discY', 0, 300),
+            'discFont'      => $num('discFont', 4, 24, 1),
+            'headerText'    => $headerText,
+            'showHeader'    => $boolVal('showHeader'),
+            'showCode'      => $boolVal('showCode'),
+            'showDate'      => $boolVal('showDate'),
+            'showMrp'       => $boolVal('showMrp'),
+            'showDisc'      => $boolVal('showDisc'),
+        ];
+    }
+
+    /**
+     * Sanitize an array of printer layout versions and guarantee one active version.
+     */
+    public static function sanitizePrinterVersions(array $versions): array {
+        $clean = [];
+        $seenIds = [];
+        foreach ($versions as $idx => $item) {
+            if (!is_array($item)) continue;
+            $id = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($item['id'] ?? ''));
+            if ($id === '' || isset($seenIds[$id])) {
+                $id = 'v' . ($idx + 1) . '_' . substr(md5((string)$idx . microtime(true)), 0, 6);
+            }
+            $seenIds[$id] = true;
+            $name = trim((string)($item['name'] ?? ''));
+            if ($name === '') $name = 'Version ' . (count($clean) + 1);
+            $name = mb_substr($name, 0, 80);
+            $cfg = is_array($item['config'] ?? null) ? $item['config'] : [];
+
+            $clean[] = [
+                'id'     => $id,
+                'name'   => $name,
+                'active' => !empty($item['active']),
+                'config' => self::sanitizePrinterConfig($cfg),
+            ];
+        }
+
+        if (!$clean) {
+            return self::getDefaultPrinterVersions();
+        }
+
+        $activeFound = false;
+        foreach ($clean as &$v) {
+            if ($v['active'] && !$activeFound) {
+                $activeFound = true;
+            } else {
+                $v['active'] = false;
+            }
+        }
+        unset($v);
+        if (!$activeFound) {
+            $clean[0]['active'] = true;
+        }
+        return $clean;
+    }
+
+    /**
+     * Load printer versions stored in DB. Returns [] if not yet seeded/saved in DB.
+     */
+    public static function getPrinterVersions(): array {
+        $raw = trim((string)self::get('printer_versions_json', ''));
+        if ($raw === '') return [];
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded) || !$decoded) return [];
+        return self::sanitizePrinterVersions($decoded);
+    }
+
+    /**
+     * Load the active printer config from DB (or defaults if not yet saved).
+     */
+    public static function getActivePrinterConfig(): array {
+        $versions = self::getPrinterVersions();
+        foreach ($versions as $v) {
+            if (!empty($v['active'])) {
+                return $v['config'];
+            }
+        }
+        $raw = trim((string)self::get('printer_active_config_json', ''));
+        if ($raw !== '') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                return self::sanitizePrinterConfig($decoded);
+            }
+        }
+        return self::getDefaultPrinterConfig();
+    }
+
+    /**
+     * Persist printer versions & active config into system_settings.
+     */
+    public static function savePrinterVersions(array $versions): array {
+        $clean = self::sanitizePrinterVersions($versions);
+        $activeConfig = self::getDefaultPrinterConfig();
+        foreach ($clean as $v) {
+            if (!empty($v['active'])) {
+                $activeConfig = $v['config'];
+                break;
+            }
+        }
+        self::updateGroup('printer_config', [
+            'printer_versions_json'      => json_encode($clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'printer_active_config_json' => json_encode($activeConfig, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+        return $clean;
     }
 }

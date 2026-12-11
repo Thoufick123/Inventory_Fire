@@ -429,6 +429,7 @@ class Router {
         $this->get('allmodules/stock-requests/create', 'AllmodulesStockRequestController', 'create', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'create']]);
         $this->post('allmodules/stock-requests/store', 'AllmodulesStockRequestController', 'store', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'create']]);
         $this->get('api/allmodules/stock-requests/variant-stock', 'AllmodulesStockRequestController', 'ajaxGetStock', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'view']]);
+        $this->get('api/allmodules/stock-requests/bulk-stock', 'AllmodulesStockRequestController', 'ajaxBulkStock', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'view']]);
         $this->get('api/allmodules/stock-requests/scan-product', 'AllmodulesStockRequestController', 'ajaxScanProduct', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'view']]);
         $this->get('allmodules/stock-requests/view/{id}', 'AllmodulesStockRequestController', 'view', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'view']]);
         $this->post('allmodules/stock-requests/receive/{id}', 'AllmodulesStockRequestController', 'receiveBySendArea', ['AuthMiddleware', ['PermissionMiddleware', 'production_stock_requests', 'edit']]);
@@ -738,6 +739,9 @@ class Router {
         $this->post('system/settings/update', 'SystemController', 'updateSettings', ['AuthMiddleware']);
         $this->post('system/settings/presets/save', 'SystemController', 'saveThemePreset', ['AuthMiddleware']);
         $this->post('system/settings/presets/delete', 'SystemController', 'deleteThemePreset', ['AuthMiddleware']);
+        $this->post('system/settings/printer-config/save', 'SystemController', 'savePrinterConfig', ['AuthMiddleware']);
+        $this->post('system/settings/printer-config/feed', 'SystemController', 'feedPrinterConfig', ['AuthMiddleware']);
+        $this->post('system/settings/versions/apply', 'SystemController', 'applySettingsVersion', ['AuthMiddleware']);
 
         // Backup actions have independent permission checks in SystemController.
         $this->get('system/backup', 'SystemController', 'backupList', ['AuthMiddleware']);
@@ -748,6 +752,7 @@ class Router {
         $this->post('system/backup/create', 'SystemController', 'createBackup', ['AuthMiddleware']);
         $this->post('system/backup/create-whole', 'SystemController', 'createWholeBackup', ['AuthMiddleware']);
         $this->post('system/backup/run-auto-now', 'SystemController', 'runAutoBackupNow', ['AuthMiddleware']);
+        $this->post('system/backup/download-local', 'SystemController', 'downloadLocalPackage', ['AuthMiddleware']);
         $this->post('system/backup/import', 'SystemController', 'importBackup', ['AuthMiddleware']);
         $this->get('system/backup/download/{id}', 'SystemController', 'downloadBackup', ['AuthMiddleware']);
         $this->post('system/backup/restore', 'SystemController', 'restoreBackup', ['AuthMiddleware']);

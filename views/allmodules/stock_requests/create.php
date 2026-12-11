@@ -148,6 +148,9 @@
                                 <button type="button" class="btn btn-primary fw-semibold px-4" onclick="handleProductQrScan()">
                                     <i class="bi bi-plus-circle me-1"></i>Scan &amp; Add Item
                                 </button>
+                                <button type="button" class="btn btn-outline-primary fw-semibold px-3" id="btnOpenStockReqModal" data-bs-toggle="modal" data-bs-target="#stockReqPickerModal">
+                                    <i class="bi bi-boxes me-1"></i>Stocks
+                                </button>
                             </div>
                             <div id="productQrScanStatus" class="small mt-1" role="status" aria-live="polite"></div>
                         </div>
@@ -650,4 +653,279 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+</script>
+
+<!-- Stock Request Multi-Select Modal -->
+<div class="modal fade" id="stockReqPickerModal" tabindex="-1" aria-labelledby="stockReqPickerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-3">
+            <div class="modal-header bg-white border-bottom py-3 px-4">
+                <h5 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2" id="stockReqPickerModalLabel">
+                    <i class="bi bi-boxes text-primary"></i>
+                    <span>Select Stock Products</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <div class="input-group flex-grow-1" style="min-width: 240px;">
+                        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" class="form-control border-start-0" id="stockReqSearchInput" placeholder="Search by product name, variant code, color, size...">
+                    </div>
+                    <div class="form-check form-switch mb-0 ms-1">
+                        <input class="form-check-input" type="checkbox" id="stockReqInStockOnly">
+                        <label class="form-check-label small fw-semibold" for="stockReqInStockOnly">In Stock in Send Area (&gt;0)</label>
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm flex-shrink-0" id="btnRefreshStockReqModal" title="Refresh live stock">
+                        <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+                    </button>
+                </div>
+                <div class="table-responsive border rounded" style="max-height: 420px; overflow-y: auto;">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th style="width: 40px;"><input type="checkbox" class="form-check-input" id="stockReqSelectAll"></th>
+                                <th>Product &amp; Details</th>
+                                <th class="text-center">Code / VID</th>
+                                <th class="text-end">Requester Stock</th>
+                                <th class="text-end">Send Area Stock</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stockReqTableBody">
+                            <tr><td colspan="5" class="text-center text-muted py-4">Loading stocks...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2 px-4 d-flex justify-content-between align-items-center">
+                <span class="small fw-semibold text-muted" id="stockReqSelectedCount">0 selected</span>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary fw-semibold px-4" id="btnStockReqDone">
+                        <i class="bi bi-check2-circle me-1"></i>Done
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const modalEl = document.getElementById('stockReqPickerModal');
+    const tbody = document.getElementById('stockReqTableBody');
+    const searchInput = document.getElementById('stockReqSearchInput');
+    const inStockToggle = document.getElementById('stockReqInStockOnly');
+    const selectAllEl = document.getElementById('stockReqSelectAll');
+    const countEl = document.getElementById('stockReqSelectedCount');
+    const doneBtn = document.getElementById('btnStockReqDone');
+    const refreshBtn = document.getElementById('btnRefreshStockReqModal');
+    if (!modalEl || !tbody) return;
+
+    const productById = new Map((allProducts || []).map(p => [String(p.id), p]));
+    const STOCK_CACHE_TTL_MS = 60000;
+    const stockMapCache = new Map();
+    let currentRequesterMap = {};
+    let currentFulfillingMap = {};
+    let inflight = null;
+
+    function getConcernCtx() {
+        const fromId = currentRequesterConcernId || 1;
+        const toId = parseInt(document.getElementById('toConcernId')?.value || '0', 10) || 0;
+        return { fromId, toId, key: `${fromId}:${toId}` };
+    }
+
+    function fetchBulkStock(forceRefresh = false) {
+        const ctx = getConcernCtx();
+        const cached = stockMapCache.get(ctx.key);
+        if (!forceRefresh && cached && (Date.now() - cached.ts) < STOCK_CACHE_TTL_MS) {
+            currentRequesterMap = cached.requester;
+            currentFulfillingMap = cached.fulfilling;
+            return Promise.resolve(cached);
+        }
+        if (!forceRefresh && inflight && inflight.key === ctx.key) {
+            return inflight.promise;
+        }
+        const promise = fetch(`<?= url('api/allmodules/stock-requests/bulk-stock') ?>?from_concern_id=${ctx.fromId}&to_concern_id=${ctx.toId}`)
+            .then(r => r.json())
+            .then(res => {
+                const payload = {
+                    ts: Date.now(),
+                    requester: (res && res.requester) ? res.requester : {},
+                    fulfilling: (res && res.fulfilling) ? res.fulfilling : {}
+                };
+                stockMapCache.set(ctx.key, payload);
+                currentRequesterMap = payload.requester;
+                currentFulfillingMap = payload.fulfilling;
+                return payload;
+            })
+            .finally(() => {
+                if (inflight && inflight.key === ctx.key) inflight = null;
+            });
+        inflight = { key: ctx.key, promise };
+        return promise;
+    }
+
+    function updateSelectedCount() {
+        const checked = tbody.querySelectorAll('.sr-stock-chk:checked').length;
+        if (countEl) countEl.textContent = `${checked} selected`;
+    }
+
+    function renderRows() {
+        const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        const onlyInStock = !!(inStockToggle && inStockToggle.checked);
+        const rows = (allVariants || []).map((v, idx) => {
+            const p = productById.get(String(v.product_id)) || {};
+            const reqQty = Number(currentRequesterMap[v.id] || 0);
+            const sendQty = Number(currentFulfillingMap[v.id] || 0);
+            const vCode = v.variant_code || ('V' + String(v.id).padStart(4, '0'));
+            return { v, p, idx, reqQty, sendQty, vCode };
+        }).filter(row => {
+            if (onlyInStock && row.sendQty <= 0) return false;
+            if (!q) return true;
+            const hay = `${row.p.name || ''} ${row.p.code || ''} ${row.p.category_name || ''} ${row.vCode} ${row.v.color_name || ''} ${row.v.size_name || ''} ${row.v.design_name || ''}`.toLowerCase();
+            return hay.includes(q);
+        });
+
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">No matching stock products found.</td></tr>';
+            updateSelectedCount();
+            return;
+        }
+
+        tbody.innerHTML = rows.map(({ v, p, idx, reqQty, sendQty, vCode }) => {
+            const details = [p.category_name, v.color_name, v.size_name, v.design_name].filter(Boolean).join(' · ') || '—';
+            return `
+                <tr>
+                    <td><input type="checkbox" class="form-check-input sr-stock-chk" data-idx="${idx}"></td>
+                    <td>
+                        <div class="fw-semibold text-dark">${escapeHtml(p.name || 'Product')}</div>
+                        <div class="small text-muted">${escapeHtml(details)}</div>
+                    </td>
+                    <td class="text-center font-monospace small">${escapeHtml(vCode)}</td>
+                    <td class="text-end"><span class="badge bg-secondary-subtle text-dark border px-2 py-1 fw-bold">${reqQty} pcs</span></td>
+                    <td class="text-end"><span class="badge ${sendQty > 0 ? 'bg-primary-subtle text-primary' : 'bg-light text-muted'} border px-2 py-1 fw-bold">${sendQty} pcs</span></td>
+                </tr>`;
+        }).join('');
+        updateSelectedCount();
+    }
+
+    function loadModalStock(forceRefresh = false) {
+        const ctx = getConcernCtx();
+        const cached = stockMapCache.get(ctx.key);
+        if (!forceRefresh && cached && (Date.now() - cached.ts) < STOCK_CACHE_TTL_MS) {
+            currentRequesterMap = cached.requester;
+            currentFulfillingMap = cached.fulfilling;
+            renderRows();
+            return;
+        }
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Loading stocks...</td></tr>';
+        fetchBulkStock(forceRefresh)
+            .then(() => renderRows())
+            .catch(() => {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-4">Failed to load stocks.</td></tr>';
+            });
+    }
+
+    modalEl.addEventListener('shown.bs.modal', () => {
+        if (selectAllEl) selectAllEl.checked = false;
+        if (searchInput) searchInput.value = '';
+        loadModalStock(false);
+    });
+
+    refreshBtn?.addEventListener('click', () => {
+        if (selectAllEl) selectAllEl.checked = false;
+        loadModalStock(true);
+    });
+
+    searchInput?.addEventListener('input', renderRows);
+    inStockToggle?.addEventListener('change', renderRows);
+    selectAllEl?.addEventListener('change', () => {
+        tbody.querySelectorAll('.sr-stock-chk').forEach(c => { c.checked = selectAllEl.checked; });
+        updateSelectedCount();
+    });
+    tbody.addEventListener('change', (e) => {
+        if (e.target.classList.contains('sr-stock-chk')) updateSelectedCount();
+    });
+
+    doneBtn?.addEventListener('click', () => {
+        const checkedBoxes = Array.from(tbody.querySelectorAll('.sr-stock-chk:checked'));
+        bootstrap.Modal.getInstance(modalEl)?.hide();
+        if (!checkedBoxes.length) return;
+
+        const status = document.getElementById('productQrScanStatus');
+        let addedCount = 0;
+        let incrementedCount = 0;
+
+        checkedBoxes.forEach(chk => {
+            const idx = parseInt(chk.dataset.idx || '-1', 10);
+            const v = idx >= 0 ? allVariants[idx] : null;
+            if (!v) return;
+            const p = productById.get(String(v.product_id)) || {};
+
+            // Check if variant already exists in table
+            let existingRowIdx = -1;
+            document.querySelectorAll('#reqItemsTbody tr').forEach(r => {
+                const parts = r.id.split('-');
+                if (parts.length === 2) {
+                    const rIdx = parseInt(parts[1], 10);
+                    const vSel = document.getElementById('variant-select-' + rIdx);
+                    if (vSel && String(vSel.value) === String(v.id)) {
+                        existingRowIdx = rIdx;
+                    }
+                }
+            });
+
+            if (existingRowIdx !== -1) {
+                const qtyInput = document.querySelector(`#row-${existingRowIdx} .req-qty-input`);
+                if (qtyInput) {
+                    qtyInput.value = (parseInt(qtyInput.value, 10) || 0) + 1;
+                }
+                incrementedCount++;
+                return;
+            }
+
+            // Reuse row 0 if pristine, otherwise append new row
+            const row0Prod = document.getElementById('product-select-0');
+            let useRowIdx = 0;
+            if (!row0Prod || row0Prod.value) {
+                useRowIdx = addRequestRow();
+            }
+
+            const catSel = document.getElementById('category-select-' + useRowIdx);
+            if (catSel && p.category_id) {
+                catSel.value = p.category_id;
+                onCategoryChange(catSel, useRowIdx);
+            }
+
+            const prodSel = document.getElementById('product-select-' + useRowIdx);
+            if (prodSel && v.product_id) {
+                prodSel.value = v.product_id;
+                onProductChange(prodSel, useRowIdx);
+            }
+
+            const varSel = document.getElementById('variant-select-' + useRowIdx);
+            if (varSel && v.id) {
+                varSel.value = v.id;
+            }
+
+            const reqBadge = document.getElementById('req-stock-' + useRowIdx);
+            const sendBadge = document.getElementById('send-stock-' + useRowIdx);
+            if (reqBadge) reqBadge.textContent = `${Number(currentRequesterMap[v.id] || 0)} pcs`;
+            if (sendBadge) sendBadge.textContent = `${Number(currentFulfillingMap[v.id] || 0)} pcs`;
+            addedCount++;
+        });
+
+        calculateTotalAsked();
+        if (status) {
+            status.innerHTML = `<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Added ${addedCount} item(s)${incrementedCount ? `, incremented ${incrementedCount} existing item(s)` : ''} from Stocks picker.</span>`;
+        }
+    });
+
+    // Pre-warm bulk stock in background
+    setTimeout(() => { fetchBulkStock(false).catch(() => {}); }, 250);
+    document.getElementById('fulfillingSelect')?.addEventListener('change', () => {
+        setTimeout(() => { fetchBulkStock(true).catch(() => {}); }, 100);
+    });
+})();
 </script>

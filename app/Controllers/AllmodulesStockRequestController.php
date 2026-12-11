@@ -281,6 +281,71 @@ class AllmodulesStockRequestController
     }
 
     /**
+     * Bulk AJAX endpoint returning stock per variant_id for both requester and fulfilling concerns.
+     */
+    public function ajaxBulkStock(): void
+    {
+        $fromConcernId = (int)($_GET['from_concern_id'] ?? 0);
+        $toConcernId   = (int)($_GET['to_concern_id'] ?? 0);
+        if ($fromConcernId <= 0) {
+            $fromConcernId = currentConcernId() ?: 1;
+        }
+
+        $requester = $this->bulkStockByVariantForConcern($fromConcernId);
+        $fulfilling = $toConcernId > 0 ? $this->bulkStockByVariantForConcern($toConcernId) : [];
+
+        Response::json([
+            'success'    => true,
+            'requester'  => $requester,
+            'fulfilling' => $fulfilling,
+        ]);
+    }
+
+    private function bulkStockByVariantForConcern(int $concernId): array
+    {
+        if ($concernId <= 0) {
+            return [];
+        }
+        $stockMap = [];
+        $sbRows = Database::fetchAll("
+            SELECT sb.variant_id, COALESCE(SUM(sb.quantity), 0) AS qty
+            FROM stock_balances sb
+            LEFT JOIN warehouses w ON sb.location_type = 'WAREHOUSE' AND sb.location_id = w.id
+            LEFT JOIN production_units pu ON sb.location_type = 'PRODUCTION_UNIT' AND sb.location_id = pu.id
+            WHERE sb.variant_id > 0
+              AND sb.stock_state = 'AVAILABLE'
+              AND (sb.concern_id = ? OR w.concern_id = ? OR pu.concern_id = ?)
+            GROUP BY sb.variant_id
+        ", [$concernId, $concernId, $concernId]);
+        foreach ($sbRows as $r) {
+            $vId = (int)$r['variant_id'];
+            $qty = max(0.0, (float)$r['qty']);
+            if ($qty > 0) {
+                $stockMap[$vId] = $qty;
+            }
+        }
+
+        $pbiRows = Database::fetchAll("
+            SELECT pbi.variant_id, COALESCE(SUM(COALESCE(NULLIF(pbi.received_qty, 0), pbi.quantity)), 0) AS qty
+            FROM production_batch_items pbi
+            JOIN production_batches pb ON pb.id = pbi.batch_id
+            WHERE pbi.variant_id > 0
+              AND (pb.concern_id = ? OR pb.destination_warehouse_id IN (SELECT id FROM warehouses WHERE concern_id = ?))
+            GROUP BY pbi.variant_id
+        ", [$concernId, $concernId]);
+        foreach ($pbiRows as $r) {
+            $vId = (int)$r['variant_id'];
+            if (!isset($stockMap[$vId]) || $stockMap[$vId] <= 0) {
+                $qty = max(0.0, (float)$r['qty']);
+                if ($qty > 0) {
+                    $stockMap[$vId] = $qty;
+                }
+            }
+        }
+        return $stockMap;
+    }
+
+    /**
      * AJAX endpoint to scan a Product QR, Variant tag, or SKU
      */
     public function ajaxScanProduct(): void

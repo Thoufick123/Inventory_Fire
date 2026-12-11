@@ -2760,6 +2760,23 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    <?php
+        $dbPrinterVersions = SettingsService::getPrinterVersions();
+        $dbActivePrinterCfg = !empty($dbPrinterVersions) ? SettingsService::getActivePrinterConfig() : null;
+    ?>
+    (function syncDbPrinterConfigToLocal() {
+        const dbVers = <?= json_encode($dbPrinterVersions, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+        const dbActive = <?= json_encode($dbActivePrinterCfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+        try {
+            if (Array.isArray(dbVers) && dbVers.length) {
+                localStorage.setItem('tsc_printer_versions_v1', JSON.stringify(dbVers));
+            }
+            if (dbActive && typeof dbActive === 'object') {
+                localStorage.setItem('tsc_te244_label_config_v1', JSON.stringify(dbActive));
+            }
+        } catch (e) {}
+    })();
+
     function applyTscConfigToModal(modalEl) {
         if (!modalEl) return;
         let rawCfg = {};
