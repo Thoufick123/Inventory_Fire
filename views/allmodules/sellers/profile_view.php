@@ -870,7 +870,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const listEl = footerEl ? footerEl.querySelector('[id$="PaginationList"]') : null;
         const sizeEl = footerEl ? footerEl.querySelector('[id$="PageSizeSelect"]') : null;
         const pager = window.initClientPagination({
-            container: body,
+            container: pane.id ? ('#' + pane.id + ' tbody') : body,
             itemSelector: 'tr',
             footer: footerEl ? ('#' + footerEl.id) : null,
             infoEl: infoEl ? ('#' + infoEl.id) : null,

@@ -514,11 +514,28 @@
             return;
         }
         validatedSubmit = true;
-        try {
-            form.requestSubmit(event.submitter || undefined);
-        } finally {
-            validatedSubmit = false;
+        if (typeof form.dataset.submitting === 'undefined' || form.dataset.submitting !== 'true') {
+            let purchaseTypeHidden = document.getElementById('purchaseTypeHiddenInput');
+            if (!purchaseTypeHidden) {
+                purchaseTypeHidden = document.createElement('input');
+                purchaseTypeHidden.type = 'hidden';
+                purchaseTypeHidden.name = 'purchase_type';
+                purchaseTypeHidden.id = 'purchaseTypeHiddenInput';
+                form.appendChild(purchaseTypeHidden);
+            }
+            purchaseTypeHidden.value = 'FABRIC_ROLL';
+            let payloadInput = document.getElementById('itemsPayloadInput');
+            if (!payloadInput) {
+                payloadInput = document.createElement('input');
+                payloadInput.type = 'hidden';
+                payloadInput.name = 'items_payload';
+                payloadInput.id = 'itemsPayloadInput';
+                form.appendChild(payloadInput);
+            }
+            payloadInput.value = '[]';
+            lockPurchaseSubmitState();
         }
+        form.submit();
     }, true);
 
     form.addEventListener('submit', () => {
