@@ -58,6 +58,7 @@ class AssetController {
         $variantIdEnabled = SettingsService::get('asset_variant_id_enabled', false) === true;
         $nextQrCode = $variantIdEnabled ? Asset::generateNextVariantId() : $nextCode;
         $locationConcerns = function_exists('allActiveConcerns') ? allActiveConcerns() : (Database::fetchAll("SELECT id, name, code FROM concerns WHERE is_active = 1 ORDER BY name ASC") ?: []);
+        $staffUsers = Database::fetchAll("SELECT id, full_name, emp_id FROM users WHERE is_active = 1 ORDER BY full_name ASC") ?: [];
 
         Response::view('assets.create', [
             'pageTitle'        => 'Register New Asset',
@@ -72,6 +73,7 @@ class AssetController {
             'variantIdEnabled' => $variantIdEnabled,
             'nextQrCode'       => $nextQrCode,
             'locationConcerns' => $locationConcerns,
+            'staffUsers'       => $staffUsers,
         ]);
     }
 
@@ -125,10 +127,42 @@ class AssetController {
 
         $name = trim($_POST['name'] ?? '');
         $categoryId = (int)($_POST['category_id'] ?? 0);
+        $brand = trim($_POST['brand'] ?? '');
+        $qrCount = (int)($_POST['qr_count'] ?? 1);
+        $purchaseCost = (float)($_POST['purchase_cost'] ?? 0);
+        $vendorContact = trim($_POST['vendor_contact'] ?? '');
+        $conditionState = strtoupper(trim((string)($_POST['condition_state'] ?? 'GOOD')));
+        $status = strtoupper(trim((string)($_POST['status'] ?? 'IN_USE')));
+        $custodianId = !empty($_POST['custodian_id']) ? (int)$_POST['custodian_id'] : null;
+        $custodianName = trim($_POST['custodian_name'] ?? '');
 
-        if ($name === '' || $categoryId <= 0) {
-            Response::redirectWithError('assets/create', 'Asset Name and Category are required.');
+        if ($name === '' || $categoryId <= 0 || $brand === '') {
+            Response::redirectWithError('assets/create', 'Asset Name, Category, and Manufacturer / Brand are required.');
             return;
+        }
+        if ($qrCount < 1 || $qrCount > 1000) {
+            Response::redirectWithError('assets/create', 'QR Count must be between 1 and 1000.');
+            return;
+        }
+        if ($purchaseCost < 0) {
+            Response::redirectWithError('assets/create', 'Purchase Cost cannot be negative.');
+            return;
+        }
+        if ($vendorContact !== '' && !preg_match('/^[0-9]{10}$/', $vendorContact)) {
+            Response::redirectWithError('assets/create', 'Vendor Contact Phone must be 10 numeric digits.');
+            return;
+        }
+        if (!in_array($conditionState, ['EXCELLENT', 'GOOD', 'FAIR', 'POOR', 'CRITICAL'], true)) {
+            $conditionState = 'GOOD';
+        }
+        if (!in_array($status, ['IN_USE', 'IDLE', 'IN_MAINTENANCE', 'DAMAGED', 'DISPOSED', 'WRITTEN_OFF', 'OUTWARDED'], true)) {
+            $status = 'IN_USE';
+        }
+        if ($custodianId && $custodianName === '') {
+            $staffRow = Database::fetchOne("SELECT full_name FROM users WHERE id = ?", [$custodianId]);
+            if ($staffRow && !empty($staffRow['full_name'])) {
+                $custodianName = trim((string)$staffRow['full_name']);
+            }
         }
 
         $assetCode = trim($_POST['asset_code'] ?? '') ?: Asset::generateAssetCode();
@@ -145,24 +179,26 @@ class AssetController {
             'location_type'      => $_POST['location_type'] ?? 'PRODUCTION',
             'location_id'        => (int)($_POST['location_id'] ?? 1),
             'floor_area'         => trim($_POST['floor_area'] ?? ''),
-            'brand'              => trim($_POST['brand'] ?? ''),
+            'brand'              => $brand,
             'model_number'       => trim($_POST['model_number'] ?? ''),
             'serial_number'      => trim($_POST['serial_number'] ?? ''),
             'barcode_qr'         => $barcodeQr,
+            'qr_count'           => $qrCount,
             'qr_type'            => $variantIdEnabled ? 'VARIANT_ID' : 'ASSET_CODE',
             'specifications'     => trim($_POST['specifications'] ?? ''),
             'purchase_date'      => trim($_POST['purchase_date'] ?? ''),
-            'purchase_cost'      => (float)($_POST['purchase_cost'] ?? 0),
+            'purchase_cost'      => $purchaseCost,
             'vendor_name'        => trim($_POST['vendor_name'] ?? ''),
-            'vendor_contact'     => trim($_POST['vendor_contact'] ?? ''),
+            'vendor_contact'     => $vendorContact,
             'invoice_number'     => trim($_POST['invoice_number'] ?? ''),
             'warranty_expiry'    => trim($_POST['warranty_expiry'] ?? ''),
             'useful_life_years'  => (int)($_POST['useful_life_years'] ?? 5),
             'salvage_value'      => (float)($_POST['salvage_value'] ?? 0),
-            'current_book_value' => (float)($_POST['current_book_value'] ?? ($_POST['purchase_cost'] ?? 0)),
-            'status'             => $_POST['status'] ?? 'IN_USE',
-            'condition_state'    => $_POST['condition_state'] ?? 'GOOD',
-            'custodian_name'     => trim($_POST['custodian_name'] ?? ''),
+            'current_book_value' => (float)($_POST['current_book_value'] ?? $purchaseCost),
+            'status'             => $status,
+            'condition_state'    => $conditionState,
+            'custodian_id'       => $custodianId,
+            'custodian_name'     => $custodianName,
             'notes'              => trim($_POST['notes'] ?? ''),
             'created_by'         => Auth::id() ?? 1,
         ];

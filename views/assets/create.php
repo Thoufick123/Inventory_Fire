@@ -64,21 +64,25 @@
                             </div>
 
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold small">Manufacturer / Brand</label>
-                                <input type="text" name="brand" class="form-control" placeholder="e.g. JUKI, Brother, Eastman">
+                                <label class="form-label fw-semibold small">Manufacturer / Brand <span class="text-danger">*</span></label>
+                                <input type="text" name="brand" class="form-control" placeholder="e.g. JUKI, Brother, Eastman" required>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold small">Model Number</label>
                                 <input type="text" name="model_number" class="form-control" placeholder="e.g. DDL-8700-7">
                             </div>
 
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <label class="form-label fw-semibold small">Serial Number</label>
                                 <input type="text" name="serial_number" class="form-control font-monospace" placeholder="e.g. SN-89214710">
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-5">
                                 <label class="form-label fw-semibold small"><?= !empty($variantIdEnabled) ? 'Variant ID / QR Code' : 'Barcode / QR Code String' ?></label>
                                 <input type="text" name="barcode_qr" class="form-control font-monospace" placeholder="Auto-generated if blank" value="<?= e($nextQrCode ?? $nextCode) ?>" <?= !empty($variantIdEnabled) ? 'readonly' : '' ?>>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-semibold small">QR Count <span class="text-danger">*</span></label>
+                                <input type="number" name="qr_count" class="form-control fw-semibold" value="1" min="1" max="1000" required>
                             </div>
 
                             <div class="col-md-12">
@@ -122,12 +126,23 @@
                             </div>
 
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold small">Custodian / Machine Operator</label>
-                                <input type="text" name="custodian_name" class="form-control" placeholder="Operator or supervisor in-charge">
+                                <label class="form-label fw-semibold small">Assigned Staff</label>
+                                <select name="custodian_id" id="assetAssignedStaffSelect" class="form-select" onchange="const opt=this.options[this.selectedIndex]; const cn=document.getElementById('assetCustodianName'); if(cn && opt && opt.dataset.name){ cn.value=opt.dataset.name; }">
+                                    <option value="">-- Select Staff (Optional) --</option>
+                                    <?php foreach ($staffUsers ?? [] as $su): ?>
+                                        <option value="<?= (int)$su['id'] ?>" data-name="<?= e($su['full_name']) ?>">
+                                            <?= e($su['full_name']) ?><?= !empty($su['emp_id']) ? ' [' . e($su['emp_id']) . ']' : '' ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold small">Current Condition</label>
-                                <select name="condition_state" class="form-select">
+                                <label class="form-label fw-semibold small">Custodian / Machine Operator</label>
+                                <input type="text" name="custodian_name" id="assetCustodianName" class="form-control" placeholder="Operator or supervisor in-charge">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold small">Current Condition <span class="text-danger">*</span></label>
+                                <select name="condition_state" class="form-select" required>
                                     <option value="EXCELLENT">Excellent (Brand New / Pristine)</option>
                                     <option value="GOOD" selected>Good (Fully Operational)</option>
                                     <option value="FAIR">Fair (Minor Wear &amp; Tear)</option>
