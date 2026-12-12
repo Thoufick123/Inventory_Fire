@@ -2660,7 +2660,9 @@ class AllmodulesController {
                 'purchase_number' => $purchase['purchase_number'], 'total_amount' => round($totalAmount, 2),
             ]);
             Session::flash('success', 'Purchase updated successfully.');
-            Response::redirect(url('purchases'));
+            $redirType = strtoupper(trim((string)($_POST['purchase_type'] ?? ($purchase['purchase_type'] ?? ''))));
+            $redirQuery = in_array($redirType, ['FABRIC_ROLL', 'RAW_MATERIAL'], true) ? ('?type=' . $redirType) : '';
+            Response::redirect(url('purchases' . $redirQuery));
         } catch (\Throwable $e) {
             if (Database::inTransaction()) {
                 Database::rollback();
@@ -17449,10 +17451,10 @@ class AllmodulesController {
         $items = CuttingBatch::getItems((int)$id);
         $program = ProductionProgram::find((int)$batch['program_id']);
 
-        // Load rolls from cutting batch or program
-        $rolls = CuttingBatch::getRolls((int)$id);
-        if (empty($rolls) && $program) {
-            $rolls = ProductionProgram::getRolls((int)$program['id']);
+        // Load rolls from program first (has accurate multi-catalog hierarchy), fallback to cutting batch rolls
+        $rolls = $program ? ProductionProgram::getRolls((int)$program['id']) : [];
+        if (empty($rolls)) {
+            $rolls = CuttingBatch::getRolls((int)$id);
         }
 
         // Default hierarchy if no rolls found
@@ -17610,23 +17612,10 @@ class AllmodulesController {
             $subcatId = !empty($item['subcategory_id']) ? (int)$item['subcategory_id'] : null;
             $subSubcatId = !empty($item['sub_subcategory_id']) ? (int)$item['sub_subcategory_id'] : null;
 
-            $itemParts = array_filter([
-                $item['category_name'] ?? '',
-                $item['subcategory_name'] ?? '',
-                $item['sub_subcategory_name'] ?? ''
-            ]);
-            if (!empty($itemParts)) {
-                $itemHierarchy = implode(' › ', $itemParts);
-            }
-
-            if (empty($itemHierarchy) && !empty($item['catalog_hierarchy'])) {
-                $itemHierarchy = $item['catalog_hierarchy'];
-            }
-
             $cName = strtoupper(trim(!empty($item['color_name']) ? $item['color_name'] : ($item['display_color'] ?? '')));
             $sName = strtoupper(trim(!empty($item['size_name']) ? $item['size_name'] : ($item['display_size'] ?? '')));
 
-            if (empty($itemHierarchy) && $cName && !empty($rollColorQueues[$cName])) {
+            if ($cName && !empty($rollColorQueues[$cName])) {
                 if (!isset($colorTracker[$cName])) {
                     $colorTracker[$cName] = ['index' => 0, 'seen_sizes' => []];
                 }
@@ -18963,10 +18952,10 @@ class AllmodulesController {
             unset($it);
         }
 
-        // Load rolls for catalog hierarchy mapping
-        $rolls = !empty($batch['cutting_batch_id']) ? CuttingBatch::getRolls((int)$batch['cutting_batch_id']) : [];
-        if (empty($rolls) && !empty($batch['program_id'])) {
-            $rolls = ProductionProgram::getRolls((int)$batch['program_id']);
+        // Load rolls from program first (has accurate multi-catalog hierarchy), fallback to cutting batch rolls
+        $rolls = !empty($batch['program_id']) ? ProductionProgram::getRolls((int)$batch['program_id']) : [];
+        if (empty($rolls) && !empty($batch['cutting_batch_id'])) {
+            $rolls = CuttingBatch::getRolls((int)$batch['cutting_batch_id']);
         }
 
         $defaultHierarchyParts = array_filter([
@@ -23683,7 +23672,7 @@ class AllmodulesController {
                     'outward_qty'     => 0,
                     'unit_price'      => 0.0,
                     'date'            => $batchDate,
-                    'view_url'        => url('production/inventory/batch/' . $qcIdInt),
+                    'view_url'        => url('production/inventory/batch/' . $qcIdInt . ($vCode !== '' ? ('?variant_code=' . urlencode($vCode)) : '')),
                     'pack_url'        => '',
                 ], 0, 0.0, $batchDate);
                 continue;
@@ -23757,7 +23746,7 @@ class AllmodulesController {
                     'outward_qty'     => $outw,
                     'unit_price'      => $vCost,
                     'date'            => $batchDate,
-                    'view_url'        => url('production/inventory/batch/' . $qcIdInt),
+                    'view_url'        => url('production/inventory/batch/' . $qcIdInt . ($vCode !== '' ? ('?variant_code=' . urlencode($vCode)) : '')),
                     'pack_url'        => ($rem > 0 ? url('production/batches/create?qc_batch_id=' . $qcIdInt) : ''),
                 ], $passed, $vCost, $batchDate);
             }

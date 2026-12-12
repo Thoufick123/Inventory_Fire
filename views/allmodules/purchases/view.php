@@ -136,7 +136,7 @@ $purchaseLogo = !empty($concernBrand['logo_url']) ? $concernBrand['logo_url'] : 
 
 <?php if (hasPermission('production_purchase_mapping', 'view')): ?>
 <div class="modal fade" id="purchaseQrDetails" tabindex="-1" aria-labelledby="purchaseQrTitle" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 92vw;">
         <div class="modal-content">
             <div class="modal-header"><h2 id="purchaseQrTitle" class="modal-title h5">Saved Product Variants</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
             <div class="modal-body" aria-live="polite"></div>

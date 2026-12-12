@@ -29,8 +29,9 @@ foreach ($srcBatchItems as $bi) {
     }
 }
 
-// Build one QR card per piece in $items (e.g., 50 pcs -> 50 QR labels)
-$variantCards = [];
+// Build both per-piece cards ($pieceCards) and grouped per-variant cards ($groupedVariantCards)
+$pieceCards = [];
+$groupedVariantCards = [];
 foreach ($items as $it) {
     $vid = (int)($it['variant_id'] ?? 0);
     $sizeStr = trim((string)($it['size_name'] ?: 'Standard'));
@@ -49,7 +50,7 @@ foreach ($items as $it) {
         ? $subSubByVid[$vid]
         : ($subSubByAttr[$attrKey] ?? $defaultSubSub);
 
-    $variantCards[] = [
+    $pieceCards[] = [
         'variant_id'           => $vid,
         'variant_code'         => $vCode,
         'sub_subcategory_name' => $subSubStr,
@@ -60,8 +61,29 @@ foreach ($items as $it) {
         'qty'                  => 1,
         'sample_qrs'           => !empty($it['qr_code']) ? [$it['qr_code']] : [],
     ];
+
+    $gKey = $vid > 0 ? ('V_' . $vid) : ($vCode . '|' . $attrKey);
+    if (!isset($groupedVariantCards[$gKey])) {
+        $groupedVariantCards[$gKey] = [
+            'variant_id'           => $vid,
+            'variant_code'         => $vCode,
+            'sub_subcategory_name' => $subSubStr,
+            'size_name'            => $sizeStr,
+            'color_name'           => $colorStr,
+            'mrp'                  => (float)($it['mrp'] ?? 0),
+            'selling_price'        => (float)($it['selling_price'] ?? 0),
+            'qty'                  => 0,
+            'sample_qrs'           => [],
+        ];
+    }
+    $groupedVariantCards[$gKey]['qty']++;
+    if (!empty($it['qr_code'])) {
+        $groupedVariantCards[$gKey]['sample_qrs'][] = $it['qr_code'];
+    }
 }
+$variantCards = array_values($groupedVariantCards);
 $totalVariants = count($variantCards);
+$totalPieces = count($pieceCards);
 ?>
 <style>
 .variant-qr-card {
@@ -132,6 +154,33 @@ $totalVariants = count($variantCards);
                 <?php else: ?>
                     <i class="bi bi-hourglass-split me-1"></i>Ready to Print
                 <?php endif; ?>
+<script>
+function switchStitchingLabelView(mode) {
+    const varGrid = document.getElementById('variantQrCardsGrid');
+    const pieceGrid = document.getElementById('pieceQrCardsGrid');
+    const btnVar = document.getElementById('btnViewVariantCards');
+    const btnPiece = document.getElementById('btnViewPieceLabels');
+    if (!varGrid || !btnVar || !btnPiece) return;
+
+    const showPieces = (mode === 'pieces');
+    if (pieceGrid) {
+        pieceGrid.classList.toggle('d-none', !showPieces);
+        varGrid.classList.toggle('d-none', showPieces);
+    }
+
+    if (showPieces) {
+        btnPiece.className = 'btn btn-primary fw-semibold px-3';
+        btnPiece.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnVar.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnVar.style.cssText = '';
+    } else {
+        btnVar.className = 'btn btn-primary fw-semibold px-3';
+        btnVar.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnPiece.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnPiece.style.cssText = '';
+    }
+}
+</script>
             </span>
         </div>
     </div>
@@ -156,6 +205,16 @@ $totalVariants = count($variantCards);
         </div>
     </div>
 <?php else: ?>
+    <div class="d-flex justify-content-end mb-3">
+        <div class="btn-group btn-group-sm shadow-sm" role="group" aria-label="Label View Mode">
+            <button type="button" class="btn btn-primary fw-semibold px-3" id="btnViewVariantCards" onclick="switchStitchingLabelView('variants')" style="background-color: #7b002c; border-color: #7b002c;">
+                <i class="bi bi-grid-3x3-gap me-1"></i> Variant Cards (<?= $totalVariants ?>)
+            </button>
+            <button type="button" class="btn btn-outline-secondary fw-semibold px-3" id="btnViewPieceLabels" onclick="switchStitchingLabelView('pieces')">
+                <i class="bi bi-upc-scan me-1"></i> Piece Labels (<?= $totalPieces ?>)
+            </button>
+        </div>
+    </div>
     <div class="row g-3" id="variantQrCardsGrid">
         <?php foreach ($variantCards as $vIdx => $vc): ?>
             <?php
@@ -173,7 +232,7 @@ $totalVariants = count($variantCards);
                      data-concern="<?= e($concernName) ?>"
                      data-brand="<?= e($brandLabel) ?>"
                      data-Product Name="<?= e($subSubName) ?>"
-                     data-product-name="<?= e($productTitle) ?>"
+                     data-product-name="<?= e($subSubName !== '' ? $subSubName : $productTitle) ?>"
                      data-size="<?= e($vc['size_name']) ?>"
                      data-color="<?= e($vc['color_name']) ?>"
                      data-attributes="<?= e($vc['size_name'] . ' / ' . $vc['color_name']) ?>"
@@ -193,6 +252,33 @@ $totalVariants = count($variantCards);
                                     <?= e($concernName) ?>
                                 </div>
                             <?php endif; ?>
+<script>
+function switchStitchingLabelView(mode) {
+    const varGrid = document.getElementById('variantQrCardsGrid');
+    const pieceGrid = document.getElementById('pieceQrCardsGrid');
+    const btnVar = document.getElementById('btnViewVariantCards');
+    const btnPiece = document.getElementById('btnViewPieceLabels');
+    if (!varGrid || !btnVar || !btnPiece) return;
+
+    const showPieces = (mode === 'pieces');
+    if (pieceGrid) {
+        pieceGrid.classList.toggle('d-none', !showPieces);
+        varGrid.classList.toggle('d-none', showPieces);
+    }
+
+    if (showPieces) {
+        btnPiece.className = 'btn btn-primary fw-semibold px-3';
+        btnPiece.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnVar.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnVar.style.cssText = '';
+    } else {
+        btnVar.className = 'btn btn-primary fw-semibold px-3';
+        btnVar.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnPiece.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnPiece.style.cssText = '';
+    }
+}
+</script>
                             <div class="d-flex justify-content-center align-items-center gap-3 py-1">
                                 <!-- Left Side: QR + Variant ID Below -->
                                 <div class="d-flex flex-column align-items-center flex-shrink-0">
@@ -204,11 +290,39 @@ $totalVariants = count($variantCards);
                                     <div class="fw-bolder text-truncate text-uppercase" style="font-size: 13.5px; letter-spacing: 0.3px; color: #881337;">
                                         <?= e($brandLabel) ?>
                                     </div>
-                                    <?php if ($productTitle !== ''): ?>
+                                    <?php $cardProductLabel = $subSubName !== '' ? $subSubName : $productTitle; ?>
+                                    <?php if ($cardProductLabel !== ''): ?>
                                         <div class="fw-semibold text-dark text-truncate mb-0.5" style="font-size: 11.5px; letter-spacing: 0.2px;">
-                                            <?= e($productTitle) ?>
+                                            <?= e($cardProductLabel) ?>
                                         </div>
                                     <?php endif; ?>
+<script>
+function switchStitchingLabelView(mode) {
+    const varGrid = document.getElementById('variantQrCardsGrid');
+    const pieceGrid = document.getElementById('pieceQrCardsGrid');
+    const btnVar = document.getElementById('btnViewVariantCards');
+    const btnPiece = document.getElementById('btnViewPieceLabels');
+    if (!varGrid || !btnVar || !btnPiece) return;
+
+    const showPieces = (mode === 'pieces');
+    if (pieceGrid) {
+        pieceGrid.classList.toggle('d-none', !showPieces);
+        varGrid.classList.toggle('d-none', showPieces);
+    }
+
+    if (showPieces) {
+        btnPiece.className = 'btn btn-primary fw-semibold px-3';
+        btnPiece.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnVar.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnVar.style.cssText = '';
+    } else {
+        btnVar.className = 'btn btn-primary fw-semibold px-3';
+        btnVar.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnPiece.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnPiece.style.cssText = '';
+    }
+}
+</script>
                                     <div class="fw-semibold text-dark mb-1" style="font-size: 12.5px;">
                                         <?= e($vc['size_name']) ?> / <?= e($vc['color_name']) ?>
                                     </div>
@@ -217,16 +331,97 @@ $totalVariants = count($variantCards);
                                             <?= e($stitchDateCaption) ?>
                                         </div>
                                     <?php endif; ?>
+<script>
+function switchStitchingLabelView(mode) {
+    const varGrid = document.getElementById('variantQrCardsGrid');
+    const pieceGrid = document.getElementById('pieceQrCardsGrid');
+    const btnVar = document.getElementById('btnViewVariantCards');
+    const btnPiece = document.getElementById('btnViewPieceLabels');
+    if (!varGrid || !btnVar || !btnPiece) return;
+
+    const showPieces = (mode === 'pieces');
+    if (pieceGrid) {
+        pieceGrid.classList.toggle('d-none', !showPieces);
+        varGrid.classList.toggle('d-none', showPieces);
+    }
+
+    if (showPieces) {
+        btnPiece.className = 'btn btn-primary fw-semibold px-3';
+        btnPiece.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnVar.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnVar.style.cssText = '';
+    } else {
+        btnVar.className = 'btn btn-primary fw-semibold px-3';
+        btnVar.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnPiece.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnPiece.style.cssText = '';
+    }
+}
+</script>
                                     <?php if ($mrpText !== ''): ?>
                                         <div class="text-muted text-decoration-line-through mb-0.5" style="font-size: 12px;">
                                             MRP: <?= e($mrpText) ?>
                                         </div>
                                     <?php endif; ?>
+<script>
+function switchStitchingLabelView(mode) {
+    const varGrid = document.getElementById('variantQrCardsGrid');
+    const pieceGrid = document.getElementById('pieceQrCardsGrid');
+    const btnVar = document.getElementById('btnViewVariantCards');
+    const btnPiece = document.getElementById('btnViewPieceLabels');
+    if (!varGrid || !btnVar || !btnPiece) return;
+
+    const showPieces = (mode === 'pieces');
+    if (pieceGrid) {
+        pieceGrid.classList.toggle('d-none', !showPieces);
+        varGrid.classList.toggle('d-none', showPieces);
+    }
+
+    if (showPieces) {
+        btnPiece.className = 'btn btn-primary fw-semibold px-3';
+        btnPiece.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnVar.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnVar.style.cssText = '';
+    } else {
+        btnVar.className = 'btn btn-primary fw-semibold px-3';
+        btnVar.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnPiece.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnPiece.style.cssText = '';
+    }
+}
+</script>
                                     <?php if ($spText !== ''): ?>
                                         <div class="fw-bold" style="font-size: 13.5px; color: #15803d;">
                                             Disc: <?= e($spText) ?>
                                         </div>
                                     <?php endif; ?>
+<script>
+function switchStitchingLabelView(mode) {
+    const varGrid = document.getElementById('variantQrCardsGrid');
+    const pieceGrid = document.getElementById('pieceQrCardsGrid');
+    const btnVar = document.getElementById('btnViewVariantCards');
+    const btnPiece = document.getElementById('btnViewPieceLabels');
+    if (!varGrid || !btnVar || !btnPiece) return;
+
+    const showPieces = (mode === 'pieces');
+    if (pieceGrid) {
+        pieceGrid.classList.toggle('d-none', !showPieces);
+        varGrid.classList.toggle('d-none', showPieces);
+    }
+
+    if (showPieces) {
+        btnPiece.className = 'btn btn-primary fw-semibold px-3';
+        btnPiece.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnVar.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnVar.style.cssText = '';
+    } else {
+        btnVar.className = 'btn btn-primary fw-semibold px-3';
+        btnVar.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnPiece.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnPiece.style.cssText = '';
+    }
+}
+</script>
                                 </div>
                             </div>
                         </div>
@@ -245,7 +440,96 @@ $totalVariants = count($variantCards);
             </div>
         <?php endforeach; ?>
     </div>
+    <div class="row g-3 d-none" id="pieceQrCardsGrid">
+        <?php foreach ($pieceCards as $pIdx => $pc): ?>
+            <?php
+                $pNum = $pIdx + 1;
+                $pCode = $pc['variant_code'];
+                $pMrpVal = (float)$pc['mrp'];
+                $pSpVal = (float)$pc['selling_price'];
+                $pMrpText = $pMrpVal > 0 ? ('₹' . ((abs($pMrpVal - round($pMrpVal)) < 0.005) ? number_format($pMrpVal, 0) : number_format($pMrpVal, 2))) : '';
+                $pSpText = $pSpVal > 0 ? ('₹' . ((abs($pSpVal - round($pSpVal)) < 0.005) ? number_format($pSpVal, 0) : number_format($pSpVal, 2))) : '';
+                $pQr = !empty($pc['sample_qrs'][0]) ? $pc['sample_qrs'][0] : $pCode;
+            ?>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <div class="card h-100 variant-qr-card">
+                    <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center">
+                        <span class="small fw-bold text-secondary">Piece #<?= $pNum ?> of <?= $totalPieces ?></span>
+                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                            <i class="bi bi-check-circle-fill me-1"></i>1 pcs Ready
+                        </span>
+                    </div>
+                    <div class="card-body p-3 d-flex flex-column justify-content-between">
+                        <div>
+                            <?php if ($concernName !== ''): ?>
+                                <div class="text-center fw-bold text-secondary text-uppercase text-truncate mb-2 pb-1 border-bottom" style="font-size: 11.5px; letter-spacing: 0.5px;">
+                                    <?= e($concernName) ?>
+                                </div>
+                            <?php endif; ?>
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="text-center flex-shrink-0">
+                                    <div class="border rounded p-1 bg-white d-inline-block">
+                                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=72x72&data=<?= urlencode($pQr) ?>" alt="<?= e($pQr) ?>" width="68" height="68" loading="lazy">
+                                    </div>
+                                    <div class="font-monospace fw-bold text-dark mt-1" style="font-size: 10.5px;"><?= e($pCode) ?></div>
+                                </div>
+                                <div class="min-w-0 flex-grow-1">
+                                    <div class="fw-bold text-danger text-uppercase text-truncate" style="font-size: 12.5px;"><?= e($brandLabel) ?></div>
+                                    <div class="fw-bold text-dark text-truncate" style="font-size: 12px;"><?= e(!empty($pc['sub_subcategory_name']) ? $pc['sub_subcategory_name'] : $productTitle) ?></div>
+                                    <div class="fw-semibold text-dark text-truncate" style="font-size: 11.5px;"><?= e($pc['size_name'] . ' / ' . $pc['color_name']) ?></div>
+                                    <?php if ($stitchDateCaption !== ''): ?>
+                                        <div class="text-muted" style="font-size: 10.5px;"><?= e($stitchDateCaption) ?></div>
+                                    <?php endif; ?>
+                                    <?php if ($pMrpText !== ''): ?>
+                                        <div class="text-muted text-decoration-line-through" style="font-size: 11px;">MRP: <?= e($pMrpText) ?></div>
+                                    <?php endif; ?>
+                                    <?php if ($pSpText !== ''): ?>
+                                        <div class="fw-bold text-success" style="font-size: 13px;">Disc: <?= e($pSpText) ?></div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-end gap-1 mt-2 pt-2 border-top">
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" title="Copy QR Code" onclick="navigator.clipboard && navigator.clipboard.writeText('<?= e($pQr) ?>')">
+                                <i class="bi bi-copy" style="font-size: 12px;"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" title="Print Label" onclick="triggerStitchingLabelPrint(null)">
+                                <i class="bi bi-printer" style="font-size: 12px;"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    </div>
 <?php endif; ?>
+<script>
+function switchStitchingLabelView(mode) {
+    const varGrid = document.getElementById('variantQrCardsGrid');
+    const pieceGrid = document.getElementById('pieceQrCardsGrid');
+    const btnVar = document.getElementById('btnViewVariantCards');
+    const btnPiece = document.getElementById('btnViewPieceLabels');
+    if (!varGrid || !btnVar || !btnPiece) return;
+
+    const showPieces = (mode === 'pieces');
+    if (pieceGrid) {
+        pieceGrid.classList.toggle('d-none', !showPieces);
+        varGrid.classList.toggle('d-none', showPieces);
+    }
+
+    if (showPieces) {
+        btnPiece.className = 'btn btn-primary fw-semibold px-3';
+        btnPiece.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnVar.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnVar.style.cssText = '';
+    } else {
+        btnVar.className = 'btn btn-primary fw-semibold px-3';
+        btnVar.style.cssText = 'background-color: #7b002c; border-color: #7b002c;';
+        btnPiece.className = 'btn btn-outline-secondary fw-semibold px-3';
+        btnPiece.style.cssText = '';
+    }
+}
+</script>
 
 <script>
 const TSC_CFG_STORAGE_KEY = 'grm_tsc_label_config_v2';

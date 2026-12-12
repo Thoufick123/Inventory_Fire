@@ -250,6 +250,7 @@ input[type=number] {
                                 <option value="ALL">All Catalogs in Batch (<?= count($items) ?> items)</option>
                                 <?php if (!empty($distinctCatalogs)): ?>
                                     <?php foreach ($distinctCatalogs as $dCat): ?>
+                                        <?php if ((int)($dCat['item_count'] ?? 0) <= 0) continue; ?>
                                         <option value="<?= e($dCat['name']) ?>"><?= e($dCat['name']) ?> (<?= $dCat['item_count'] ?> items)</option>
                                     <?php endforeach; ?>
                                 <?php endif; ?>
