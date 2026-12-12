@@ -24306,20 +24306,29 @@ class AllmodulesController {
 
             $vId = (int)($it['variant_id'] ?? ($it['pv_variant_id'] ?? 0));
             if ($vId <= 0 && !empty($it['product_id'])) {
-                $matchVar = Database::fetchOne(
-                    "SELECT id, sku, mrp, selling_price, production_cost, purchase_price 
-                     FROM product_variants 
-                     WHERE product_id = ? 
-                     ORDER BY id ASC LIMIT 1",
-                    [(int)$it['product_id']]
-                );
-                if ($matchVar) {
-                    $vId = (int)$matchVar['id'];
-                    $it['variant_sku'] = $matchVar['sku'];
-                    $it['variant_mrp'] = $matchVar['mrp'];
-                    $it['variant_selling_price'] = $matchVar['selling_price'];
-                    $it['production_cost'] = $matchVar['production_cost'];
-                    $it['purchase_price'] = $matchVar['purchase_price'];
+                $sizeKey = strtolower(trim((string)($it['size_name'] ?? '')));
+                $colorKey = strtolower(trim((string)($it['color_name'] ?? '')));
+                if ($sizeKey !== '' || $colorKey !== '') {
+                    $matchVar = Database::fetchOne(
+                        "SELECT pv.id, pv.variant_code, pv.sku, pv.mrp, pv.selling_price, pv.production_cost, pv.purchase_price
+                         FROM product_variants pv
+                         LEFT JOIN sizes s ON s.id = pv.size_id
+                         LEFT JOIN colors col ON col.id = pv.color_id
+                         WHERE pv.product_id = ?
+                           AND LOWER(TRIM(COALESCE(s.name, ''))) = ?
+                           AND LOWER(TRIM(COALESCE(col.name, ''))) = ?
+                         ORDER BY pv.id ASC LIMIT 1",
+                        [(int)$it['product_id'], $sizeKey, $colorKey]
+                    );
+                    if ($matchVar) {
+                        $vId = (int)$matchVar['id'];
+                        $it['variant_code'] = $matchVar['variant_code'] ?? ('V' . str_pad((string)$vId, 4, '0', STR_PAD_LEFT));
+                        $it['variant_sku'] = $matchVar['sku'];
+                        $it['variant_mrp'] = $matchVar['mrp'];
+                        $it['variant_selling_price'] = $matchVar['selling_price'];
+                        $it['production_cost'] = $matchVar['production_cost'];
+                        $it['purchase_price'] = $matchVar['purchase_price'];
+                    }
                 }
             }
 

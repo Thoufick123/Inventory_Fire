@@ -20,6 +20,13 @@ if ($filterVariantCode !== '' && !empty($pieceItems)) {
         }));
     }
     $combinedTotal = $remainingPieces;
+    $combinedTotalPieces = $remainingPieces;
+    if (!empty($locationCards) && is_array($locationCards)) {
+        foreach ($locationCards as &$lc) {
+            $lc['available_qty'] = $remainingPieces;
+        }
+        unset($lc);
+    }
     if (!empty($locationBreakdown) && is_array($locationBreakdown)) {
         foreach ($locationBreakdown as &$lb) {
             $lb['qty'] = $remainingPieces;
