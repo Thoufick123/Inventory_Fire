@@ -1582,7 +1582,7 @@ class AllmodulesController {
         }
 
         $items = Database::fetchAll(
-            "SELECT item_type, item_name, quantity, unit, weight_kg, unit_price, total_price,
+            "SELECT item_type, item_name, quantity, size, unit, weight_kg, unit_price, total_price,
                     tax_input_type, tax_treatment, gst_type, sgst_value, cgst_value, igst_value,
                     sgst_amount, cgst_amount, igst_amount, roll_number, color, design_name, hsn_code
              FROM production_purchase_items
