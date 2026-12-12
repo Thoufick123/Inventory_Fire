@@ -480,7 +480,7 @@ function formatMonthYear(?string $date): string {
  * Shows Purchased Month/Year in alphabet+number format (e.g. L26; expiry date excluded from printed QR stickers).
  */
 function formatQrStickerDateLine(?string $purchasedDate, ?string $expiryDate = null, string $purLabel = 'Pur', string $expLabel = 'Exp'): string {
-    return formatAlphaNumMonthYear($purchasedDate);
+    return formatStockLotDateLine($purchasedDate, $expiryDate, $purLabel, $expLabel);
 }
 
 /**
@@ -488,7 +488,7 @@ function formatQrStickerDateLine(?string $purchasedDate, ?string $expiryDate = n
  */
 function formatStockLotDateLine(?string $purchasedDate, ?string $expiryDate, string $purLabel = 'Pur', string $expLabel = 'Exp'): string {
     $p = formatAlphaNumMonthYear($purchasedDate);
-    $e = formatMonthYear($expiryDate);
+    $e = formatAlphaNumMonthYear($expiryDate);
     $chunks = [];
     if ($p !== '') {
         $chunks[] = $purLabel . ': ' . $p;

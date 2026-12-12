@@ -327,6 +327,17 @@ class VariantService {
         $hsnCode = isset($data['hsn_code']) ? trim($data['hsn_code']) : $variant['hsn_code'];
         $gstRate = isset($data['gst_rate']) ? (float)$data['gst_rate'] : (float)$variant['gst_rate'];
         $isActive = isset($data['is_active']) ? (int)$data['is_active'] : (int)$variant['is_active'];
+
+        $sku = isset($data['sku']) ? strtoupper(trim((string)$data['sku'])) : (string)$variant['sku'];
+        if ($sku === '') {
+            throw new InvalidArgumentException("Variant ID (SKU) cannot be empty.");
+        }
+        if ($sku !== (string)$variant['sku']) {
+            $dupSku = Database::fetchOne("SELECT id FROM product_variants WHERE sku = ? AND id != ? LIMIT 1", [$sku, $id]);
+            if ($dupSku) {
+                throw new RuntimeException("Variant ID '{$sku}' is already in use by another variant.");
+            }
+        }
         $hasMfg = array_key_exists('purchased_date', $data) || array_key_exists('mfg_date', $data);
         $hasExp = array_key_exists('expiry_date', $data);
         $mfgDateRaw = $hasMfg ? ($data['purchased_date'] ?? ($data['mfg_date'] ?? null)) : ($variant['mfg_date'] ?? null);
@@ -342,12 +353,12 @@ class VariantService {
         try {
             Database::execute(
                 "UPDATE product_variants SET
-                    color_id = ?, design_id = ?, size_id = ?, attr_hash = ?,
+                    sku = ?, color_id = ?, design_id = ?, size_id = ?, attr_hash = ?,
                     mrp = ?, selling_price = ?, production_cost = ?, purchase_price = ?,
                     hsn_code = ?, gst_rate = ?, mfg_date = ?, expiry_date = ?, is_active = ?
                  WHERE id = ?",
                 [
-                    $colorId, $designId, $sizeId, $attrHash,
+                    $sku, $colorId, $designId, $sizeId, $attrHash,
                     $mrp, $sellingPrice, $productionCost, $purchasePrice,
                     $hsnCode, $gstRate, $mfgDate, $expiryDate, $isActive,
                     $id

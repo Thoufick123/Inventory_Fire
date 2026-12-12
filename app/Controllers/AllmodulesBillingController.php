@@ -14,7 +14,7 @@ class AllmodulesBillingController
         if ($checked) {
             return;
         }
-        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v14_customer_channel_checked'])) {
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_allmodules_billing_schema_v15_customer_channel_checked'])) {
             $checked = true;
             return;
         }
@@ -3273,7 +3273,6 @@ class AllmodulesBillingController
 
             $appliedCouponId = (int)$couponRow['id'];
             $appliedCouponCode = (string)$couponRow['coupon_code'];
-            $totals['total_amount'] = round(max(0.0, $totals['total_amount'] - $couponDiscountAmount), 2);
         }
 
         // Apply Exchange Return Credit (GST-inclusive original POS selling price)
@@ -3305,7 +3304,19 @@ class AllmodulesBillingController
         if ($billDiscount > 0 && $billDiscount >= round($totals['total_amount'], 2)) {
             throw new DomainException('The bill discount must be less than the payable balance.');
         }
-        $totals['total_amount'] = round($totals['total_amount'] - $billDiscount, 2);
+        $totalTaxableReduction = round(max(0.0, $couponDiscountAmount + $billDiscount), 2);
+        if ($totalTaxableReduction > 0 && $totals['subtotal'] > 0) {
+            $reducedTaxable = round(max(0.0, $totals['subtotal'] - $totalTaxableReduction), 2);
+            $ratio = $reducedTaxable / $totals['subtotal'];
+            $totals['cgst_amount'] = round($totals['cgst_amount'] * $ratio, 2);
+            $totals['sgst_amount'] = round($totals['sgst_amount'] * $ratio, 2);
+            $totals['igst_amount'] = round($totals['igst_amount'] * $ratio, 2);
+            $totals['tax_amount'] = round($totals['cgst_amount'] + $totals['sgst_amount'] + $totals['igst_amount'], 2);
+            $totals['subtotal'] = $reducedTaxable;
+            $totals['total_amount'] = round($totals['subtotal'] + $totals['tax_amount'], 2);
+        } else {
+            $totals['total_amount'] = round($totals['total_amount'] - $billDiscount, 2);
+        }
         $netBillTotal = (float)$totals['total_amount'];
         $requestedPaymentStatus = strtoupper(trim((string)($input['payment_status'] ?? 'PAID')));
         if (!in_array($requestedPaymentStatus, ['PAID', 'COD'], true)) {
@@ -3529,10 +3540,17 @@ class AllmodulesBillingController
             } else {
                 $customerChannel = mb_substr($customerChannel, 0, 120);
             }
-            Database::execute(
-                "UPDATE production_bills SET bill_discount_amount = ?, customer_channel = ? WHERE id = ?",
-                [$billDiscount, $customerChannel, $billId]
-            );
+            try {
+                Database::execute(
+                    "UPDATE production_bills SET bill_discount_amount = ?, customer_channel = ? WHERE id = ?",
+                    [$billDiscount, $customerChannel, $billId]
+                );
+            } catch (\Throwable $e) {
+                Database::execute(
+                    "UPDATE production_bills SET bill_discount_amount = ? WHERE id = ?",
+                    [$billDiscount, $billId]
+                );
+            }
             foreach ($itemPayload as $item) {
                 $stock = $item['stock'];
                 $amounts = $item['amounts'];

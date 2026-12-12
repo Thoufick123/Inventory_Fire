@@ -1932,11 +1932,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 return Math.min(100, Math.max(0, parsed));
             }
         }
-        const mrpVal = Number(item.mrp || 0);
-        const unitVal = Number(item.unit_price || 0);
-        if (mrpVal > 0 && unitVal >= 0 && unitVal < mrpVal) {
-            return Math.min(100, Math.max(0, 100 - (unitVal / mrpVal) * 100));
-        }
         return 0;
     }
 
@@ -2452,8 +2447,14 @@ document.addEventListener('DOMContentLoaded', () => {
             priceInput.autocomplete = 'off';
             priceInput.setAttribute('aria-label', 'Price per piece');
             priceInput.className = 'form-control form-control-sm text-end font-monospace fw-semibold billing-price-input';
-            priceInput.value = isComp ? '0.00' : Number(item.unit_price || 0).toFixed(2);
-            priceInput.name = `items[${index}][unit_price]`;
+            const rowCalc = computeLineTaxAmounts(item);
+            const taxablePerPc = rowCalc.qty > 0 ? (rowCalc.taxable / rowCalc.qty) : 0;
+            priceInput.value = isComp ? '0.00' : taxablePerPc.toFixed(2);
+            const hiddenUnitPrice = document.createElement('input');
+            hiddenUnitPrice.type = 'hidden';
+            hiddenUnitPrice.name = `items[${index}][unit_price]`;
+            hiddenUnitPrice.value = isComp ? '0.00' : Number(item.unit_price || 0).toFixed(2);
+            priceCell.appendChild(hiddenUnitPrice);
             if (isComp) {
                 priceInput.readOnly = true;
                 priceInput.classList.add('bg-light', 'text-info-emphasis');
@@ -2791,7 +2792,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const billDiscount = Number(form.elements.bill_discount_amount.value || 0);
         form.elements.bill_discount_amount.setCustomValidity(billDiscount > 0 && billDiscount >= grandTotal
             ? 'The bill discount must be less than the payable balance.' : '');
-        grandTotal = Math.max(0, Math.round((grandTotal - billDiscount) * 100) / 100);
+        const totalTaxableReduction = Math.max(0, couponDiscount + billDiscount);
+        if (totalTaxableReduction > 0 && subtotal > 0) {
+            const reducedTaxable = Math.max(0, Math.round((subtotal - totalTaxableReduction) * 100) / 100);
+            const ratio = reducedTaxable / subtotal;
+            taxes = Math.max(0, Math.round((taxes * ratio) * 100) / 100);
+            subtotal = reducedTaxable;
+            grandTotal = Math.max(0, Math.round((subtotal + taxes) * 100) / 100);
+        } else {
+            grandTotal = Math.max(0, Math.round((grandTotal - billDiscount) * 100) / 100);
+        }
         document.getElementById('grossTotal').textContent = money(gross);
         document.getElementById('discountTotal').textContent = money(discount);
         document.getElementById('subtotal').textContent = money(subtotal);

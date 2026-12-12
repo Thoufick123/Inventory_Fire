@@ -224,6 +224,9 @@ $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOT
                             <span class="input-group-text bg-white text-success border-success-subtle"><i class="bi bi-qr-code fs-4"></i></span>
                             <input type="text" id="exchangeInventorySearch" class="form-control fw-bold font-monospace border-success-subtle" autocomplete="off" placeholder="Scan finished-goods piece tag (e.g. PRD2611-0001) or Variant ID / Barcode...">
                             <button class="btn btn-success fw-bold px-4" type="button" id="exchangeScanAddButton"><i class="bi bi-plus-circle me-1"></i>Scan / Add</button>
+                            <button type="button" class="btn btn-primary fw-semibold px-3" id="btnOpenExchangeStockModal" data-bs-toggle="modal" data-bs-target="#exchangeStockPickerModal">
+                                <i class="bi bi-boxes me-1"></i>Stock
+                            </button>
                         </div>
                     </div>
                     <div id="exchangeSearchResults" class="list-group mt-2"></div>
@@ -1563,7 +1566,7 @@ function handleExchangeScanAdd(query) {
 
     inputEl.disabled = true;
     const unitId = document.getElementById('exchangeProductionUnitId')?.value || 0;
-    fetch(`<?= url('api/allmodules/billing/search') ?>?q=${encodeURIComponent(needle)}&production_unit_id=${encodeURIComponent(unitId)}`, {
+    fetch(`<?= url('api/production/billing/search') ?>?q=${encodeURIComponent(needle)}&production_unit_id=${encodeURIComponent(unitId)}`, {
         headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
     })
     .then(async res => {
@@ -1576,7 +1579,10 @@ function handleExchangeScanAdd(query) {
             return;
         }
         if (msgEl) msgEl.innerHTML = '<span class="text-success fw-semibold"><i class="bi bi-check-circle me-1"></i>Replacement item added from available inventory.</span>';
-        const items = data.data.items;
+        const items = data.data.items.map(it => {
+            const updatedPrice = Number(it.current_catalog_price || it.paid_unit_price || it.unit_price || 0);
+            return updatedPrice > 0 ? { ...it, unit_price: updatedPrice } : it;
+        });
         if (items.length === 1) {
             const single = items[0];
             exAddResult(single, single.matched_tag || (single.available_tags && single.available_tags[0]) || needle);
@@ -1714,6 +1720,110 @@ document.addEventListener('DOMContentLoaded', function() {
                 e.preventDefault();
                 handleUniversalScan();
             }
+        });
+    }
+});
+</script>
+
+<div class="modal fade" id="exchangeStockPickerModal" tabindex="-1" aria-labelledby="exchangeStockPickerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold mb-0" id="exchangeStockPickerModalLabel">
+                    <i class="bi bi-boxes text-primary me-2"></i>Select Available Stock for Exchange
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="input-group mb-3">
+                    <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                    <input type="text" id="exchangeStockFilterInput" class="form-control" placeholder="Filter by product, variant ID, size, color...">
+                </div>
+                <div id="exchangeStockListContainer" class="list-group">
+                    <div class="text-center text-muted py-4">Loading available stock...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modalEl = document.getElementById('exchangeStockPickerModal');
+    const listEl = document.getElementById('exchangeStockListContainer');
+    const filterEl = document.getElementById('exchangeStockFilterInput');
+    const searchInput = document.getElementById('exchangeInventorySearch');
+    const scanBtn = document.getElementById('exchangeScanAddButton');
+    if (!modalEl || !listEl) return;
+
+    let cachedItems = [];
+    function renderStockRows(query) {
+        const q = String(query || '').trim().toLowerCase();
+        const filtered = cachedItems.filter(it => {
+            if (!q) return true;
+            const hay = `${it.product_name || ''} ${it.variant_code || ''} ${it.sku || ''} ${it.size_name || ''} ${it.color_name || ''}`.toLowerCase();
+            return hay.includes(q);
+        });
+        if (!filtered.length) {
+            listEl.innerHTML = '<div class="text-center text-muted py-4">No matching available stock found.</div>';
+            return;
+        }
+        listEl.innerHTML = filtered.slice(0, 60).map(it => {
+            const code = it.variant_code || it.qr_code || it.sku || '';
+            const stock = Number(it.available_stock || it.stock_qty || 0);
+            const price = Number(it.unit_price || it.selling_price || it.mrp || 0).toFixed(2);
+            return `<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center" data-pick-code="${String(code).replace(/"/g, '&quot;')}">
+                <div>
+                    <div class="fw-bold">${it.product_name || ''} <span class="badge bg-secondary ms-1">${code}</span></div>
+                    <div class="small text-muted">${[it.size_name, it.color_name].filter(Boolean).join(' / ')}</div>
+                </div>
+                <div class="text-end">
+                    <div class="fw-bold text-success">₹${price}</div>
+                    <div class="small text-muted">Stock: ${stock}</div>
+                </div>
+            </button>`;
+        }).join('');
+        listEl.querySelectorAll('[data-pick-code]').forEach(btn => {
+            btn.addEventListener('click', function () {
+                const code = this.getAttribute('data-pick-code') || '';
+                if (searchInput && scanBtn && code) {
+                    const resultBox = document.getElementById('exchangeSearchResults');
+                    if (resultBox) {
+                        const obs = new MutationObserver(() => {
+                            const match = Array.from(resultBox.querySelectorAll('button, a')).find(el => (el.textContent || '').includes(code));
+                            if (match) {
+                                obs.disconnect();
+                                match.click();
+                            }
+                        });
+                        obs.observe(resultBox, { childList: true, subtree: true });
+                        setTimeout(() => obs.disconnect(), 2000);
+                    }
+                    searchInput.value = code;
+                    bootstrap.Modal.getInstance(modalEl)?.hide();
+                    scanBtn.click();
+                }
+            });
+        });
+    }
+
+    modalEl.addEventListener('show.bs.modal', function () {
+        listEl.innerHTML = '<div class="text-center text-muted py-4">Loading available stock...</div>';
+        fetch(`<?= url('api/production/billing/search') ?>?all=1&q=`)
+            .then(r => r.json())
+            .then(data => {
+                cachedItems = Array.isArray(data?.data?.items)
+                    ? data.data.items
+                    : (Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []));
+                renderStockRows(filterEl ? filterEl.value : '');
+            })
+            .catch(() => {
+                listEl.innerHTML = '<div class="text-center text-danger py-4">Failed to load stock items.</div>';
+            });
+    });
+
+    if (filterEl) {
+        filterEl.addEventListener('input', function () {
+            renderStockRows(this.value);
         });
     }
 });

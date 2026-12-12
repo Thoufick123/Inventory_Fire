@@ -40,8 +40,8 @@
                             <input type="text" class="form-control bg-light fw-bold" value="<?= e($variant['product_name']) ?>" readonly>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label text-muted small fw-semibold">Variant ID</label>
-                            <input type="text" class="form-control bg-light font-monospace fw-bold" value="<?= e($variant['variant_code']) ?>" readonly>
+                            <label class="form-label fw-semibold">Variant ID (SKU) <span class="text-danger">*</span></label>
+                            <input type="text" name="sku" class="form-control font-monospace fw-bold" value="<?= e($variant['sku'] ?? $variant['variant_code']) ?>" required>
                         </div>
                     </div>
 
@@ -93,6 +93,18 @@
                         <div class="col-md-3">
                             <label class="form-label fw-semibold">HSN Code</label>
                             <input type="text" name="hsn_code" class="form-control font-monospace" value="<?= e($variant['hsn_code'] ?? '6109') ?>">
+                        </div>
+                    </div>
+
+                    <!-- Dates -->
+                    <div class="row g-3 mb-4 pb-3 border-bottom">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Purchased Date</label>
+                            <input type="date" name="purchased_date" class="form-control" value="<?= e($variant['mfg_date'] ?? '') ?>">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Expiry Date</label>
+                            <input type="date" name="expiry_date" class="form-control" value="<?= e($variant['expiry_date'] ?? '') ?>">
                         </div>
                     </div>
 
