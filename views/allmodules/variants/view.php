@@ -112,7 +112,7 @@
                                     <span class="badge bg-light text-dark border me-1">Pur: <?= e((function_exists('formatAlphaNumMonthYear') ? formatAlphaNumMonthYear((string)$variant['mfg_date']) : '') ?: formatMonthYear((string)$variant['mfg_date']) ?: formatDate((string)$variant['mfg_date'])) ?></span>
                                 <?php endif; ?>
                                 <?php if (!empty($variant['expiry_date'])): ?>
-                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Exp: <?= e(formatMonthYear((string)$variant['expiry_date']) ?: formatDate((string)$variant['expiry_date'])) ?></span>
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Exp: <?= e((function_exists('formatAlphaNumMonthYear') ? formatAlphaNumMonthYear((string)$variant['expiry_date']) : '') ?: formatMonthYear((string)$variant['expiry_date']) ?: formatDate((string)$variant['expiry_date'])) ?></span>
                                 <?php endif; ?>
                             </td>
                         </tr>

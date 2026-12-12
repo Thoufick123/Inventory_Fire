@@ -174,6 +174,16 @@
                                 <input type="text" name="hsn_code" id="varHsn" class="form-control font-monospace" value="6109">
                             </div>
                         </div>
+                        <div class="row g-3 mt-1">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Purchased Date</label>
+                                <input type="date" name="purchased_date" id="varPurchasedDate" class="form-control">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Expiry Date</label>
+                                <input type="date" name="expiry_date" id="varExpiryDate" class="form-control">
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Actions -->

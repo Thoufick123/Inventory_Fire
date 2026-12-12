@@ -530,6 +530,7 @@ class Router {
         $this->post('allmodules/variants/delete/{id}', 'VariantController', 'delete', ['AuthMiddleware', ['PermissionMiddleware', 'variants', 'delete']]);
         $this->get('allmodules/variants/qr-label/{id}', 'VariantController', 'printQrLabel', ['AuthMiddleware', ['PermissionMiddleware', 'variants', 'view']]);
         $this->post('allmodules/variants/print-labels', 'VariantController', 'printBatchQrLabels', ['AuthMiddleware', ['PermissionMiddleware', 'variants', 'view']]);
+        $this->post('production/variants/print-labels', 'VariantController', 'printBatchQrLabels', ['AuthMiddleware', ['PermissionMiddleware', 'variants', 'view']]);
 
         // Variant & Design AJAX APIs
         $variantViewPerms = [['variants', 'view'], ['catalog', 'view'], ['production_billing', 'create']];
