@@ -142,6 +142,8 @@ $hasAnyTax = $hasSgst || $hasCgst || $hasIgst;
                     <th>Purchased Item</th>
                     <th>HSN</th>
                     <th>Quantity</th>
+                    <th>Size</th>
+                    <th>Unit</th>
                     <th class="num">Price</th>
                     <th class="num">Subtotal</th>
                     <?php if ($hasSgst): ?>
@@ -183,7 +185,9 @@ $hasAnyTax = $hasSgst || $hasCgst || $hasIgst;
                         <div class="small muted"><?= $item['item_type'] === 'FABRIC_ROLL' ? 'Fabric Roll' : ($item['item_type'] === 'RAW_MATERIAL' ? 'Raw Material' : ($item['item_type'] === 'THIRD_PARTY' ? 'Third-Party Product' : 'Own Production Product')) ?></div>
                     </td>
                     <td class="mono small"><?= e($item['hsn_code'] ?: '—') ?></td>
-                    <td><?= number_format((float)$item['quantity'], 3) ?> <?= e($item['unit']) ?><?= !empty($item['weight_kg']) ? ' · ' . number_format((float)$item['weight_kg'], 2) . ' kg' : '' ?></td>
+                    <td><?= number_format((float)$item['quantity'], 3) ?><?= !empty($item['weight_kg']) ? ' · ' . number_format((float)$item['weight_kg'], 2) . ' kg' : '' ?></td>
+                    <td><?= e(trim((string)($item['size'] ?? $item['count_size'] ?? $item['size_name'] ?? '')) ?: '—') ?></td>
+                    <td><?= e(trim((string)($item['unit'] ?? '')) ?: '—') ?></td>
                     <td class="num">
                         <?= e($currency) ?><?= number_format((float)$item['unit_price'], 2) ?>
                         <div class="muted" style="font-size:10px;"><?= $taxTreatment === 'EXCLUDED' ? 'GST Excl.' : 'GST Incl.' ?></div>

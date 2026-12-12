@@ -222,6 +222,7 @@ document.getElementById('purchaseQrDetails').addEventListener('show.bs.modal', a
                     <th>Item Details</th>
                     <th>HSN</th>
                     <th>Quantity</th>
+                    <th>Size</th>
                     <th>Unit</th>
                     <th>Weight (kg)</th>
                     <th class="text-end">Unit Price</th>
@@ -349,6 +350,7 @@ document.getElementById('purchaseQrDetails').addEventListener('show.bs.modal', a
                     </td>
                     <td><span class="badge bg-light text-dark border font-monospace"><?= e($item['hsn_code'] ?: '—') ?></span></td>
                     <td><?= rtrim(rtrim(number_format((float)$item['quantity'], 3), '0'), '.') ?></td>
+                    <td><?= e(trim((string)($item['size'] ?? $item['count_size'] ?? $item['size_name'] ?? '')) ?: '—') ?></td>
                     <td><?= $item['item_type'] === 'FABRIC_ROLL' ? '—' : e(trim((string)$item['unit']) ?: '—') ?></td>
                     <td><?= $item['weight_kg'] === null || $item['weight_kg'] === '' ? '—' : rtrim(rtrim(number_format((float)$item['weight_kg'], 3), '0'), '.') ?></td>
                     <td class="text-end">
