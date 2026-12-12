@@ -294,7 +294,7 @@ input[type=number] {
                         </button>
                     </div>
                     <div id="quickPriceStatusMsg" class="small fw-semibold text-success ms-auto" style="display: none;"></div>
-                    <div id="quickPriceErrorMsg" class="w-100 text-danger small fw-semibold d-flex align-items-center gap-1 mt-1 ps-1" style="display: none;">
+                    <div id="quickPriceErrorMsg" class="w-100 text-danger small fw-semibold align-items-center gap-1 mt-1 ps-1" style="display: none;">
                         <i class="bi bi-exclamation-triangle-fill"></i>
                         <span id="quickPriceErrorText">Discount Price must be lower than Base Price.</span>
                     </div>
@@ -781,8 +781,11 @@ function onCatalogPriceDropdownChange(targetCatalog) {
     for (let tr of rows) {
         const rowCat = tr.getAttribute('data-catalog') || '';
         if (targetCatalog === 'ALL' || rowCat === targetCatalog) {
+            const pVal = parseFloat(tr.querySelector('.stitching-purchase-price-input')?.value) || 0;
             const bVal = parseFloat(tr.querySelector('.stitching-base-price-input')?.value) || 0;
             const dVal = parseFloat(tr.querySelector('.stitching-discount-price-input')?.value) || 0;
+            const purchInp = document.getElementById('quickBulkPurchasePrice');
+            if (purchInp && pVal > 0) purchInp.value = pVal.toFixed(2);
             if (bVal > 0) baseInp.value = bVal.toFixed(2);
             if (dVal > 0) discInp.value = dVal.toFixed(2);
             break;

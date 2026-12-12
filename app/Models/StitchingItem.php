@@ -38,13 +38,27 @@ class StitchingItem {
     }
 
     /**
+     * Ensure purchase_price column exists on stitching_items.
+     */
+    private static function ensurePurchasePriceColumn(): void {
+        static $checked = false;
+        if ($checked) return;
+        $checked = true;
+        $col = Database::fetchOne("SHOW COLUMNS FROM stitching_items LIKE 'purchase_price'");
+        if (!$col) {
+            Database::execute("ALTER TABLE stitching_items ADD COLUMN purchase_price DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER weight");
+        }
+    }
+
+    /**
      * Create stitching item record.
      */
     public static function create(array $data): int {
+        self::ensurePurchasePriceColumn();
         Database::execute(
             "INSERT INTO stitching_items 
-             (stitching_batch_id, variant_id, category_id, subcategory_id, sub_subcategory_id, catalog_hierarchy, size_name, color_name, received_qty, stitched_qty, weight_per_piece, weight, base_price, discount_price, rejected_qty, rework_qty)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             (stitching_batch_id, variant_id, category_id, subcategory_id, sub_subcategory_id, catalog_hierarchy, size_name, color_name, received_qty, stitched_qty, weight_per_piece, weight, purchase_price, base_price, discount_price, rejected_qty, rework_qty)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 $data['stitching_batch_id'],
                 !empty($data['variant_id']) ? (int)$data['variant_id'] : null,
@@ -58,6 +72,7 @@ class StitchingItem {
                 $data['stitched_qty'] ?? 0,
                 $data['weight_per_piece'] ?? 0.000,
                 $data['weight'] ?? 0.00,
+                $data['purchase_price'] ?? 0.00,
                 $data['base_price'] ?? 0.00,
                 $data['discount_price'] ?? 0.00,
                 $data['rejected_qty'] ?? 0,
@@ -71,9 +86,10 @@ class StitchingItem {
      * Update stitching item.
      */
     public static function update(int $id, array $data): bool {
+        self::ensurePurchasePriceColumn();
         return Database::execute(
             "UPDATE stitching_items 
-             SET variant_id = ?, category_id = ?, subcategory_id = ?, sub_subcategory_id = ?, catalog_hierarchy = ?, size_name = ?, color_name = ?, received_qty = ?, stitched_qty = ?, weight_per_piece = ?, weight = ?, base_price = ?, discount_price = ?, rejected_qty = ?, rework_qty = ?
+             SET variant_id = ?, category_id = ?, subcategory_id = ?, sub_subcategory_id = ?, catalog_hierarchy = ?, size_name = ?, color_name = ?, received_qty = ?, stitched_qty = ?, weight_per_piece = ?, weight = ?, purchase_price = ?, base_price = ?, discount_price = ?, rejected_qty = ?, rework_qty = ?
              WHERE id = ?",
             [
                 !empty($data['variant_id']) ? (int)$data['variant_id'] : null,
@@ -87,6 +103,7 @@ class StitchingItem {
                 $data['stitched_qty'] ?? 0,
                 $data['weight_per_piece'] ?? 0.000,
                 $data['weight'] ?? 0.00,
+                $data['purchase_price'] ?? 0.00,
                 $data['base_price'] ?? 0.00,
                 $data['discount_price'] ?? 0.00,
                 $data['rejected_qty'] ?? 0,

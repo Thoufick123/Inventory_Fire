@@ -18784,6 +18784,7 @@ class AllmodulesController {
                 }
                 $rejQty = (int)($vals['rejected_qty'] ?? 0);
                 $rewQty = (int)($vals['rework_qty'] ?? 0);
+                $purchasePrice = max(0.0, (float)($vals['purchase_price'] ?? 0));
                 $basePrice = max(0.0, (float)($vals['base_price'] ?? 0));
                 $discountPrice = max(0.0, (float)($vals['discount_price'] ?? 0));
                 $sizeName = trim($vals['size_name'] ?? '');
@@ -18808,6 +18809,7 @@ class AllmodulesController {
                         'stitched_qty'       => $stitchedQty,
                         'weight_per_piece'   => $unitWeight,
                         'weight'             => $weight,
+                        'purchase_price'     => $purchasePrice,
                         'base_price'         => $basePrice,
                         'discount_price'     => $discountPrice,
                         'rejected_qty'       => $rejQty,
@@ -18886,16 +18888,16 @@ class AllmodulesController {
                             'notes'              => $notes,
                         ]);
                         Session::flash('success', "Stitching Batch '{$name}' created and Piece QR Codes ({$qrRes['batch_code']} · {$qrRes['quantity']} pcs) generated! Print garment labels below.");
-                        Response::redirect(url('production/stitching/labels/' . $batchId));
+                        Response::redirect(url('production/stitching'));
                         return;
                     } catch (\Throwable $qrEx) {
                         Session::flash('warning', "Stitching Batch '{$name}' saved as COMPLETED, but auto QR generation needs review: " . $qrEx->getMessage());
-                        Response::redirect(url('production/stitching/qr/' . $batchId));
+                        Response::redirect(url('production/stitching'));
                         return;
                     }
                 }
                 Session::flash('success', "Stitching Batch '{$name}' created with status COMPLETED! Generate QR codes and garment labels below.");
-                Response::redirect(url('production/stitching/qr/' . $batchId));
+                Response::redirect(url('production/stitching'));
                 return;
             }
 
@@ -19045,6 +19047,7 @@ class AllmodulesController {
                 }
                 $rejQty = (int)($vals['rejected_qty'] ?? 0);
                 $rewQty = (int)($vals['rework_qty'] ?? 0);
+                $purchasePrice = max(0.0, (float)($vals['purchase_price'] ?? 0));
                 $basePrice = max(0.0, (float)($vals['base_price'] ?? 0));
                 $discountPrice = max(0.0, (float)($vals['discount_price'] ?? 0));
                 $sizeName = trim($vals['size_name'] ?? '');
@@ -19069,6 +19072,7 @@ class AllmodulesController {
                         'stitched_qty'       => $stitchedQty,
                         'weight_per_piece'   => $unitWeight,
                         'weight'             => $weight,
+                        'purchase_price'     => $purchasePrice,
                         'base_price'         => $basePrice,
                         'discount_price'     => $discountPrice,
                         'rejected_qty'       => $rejQty,
@@ -19146,7 +19150,7 @@ class AllmodulesController {
                 $stitchingIdInt = (int)$id;
                 if (!empty($existingBatch['qr_generation_id'])) {
                     Session::flash('success', "Stitching Batch updated! Opening generated QR labels.");
-                    Response::redirect(url('production/stitching/labels/' . $stitchingIdInt));
+                    Response::redirect(url('production/stitching'));
                     return;
                 }
                 $autoGenerateQr = !empty($_POST['auto_generate_qr']);
@@ -19159,16 +19163,16 @@ class AllmodulesController {
                             'notes'              => $notes,
                         ]);
                         Session::flash('success', "Stitching Batch updated to COMPLETED and Piece QR Codes ({$qrRes['batch_code']} · {$qrRes['quantity']} pcs) generated! Print garment labels below.");
-                        Response::redirect(url('production/stitching/labels/' . $stitchingIdInt));
+                        Response::redirect(url('production/stitching'));
                         return;
                     } catch (\Throwable $qrEx) {
                         Session::flash('warning', "Stitching Batch updated to COMPLETED, but auto QR generation needs review: " . $qrEx->getMessage());
-                        Response::redirect(url('production/stitching/qr/' . $stitchingIdInt));
+                        Response::redirect(url('production/stitching'));
                         return;
                     }
                 }
                 Session::flash('success', "Stitching Batch updated to COMPLETED! Generate QR codes and garment labels below.");
-                Response::redirect(url('production/stitching/qr/' . $stitchingIdInt));
+                Response::redirect(url('production/stitching'));
                 return;
             }
 
@@ -19291,7 +19295,7 @@ class AllmodulesController {
             $notes = trim((string)($_POST['notes'] ?? ''));
             if ($brandName === '') {
                 Session::flash('error', 'Label Brand Name is required.');
-                Response::redirect(url('production/stitching/qr/' . $batchId));
+                Response::redirect(url('production/stitching'));
                 return;
             }
             Database::execute(

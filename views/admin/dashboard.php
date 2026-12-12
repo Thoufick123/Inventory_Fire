@@ -36,10 +36,6 @@ $trendSubtitle = $analytics['trendSubtitle'] ?? 'Monthly Total Purchase vs Selli
         <h2 class="mb-1"><i class="bi bi-speedometer2 me-2 text-primary"></i>Admin Dashboard</h2>
         </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        <span class="badge bg-light text-dark border px-3 py-2 rounded-pill" id="activeDateRangeBadge">
-            <i class="bi bi-calendar-range me-1 text-primary"></i>
-            <span id="activeDateRangeLabel"><?= e($dateRangeLabel) ?></span>
-        </span>
         <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill" id="activeScopeBadge">
             <i class="bi bi-buildings me-1"></i>
             <span id="activeScopeLabel"><?= e($selectedScopeName) ?></span>
@@ -387,7 +383,8 @@ $expThresh = (int)($expRem['threshold_days'] ?? 30);
     function renderCards(data) {
         const cards = data.cards || {};
         document.getElementById('activeScopeLabel').textContent = data.selectedScopeName || 'All Concerns (Overall)';
-        document.getElementById('activeDateRangeLabel').textContent = data.dateRangeLabel || 'All Time';
+        const dateRangeEl = document.getElementById('activeDateRangeLabel');
+        if (dateRangeEl) dateRangeEl.textContent = data.dateRangeLabel || 'All Time';
         const trendSubEl = document.getElementById('trendChartSubtitle');
         if (trendSubEl && data.trendSubtitle) {
             trendSubEl.textContent = data.trendSubtitle;
