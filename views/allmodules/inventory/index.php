@@ -956,7 +956,8 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                                 } elseif (!empty($batch['is_supply']) && !empty($batch['supply_item_id'])) {
                                     $sourceUrl = url('production/inventory/supply/' . $batch['supply_item_id']);
                                 } elseif (!empty($batch['is_qc']) && !empty($batch['qc_batch_id'])) {
-                                    $sourceUrl = url('production/inventory/batch/' . $batch['qc_batch_id']);
+                                    $vcQuery = !empty($batch['variant_code']) ? ('?variant_code=' . urlencode($batch['variant_code'])) : '';
+                                    $sourceUrl = url('production/inventory/batch/' . $batch['qc_batch_id'] . $vcQuery);
                                 }
                             ?>
                             <?php if ($lotCount > 1 || count($viewableSources) > 1): ?>
@@ -1137,7 +1138,8 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                                     <i class="bi bi-eye"></i>
                                 </a>
                             <?php elseif (!empty($batch['is_qc']) && !empty($batch['qc_batch_id'])): ?>
-                                <a href="<?= url('production/inventory/batch/' . $batch['qc_batch_id']) ?>"
+                                <?php $vcQuery = !empty($batch['variant_code']) ? ('?variant_code=' . urlencode($batch['variant_code'])) : ''; ?>
+                                <a href="<?= url('production/inventory/batch/' . $batch['qc_batch_id'] . $vcQuery) ?>"
                                    class="btn btn-outline-secondary btn-action-icon" title="View Batch Items (Size-wise & Piece-wise)">
                                     <i class="bi bi-eye"></i>
                                 </a>
@@ -1553,7 +1555,7 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
 <!-- MODAL: Variant Lots Breakdown              -->
 <!-- ========================================== -->
 <div class="modal fade" id="variantLotsBreakdownModal" tabindex="-1" aria-labelledby="variantLotsBreakdownModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw; width: 96vw;">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 960px;">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-header bg-dark text-white py-3 px-4 border-0">
                 <div>
@@ -2489,7 +2491,7 @@ function confirmDeleteInventoryRow(btn, label, lotsList) {
 <!-- FLOATING MODAL: Stock Ledger (+/-)         -->
 <!-- ========================================== -->
 <div class="modal fade" id="floatingStockLedgerModal" tabindex="-1" aria-labelledby="floatingStockLedgerModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 96vw; width: 96vw;">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: 960px;">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-header bg-dark text-white py-3 px-4 border-0">
                 <div>

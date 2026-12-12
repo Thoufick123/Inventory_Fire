@@ -311,7 +311,7 @@ input[type=number] {
                         </button>
                     </div>
                     <div id="quickPriceStatusMsg" class="small fw-semibold text-success ms-auto" style="display: none;"></div>
-                    <div id="quickPriceErrorMsg" class="w-100 text-danger small fw-semibold d-flex align-items-center gap-1 mt-1 ps-1" style="display: none;">
+                    <div id="quickPriceErrorMsg" class="w-100 text-danger small fw-semibold align-items-center gap-1 mt-1 ps-1" style="display: none;">
                         <i class="bi bi-exclamation-triangle-fill"></i>
                         <span id="quickPriceErrorText">Discount Price must be lower than Base Price.</span>
                     </div>
@@ -536,6 +536,7 @@ function renderCatalogSummaryBox(catalogs, defaultHierarchy) {
     }
 
     catalogs.forEach((cat, idx) => {
+        if ((parseInt(cat.item_count, 10) || 0) <= 0 && (parseInt(cat.total_qty, 10) || 0) <= 0) return;
         const span = document.createElement('div');
         span.className = 'badge bg-primary-subtle text-primary border text-start p-2 d-flex justify-content-between align-items-center flex-wrap gap-1';
         span.innerHTML = `
@@ -572,6 +573,7 @@ function renderCatalogNavTabs(catalogs, items) {
 
     // Buttons for each catalog
     catalogs.forEach(cat => {
+        if ((parseInt(cat.item_count, 10) || 0) <= 0) return;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn btn-outline-primary fw-semibold btn-catalog-filter text-truncate';
@@ -677,6 +679,7 @@ function renderQuickPriceCatalogDropdown(catalogs, items) {
     select.innerHTML = '<option value="ALL">All Catalogs in Batch</option>';
     if (catalogs && catalogs.length > 0) {
         catalogs.forEach(cat => {
+            if ((parseInt(cat.item_count, 10) || 0) <= 0) return;
             const opt = document.createElement('option');
             opt.value = cat.name;
             opt.textContent = `${cat.name} (${cat.item_count} items)`;
@@ -684,24 +687,9 @@ function renderQuickPriceCatalogDropdown(catalogs, items) {
         });
     }
 
-    // Pre-fill prices from first item with prices if available
-    if (baseInp && discInp) {
-        let foundBase = 0;
-        let foundDisc = 0;
-        if (items && items.length > 0) {
-            for (let it of items) {
-                const b = parseFloat(it.base_price || it.variant_mrp || 0);
-                const d = parseFloat(it.discount_price || it.variant_selling_price || 0);
-                if (b > 0 || d > 0) {
-                    foundBase = b;
-                    foundDisc = d;
-                    break;
-                }
-            }
-        }
-        if (foundBase > 0) baseInp.value = foundBase.toFixed(2);
-        if (foundDisc > 0) discInp.value = foundDisc.toFixed(2);
-    }
+    // Default to empty (0.00 placeholder) on Add Stitching
+    if (baseInp) baseInp.value = '';
+    if (discInp) discInp.value = '';
 }
 
 function handleBulkPriceInput(input) {
