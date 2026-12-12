@@ -2398,7 +2398,18 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span><i class="bi bi-collection me-1 text-primary"></i>Switch Variant QRs (<?= count($uniqueQrGenerationIds) ?> Total Variants):</span>
                             <span class="text-primary fw-semibold"><i class="bi bi-eye me-1"></i>Currently viewing: <?= e($item['item_name']) ?> (<?= e($itemVarCode !== '' ? $itemVarCode : ('VID: #' . $itemVarId)) ?>)</span>
                         </div>
-                        <div class="d-flex flex-wrap gap-1">
+                        <div class="d-flex flex-wrap gap-1 align-items-center">
+                            <?php if (!$viewOnly): ?>
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-semibold qr-stock-select-all-btn" onclick="
+                                    const container = this.closest('.bg-light');
+                                    const chks = container ? Array.from(container.querySelectorAll('.qr-stock-select-chk:not(:disabled)')) : [];
+                                    const allChecked = chks.length > 0 && chks.every(c => c.checked);
+                                    chks.forEach(c => { c.checked = !allChecked; c.dispatchEvent(new Event('change', { bubbles: true })); });
+                                    this.innerHTML = !allChecked ? '<i class=\'bi bi-check2-square me-1\'></i>Deselect All' : '<i class=\'bi bi-check2-all me-1\'></i>Select All';
+                                ">
+                                    <i class="bi bi-check2-all me-1"></i>Select All
+                                </button>
+                            <?php endif; ?>
                             <?php $shownQrGenerationIds = []; foreach ($items as $vItem):
                                 $vGenId = (int)($vItem['qr_generation_id'] ?? 0);
                                 if ($vGenId > 0 && !isset($shownQrGenerationIds[$vGenId])):
@@ -3863,7 +3874,18 @@ document.addEventListener('DOMContentLoaded', function() {
                     return `
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold mb-1">${gName} <span class="text-muted fw-normal">(auto-loaded from Category)</span></label>
-                            <div class="d-flex flex-wrap gap-1">${chips}</div>
+                            <div class="d-flex flex-wrap gap-1 align-items-center">
+                            <?php if (!$viewOnly): ?>
+                                <button type="button" class="btn btn-sm btn-outline-primary fw-semibold qr-stock-select-all-btn" onclick="
+                                    const container = this.closest('.bg-light');
+                                    const chks = container ? Array.from(container.querySelectorAll('.qr-stock-select-chk:not(:disabled)')) : [];
+                                    const allChecked = chks.length > 0 && chks.every(c => c.checked);
+                                    chks.forEach(c => { c.checked = !allChecked; c.dispatchEvent(new Event('change', { bubbles: true })); });
+                                    this.innerHTML = !allChecked ? '<i class=\'bi bi-check2-square me-1\'></i>Deselect All' : '<i class=\'bi bi-check2-all me-1\'></i>Select All';
+                                ">
+                                    <i class="bi bi-check2-all me-1"></i>Select All
+                                </button>
+                            <?php endif; ?>${chips}</div>
                         </div>
                     `;
                 }).join('') + '</div>';
