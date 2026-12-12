@@ -175,37 +175,42 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
             </div>
         </div>
 
-        <!-- Formula Balance Row -->
-        <div class="row g-2 text-center align-items-center">
-            <div class="col-md-2 col-4">
-                <div class="small text-muted text-uppercase fw-semibold" style="font-size: 11px;">Opening Float</div>
-                <div class="fs-6 fw-bold"><?= formatCurrency((float)((float)$activeShift['opening_float'])) ?></div>
+        <!-- Formula Balance Row (Inventory KPI Card Style) -->
+        <div class="row g-3">
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="card revenue-kpi-card border-0 border-start border-secondary border-4 p-3 shadow-sm h-100">
+                    <div class="text-uppercase fw-semibold text-muted small">Opening Float</div>
+                    <div class="fw-bold text-dark fs-4 mt-1"><?= formatCurrency((float)((float)$activeShift['opening_float'])) ?></div>
+                </div>
             </div>
-            <div class="col-auto text-muted fw-bold d-none d-md-block">+</div>
-            <div class="col-md-2 col-4">
-                <div class="small text-muted text-uppercase fw-semibold" style="font-size: 11px;">Cash Sales</div>
-                <div class="fs-6 fw-bold text-success">+<?= formatCurrency((float)((float)$activeShift['total_sales'])) ?></div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="card revenue-kpi-card border-0 border-start border-success border-4 p-3 shadow-sm h-100">
+                    <div class="text-uppercase fw-semibold text-muted small">Cash Sales</div>
+                    <div class="fw-bold text-success fs-4 mt-1">+<?= formatCurrency((float)((float)$activeShift['total_sales'])) ?></div>
+                </div>
             </div>
-            <div class="col-auto text-muted fw-bold d-none d-md-block">-</div>
-            <div class="col-md-2 col-4">
-                <div class="small text-muted text-uppercase fw-semibold" style="font-size: 11px;">Cash Refunds</div>
-                <div class="fs-6 fw-bold text-danger">-<?= formatCurrency((float)((float)$activeShift['total_refunds'])) ?></div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="card revenue-kpi-card border-0 border-start border-danger border-4 p-3 shadow-sm h-100">
+                    <div class="text-uppercase fw-semibold text-muted small">Cash Refunds</div>
+                    <div class="fw-bold text-danger fs-4 mt-1">-<?= formatCurrency((float)((float)$activeShift['total_refunds'])) ?></div>
+                </div>
             </div>
-            <div class="col-auto text-muted fw-bold d-none d-md-block">-</div>
-            <div class="col-md-2 col-4">
-                <div class="small text-muted text-uppercase fw-semibold" style="font-size: 11px;">Expenses</div>
-                <div class="fs-6 fw-bold text-warning-emphasis">-<?= formatCurrency((float)((float)$activeShift['total_expenses'])) ?></div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="card revenue-kpi-card border-0 border-start border-warning border-4 p-3 shadow-sm h-100">
+                    <div class="text-uppercase fw-semibold text-muted small">Expenses</div>
+                    <div class="fw-bold text-warning-emphasis fs-4 mt-1">-<?= formatCurrency((float)((float)$activeShift['total_expenses'])) ?></div>
+                </div>
             </div>
-            <div class="col-auto text-muted fw-bold d-none d-md-block">-</div>
-            <div class="col-md-2 col-4">
-                <div class="small text-muted text-uppercase fw-semibold" style="font-size: 11px;">Bank Drops</div>
-                <div class="fs-6 fw-bold text-info">-<?= formatCurrency((float)((float)$activeShift['total_bank_drops'])) ?></div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="card revenue-kpi-card border-0 border-start border-info border-4 p-3 shadow-sm h-100">
+                    <div class="text-uppercase fw-semibold text-muted small">Bank Drops</div>
+                    <div class="fw-bold text-info fs-4 mt-1">-<?= formatCurrency((float)((float)$activeShift['total_bank_drops'])) ?></div>
+                </div>
             </div>
-            <div class="col-auto text-muted fw-bold d-none d-md-block">=</div>
-            <div class="col-md col-12">
-                <div class="bg-white border rounded p-2 text-center shadow-sm">
-                    <div class="small text-muted text-uppercase fw-bold" style="font-size: 11px;">Expected Drawer Till</div>
-                    <div class="fs-5 fw-bold text-primary"><?= formatCurrency((float)((float)$activeShift['expected_drawer'])) ?></div>
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="card revenue-kpi-card border-0 border-start border-primary border-4 p-3 shadow-sm h-100">
+                    <div class="text-uppercase fw-semibold text-muted small">Expected Drawer Till</div>
+                    <div class="fw-bold text-primary fs-4 mt-1"><?= formatCurrency((float)((float)$activeShift['expected_drawer'])) ?></div>
                 </div>
             </div>
         </div>
@@ -244,8 +249,11 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
 
             <!-- TAB 1 (Default): Open/Close Shift Logs -->
             <div class="tab-pane fade show active" id="tabShifts" role="tabpanel">
+                <div class="p-3 border-bottom bg-light-subtle d-flex justify-content-end align-items-center flex-wrap gap-2">
+                    <input type="text" id="shiftsSearchInput" class="form-control form-control-sm" placeholder="🔍 Search shifts..." style="width: 240px;" oninput="document.querySelectorAll('#tabShifts tbody tr').forEach(tr => { tr.style.display = tr.textContent.toLowerCase().includes(this.value.toLowerCase().trim()) ? '' : 'none'; });">
+                </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                    <table class="table table-hover align-middle mb-0" style="font-size: 13px; white-space: nowrap;">
                         <thead class="table-light">
                             <tr class="small text-uppercase text-secondary">
                                 <th>Shift Code</th>
@@ -322,12 +330,11 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
 
             <!-- TAB 2: Cash Flow Ledger -->
             <div class="tab-pane fade" id="tabLedger" role="tabpanel">
-                <div class="p-3 border-bottom bg-light-subtle d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <small class="text-muted">Sales and shift-generated entries are read-only. Manual top-ups, expenses, and bank deposits are tracked with full audit history.</small>
+                <div class="p-3 border-bottom bg-light-subtle d-flex justify-content-end align-items-center flex-wrap gap-2">
                     <input type="text" id="ledgerSearchInput" class="form-control form-control-sm" placeholder="🔍 Search records..." style="width: 240px;" oninput="filterLedgerTable(this.value)">
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0" id="ledgerTable">
+                    <table class="table table-hover align-middle mb-0" id="ledgerTable" style="font-size: 13px; white-space: nowrap;">
                         <thead class="table-light">
                             <tr class="small text-uppercase text-secondary">
                                 <th>TX #</th>
@@ -398,8 +405,11 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
 
             <!-- TAB 3: Petty Expenses -->
             <div class="tab-pane fade" id="tabExpenses" role="tabpanel">
+                <div class="p-3 border-bottom bg-light-subtle d-flex justify-content-end align-items-center flex-wrap gap-2">
+                    <input type="text" id="expensesSearchInput" class="form-control form-control-sm" placeholder="🔍 Search expenses..." style="width: 240px;" oninput="document.querySelectorAll('#tabExpenses tbody tr').forEach(tr => { tr.style.display = tr.textContent.toLowerCase().includes(this.value.toLowerCase().trim()) ? '' : 'none'; });">
+                </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                    <table class="table table-hover align-middle mb-0" style="font-size: 13px; white-space: nowrap;">
                         <thead class="table-light">
                             <tr class="small text-uppercase text-secondary">
                                 <th>TX #</th>
@@ -434,8 +444,11 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
 
             <!-- TAB 4: Bank Deposits -->
             <div class="tab-pane fade" id="tabBankDrops" role="tabpanel">
+                <div class="p-3 border-bottom bg-light-subtle d-flex justify-content-end align-items-center flex-wrap gap-2">
+                    <input type="text" id="bankDropsSearchInput" class="form-control form-control-sm" placeholder="🔍 Search deposits..." style="width: 240px;" oninput="document.querySelectorAll('#tabBankDrops tbody tr').forEach(tr => { tr.style.display = tr.textContent.toLowerCase().includes(this.value.toLowerCase().trim()) ? '' : 'none'; });">
+                </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                    <table class="table table-hover align-middle mb-0" style="font-size: 13px; white-space: nowrap;">
                         <thead class="table-light">
                             <tr class="small text-uppercase text-secondary">
                                 <th>Deposit #</th>
