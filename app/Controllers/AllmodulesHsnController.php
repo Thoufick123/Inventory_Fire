@@ -113,6 +113,17 @@ class AllmodulesHsnController {
             Response::back();
             return;
         }
+        if ($categories !== null) {
+            $dupCat = Database::fetchOne(
+                "SELECT hsn_code FROM production_hsn_config WHERE LOWER(TRIM(categories)) = LOWER(?) LIMIT 1",
+                [$categories]
+            );
+            if ($dupCat) {
+                Session::flash('error', "This category already has HSN {$dupCat['hsn_code']} assigned.");
+                Response::back();
+                return;
+            }
+        }
 
         // Check for duplicate
         $existing = Database::fetchOne(
@@ -245,6 +256,17 @@ class AllmodulesHsnController {
             Session::flash('error', 'HSN Code must be numbers only and up to 8 digits.');
             Response::back();
             return;
+        }
+        if ($categories !== null) {
+            $dupCat = Database::fetchOne(
+                "SELECT hsn_code FROM production_hsn_config WHERE LOWER(TRIM(categories)) = LOWER(?) LIMIT 1",
+                [$categories]
+            );
+            if ($dupCat) {
+                Session::flash('error', "This category already has HSN {$dupCat['hsn_code']} assigned.");
+                Response::back();
+                return;
+            }
         }
 
         // Check for duplicate (excluding current record)

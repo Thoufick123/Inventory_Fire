@@ -365,11 +365,37 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                         if (!input || !suggBox || !hiddenSel) return;
                                         function render() {
                                             const q = input.value.trim().toLowerCase();
-                                            if (!q) { suggBox.classList.add('d-none'); suggBox.innerHTML = ''; return; }
+                                            const isCat = inputSel === '.gen-category-input';
+                                            let warnEl = isCat ? input.parentElement.querySelector('.gen-category-warning') : null;
+                                            if (!q) {
+                                                suggBox.classList.add('d-none');
+                                                suggBox.innerHTML = '';
+                                                if (warnEl) warnEl.remove();
+                                                return;
+                                            }
                                             const parentId = parentSelectSel ? (row.querySelector(parentSelectSel)?.value || '') : '';
                                             const opts = Array.from(hiddenSel.options).filter(o => o.value !== '');
+                                            const exact = opts.find(o => (!parentId || o.dataset.parent === parentId) && o.textContent.trim().toLowerCase() === q);
+                                            if (exact) {
+                                                hiddenSel.value = exact.value;
+                                            } else if (isCat) {
+                                                hiddenSel.value = '';
+                                            }
                                             const matches = opts.filter(o => (!parentId || o.dataset.parent === parentId) && o.textContent.toLowerCase().includes(q)).slice(0, 15);
-                                            if (!matches.length) { suggBox.classList.add('d-none'); suggBox.innerHTML = ''; return; }
+                                            if (!matches.length) {
+                                                suggBox.classList.add('d-none');
+                                                suggBox.innerHTML = '';
+                                                if (isCat) {
+                                                    if (!warnEl) {
+                                                        warnEl = document.createElement('div');
+                                                        warnEl.className = 'text-danger small fw-semibold mt-1 gen-category-warning';
+                                                        warnEl.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i>First create this category in the <a href="<?= url("allmodules/catalog") ?>" target="_blank" class="text-danger text-decoration-underline">Catalog</a>.';
+                                                        input.parentElement.appendChild(warnEl);
+                                                    }
+                                                }
+                                                return;
+                                            }
+                                            if (warnEl) warnEl.remove();
                                             suggBox.innerHTML = matches.map(o => `<button type="button" class="list-group-item list-group-item-action py-1 px-2 small" data-val="${o.value}">${o.textContent}</button>`).join('');
                                             suggBox.classList.remove('d-none');
                                         }

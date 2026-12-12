@@ -65,11 +65,18 @@
                             $hsnCatalogCats = Database::fetchAll("SELECT id, name FROM categories WHERE is_active = 1 ORDER BY name ASC");
                             $hsnCatalogSubs = Database::fetchAll("SELECT id, category_id, name FROM subcategories WHERE is_active = 1 ORDER BY name ASC");
                             $hsnCatalogSubSubs = Database::fetchAll("SELECT id, subcategory_id, name FROM sub_subcategories WHERE is_active = 1 ORDER BY name ASC");
+                            $hsnAssignedMap = [];
+                            foreach (Database::fetchAll("SELECT categories, hsn_code FROM production_hsn_config WHERE categories IS NOT NULL AND TRIM(categories) != ''") as $row) {
+                                $k = strtolower(trim((string)$row['categories']));
+                                if ($k !== '' && !isset($hsnAssignedMap[$k])) {
+                                    $hsnAssignedMap[$k] = (string)$row['hsn_code'];
+                                }
+                            }
                             ?>
                             <!-- Field 3: Categories -->
                             <div class="col-md-6">
                                 <label for="categories" class="form-label fw-semibold">Categories</label>
-                                <select class="form-select" id="categories" name="categories" onchange="filterHsnSubcategories()">
+                                <select class="form-select" id="categories" name="categories" onchange="filterHsnSubcategories(); checkHsnCategoryDuplicate();">
                                     <option value="">-- Select Category --</option>
                                     <?php foreach ($hsnCatalogCats as $cat): ?>
                                         <option value="<?= htmlspecialchars($cat['name']) ?>" data-id="<?= (int)$cat['id'] ?>" <?= (($_POST['categories'] ?? '') === $cat['name']) ? 'selected' : '' ?>>
@@ -77,7 +84,25 @@
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
+                                <div id="hsnCategoryDupWarning" class="text-danger small fw-semibold mt-1 d-none"></div>
                             </div>
+                            <script>
+                            const hsnAssignedCategories = <?= json_encode($hsnAssignedMap) ?>;
+                            function checkHsnCategoryDuplicate() {
+                                const sel = document.getElementById('categories');
+                                const warn = document.getElementById('hsnCategoryDupWarning');
+                                if (!sel || !warn) return;
+                                const key = (sel.value || '').trim().toLowerCase();
+                                if (key && hsnAssignedCategories[key]) {
+                                    warn.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i>This category already has HSN <strong>' + hsnAssignedCategories[key] + '</strong> assigned.';
+                                    warn.classList.remove('d-none');
+                                } else {
+                                    warn.classList.add('d-none');
+                                    warn.innerHTML = '';
+                                }
+                            }
+                            document.addEventListener('DOMContentLoaded', checkHsnCategoryDuplicate);
+                            </script>
 
                             <!-- Field 4: Subcategories -->
                             <div class="col-md-6">
