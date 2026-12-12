@@ -126,8 +126,18 @@ class AuthController {
         $defaultLanding = url('admin/dashboard');
 
         // Redirect to intended URL or determined landing page
-        $intended = Session::get('_intended_url', $defaultLanding);
+        $intended = (string)Session::get('_intended_url', '');
         Session::remove('_intended_url');
+        if ($intended !== '') {
+            $basePath = rtrim((string)parse_url(url(''), PHP_URL_PATH), '/');
+            if ($basePath !== '' && str_starts_with($intended, $basePath . '/')) {
+                $intended = url(ltrim(substr($intended, strlen($basePath)), '/'));
+            } elseif (str_starts_with($intended, '/') && !str_starts_with($intended, '//')) {
+                $intended = url(ltrim($intended, '/'));
+            }
+        } else {
+            $intended = $defaultLanding;
+        }
 
         Session::flash('success', 'Welcome back, ' . e($user['full_name']) . '!');
         Response::redirect($intended);
