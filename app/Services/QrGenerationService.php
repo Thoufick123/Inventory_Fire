@@ -1322,41 +1322,44 @@ class QrGenerationService {
             }
 
             $inserted = 0;
-            $qrItemColumns = array_column(Database::fetchAll("SHOW COLUMNS FROM qr_generation_items"), 'Field');
+            static $cachedQrItemColumns = null;
+            if ($cachedQrItemColumns === null) {
+                $cachedQrItemColumns = array_column(Database::fetchAll("SHOW COLUMNS FROM qr_generation_items"), 'Field');
+            }
+            $qrItemColumns = $cachedQrItemColumns;
+            $hasItemCodeCol = in_array('item_code', $qrItemColumns, true);
+            $hasSeqNumCol = in_array('sequence_number', $qrItemColumns, true);
             $insertColumns = ['generation_id', 'qr_code', 'sequence_num', 'status', 'color_name', 'design_name', 'size_name'];
-            if (in_array('item_code', $qrItemColumns, true)) {
+            if ($hasItemCodeCol) {
                 $insertColumns[] = 'item_code';
             }
-            if (in_array('sequence_number', $qrItemColumns, true)) {
+            if ($hasSeqNumCol) {
                 $insertColumns[] = 'sequence_number';
             }
-            $insertSql = "INSERT INTO qr_generation_items (`" . implode('`, `', $insertColumns) . "`) VALUES ("
-                . implode(', ', array_fill(0, count($insertColumns), '?')) . ")";
+            $colListSql = "`" . implode('`, `', $insertColumns) . "`";
+            $rowPlaceholder = "(" . implode(', ', array_fill(0, count($insertColumns), '?')) . ")";
 
-            foreach ($codes as $codeRow) {
-                try {
-                    Database::execute(
-                        $insertSql,
-                        array_merge(
-                            [
-                                $generationId,
-                                $codeRow['code'],
-                                (int)$codeRow['sequence'],
-                                $codeRow['status'],
-                                $item['color'] ?? null,
-                                $item['item_name'] ?? null,
-                                $item['size'] ?? null,
-                            ],
-                            in_array('item_code', $qrItemColumns, true) ? [$codeRow['code']] : [],
-                            in_array('sequence_number', $qrItemColumns, true) ? [(int)$codeRow['sequence']] : []
-                        )
-                    );
-                    $inserted++;
-                } catch (PDOException $e) {
-                    if ((int)($e->errorInfo[1] ?? 0) !== 1062) {
-                        throw $e;
+            foreach (array_chunk($codes, 200) as $chunk) {
+                $placeholders = [];
+                $params = [];
+                foreach ($chunk as $codeRow) {
+                    $placeholders[] = $rowPlaceholder;
+                    $params[] = $generationId;
+                    $params[] = $codeRow['code'];
+                    $params[] = (int)$codeRow['sequence'];
+                    $params[] = $codeRow['status'];
+                    $params[] = $item['color'] ?? null;
+                    $params[] = $item['item_name'] ?? null;
+                    $params[] = $item['size'] ?? null;
+                    if ($hasItemCodeCol) {
+                        $params[] = $codeRow['code'];
+                    }
+                    if ($hasSeqNumCol) {
+                        $params[] = (int)$codeRow['sequence'];
                     }
                 }
+                $batchSql = "INSERT IGNORE INTO qr_generation_items ({$colListSql}) VALUES " . implode(', ', $placeholders);
+                $inserted += Database::execute($batchSql, $params);
             }
             if ($inserted === 0) {
                 throw new RuntimeException("No QR labels were inserted. Every label in this code range already exists.");
