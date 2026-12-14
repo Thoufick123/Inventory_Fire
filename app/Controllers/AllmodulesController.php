@@ -280,10 +280,14 @@ class AllmodulesController {
             $state = 'TAMIL NADU';
         }
 
+        $saveCid = (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('currentConcernId') && currentConcernId() === null && isset($_POST['concern_id']) && (int)$_POST['concern_id'] === 0)
+            ? null
+            : $activeCid;
+
         Database::execute(
             "INSERT INTO sellers (concern_id, name, company, phone, email, gst_number, city, state, address, seller_type, is_active)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'MATERIAL_SUPPLIER', 1)",
-            [$activeCid, $name, $company, $phone ?: null, $email !== '' ? $email : null, $gstNumber !== '' ? $gstNumber : null,
+            [$saveCid, $name, $company, $phone ?: null, $email !== '' ? $email : null, $gstNumber !== '' ? $gstNumber : null,
                 $city ?: null, $state ?: null, $address ?: null]
         );
         $sellerId = (int)Database::lastInsertId();
