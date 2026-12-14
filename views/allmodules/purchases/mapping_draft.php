@@ -3736,7 +3736,17 @@ document.addEventListener('DOMContentLoaded', function() {
     const draftCategoryAttrMap = <?= json_encode($categoryAttributesMap ?? [], JSON_UNESCAPED_UNICODE) ?>;
     const draftMasterSizes = <?= json_encode(array_values(array_filter(array_map(static fn($s) => trim((string)($s['name'] ?? '')), $masterSizes ?? []))), JSON_UNESCAPED_UNICODE) ?>;
     const draftMasterColors = <?= json_encode(array_values(array_filter(array_map(static fn($c) => trim((string)($c['name'] ?? '')), $masterColors ?? []))), JSON_UNESCAPED_UNICODE) ?>;
-    const draftHsnList = <?= json_encode($hsnList ?? [], JSON_UNESCAPED_UNICODE) ?>;
+    const draftHsnList = <?= json_encode((static function () use ($hsnList) {
+        $seen = [];
+        $unique = [];
+        foreach (($hsnList ?? []) as $hsnItem) {
+            $code = trim((string)($hsnItem['hsn_code'] ?? ''));
+            if ($code === '' || isset($seen[$code])) continue;
+            $seen[$code] = true;
+            $unique[] = $hsnItem;
+        }
+        return $unique;
+    })(), JSON_UNESCAPED_UNICODE) ?>;
     const draftCategoryHsnMap = <?= json_encode($categoryHsnMap ?? [], JSON_UNESCAPED_UNICODE) ?>;
     const draftHsnConfigProductsMap = <?= json_encode((static function () use ($hsnList) {
         $map = [];
