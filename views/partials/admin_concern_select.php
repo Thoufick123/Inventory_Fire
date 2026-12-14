@@ -106,7 +106,7 @@ if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('curren
         </label>
         <div style="min-width: 260px; max-width: 420px; flex: 1 1 260px;">
             <select name="concern_id" id="<?= e($fieldId) ?>" class="form-select form-select-sm">
-                <option value="0" <?= ($selectedCid === 0) ? 'selected' : '' ?>>Select All (All Concerns)</option>
+                <option value="0" <?= ($selectedCid === 0) ? 'selected' : '' ?>>All Concerns (Admin Created)</option>
                 <?php foreach ($adminConcerns as $ac): ?>
                     <option value="<?= (int)$ac['id'] ?>" <?= ((int)$ac['id'] === $selectedCid) ? 'selected' : '' ?>>
                         <?= e($ac['name']) ?><?= !empty($ac['code']) ? ' (' . e($ac['code']) . ')' : '' ?>
@@ -122,7 +122,7 @@ if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('curren
         <i class="bi bi-building me-1 text-primary"></i><?= e($labelText) ?>
     </label>
     <select name="concern_id" id="<?= e($fieldId) ?>" class="form-select">
-        <option value="0" <?= ($selectedCid === 0) ? 'selected' : '' ?>>Select All (All Concerns)</option>
+        <option value="0" <?= ($selectedCid === 0) ? 'selected' : '' ?>>All Concerns (Admin Created)</option>
         <?php foreach ($adminConcerns as $ac): ?>
             <option value="<?= (int)$ac['id'] ?>" <?= ((int)$ac['id'] === $selectedCid) ? 'selected' : '' ?>>
                 <?= e($ac['name']) ?><?= !empty($ac['code']) ? ' (' . e($ac['code']) . ')' : '' ?>

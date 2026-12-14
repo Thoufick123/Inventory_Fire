@@ -448,7 +448,7 @@ class AllmodulesController {
                                OR (rd.replacement_roll_number IS NOT NULL AND rd.replacement_roll_number != ''))
                        ) AS replaced_count
                 FROM sellers s 
-                LEFT JOIN concerns c ON c.id = COALESCE(s.concern_id, 1)
+                LEFT JOIN concerns c ON c.id = s.concern_id
                 WHERE s.seller_type = 'MATERIAL_SUPPLIER' 
                   AND (s.is_active = 1 OR s.is_active IS NULL) 
                   AND s.production_deleted_at IS NULL";
