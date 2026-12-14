@@ -4042,7 +4042,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const config = draftHsnConfigProductsMap[productName];
         const preview = card.querySelector('.gen-hsn-config-preview');
         const hsnInput = card.querySelector('.gen-hsn');
-        const gstInput = card.querySelector('.gen-gst');
+        const gstInput = card.querySelector('.gen-gst, .roll-gst-input');
 
         const clearAutoValue = element => {
             if (!element) return;
@@ -4102,6 +4102,13 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         if (gstInput && config.gst_rate !== null && config.gst_rate !== undefined && config.gst_rate !== '') {
             gstInput.value = String(config.gst_rate);
+            gstInput.dispatchEvent(new Event('input', { bubbles: true }));
+            gstInput.dispatchEvent(new Event('change', { bubbles: true }));
+            const splitPrev = gstInput.closest('div')?.querySelector('.gen-gst-split-preview, #draftRollGstSplitPreview');
+            if (splitPrev) {
+                const half = (parseFloat(config.gst_rate || 0) / 2).toFixed(2);
+                splitPrev.textContent = `(CGST ${half}% + SGST ${half}%)`;
+            }
             gstInput.dataset.hsnConfigValue = String(config.gst_rate);
             gstInput.dataset.hsnConfigAutofilled = '1';
             gstInput.dataset.autoFilled = '1';
