@@ -767,6 +767,7 @@ class Router {
         $this->get('system/backup/download/{id}', 'SystemController', 'downloadBackup', ['AuthMiddleware']);
         $this->post('system/backup/restore', 'SystemController', 'restoreBackup', ['AuthMiddleware']);
         $this->post('system/backup/delete/{id}', 'SystemController', 'deleteBackup', ['AuthMiddleware']);
+        $this->post('system/backup/bulk-delete', 'SystemController', 'bulkDeleteBackups', ['AuthMiddleware']);
         $this->post('system/backup/wipe-test-data', 'SystemController', 'wipeTestData', ['AuthMiddleware']);
         $this->post('system/backup/email-latest', 'SystemController', 'emailLatestBackup', ['AuthMiddleware']);
         $this->post('system/backup/send-email/{id}', 'SystemController', 'emailSpecificBackup', ['AuthMiddleware']);

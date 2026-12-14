@@ -1415,9 +1415,23 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                 </div>
                             <?php else: ?>
                                 <div class="table-responsive border rounded-3">
+                                    <?php if ($canDeleteBackup): ?>
+                                    <form method="POST" action="<?= url('system/backup/bulk-delete') ?>" id="bulkDeleteBackupsForm" class="d-flex align-items-center justify-content-between px-3 py-2 bg-light border-bottom" onsubmit="return confirm('Delete all selected backup archives?');">
+                                        <?= CSRF::field() ?>
+                                        <input type="hidden" name="redirect_to" value="settings">
+                                        <div class="form-check mb-0">
+                                            <input class="form-check-input" type="checkbox" id="selectAllBackups">
+                                            <label class="form-check-label small fw-semibold text-secondary" for="selectAllBackups">Select All</label>
+                                        </div>
+                                        <button type="submit" class="btn btn-xs btn-danger py-1 px-2 fw-semibold" id="bulkDeleteBackupsBtn" disabled>
+                                            <i class="bi bi-trash me-1"></i>Delete Selected (<span id="selectedBackupsCount">0</span>)
+                                        </button>
+                                    </form>
+                                    <?php endif; ?>
                                     <table class="table table-sm table-hover align-middle mb-0">
                                         <thead class="table-light">
                                             <tr>
+                                                <?php if ($canDeleteBackup): ?><th class="ps-3" style="width:36px;"></th><?php endif; ?>
                                                 <th class="ps-3">Filename</th>
                                                 <th>Type</th>
                                                 <th>Size</th>
@@ -1428,6 +1442,11 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                         <tbody>
                                             <?php foreach (array_slice($backups, 0, 15) as $bk): ?>
                                                 <tr>
+                                                    <?php if ($canDeleteBackup): ?>
+                                                    <td class="ps-3">
+                                                        <input class="form-check-input backup-row-cb" type="checkbox" name="filenames[]" value="<?= e((string)($bk['filename'] ?? '')) ?>" form="bulkDeleteBackupsForm">
+                                                    </td>
+                                                    <?php endif; ?>
                                                     <td class="ps-3 font-monospace small fw-semibold text-dark"><?= e((string)($bk['filename'] ?? '')) ?></td>
                                                     <td><span class="badge bg-light text-dark border small"><?= e((string)($bk['type'] ?? 'BACKUP')) ?></span></td>
                                                     <td class="small text-muted"><?= e((string)($bk['size_formatted'] ?? '')) ?></td>
@@ -1452,6 +1471,28 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                             <?php endforeach; ?>
                                         </tbody>
                                     </table>
+                                    <?php if ($canDeleteBackup): ?>
+                                    <script>
+                                    (function() {
+                                        const selectAll = document.getElementById('selectAllBackups');
+                                        const cbs = document.querySelectorAll('.backup-row-cb');
+                                        const btn = document.getElementById('bulkDeleteBackupsBtn');
+                                        const cnt = document.getElementById('selectedBackupsCount');
+                                        function sync() {
+                                            const checked = document.querySelectorAll('.backup-row-cb:checked').length;
+                                            if (cnt) cnt.textContent = checked;
+                                            if (btn) btn.disabled = checked === 0;
+                                        }
+                                        if (selectAll) {
+                                            selectAll.addEventListener('change', function() {
+                                                cbs.forEach(cb => cb.checked = selectAll.checked);
+                                                sync();
+                                            });
+                                        }
+                                        cbs.forEach(cb => cb.addEventListener('change', sync));
+                                    })();
+                                    </script>
+                                    <?php endif; ?>
                                 </div>
                             <?php endif; ?>
                         </div>

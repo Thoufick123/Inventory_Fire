@@ -71,7 +71,13 @@ foreach ($hierarchicalModules as $module) {
             </div>
             <div class="col-md-6 col-xl-4">
                 <div class="text-muted small fw-semibold">Department</div>
-                <div><?= e($staff['department'] ?? '—') ?></div>
+                <?php
+                    $deptVal = trim((string)($staff['department'] ?? ''));
+                    if ($deptVal === '' || strtoupper($deptVal) === 'ALL') {
+                        $deptVal = '—';
+                    }
+                ?>
+                <div><?= e($deptVal) ?></div>
             </div>
             <?php foreach ($assignments as $label => $value): ?>
                 <div class="col-md-6 col-xl-4">
@@ -81,7 +87,19 @@ foreach ($hierarchicalModules as $module) {
             <?php endforeach; ?>
             <div class="col-md-6 col-xl-4">
                 <div class="text-muted small fw-semibold">Reports Access</div>
-                <div><?= !empty($staff['reports_access']) ? 'Enabled' : 'Disabled' ?></div>
+                <?php
+                    $hasExportOrReportsPerm = false;
+                    if (!empty($permissions) && is_array($permissions)) {
+                        foreach ($permissions as $permRow) {
+                            $modKey = strtolower((string)($permRow['module'] ?? ''));
+                            if (($modKey === 'reports' || $modKey === 'export') && !empty($permRow['can_view'])) {
+                                $hasExportOrReportsPerm = true;
+                                break;
+                            }
+                        }
+                    }
+                ?>
+                <div><?= $hasExportOrReportsPerm ? 'Enabled' : 'Disabled' ?></div>
             </div>
             <div class="col-md-6 col-xl-4">
                 <div class="text-muted small fw-semibold">Status</div>
