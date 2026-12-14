@@ -71,7 +71,6 @@
                         <th>Legal Details &amp; Tax</th>
                         <th>Prefixes</th>
                         <th class="text-center">Staff</th>
-                        <th class="text-center">Units</th>
                         <th class="text-center">Status</th>
                         <th class="text-end" style="min-width: 200px;">Actions</th>
                     </tr>
@@ -151,9 +150,6 @@
                                     <i class="bi bi-person-plus"></i> Assign
                                 </button>
                             <?php endif; ?>
-                        </td>
-                        <td class="text-center">
-                            <span class="badge bg-light text-dark border fw-bold"><?= (int)$c['production_units_count'] ?></span>
                         </td>
                         <td class="text-center">
                             <?php if ($c['is_active']): ?>

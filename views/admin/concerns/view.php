@@ -26,7 +26,6 @@ $STANDARD_MODULES = [
         </h2>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <span class="badge font-monospace bg-primary text-white"><?= e($concern['code']) ?></span>
-            <span class="badge <?= $typeBadge[0] ?> border"><?= $typeBadge[1] ?></span>
             <?php if ($concern['is_active']): ?>
                 <span class="badge bg-success-subtle text-success border border-success-subtle">
                     <i class="bi bi-check-circle me-1"></i>Active
@@ -73,22 +72,34 @@ $STANDARD_MODULES = [
                         <div class="text-muted small fw-semibold text-uppercase mb-1">GST Number</div>
                         <div class="font-monospace fw-semibold text-dark"><?= e($concern['gst_number'] ?: '—') ?></div>
                     </div>
+                    <div class="col-sm-6">
+                        <div class="text-muted small fw-semibold text-uppercase mb-1">PAN Number</div>
+                        <div class="font-monospace fw-semibold text-dark"><?= e($concern['pan_number'] ?: '—') ?></div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="text-muted small fw-semibold text-uppercase mb-1">Mobile / Phone</div>
+                        <div class="text-dark"><?= e($concern['phone'] ?: '—') ?></div>
+                    </div>
                     <div class="col-12">
                         <div class="text-muted small fw-semibold text-uppercase mb-1">Registered Address</div>
                         <div class="text-dark"><?= nl2br(e($concern['address'] ?? '—')) ?></div>
                     </div>
-                    <?php if (!empty($concern['state'])): ?>
-                    <div class="col-sm-6">
-                        <div class="text-muted small fw-semibold text-uppercase mb-1">State</div>
-                        <div class="text-dark"><?= e($concern['state']) ?></div>
+                    <div class="col-sm-4">
+                        <div class="text-muted small fw-semibold text-uppercase mb-1">City</div>
+                        <div class="text-dark"><?= e($concern['city'] ?: '—') ?></div>
                     </div>
-                    <?php endif; ?>
-                    <?php if (!empty($concern['email'])): ?>
+                    <div class="col-sm-4">
+                        <div class="text-muted small fw-semibold text-uppercase mb-1">State</div>
+                        <div class="text-dark"><?= e($concern['state'] ?: '—') ?></div>
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="text-muted small fw-semibold text-uppercase mb-1">PIN Code</div>
+                        <div class="font-monospace text-dark"><?= e(($concern['pincode'] ?? $concern['pin_code'] ?? '') ?: '—') ?></div>
+                    </div>
                     <div class="col-sm-6">
                         <div class="text-muted small fw-semibold text-uppercase mb-1">Email</div>
-                        <div class="text-dark"><?= e($concern['email']) ?></div>
+                        <div class="text-dark"><?= e($concern['email'] ?: '—') ?></div>
                     </div>
-                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -201,14 +212,6 @@ $STANDARD_MODULES = [
                     <div class="col-6">
                         <div class="text-muted small fw-semibold text-uppercase">Staff</div>
                         <div class="fs-4 fw-bold text-primary"><?= count($assignedStaff) ?></div>
-                    </div>
-                    <div class="col-6">
-                        <div class="text-muted small fw-semibold text-uppercase">Units</div>
-                        <div class="fs-4 fw-bold text-dark"><?= $unitCount ?></div>
-                    </div>
-                    <div class="col-6">
-                        <div class="text-muted small fw-semibold text-uppercase">Modules On</div>
-                        <div class="fs-4 fw-bold text-success"><?= count($enabledModuleKeys) ?></div>
                     </div>
                     <div class="col-6">
                         <div class="text-muted small fw-semibold text-uppercase">Status</div>
