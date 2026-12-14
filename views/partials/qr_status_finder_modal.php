@@ -180,6 +180,9 @@
                         <a href="#" id="qrExportPdfBtn" target="_blank" class="btn btn-sm btn-primary fw-semibold px-3">
                             <i class="bi bi-printer me-1"></i> Export / Print PDF
                         </a>
+                        <button type="button" id="qrPrintLabelBtn" class="btn btn-sm btn-dark fw-semibold px-3">
+                            <i class="bi bi-qr-code me-1"></i> Print QR Label
+                        </button>
                     </div>
                     <button type="button" class="btn btn-secondary px-4 fw-semibold" data-bs-dismiss="modal">Close</button>
                 </div>
@@ -410,10 +413,49 @@ function renderQrFinderResults(data) {
     const expActions = document.getElementById('qrFinderExportActions');
     const csvBtn = document.getElementById('qrExportCsvBtn');
     const pdfBtn = document.getElementById('qrExportPdfBtn');
+    const printQrBtn = document.getElementById('qrPrintLabelBtn');
     if (expActions && csvBtn && pdfBtn && data.code) {
         const exportBase = '<?= url('api/qr/status-finder/export') ?>?code=' + encodeURIComponent(data.code);
         csvBtn.href = exportBase + '&format=CSV';
         pdfBtn.href = exportBase + '&format=PRINT';
+        if (printQrBtn) {
+            printQrBtn.onclick = function() {
+                const copiesRaw = window.prompt('How many QR label copies to print?', '1');
+                if (copiesRaw === null) return;
+                const copies = Math.max(1, Math.min(100, parseInt(copiesRaw, 10) || 1));
+                const codeText = String(data.code || '');
+                const titleText = String(data.title || data.product_name || 'Inventory Item');
+                const qrImgUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=' + encodeURIComponent(codeText);
+                const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                let labelsHtml = '';
+                for (let i = 0; i < copies; i++) {
+                    labelsHtml += `<div class="qr-label">
+                        <img src="${qrImgUrl}" alt="QR" />
+                        <div class="qr-code">${esc(codeText)}</div>
+                        <div class="qr-title">${esc(titleText)}</div>
+                    </div>`;
+                }
+                const win = window.open('', '_blank', 'width=800,height=600');
+                if (!win) return;
+                win.document.write(`<!DOCTYPE html><html><head><title>Print QR - ${esc(codeText)}</title>
+                <style>
+                    body { font-family: Arial, sans-serif; margin: 12px; }
+                    .grid { display: flex; flex-wrap: wrap; gap: 12px; }
+                    .qr-label { border: 1px dashed #999; padding: 10px; width: 180px; text-align: center; page-break-inside: avoid; }
+                    .qr-label img { width: 140px; height: 140px; display: block; margin: 0 auto 6px; }
+                    .qr-code { font-family: monospace; font-size: 12px; font-weight: bold; word-break: break-all; }
+                    .qr-title { font-size: 11px; color: #333; margin-top: 3px; }
+                    @media print { .no-print { display: none; } }
+                </style></head><body>
+                <div class="no-print" style="margin-bottom:12px;">
+                    <button onclick="window.print()" style="padding:6px 14px;font-weight:bold;cursor:pointer;">Print Now</button>
+                </div>
+                <div class="grid">${labelsHtml}</div>
+                <script>window.onload = function() { setTimeout(function(){ window.print(); }, 400); };<\/script>
+                </body></html>`);
+                win.document.close();
+            };
+        }
         expActions.classList.remove('d-none');
     }
 
