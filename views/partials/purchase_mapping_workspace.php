@@ -642,12 +642,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function buildPmCreateRefreshUrl(draftId) {
         if (pmPurchaseId > 0 || !(draftId > 0)) return null;
+        const rawUrl = <?= json_encode(url('purchases/create')) ?>;
+        const normalizedUrl = (rawUrl.startsWith('/') || /^https?:\/\//i.test(rawUrl)) ? rawUrl : ('/' + rawUrl);
         try {
-            const u = new URL(<?= json_encode(url('purchases/create')) ?>, window.location.origin);
+            const u = new URL(normalizedUrl, window.location.origin);
             u.searchParams.set('mapping_bill_id', String(draftId));
             return u.toString();
         } catch (e) {
-            return <?= json_encode(url('purchases/create')) ?> + '?mapping_bill_id=' + encodeURIComponent(String(draftId));
+            return normalizedUrl + '?mapping_bill_id=' + encodeURIComponent(String(draftId));
         }
     }
 

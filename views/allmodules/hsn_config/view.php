@@ -3,20 +3,16 @@
  * Production HSN Config – View (Read-only)
  */
 ?>
-<div class="container-fluid py-4">
+<div class="px-0 pb-4">
 
     <!-- Page Header -->
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h4 class="mb-0 fw-semibold"><i class="bi bi-eye me-2 text-primary"></i>HSN Code Details</h4>
-            <small class="text-muted">View Production HSN Config entry</small>
         </div>
         <div class="d-flex gap-2">
             <a href="<?= url('production/hsn-config') ?>" class="btn btn-outline-secondary">
                 <i class="bi bi-arrow-left me-1"></i> Back to List
-            </a>
-            <a href="<?= url('production/hsn-config/edit/' . $record['id']) ?>" class="btn btn-primary">
-                <i class="bi bi-pencil me-1"></i> Edit
             </a>
         </div>
     </div>
@@ -52,7 +48,7 @@
                         <dt class="col-sm-4 text-muted">Product Names</dt>
                         <dd class="col-sm-8"><?= htmlspecialchars($record['sub_subcategories'] ?? '—') ?></dd>
 
-                        <dt class="col-sm-4 text-muted">Product</dt>
+                        <dt class="col-sm-4 text-muted">Description</dt>
                         <dd class="col-sm-8"><?= htmlspecialchars($record['product'] ?? '—') ?></dd>
 
                         <dt class="col-sm-4 text-muted">Status</dt>
