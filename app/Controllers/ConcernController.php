@@ -946,22 +946,6 @@ class ConcernController {
             return;
         }
 
-        $totalCount = (int)Database::fetchColumn("SELECT COUNT(*) FROM concerns");
-        if ($totalCount <= 1) {
-            Session::flash('error', 'Cannot delete the only business concern.');
-            Response::redirect(url('admin/concerns'));
-            return;
-        }
-
-        if ((int)($concern['is_active'] ?? 0) === 1) {
-            $otherActive = (int)Database::fetchColumn("SELECT COUNT(*) FROM concerns WHERE is_active = 1 AND id != ?", [$concernId]);
-            if ($otherActive <= 0) {
-                Session::flash('error', 'Cannot delete the only active business concern.');
-                Response::redirect(url('admin/concerns'));
-                return;
-            }
-        }
-
         $linkedChecks = [
             'production_units' => 'production units',
             'warehouses' => 'warehouses',
