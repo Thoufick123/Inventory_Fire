@@ -92,7 +92,7 @@ if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('curren
         }));
     }
     if (!empty($adminConcerns)):
-        $selectedCid = (int)(function_exists('old') && old('concern_id') !== '' ? old('concern_id') : ($concernSelectValue ?? ($adminConcerns[0]['id'] ?? 1)));
+        $selectedCid = (int)(function_exists('old') && old('concern_id') !== '' ? old('concern_id') : ($concernSelectValue ?? 0));
         $colClass = $concernSelectColClass ?? 'col-md-4';
         $labelText = $concernSelectLabel ?? 'Target Concern';
         $fieldId = $concernSelectId ?? 'adminTargetConcernSelect';
@@ -106,6 +106,7 @@ if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('curren
         </label>
         <div style="min-width: 260px; max-width: 420px; flex: 1 1 260px;">
             <select name="concern_id" id="<?= e($fieldId) ?>" class="form-select form-select-sm">
+                <option value="">-- Choose Target Concern --</option>
                 <?php foreach ($adminConcerns as $ac): ?>
                     <option value="<?= (int)$ac['id'] ?>" <?= ((int)$ac['id'] === $selectedCid) ? 'selected' : '' ?>>
                         <?= e($ac['name']) ?><?= !empty($ac['code']) ? ' (' . e($ac['code']) . ')' : '' ?>
@@ -121,6 +122,7 @@ if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('curren
         <i class="bi bi-building me-1 text-primary"></i><?= e($labelText) ?>
     </label>
     <select name="concern_id" id="<?= e($fieldId) ?>" class="form-select">
+        <option value="">-- Choose Target Concern --</option>
         <?php foreach ($adminConcerns as $ac): ?>
             <option value="<?= (int)$ac['id'] ?>" <?= ((int)$ac['id'] === $selectedCid) ? 'selected' : '' ?>>
                 <?= e($ac['name']) ?><?= !empty($ac['code']) ? ' (' . e($ac['code']) . ')' : '' ?>
