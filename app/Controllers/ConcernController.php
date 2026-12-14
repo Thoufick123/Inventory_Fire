@@ -522,15 +522,6 @@ class ConcernController {
             return;
         }
 
-        if ($isActive === 0 && (int)($concern['is_active'] ?? 1) === 1) {
-            $otherActive = (int)Database::fetchColumn("SELECT COUNT(*) FROM concerns WHERE is_active = 1 AND id != ?", [$concernId]);
-            if ($otherActive <= 0) {
-                Session::flash('error', 'Cannot deactivate the only active business concern.');
-                Response::redirect(url("admin/concerns/edit/{$concernId}"));
-                return;
-            }
-        }
-
         // Check unique code excluding this concern
         $exists = Database::fetchOne("SELECT id FROM concerns WHERE code = ? AND id != ?", [$code, $concernId]);
         if ($exists) {
@@ -927,16 +918,6 @@ class ConcernController {
         }
 
         $newStatus = $concern['is_active'] ? 0 : 1;
-
-        // Prevent deactivating if it's the only active concern
-        if ($newStatus === 0) {
-            $activeCount = (int)Database::fetchColumn("SELECT COUNT(*) FROM concerns WHERE is_active = 1");
-            if ($activeCount <= 1) {
-                Session::flash('error', 'Cannot deactivate the only active business concern.');
-                Response::redirect(url('admin/concerns'));
-                return;
-            }
-        }
 
         Database::getInstance()->prepare("UPDATE concerns SET is_active = ?, updated_at = NOW() WHERE id = ?")
             ->execute([$newStatus, $concernId]);
