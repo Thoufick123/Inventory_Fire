@@ -5269,4 +5269,59 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
     });
 })();
 </script>
+<script>
+(function() {
+    function formatSplitPreview(rate) {
+        const r = parseFloat(rate);
+        if (!Number.isFinite(r) || r <= 0) return '(0%)';
+        const half = (r / 2).toFixed(2);
+        return `(CGST ${half}% + SGST ${half}%)`;
+    }
+
+    document.addEventListener('input', function(e) {
+        if (e.target && e.target.classList && e.target.classList.contains('gen-gst')) {
+            const col = e.target.closest('.col-6, div');
+            const preview = col ? col.querySelector('.gen-gst-split-preview') : null;
+            if (preview) preview.textContent = formatSplitPreview(e.target.value);
+        }
+    });
+    document.addEventListener('change', function(e) {
+        if (e.target && e.target.classList && e.target.classList.contains('gen-gst')) {
+            const col = e.target.closest('.col-6, div');
+            const preview = col ? col.querySelector('.gen-gst-split-preview') : null;
+            if (preview) preview.textContent = formatSplitPreview(e.target.value);
+        }
+    });
+
+    const rollHsn = document.getElementById('draftRollHsnInput');
+    const rollGst = document.getElementById('draftRollGstRate');
+    const rollPreview = document.getElementById('draftRollGstSplitPreview');
+
+    function syncRollPreview() {
+        if (rollGst && rollPreview) {
+            rollPreview.textContent = formatSplitPreview(rollGst.value);
+        }
+    }
+
+    function applyRollHsnGst() {
+        if (!rollHsn || !rollGst || typeof draftHsnList === 'undefined') return;
+        const code = String(rollHsn.value || '').trim();
+        if (!code) return;
+        const match = draftHsnList.find(it => String(it.hsn_code || '').trim() === code);
+        if (match && match.gst_rate !== undefined && match.gst_rate !== null) {
+            rollGst.value = Number(match.gst_rate).toFixed(2).replace(/\.00$/, '');
+            syncRollPreview();
+        }
+    }
+
+    if (rollGst) {
+        rollGst.addEventListener('input', syncRollPreview);
+        rollGst.addEventListener('change', syncRollPreview);
+    }
+    if (rollHsn) {
+        rollHsn.addEventListener('change', applyRollHsnGst);
+        rollHsn.addEventListener('blur', applyRollHsnGst);
+    }
+})();
+</script>
 <script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-qz-print.js'); ?></script>
