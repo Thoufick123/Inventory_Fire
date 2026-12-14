@@ -87,9 +87,7 @@
                                     <i class="bi bi-building me-1"></i><?= e($seller['concern_name'] ?: 'Concern') ?><?= !empty($seller['concern_code']) ? ' (' . e($seller['concern_code']) . ')' : '' ?>
                                 </span>
                             <?php else: ?>
-                                <span class="badge bg-dark-subtle text-dark border border-dark-subtle px-2 py-1" style="font-size: 11px;">
-                                    <i class="bi bi-shield-check me-1"></i>Admin Created
-                                </span>
+                                <span class="text-muted">—</span>
                             <?php endif; ?>
                         </td>
                         <td>
