@@ -1423,9 +1423,18 @@ $canRestoreBackup = $canViewBackup && isSuperAdmin();
                                             <input class="form-check-input" type="checkbox" id="selectAllBackups">
                                             <label class="form-check-label small fw-semibold text-secondary" for="selectAllBackups">Select All</label>
                                         </div>
-                                        <button type="submit" class="btn btn-xs btn-danger py-1 px-2 fw-semibold" id="bulkDeleteBackupsBtn" disabled>
-                                            <i class="bi bi-trash me-1"></i>Delete Selected (<span id="selectedBackupsCount">0</span>)
-                                        </button>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <button type="submit" class="btn btn-xs btn-danger py-1 px-2 fw-semibold" id="bulkDeleteBackupsBtn" disabled>
+                                                <i class="bi bi-trash me-1"></i>Delete Selected (<span id="selectedBackupsCount">0</span>)
+                                            </button>
+                                            <button type="submit" form="deleteAllBackupsForm" class="btn btn-xs btn-outline-danger py-1 px-2 fw-semibold">
+                                                <i class="bi bi-trash3 me-1"></i>Delete All
+                                            </button>
+                                        </div>
+                                    </form>
+                                    <form method="POST" action="<?= url('system/backup/delete-all') ?>" id="deleteAllBackupsForm" class="d-none" onsubmit="return confirm('Delete ALL backup archives permanently?');">
+                                        <?= CSRF::field() ?>
+                                        <input type="hidden" name="redirect_to" value="settings">
                                     </form>
                                     <?php endif; ?>
                                     <table class="table table-sm table-hover align-middle mb-0">

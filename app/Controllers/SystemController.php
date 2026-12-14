@@ -659,6 +659,30 @@ class SystemController {
         Response::redirect($this->backupRedirectUrl());
     }
 
+    public function deleteAllBackups(): void {
+        if (!$this->canBackupAction('delete')) {
+            Response::error(403, 'Your assigned role does not have permission to delete backups.');
+            return;
+        }
+        $backups = BackupService::listBackups();
+        $deleted = 0;
+        foreach ($backups as $bk) {
+            $fn = basename(trim((string)($bk['filename'] ?? '')));
+            if ($fn === '') {
+                continue;
+            }
+            try {
+                if (BackupService::deleteBackup($fn)) {
+                    $deleted++;
+                }
+            } catch (Exception $e) {
+                error_log('Delete all backups error for ' . $fn . ': ' . $e->getMessage());
+            }
+        }
+        Session::setFlash('success', "Cleared {$deleted} backup archive(s).");
+        Response::redirect($this->backupRedirectUrl());
+    }
+
     public function exportReportBackup(): void {
         if (!$this->canBackupAction('create')) {
             Response::error(403, 'Your assigned role does not have permission to export report backups.');
