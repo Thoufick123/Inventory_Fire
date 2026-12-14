@@ -1153,8 +1153,8 @@ function allActiveConcerns(): array {
 /**
  * Fetch a specific concern record by ID.
  */
-function concernById(int $concernId): ?array {
-    if ($concernId <= 0 || !class_exists('Database')) {
+function concernById(?int $concernId): ?array {
+    if (!$concernId || $concernId <= 0 || !class_exists('Database')) {
         return null;
     }
     static $cache = [];
@@ -1165,21 +1165,29 @@ function concernById(int $concernId): ?array {
 }
 
 /**
- * Resolve the target concern ID for a store action.
- * When Super Admin is in Global Admin context (currentConcernId() === null) and
- * submits a valid active concern_id, use that; otherwise use currentConcernId() ?: 1.
+ * Resolve the target concern ID for a store/update action.
+ * When Super Admin is in Global Admin context (currentConcernId() === null):
+ * - If a valid active concern_id (> 0) is submitted, return that ID.
+ * - If 0 (or empty/'all') is submitted ("All Concerns (Admin Created)"), return null.
+ * Otherwise use currentConcernId() ?: 1 for concern-scoped users.
  */
-function resolveSubmittedConcernId(string $field = 'concern_id'): int {
+function resolveSubmittedConcernId(string $field = 'concern_id'): ?int {
     $activeCid = currentConcernId();
-    if (isSuperAdmin() && $activeCid === null && isset($_POST[$field]) && is_numeric($_POST[$field])) {
-        $postedCid = (int)$_POST[$field];
-        if ($postedCid > 0) {
-            foreach (allActiveConcerns() as $c) {
-                if ((int)$c['id'] === $postedCid) {
-                    return $postedCid;
+    if (isSuperAdmin() && $activeCid === null) {
+        if (isset($_POST[$field]) && is_numeric($_POST[$field])) {
+            $postedCid = (int)$_POST[$field];
+            if ($postedCid === 0) {
+                return null;
+            }
+            if ($postedCid > 0) {
+                foreach (allActiveConcerns() as $c) {
+                    if ((int)$c['id'] === $postedCid) {
+                        return $postedCid;
+                    }
                 }
             }
         }
+        return null;
     }
     return $activeCid ?: 1;
 }
@@ -1190,8 +1198,13 @@ function resolveSubmittedConcernId(string $field = 'concern_id'): int {
 function renderConcernBadge(array $row, string $nameKey = 'concern_name', string $codeKey = 'concern_code', string $idKey = 'concern_id'): string {
     $name = trim((string)($row[$nameKey] ?? ''));
     $code = trim((string)($row[$codeKey] ?? ''));
+    $rawId = $row[$idKey] ?? null;
     if ($name === '' && $code === '') {
-        $cid = !empty($row[$idKey]) ? (int)$row[$idKey] : 1;
+        if ($rawId === null || $rawId === '' || (int)$rawId === 0) {
+            return '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1" style="font-size: 11px;">'
+                 . '<i class="bi bi-globe me-1"></i>All Concerns (Admin)</span>';
+        }
+        $cid = (int)$rawId;
         $c = concernById($cid);
         if ($c) {
             $name = trim((string)($c['name'] ?? ''));

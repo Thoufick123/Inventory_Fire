@@ -3,6 +3,7 @@
     <a href="<?= url('production/sellers') ?>" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back To Suppliers</a>
 </div>
 <form method="POST" action="<?= url('production/sellers/update/' . $seller['id']) ?>" id="supplierEditForm" novalidate>
+    <?php $concernSelectWrapCard = true; $concernSelectValue = $seller['concern_id'] ?? 0; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard, $concernSelectValue); ?>
     <div class="card shadow-sm border">
     <?= CSRF::field() ?>
     <input type="hidden" name="supplier_profile_only" value="1">

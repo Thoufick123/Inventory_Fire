@@ -11,6 +11,7 @@
 
 <form method="POST" action="<?= url('production/programs/update/' . $program['id']) ?>" id="programEditForm">
     <?= CSRF::field() ?>
+    <?php $concernSelectWrapCard = true; $concernSelectValue = $program['concern_id'] ?? 0; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard, $concernSelectValue); ?>
 
     <div class="row g-4">
         <!-- LEFT COLUMN: Program Info & Raw Material Rolls with Per-Roll Catalog -->

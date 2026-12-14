@@ -29,6 +29,7 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
 
 <form method="POST" action="<?= url('production/catalog/update/' . $product['id']) ?>" id="editCatalogForm">
     <?= CSRF::field() ?>
+    <?php $concernSelectWrapCard = true; $concernSelectValue = $product['concern_id'] ?? 0; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard, $concernSelectValue); ?>
    
 
     <div class="row">

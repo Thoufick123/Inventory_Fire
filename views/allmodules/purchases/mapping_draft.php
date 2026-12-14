@@ -662,11 +662,11 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         <!-- Row 2 -->
                         <div class="qr-roll-fields mt-2">
                             <div>
-                                <label class="form-label small fw-semibold mb-1 text-wrap">Overall Weight (KG)</label>
+                                <label class="form-label small fw-semibold mb-1 text-wrap">Weight (KG)</label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-num-dec roll-weight" name="rolls[0][weight_kg]" placeholder="22.50" required autocomplete="off">
                             </div>
                             <div>
-                                <label class="form-label small fw-semibold mb-1 text-wrap">Overall Purchase Rate (₹)</label>
+                                <label class="form-label small fw-semibold mb-1 text-wrap">Purchase Rate (₹)</label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-num-dec roll-rate" name="rolls[0][rate]" placeholder="150.00" required autocomplete="off">
                             </div>
                             <div>
@@ -952,7 +952,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                             $itemRate = (float)($item['unit_price'] ?? 0);
                             $itemGstRate = strtoupper((string)($item['gst_type'] ?? 'BOTH')) === 'EXEMPTED' ? 0.0 : (float)($item['gst_rate'] ?? 0);
                             $itemGstMode = strtoupper((string)($item['gst_mode'] ?? 'EXCLUDED'));
-                            $baseLine = $itemRate;
+                            $baseLine = $itemQty * $itemRate;
                             if ($itemGstMode === 'INCLUDED' && $itemGstRate > 0) {
                                 $lineTaxable = $baseLine / (1 + ($itemGstRate / 100));
                                 $lineTax = $baseLine - $lineTaxable;
@@ -1126,7 +1126,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         <input type="text" inputmode="decimal" name="quantity" id="editVarQty" class="form-control form-control-sm attr-num-decimal" required>
                     </div>
                     <div class="col-md">
-                        <label class="form-label small fw-semibold mb-1">Overall Purchase Rate <span class="text-danger">*</span></label>
+                        <label class="form-label small fw-semibold mb-1">Purchase Rate <span class="text-danger">*</span></label>
                         <input type="text" inputmode="decimal" name="unit_price" id="editVarRate" class="form-control form-control-sm attr-num-decimal" required>
                     </div>
                     <div class="col-md edit-var-third-party-pricing">
@@ -1619,7 +1619,7 @@ window.renderSavedVariantsTable = function (items) {
         const purchaseRate = Number(item.unit_price || 0);
         const gstRate = String(item.gst_type || '').toUpperCase() === 'EXEMPTED' ? 0 : Number(item.gst_rate || 0);
         const gstMode = String(item.gst_mode || '').toUpperCase();
-        const baseAmount = purchaseRate;
+        const baseAmount = quantity * purchaseRate;
         const totalAmount = gstMode === 'INCLUDED' && gstRate > 0
             ? baseAmount
             : baseAmount + (baseAmount * gstRate / 100);

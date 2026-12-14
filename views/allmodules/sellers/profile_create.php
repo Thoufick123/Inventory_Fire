@@ -3,6 +3,7 @@
     <a href="<?= url('production/sellers') ?>" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Back To Suppliers</a>
 </div>
 <form method="POST" action="<?= url('production/sellers/store') ?>" id="supplierForm" novalidate>
+    <?php $concernSelectWrapCard = true; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard); ?>
     <div class="card shadow-sm border">
     <?= CSRF::field() ?>
     <input type="hidden" name="supplier_profile_only" value="1">
@@ -17,7 +18,6 @@
     </div>
     <div class="card-body">
         <div class="row g-3">
-            <?php $concernSelectColClass = 'col-12'; include BASE_PATH . '/views/partials/admin_concern_select.php'; ?>
             <div class="col-md-6">
                 <label class="form-label required">Contact Person / Supplier Name *</label>
                 <input name="name" id="supplierNameInput" class="form-control text-uppercase" required minlength="2" maxlength="200" value="<?= e(old('name')) ?>" placeholder="e.g. Ramesh Kumar">

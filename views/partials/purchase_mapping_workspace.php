@@ -252,7 +252,7 @@ $pmPurchaseId = (int)($purchase['id'] ?? 0);
                     </div>
                 <div class="pm-purchase-fields mt-2">
                     <div>
-                        <label class="form-label small fw-semibold mb-1">Purchase Rate (₹)</label>
+                        <label class="form-label small fw-semibold mb-1">Overall Purchase Rate (₹)</label>
                         <input type="text" inputmode="decimal" class="form-control form-control-sm pm-num-decimal" id="pmRawRate" placeholder="0.00">
                     </div>
                     <div>

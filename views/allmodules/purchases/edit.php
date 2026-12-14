@@ -24,6 +24,7 @@ if ($selectedSellerLabel === '' && !empty($purchase['seller_name'])) {
 
 <form method="POST" action="<?= url('production/purchases/update/' . $purchase['id']) ?>" enctype="multipart/form-data" id="editProductionPurchaseForm" novalidate>
     <?= CSRF::field() ?>
+    <?php $concernSelectWrapCard = true; $concernSelectValue = $purchase['concern_id'] ?? 0; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard, $concernSelectValue); ?>
     <div class="card shadow-sm border mb-4">
         <div class="card-header bg-white py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h5 class="mb-0 fw-bold"><i class="bi bi-receipt me-2 text-primary"></i>Purchase &amp; Supplier Details</h5>

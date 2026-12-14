@@ -8,6 +8,7 @@
 
 <form method="POST" action="<?= url('allmodules/coupons/update/' . (int)$coupon['id']) ?>" id="couponEditForm">
     <?= CSRF::input() ?>
+    <?php $concernSelectWrapCard = true; $concernSelectValue = $coupon['concern_id'] ?? 0; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard, $concernSelectValue); ?>
 
     <div class="card border-0 shadow-sm rounded-3">
         <div class="card-body p-4">

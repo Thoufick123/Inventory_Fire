@@ -14,6 +14,7 @@ $canDeleteCutting = hasPermission('cutting', 'delete');
 
 <form method="POST" action="<?= url('production/cutting/update/' . $batch['id']) ?>" id="editCuttingForm">
     <?= CSRF::field() ?>
+    <?php $concernSelectWrapCard = true; $concernSelectValue = $batch['concern_id'] ?? 0; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard, $concernSelectValue); ?>
 
     <input type="hidden" name="production_unit_id" value="<?= e($batch['production_unit_id'] ?? '') ?>">
     <input type="hidden" name="wastage_cost" id="wastageCost" value="<?= e($batch['wastage_cost'] ?? '0.00') ?>">

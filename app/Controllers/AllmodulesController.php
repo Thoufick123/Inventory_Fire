@@ -401,12 +401,20 @@ class AllmodulesController {
             $state = 'TAMIL NADU';
         }
 
+        $updateConcernSql = '';
+        $updateParams = [$name, $company, $phone ?: null, $email !== '' ? $email : null, $gstNumber !== '' ? $gstNumber : null,
+            $city ?: null, $state ?: null, $address ?: null];
+        if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('currentConcernId') && currentConcernId() === null && isset($_POST['concern_id'])) {
+            $updateConcernSql = ', concern_id = ?';
+            $updateParams[] = resolveSubmittedConcernId();
+        }
+        $updateParams[] = $sellerId;
+
         Database::execute(
             "UPDATE sellers SET name = ?, company = ?, phone = ?, email = ?, gst_number = ?, city = ?, state = ?,
-                    address = ?, is_active = 1, updated_at = NOW()
+                    address = ?, is_active = 1{$updateConcernSql}, updated_at = NOW()
              WHERE id = ? AND seller_type = 'MATERIAL_SUPPLIER'",
-            [$name, $company, $phone ?: null, $email !== '' ? $email : null, $gstNumber !== '' ? $gstNumber : null,
-                $city ?: null, $state ?: null, $address ?: null, $sellerId]
+            $updateParams
         );
         AuditService::log('production', 'UPDATE', 'sellers', $sellerId, $existing, [
             'name' => $name, 'company' => $company, 'phone' => $phone, 'email' => $email,
@@ -1452,7 +1460,7 @@ class AllmodulesController {
                     mb.id AS mapping_bill_id, mb.invoice_number AS mapping_invoice_number
              FROM production_purchases pp
              INNER JOIN sellers s ON s.id = pp.seller_id
-             LEFT JOIN concerns c_con ON c_con.id = COALESCE(pp.concern_id, 1)
+             LEFT JOIN concerns c_con ON c_con.id = pp.concern_id
              LEFT JOIN third_party_mapping_bills mb ON mb.id = (
                  SELECT linked.id FROM third_party_mapping_bills linked WHERE linked.purchase_id = pp.id
                  ORDER BY (COALESCE(linked.source_module, 'QR_GENERATION') = 'QR_GENERATION') DESC, linked.id DESC LIMIT 1
@@ -2616,13 +2624,24 @@ class AllmodulesController {
             $newPrimary = $allUrls[0] ?? null;
             $newJson = !empty($allUrls) ? json_encode($allUrls, JSON_UNESCAPED_SLASHES) : null;
 
+            $purchaseConcernSql = '';
+            $purchaseUpdateParams = [
+                $sellerId > 0 ? $sellerId : null, $newPurchaseType, $purchaseDate,
+                trim((string)($_POST['invoice_number'] ?? '')) ?: null, $newPrimary, $newJson,
+                trim((string)($_POST['notes'] ?? '')) ?: null, round($totalAmount, 2)
+            ];
+            if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('currentConcernId') && currentConcernId() === null && isset($_POST['concern_id'])) {
+                $purchaseConcernSql = ', concern_id = ?';
+                $purchaseUpdateParams[] = resolveSubmittedConcernId();
+            }
+            $purchaseUpdateParams[] = $purchaseId;
+
             Database::execute(
                 "UPDATE production_purchases
                  SET seller_id = ?, purchase_type = ?, purchase_date = ?, invoice_number = ?, document_url = ?, document_urls = ?,
-                     notes = ?, total_amount = ?, updated_at = NOW()
+                     notes = ?, total_amount = ?{$purchaseConcernSql}, updated_at = NOW()
                  WHERE id = ?",
-                [$sellerId > 0 ? $sellerId : null, $newPurchaseType, $purchaseDate, trim((string)($_POST['invoice_number'] ?? '')) ?: null, $newPrimary, $newJson,
-                    trim((string)($_POST['notes'] ?? '')) ?: null, round($totalAmount, 2), $purchaseId]
+                $purchaseUpdateParams
             );
             if ($submittedMappingBillId > 0) {
                 $invNum = trim((string)($_POST['invoice_number'] ?? ''));
@@ -2903,17 +2922,24 @@ class AllmodulesController {
             return ['base' => $base, 'tax' => $tax, 'sgst' => $sgst, 'cgst' => $cgst, 'igst' => $igst, 'total' => round($base + $tax, 2)];
         }
 
-    private function purchaseBillExists(int $concernId, int $sellerId, string $invoice, bool $lock = false): bool {
+    private function purchaseBillExists(?int $concernId, int $sellerId, string $invoice, bool $lock = false): bool {
         if ($invoice === '') return false;
         if ($lock) {
             if ($sellerId > 0) {
                 Database::fetchOne("SELECT id FROM sellers WHERE id = ? FOR UPDATE", [$sellerId]);
-            } else {
+            } elseif ($concernId !== null) {
                 Database::fetchOne("SELECT id FROM concerns WHERE id = ? FOR UPDATE", [$concernId]);
             }
         }
+        if ($concernId === null) {
+            return (bool)Database::fetchOne(
+                "SELECT id FROM production_purchases WHERE concern_id IS NULL
+                 AND seller_id <=> ? AND UPPER(TRIM(invoice_number)) = UPPER(?) LIMIT 1" . ($lock ? ' FOR UPDATE' : ''),
+                [$sellerId > 0 ? $sellerId : null, $invoice]
+            );
+        }
         return (bool)Database::fetchOne(
-            "SELECT id FROM production_purchases WHERE COALESCE(concern_id, 1) = ?
+            "SELECT id FROM production_purchases WHERE concern_id = ?
              AND seller_id <=> ? AND UPPER(TRIM(invoice_number)) = UPPER(?) LIMIT 1" . ($lock ? ' FOR UPDATE' : ''),
             [$concernId, $sellerId > 0 ? $sellerId : null, $invoice]
         );
@@ -7510,7 +7536,7 @@ class AllmodulesController {
                     u.full_name AS mapped_by_name
              FROM production_purchase_items ppi
              INNER JOIN production_purchases pp ON pp.id = ppi.purchase_id
-             LEFT JOIN concerns c_con ON c_con.id = COALESCE(pp.concern_id, 1)
+             LEFT JOIN concerns c_con ON c_con.id = pp.concern_id
              INNER JOIN sellers s ON s.id = pp.seller_id
              LEFT JOIN third_party_categories c ON c.id = ppi.mapped_third_party_category_id
              LEFT JOIN third_party_subcategories sub ON sub.id = ppi.mapped_third_party_subcategory_id
@@ -7552,7 +7578,7 @@ class AllmodulesController {
                     0 AS is_mapping_draft
              FROM production_purchase_items ppi
              INNER JOIN production_purchases pp ON pp.id = ppi.purchase_id
-             LEFT JOIN concerns c_con ON c_con.id = COALESCE(pp.concern_id, 1)
+             LEFT JOIN concerns c_con ON c_con.id = pp.concern_id
              LEFT JOIN seller_rolls sr ON sr.id = ppi.seller_roll_id
              LEFT JOIN sellers s ON s.id = pp.seller_id
              WHERE " . implode(' AND ', $fabricRollWhere) . "
@@ -7587,7 +7613,7 @@ class AllmodulesController {
                     1 AS is_mapping_draft, mi.mapping_bill_id
              FROM third_party_mapping_items mi
              INNER JOIN third_party_mapping_bills mb ON mb.id = mi.mapping_bill_id
-             LEFT JOIN concerns c_con ON c_con.id = COALESCE(mb.concern_id, 1)
+             LEFT JOIN concerns c_con ON c_con.id = mb.concern_id
              LEFT JOIN qr_generations qrg ON qrg.id = mi.qr_generation_id
              LEFT JOIN sellers s ON s.id = mb.seller_id
              WHERE " . implode(' AND ', $draftRollWhere) . "
@@ -7643,7 +7669,7 @@ class AllmodulesController {
                     COALESCE(mi.pending_qr_or_stock_count, 0) AS pending_qr_or_stock_count
              FROM third_party_mapping_bills mb
              JOIN sellers s ON s.id = mb.seller_id
-             LEFT JOIN concerns c_con ON c_con.id = COALESCE(mb.concern_id, 1)
+             LEFT JOIN concerns c_con ON c_con.id = mb.concern_id
              LEFT JOIN production_purchases pp ON pp.id = mb.purchase_id
              LEFT JOIN (
                  SELECT tmi.mapping_bill_id,
@@ -12073,7 +12099,7 @@ class AllmodulesController {
                        (SELECT ppi.hsn_code FROM production_purchase_items ppi WHERE ppi.seller_roll_id = sr.id ORDER BY ppi.id DESC LIMIT 1) as source_roll_purchase_hsn_code,
                        c_con.name as concern_name, c_con.code as concern_code
                 FROM roll_damages rd
-                LEFT JOIN concerns c_con ON c_con.id = COALESCE(rd.concern_id, 1)
+                LEFT JOIN concerns c_con ON c_con.id = rd.concern_id
                 LEFT JOIN sellers s ON rd.seller_id = s.id
                 LEFT JOIN seller_rolls sr ON rd.seller_roll_id = sr.id
                 LEFT JOIN product_variants pv ON rd.variant_id = pv.id
@@ -13676,7 +13702,7 @@ class AllmodulesController {
                        COALESCE(pv_summary.min_mrp, 0) as min_mrp,
                        COALESCE(pv_summary.max_mrp, 0) as max_mrp
                 FROM products p
-                LEFT JOIN concerns c_con ON c_con.id = COALESCE(p.concern_id, 1)
+                LEFT JOIN concerns c_con ON c_con.id = p.concern_id
                 LEFT JOIN categories c ON p.category_id = c.id
                 LEFT JOIN subcategories sc ON p.subcategory_id = sc.id
                 LEFT JOIN sub_subcategories ssc ON p.sub_subcategory_id = ssc.id
@@ -14273,33 +14299,40 @@ class AllmodulesController {
             }
         }
 
+        $catalogConcernSql = '';
+        $catalogParams = [
+            $name,
+            (!empty($code) ? $code : ('PRD-' . date('ymdHis'))),
+            $categoryId,
+            $subcategoryId,
+            $subSubcategoryId,
+            $categoryCode,
+            $subcategoryCode,
+            $subSubcategoryCode,
+            $qrCodePrefix,
+            $brandId,
+            $material,
+            $description,
+            $hsnCode,
+            $gstPercentage,
+            $minStock,
+            $maxStock,
+            $isComplementary,
+            $imageUrl,
+            $cloudinaryPublicId,
+            $attributes,
+            (int)$isDeferredVariants,
+        ];
+        if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('currentConcernId') && currentConcernId() === null && isset($_POST['concern_id'])) {
+            $catalogConcernSql = ', concern_id = ?';
+            $catalogParams[] = resolveSubmittedConcernId();
+        }
+        $catalogParams[] = $id;
+
         Database::execute(
-            "UPDATE products SET name = ?, code = ?, category_id = ?, subcategory_id = ?, sub_subcategory_id = ?, category_code = ?, subcategory_code = ?, sub_subcategory_code = ?, qr_code_prefix = ?, brand_id = ?, material = ?, description = ?, hsn_code = ?, gst_percentage = ?, min_stock = ?, max_stock = ?, is_complementary = ?, image_url = ?, cloudinary_public_id = ?, attributes = ?, variants_deferred = ?, updated_at = NOW()
+            "UPDATE products SET name = ?, code = ?, category_id = ?, subcategory_id = ?, sub_subcategory_id = ?, category_code = ?, subcategory_code = ?, sub_subcategory_code = ?, qr_code_prefix = ?, brand_id = ?, material = ?, description = ?, hsn_code = ?, gst_percentage = ?, min_stock = ?, max_stock = ?, is_complementary = ?, image_url = ?, cloudinary_public_id = ?, attributes = ?, variants_deferred = ?{$catalogConcernSql}, updated_at = NOW()
              WHERE id = ?",
-            [
-                $name,
-                (!empty($code) ? $code : ('PRD-' . date('ymdHis'))),
-                $categoryId,
-                $subcategoryId,
-                $subSubcategoryId,
-                $categoryCode,
-                $subcategoryCode,
-                $subSubcategoryCode,
-                $qrCodePrefix,
-                $brandId,
-                $material,
-                $description,
-                $hsnCode,
-                $gstPercentage,
-                $minStock,
-                $maxStock,
-                $isComplementary,
-                $imageUrl,
-                $cloudinaryPublicId,
-                $attributes,
-                (int)$isDeferredVariants,
-                $id
-            ]
+            $catalogParams
         );
 
         // Sync variants from submitted variants or selected attributes
@@ -16720,7 +16753,7 @@ class AllmodulesController {
         }
 
         try {
-            ProductionProgram::update((int)$id, [
+            $programUpdateData = [
                 'name'               => $name,
                 'program_number'     => $programNumber,
                 'person_name'        => $personName,
@@ -16739,7 +16772,11 @@ class AllmodulesController {
                 'priority'           => $priority,
                 'assigned_to'        => $assignedTo,
                 'notes'              => $notes,
-            ]);
+            ];
+            if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('currentConcernId') && currentConcernId() === null && isset($_POST['concern_id'])) {
+                $programUpdateData['concern_id'] = resolveSubmittedConcernId();
+            }
+            ProductionProgram::update((int)$id, $programUpdateData);
 
             // Sync rolls in production_program_rolls
             ProductionProgram::syncRolls((int)$id, $validRolls);
@@ -21590,7 +21627,7 @@ class AllmodulesController {
                     COUNT(pbi.id) AS line_count,
                     GROUP_CONCAT(DISTINCT pbi.product_name ORDER BY pbi.id SEPARATOR ', ') AS product_summary
              FROM production_bills pb
-             LEFT JOIN concerns c_con ON c_con.id = COALESCE(pb.concern_id, 1)
+             LEFT JOIN concerns c_con ON c_con.id = pb.concern_id
              LEFT JOIN production_bill_items pbi ON pbi.bill_id = pb.id
              {$billWhereSql}
              GROUP BY pb.id, pb.bill_number, pb.bill_date, pb.company_name, pb.company_phone,
@@ -25279,7 +25316,7 @@ class AllmodulesController {
                    COALESCE(qis.qr_used_items, 0) AS qr_used_items,
                    COALESCE(qis.qr_damaged_items, 0) AS qr_damaged_items
             FROM qr_generations qrg
-            LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)
+            LEFT JOIN concerns c_con ON c_con.id = qrg.concern_id
             LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
             LEFT JOIN production_purchases pp ON pp.id = ppi.purchase_id
             LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
@@ -28188,7 +28225,7 @@ class AllmodulesController {
                        u.full_name as created_by_name,
                        c_con.name as concern_name, c_con.code as concern_code
                 FROM wastage_sales ws
-                LEFT JOIN concerns c_con ON c_con.id = COALESCE(ws.concern_id, 1)
+                LEFT JOIN concerns c_con ON c_con.id = ws.concern_id
                 LEFT JOIN cutting_batches cb ON ws.cutting_batch_id = cb.id
                 LEFT JOIN production_programs pp ON ws.program_id = pp.id
                 LEFT JOIN users u ON ws.created_by = u.id
@@ -28915,7 +28952,7 @@ class AllmodulesController {
                        u.full_name as created_by_name,
                        c_con.name as concern_name, c_con.code as concern_code
                 FROM stitching_wastage_sales sws
-                LEFT JOIN concerns c_con ON c_con.id = COALESCE(sws.concern_id, 1)
+                LEFT JOIN concerns c_con ON c_con.id = sws.concern_id
                 LEFT JOIN stitching_batches sb ON sws.stitching_batch_id = sb.id
                 LEFT JOIN production_programs pp ON sws.program_id = pp.id
                 LEFT JOIN users u ON sws.created_by = u.id
@@ -29594,7 +29631,7 @@ class AllmodulesController {
                        u.full_name as created_by_name,
                        c_con.name as concern_name, c_con.code as concern_code
                 FROM production_expenses pe
-                LEFT JOIN concerns c_con ON c_con.id = COALESCE(pe.concern_id, 1)
+                LEFT JOIN concerns c_con ON c_con.id = pe.concern_id
                 LEFT JOIN production_programs pp ON pe.program_id = pp.id
                 LEFT JOIN users u ON pe.created_by = u.id
                 WHERE 1=1";
@@ -31964,7 +32001,7 @@ class AllmodulesController {
                    s.name AS seller_name, s.company AS seller_company,
                    u.full_name AS created_by_name
             FROM third_party_products tp
-            LEFT JOIN concerns c_con ON c_con.id = COALESCE(tp.concern_id, 1)
+            LEFT JOIN concerns c_con ON c_con.id = tp.concern_id
             LEFT JOIN third_party_categories tpc ON tpc.id = tp.third_party_category_id
             LEFT JOIN third_party_subcategories tpsc ON tpsc.id = tp.third_party_subcategory_id
             LEFT JOIN third_party_sub_subcategories tpssc ON tpssc.id = tp.third_party_sub_subcategory_id
@@ -32349,7 +32386,7 @@ class AllmodulesController {
                    COALESCE(qis.qr_used_items, 0) AS qr_used_items,
                    COALESCE(qis.qr_damaged_items, 0) AS qr_damaged_items
             FROM qr_generations qrg
-            LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)
+            LEFT JOIN concerns c_con ON c_con.id = qrg.concern_id
             LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
             LEFT JOIN production_purchases pp ON pp.id = ppi.purchase_id
             LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
@@ -32458,7 +32495,7 @@ class AllmodulesController {
                    COUNT(CASE WHEN COALESCE(ppi.item_type, mi.item_type, qrg.qr_source) = 'THIRD_PARTY' THEN 1 END) AS third_party_count,
                    COALESCE(SUM(COALESCE(ppi.total_price, mi.unit_price * qrg.quantity, 0)), 0) AS total_stock_value
             FROM qr_generations qrg
-            LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)
+            LEFT JOIN concerns c_con ON c_con.id = qrg.concern_id
             LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
             LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
             {$metricWhere}
@@ -32770,7 +32807,7 @@ class AllmodulesController {
                    c_con.name AS concern_name,
                    u.full_name AS stock_added_by_name
             FROM qr_generations qrg
-            LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)
+            LEFT JOIN concerns c_con ON c_con.id = qrg.concern_id
             LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
             LEFT JOIN production_purchases pp ON pp.id = ppi.purchase_id
             LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
@@ -32925,7 +32962,7 @@ class AllmodulesController {
                    c_con.name AS concern_name,
                    u.full_name AS stock_added_by_name
             FROM qr_generations qrg
-            LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)
+            LEFT JOIN concerns c_con ON c_con.id = qrg.concern_id
             LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
             LEFT JOIN production_purchases pp ON pp.id = ppi.purchase_id
             LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
@@ -33202,7 +33239,7 @@ class AllmodulesController {
                    c_con.name AS concern_name,
                    u.full_name AS stock_added_by_name
             FROM qr_generations qrg
-            LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)
+            LEFT JOIN concerns c_con ON c_con.id = qrg.concern_id
             LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
             LEFT JOIN production_purchases pp ON pp.id = ppi.purchase_id
             LEFT JOIN third_party_mapping_items mi ON mi.id = qrg.source_mapping_item_id
@@ -33378,7 +33415,7 @@ class AllmodulesController {
         $gen = Database::fetchOne("
             SELECT qrg.*, ppi.id AS ppi_id, ppi.purchase_id, ppi.inwarded_qty, ppi.variant_id AS ppi_variant_id
             FROM qr_generations qrg
-            LEFT JOIN concerns c_con ON c_con.id = COALESCE(qrg.concern_id, 1)
+            LEFT JOIN concerns c_con ON c_con.id = qrg.concern_id
             LEFT JOIN production_purchase_items ppi ON ppi.id = qrg.source_purchase_item_id
             WHERE qrg.id = ?
         ", [$genId]);

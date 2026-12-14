@@ -47,6 +47,7 @@ input[type=number] {
 
 <form method="POST" action="<?= url('production/stitching/update/' . $batch['id']) ?>" id="stitchingEditForm">
     <?= CSRF::field() ?>
+    <?php $concernSelectWrapCard = true; $concernSelectValue = $batch['concern_id'] ?? 0; include BASE_PATH . '/views/partials/admin_concern_select.php'; unset($concernSelectWrapCard, $concernSelectValue); ?>
 
     <input type="hidden" name="program_id" value="<?= e($batch['program_id']) ?>">
     <input type="hidden" name="cutting_batch_id" value="<?= e($batch['cutting_batch_id'] ?? '') ?>">
