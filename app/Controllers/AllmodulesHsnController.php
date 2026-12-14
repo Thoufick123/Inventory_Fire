@@ -77,6 +77,10 @@ class AllmodulesHsnController {
             'items'        => $items,
             'activeModule' => 'production',
             'activeMenu'   => 'production-hsn-config',
+            'breadcrumb'   => [
+                ['label' => 'All Modules', 'url' => url('allmodules/hsn-config')],
+                ['label' => 'HSN Config'],
+            ],
         ]);
     }
 
@@ -92,6 +96,11 @@ class AllmodulesHsnController {
         Response::view('allmodules.hsn_config.create', [
             'activeModule' => 'production',
             'activeMenu'   => 'production-hsn-config',
+            'breadcrumb'   => [
+                ['label' => 'All Modules', 'url' => url('allmodules/hsn-config')],
+                ['label' => 'HSN Config', 'url' => url('allmodules/hsn-config')],
+                ['label' => 'Create'],
+            ],
         ]);
     }
 
@@ -119,17 +128,6 @@ class AllmodulesHsnController {
             Session::flash('error', 'HSN Code must be numbers only and up to 8 digits.');
             Response::back();
             return;
-        }
-        if ($categories !== null) {
-            $dupCat = Database::fetchOne(
-                "SELECT hsn_code FROM production_hsn_config WHERE LOWER(TRIM(categories)) = LOWER(?) LIMIT 1",
-                [$categories]
-            );
-            if ($dupCat) {
-                Session::flash('error', "This category already has HSN {$dupCat['hsn_code']} assigned.");
-                Response::back();
-                return;
-            }
         }
 
         // Check for duplicate
@@ -200,6 +198,11 @@ class AllmodulesHsnController {
             'record'       => $record,
             'activeModule' => 'production',
             'activeMenu'   => 'production-hsn-config',
+            'breadcrumb'   => [
+                ['label' => 'All Modules', 'url' => url('allmodules/hsn-config')],
+                ['label' => 'HSN Config', 'url' => url('allmodules/hsn-config')],
+                ['label' => 'View'],
+            ],
         ]);
     }
 
@@ -226,6 +229,11 @@ class AllmodulesHsnController {
             'record'       => $record,
             'activeModule' => 'production',
             'activeMenu'   => 'production-hsn-config',
+            'breadcrumb'   => [
+                ['label' => 'All Modules', 'url' => url('allmodules/hsn-config')],
+                ['label' => 'HSN Config', 'url' => url('allmodules/hsn-config')],
+                ['label' => 'Edit'],
+            ],
         ]);
     }
 
@@ -265,15 +273,7 @@ class AllmodulesHsnController {
             return;
         }
         if ($categories !== null) {
-            $dupCat = Database::fetchOne(
-                "SELECT hsn_code FROM production_hsn_config WHERE LOWER(TRIM(categories)) = LOWER(?) LIMIT 1",
-                [$categories]
-            );
-            if ($dupCat) {
-                Session::flash('error', "This category already has HSN {$dupCat['hsn_code']} assigned.");
-                Response::back();
-                return;
-            }
+            // Multiple HSN codes can share the same category; uniqueness is enforced on hsn_code below.
         }
 
         // Check for duplicate (excluding current record)

@@ -3,13 +3,12 @@
  * Production HSN Config – Index View
  */
 ?>
-<div class="container-fluid py-4">
+<div class="px-0 pb-4">
 
     <!-- Page Header -->
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
             <h4 class="mb-0 fw-semibold"><i class="bi bi-upc-scan me-2 text-primary"></i>HSN Config</h4>
-            <small class="text-muted">Manage Production HSN Codes &amp; GST Percentages</small>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <?php if (hasPermission('production_hsn', 'create')): ?>
@@ -49,15 +48,15 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th>#</th>
-                            <th>HSN Code</th>
-                            <th>GST %</th>
+                            <th class="text-nowrap">#</th>
+                            <th class="text-nowrap">HSN Code</th>
+                            <th class="text-nowrap">GST %</th>
                             <th>Categories</th>
                             <th>Subcategories</th>
                             <th>Product Names</th>
-                            <th>Product</th>
-                            <th>Status</th>
-                            <th class="text-end">Actions</th>
+                            <th>Description</th>
+                            <th class="text-nowrap">Status</th>
+                            <th class="text-end text-nowrap">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="hsnTableBody">
@@ -73,42 +72,44 @@
                             ]));
                         ?>
                         <tr class="hsn-row" data-search="<?= htmlspecialchars($searchBlob) ?>">
-                            <td class="text-muted small hsn-row-num"><?= $i + 1 ?></td>
-                            <td class="fw-semibold font-monospace"><?= htmlspecialchars($item['hsn_code']) ?></td>
-                            <td><?= number_format((float)$item['gst_percentage'], 2) ?>%</td>
-                            <td><?= htmlspecialchars($item['categories'] ?? '—') ?></td>
+                            <td class="text-muted small text-nowrap hsn-row-num"><?= $i + 1 ?></td>
+                            <td class="fw-semibold font-monospace text-nowrap"><?= htmlspecialchars($item['hsn_code']) ?></td>
+                            <td class="text-nowrap"><?= number_format((float)$item['gst_percentage'], 2) ?>%</td>
+                            <td class="text-nowrap"><?= htmlspecialchars($item['categories'] ?? '—') ?></td>
                             <td><?= htmlspecialchars($item['subcategories'] ?? '—') ?></td>
                             <td><?= htmlspecialchars($item['sub_subcategories'] ?? '—') ?></td>
                             <td><?= htmlspecialchars($item['product'] ?? '—') ?></td>
-                            <td>
+                            <td class="text-nowrap">
                                 <?php if ($item['is_active']): ?>
                                     <span class="badge bg-success">Active</span>
                                 <?php else: ?>
                                     <span class="badge bg-danger">Inactive</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end">
-                                <a href="<?= url('production/hsn-config/view/' . $item['id']) ?>"
-                                   class="btn btn-sm btn-outline-info me-1" title="View">
-                                    <i class="bi bi-eye"></i>
-                                </a>
-                                <?php if (hasPermission('production_hsn', 'edit')): ?>
-                                <a href="<?= url('production/hsn-config/edit/' . $item['id']) ?>"
-                                   class="btn btn-sm btn-outline-primary me-1" title="Edit">
-                                    <i class="bi bi-pencil"></i>
-                                </a>
-                                <?php endif; ?>
-                                <?php if (hasPermission('production_hsn', 'delete')): ?>
-                                <form method="POST"
-                                      action="<?= url('production/hsn-config/delete/' . $item['id']) ?>"
-                                      class="d-inline"
-                                      onsubmit="return confirm('Are you sure you want to delete HSN Code <?= htmlspecialchars(addslashes($item['hsn_code'])) ?>? This cannot be undone.');">
-                                    <?= CSRF::field() ?>
-                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </form>
-                                <?php endif; ?>
+                            <td class="text-end text-nowrap">
+                                <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
+                                    <a href="<?= url('production/hsn-config/view/' . $item['id']) ?>"
+                                       class="btn btn-sm btn-outline-info" title="View">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    <?php if (hasPermission('production_hsn', 'edit')): ?>
+                                    <a href="<?= url('production/hsn-config/edit/' . $item['id']) ?>"
+                                       class="btn btn-sm btn-outline-primary" title="Edit">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    <?php endif; ?>
+                                    <?php if (hasPermission('production_hsn', 'delete')): ?>
+                                    <form method="POST"
+                                          action="<?= url('production/hsn-config/delete/' . $item['id']) ?>"
+                                          class="d-inline"
+                                          onsubmit="return confirm('Are you sure you want to delete HSN Code <?= htmlspecialchars(addslashes($item['hsn_code'])) ?>? This cannot be undone.');">
+                                        <?= CSRF::field() ?>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                    <?php endif; ?>
+                                </div>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -133,132 +134,61 @@
             <?php endif; ?>
         </div>
         <?php if (!empty($items)): ?>
-        <div class="card-footer bg-white py-3 px-3 px-md-4 border-top d-flex justify-content-between align-items-center flex-wrap gap-3" id="hsnPaginationFooter">
-            <span class="small text-muted fw-medium" id="hsnPageInfo"></span>
-            <nav aria-label="HSN pagination">
-                <ul class="pagination pagination-modern mb-0" id="hsnPaginationList"></ul>
-            </nav>
-        </div>
+            <?php
+            $paginationPrefix = 'hsn';
+            $paginationItemName = 'HSN codes';
+            $paginationTotal = count($items);
+            $paginationDefaultSize = 10;
+            include BASE_PATH . '/views/partials/pagination_bar.php';
+            ?>
         <?php endif; ?>
     </div>
 </div>
 
 <?php if (!empty($items)): ?>
-<style>
-    #hsnTableBody tr.hsn-row[data-hsn-page-hidden="1"] {
-        display: none !important;
-    }
-</style>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const PAGE_SIZE = 6;
     const searchInput = document.getElementById('hsnSearchInput');
     const searchClear = document.getElementById('hsnSearchClear');
     const rows = Array.from(document.querySelectorAll('#hsnTableBody tr.hsn-row'));
     const noResultsRow = document.getElementById('hsnNoResultsRow');
     const countInfo = document.getElementById('hsnCountInfo');
-    const pageInfo = document.getElementById('hsnPageInfo');
-    const paginationList = document.getElementById('hsnPaginationList');
-    const paginationFooter = document.getElementById('hsnPaginationFooter');
 
-    let currentPage = 1;
-    let filteredRows = rows;
-
-    function render() {
-        const total = filteredRows.length;
-        const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-        if (currentPage > totalPages) currentPage = totalPages;
-
-        const startIdx = (currentPage - 1) * PAGE_SIZE;
-        const endIdx = Math.min(startIdx + PAGE_SIZE, total);
-
-        rows.forEach(r => {
-            r.classList.add('d-none');
-            r.removeAttribute('data-hsn-page-hidden');
-        });
-
-        if (total === 0) {
-            if (noResultsRow) noResultsRow.classList.remove('d-none');
-            if (countInfo) countInfo.textContent = '0 results';
-            if (pageInfo) pageInfo.textContent = '';
-            if (paginationList) paginationList.innerHTML = '';
-            if (paginationFooter) paginationFooter.classList.add('d-none');
-            return;
-        }
-
-        if (noResultsRow) noResultsRow.classList.add('d-none');
-        if (paginationFooter) paginationFooter.classList.remove('d-none');
-
-        filteredRows.forEach((row, idx) => {
-            row.classList.remove('d-none');
-            const numCell = row.querySelector('.hsn-row-num');
-            if (numCell) numCell.textContent = String(idx + 1);
-            if (idx < startIdx || idx >= endIdx) {
-                row.setAttribute('data-hsn-page-hidden', '1');
-            }
-        });
-
-        const label = 'Showing ' + (startIdx + 1) + '–' + endIdx + ' of ' + total + ' HSN code' + (total === 1 ? '' : 's');
-        if (countInfo) countInfo.textContent = label;
-        if (pageInfo) pageInfo.textContent = 'Page ' + currentPage + ' of ' + totalPages;
-
-        renderPagination(totalPages);
-    }
-
-    function renderPagination(totalPages) {
-        if (!paginationList) return;
-        paginationList.innerHTML = '';
-        if (totalPages <= 1) return;
-
-        const addItem = (label, page, disabled, active) => {
-            const li = document.createElement('li');
-            li.className = 'page-item' + (disabled ? ' disabled' : '') + (active ? ' active' : '');
-            const a = document.createElement('a');
-            a.className = 'page-link';
-            a.href = '#';
-            a.textContent = label;
-            a.addEventListener('click', function (e) {
-                e.preventDefault();
-                if (disabled || active) return;
-                currentPage = page;
-                render();
-            });
-            li.appendChild(a);
-            paginationList.appendChild(li);
-        };
-
-        addItem('Prev', currentPage - 1, currentPage === 1, false);
-
-        const pages = [];
-        for (let p = 1; p <= totalPages; p++) {
-            if (p === 1 || p === totalPages || (p >= currentPage - 1 && p <= currentPage + 1)) {
-                pages.push(p);
-            } else if (pages[pages.length - 1] !== '...') {
-                pages.push('...');
-            }
-        }
-        pages.forEach(p => {
-            if (p === '...') {
-                const li = document.createElement('li');
-                li.className = 'page-item disabled';
-                li.innerHTML = '<span class="page-link">...</span>';
-                paginationList.appendChild(li);
-            } else {
-                addItem(String(p), p, false, p === currentPage);
-            }
-        });
-
-        addItem('Next', currentPage + 1, currentPage === totalPages, false);
-    }
+    const pager = (typeof window.initClientPagination === 'function')
+        ? window.initClientPagination({
+            container: '#hsnTableBody',
+            itemSelector: 'tr.hsn-row',
+            footer: '#hsnPaginationFooter',
+            infoEl: '#hsnPageInfo',
+            pageSizeSelect: '#hsnPageSizeSelect',
+            paginationList: '#hsnPaginationList',
+            itemName: 'HSN codes',
+            pageSize: 10
+        })
+        : null;
 
     function applyFilter() {
         const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
         if (searchClear) searchClear.classList.toggle('d-none', q === '');
-        filteredRows = q === ''
-            ? rows
-            : rows.filter(r => (r.dataset.search || '').includes(q));
-        currentPage = 1;
-        render();
+        let visibleCount = 0;
+        rows.forEach((r) => {
+            const match = q === '' || (r.dataset.search || '').includes(q);
+            r.classList.toggle('d-none', !match);
+            if (match) {
+                visibleCount++;
+                const numCell = r.querySelector('.hsn-row-num');
+                if (numCell) numCell.textContent = String(visibleCount);
+            }
+        });
+        if (noResultsRow) noResultsRow.classList.toggle('d-none', visibleCount > 0);
+        if (countInfo) {
+            countInfo.textContent = visibleCount === 0
+                ? '0 results'
+                : (visibleCount + ' HSN code' + (visibleCount === 1 ? '' : 's'));
+        }
+        if (pager && typeof pager.refresh === 'function') {
+            pager.refresh(true);
+        }
     }
 
     if (searchInput) {
@@ -272,7 +202,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    render();
+    applyFilter();
 });
 </script>
 <?php endif; ?>

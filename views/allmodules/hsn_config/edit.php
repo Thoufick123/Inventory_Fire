@@ -3,13 +3,12 @@
  * Production HSN Config – Edit View
  */
 ?>
-<div class="container-fluid py-4">
+<div class="px-0 pb-4">
 
     <!-- Page Header -->
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h4 class="mb-0 fw-semibold"><i class="bi bi-pencil-square me-2 text-primary"></i>Edit HSN Code</h4>
-            <small class="text-muted">Update Production HSN Config entry</small>
         </div>
         <a href="<?= url('production/hsn-config') ?>" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i> Back to List
@@ -96,7 +95,7 @@
 
                             <!-- Field 6: Product -->
                             <div class="col-md-6">
-                                <label for="product" class="form-label fw-semibold">Product</label>
+                                <label for="product" class="form-label fw-semibold">Description</label>
                                 <input type="text"
                                        class="form-control"
                                        id="product"
@@ -125,13 +124,13 @@
 
                         <hr class="my-4">
 
-                        <div class="d-flex gap-2">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <a href="<?= url('allmodules/hsn-config') ?>" class="btn btn-outline-secondary">
+                                Cancel
+                            </a>
                             <button type="submit" class="btn btn-primary px-4">
                                 <i class="bi bi-save me-1"></i> Update HSN Code
                             </button>
-                            <a href="<?= url('production/hsn-config/view/' . $record['id']) ?>" class="btn btn-outline-secondary">
-                                Cancel
-                            </a>
                         </div>
                     </form>
                 </div>
