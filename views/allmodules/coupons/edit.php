@@ -38,16 +38,16 @@
                 </div>
                 <div class="col-md-4">
                     <label class="form-label fw-semibold">Discount Amount / Value <span class="text-danger">*</span></label>
-                    <input type="text" inputmode="decimal" autocomplete="off" name="discount_value" id="discountValueInput" class="form-control font-monospace fw-bold" required value="<?= e(number_format((float)$coupon['discount_value'], 2, '.', '')) ?>">
+                    <input type="text" inputmode="decimal" autocomplete="off" name="discount_value" id="discountValueInput" class="form-control font-monospace fw-bold" required value="<?= e(formatCleanNumber((float)$coupon['discount_value'], 2, '.', '')) ?>">
                 </div>
                 <div class="col-md-4">
                     <label class="form-label fw-semibold">Minimum Bill Amount to Use (₹)</label>
-                    <input type="text" inputmode="decimal" autocomplete="off" name="min_redemption_amount" id="minRedemptionInput" class="form-control font-monospace" value="<?= e(number_format((float)($coupon['min_redemption_amount'] ?? 0), 2, '.', '')) ?>">
+                    <input type="text" inputmode="decimal" autocomplete="off" name="min_redemption_amount" id="minRedemptionInput" class="form-control font-monospace" value="<?= e(formatCleanNumber((float)($coupon['min_redemption_amount'] ?? 0), 2, '.', '')) ?>">
                 </div>
 
                 <div class="col-md-4">
                     <label class="form-label fw-semibold">Show in POS From Bill Amount (₹)</label>
-                    <input type="text" inputmode="decimal" autocomplete="off" name="show_near_amount" id="showNearInput" class="form-control font-monospace" value="<?= e(number_format((float)($coupon['show_near_amount'] ?? 0), 2, '.', '')) ?>">
+                    <input type="text" inputmode="decimal" autocomplete="off" name="show_near_amount" id="showNearInput" class="form-control font-monospace" value="<?= e(formatCleanNumber((float)($coupon['show_near_amount'] ?? 0), 2, '.', '')) ?>">
                     <div class="form-text">0.00 = Auto-show when bill is within 80% / ₹50 of Min Bill. Set equal to Min Bill to show only after reached.</div>
                 </div>
 

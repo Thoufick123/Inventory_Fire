@@ -168,7 +168,7 @@
                                 <?php if (!empty($p['hsn_code'])): ?>
                                     <div>
                                         <span class="badge bg-info-subtle text-info border font-monospace fw-bold">HSN <?= e($p['hsn_code']) ?></span>
-                                        <span class="badge bg-secondary-subtle text-dark border ms-1"><?= number_format((float)($p['gst_percentage'] ?? 5.00), 2) ?>% GST</span>
+                                        <span class="badge bg-secondary-subtle text-dark border ms-1"><?= formatCleanNumber((float)($p['gst_percentage'] ?? 5.00), 2) ?>% GST</span>
                                     </div>
                                 <?php else: ?>
                                     <span class="text-muted small">—</span>

@@ -1,9 +1,9 @@
-﻿<?php
+<?php
 $canDeleteCutting = hasPermission('cutting', 'delete');
 ?>
 <div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
     <div>
-        <h2 class="mb-1"><i class="bi bi-scissors me-2 text-info"></i>Edit Cutting Batch — <?= e($batch['name'] ?: $batch['batch_number']) ?></h2>
+        <h2 class="mb-1"><i class="bi bi-scissors me-2 text-info"></i>Edit Cutting Batch � <?= e($batch['name'] ?: $batch['batch_number']) ?></h2>
     </div>
     <div class="d-flex gap-2">
         <a href="<?= url('production/cutting') ?>" class="btn btn-outline-secondary">
@@ -123,15 +123,15 @@ $canDeleteCutting = hasPermission('cutting', 'delete');
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Total Roll Weight (kg)</label>
                             <div class="input-group">
-                                <input type="number" step="0.01" min="0" name="roll_weight" id="rollWeight" class="form-control fw-bold bg-light" value="<?= number_format((float)$batch['roll_weight'], 2, '.', '') ?>" readonly style="cursor: not-allowed;">
+                                <input type="number" step="0.01" min="0" name="roll_weight" id="rollWeight" class="form-control fw-bold bg-light" value="<?= formatCleanNumber((float)$batch['roll_weight'], 2, '.', '') ?>" readonly style="cursor: not-allowed;">
                                 <span class="input-group-text bg-light">kg</span>
                             </div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold">Total Roll Price (₹)</label>
+                            <label class="form-label fw-semibold">Total Roll Price (?)</label>
                             <div class="input-group">
-                                <span class="input-group-text bg-light">₹</span>
-                                <input type="number" step="0.01" min="0" name="roll_price" id="rollPrice" class="form-control fw-bold text-primary bg-light" value="<?= number_format((float)$batch['roll_price'], 2, '.', '') ?>" readonly style="cursor: not-allowed;">
+                                <span class="input-group-text bg-light">?</span>
+                                <input type="number" step="0.01" min="0" name="roll_price" id="rollPrice" class="form-control fw-bold text-primary bg-light" value="<?= formatCleanNumber((float)$batch['roll_price'], 2, '.', '') ?>" readonly style="cursor: not-allowed;">
                             </div>
                         </div>
                     </div>
@@ -160,7 +160,7 @@ $canDeleteCutting = hasPermission('cutting', 'delete');
                             <span class="fw-bold text-danger fs-6" id="dispTotalWastageCostSum">Total Cost: <?= formatCurrency((float)($wCost)) ?></span>
                         </div>
                         <div class="input-group">
-                            <input type="text" inputmode="decimal" name="wastage_weight" id="wastageWeight" class="form-control bg-light text-danger fw-bold" value="<?= number_format((float)$batch['wastage_weight'], 2, '.', '') ?>" readonly required>
+                            <input type="text" inputmode="decimal" name="wastage_weight" id="wastageWeight" class="form-control bg-light text-danger fw-bold" value="<?= formatCleanNumber((float)$batch['wastage_weight'], 2, '.', '') ?>" readonly required>
                             <span class="input-group-text bg-white text-muted fw-bold">kg</span>
                         </div>
                         <small class="text-muted">Total end cuts, scraps & defective cloth remaining across all selected rolls.</small>
@@ -180,15 +180,15 @@ $canDeleteCutting = hasPermission('cutting', 'delete');
                             <div class="col-6 col-sm-4 pb-2">
                                 <div class="text-muted small">Wastage %</div>
                                 <?php $wPct = $batch['roll_weight'] > 0 ? (($batch['wastage_weight'] / $batch['roll_weight']) * 100) : 0; ?>
-                                <div class="fw-bold fs-6 text-warning mt-1" id="dispWastagePercent"><?= number_format($wPct, 1) ?>%</div>
+                                <div class="fw-bold fs-6 text-warning mt-1" id="dispWastagePercent"><?= formatCleanNumber($wPct, 1) ?>%</div>
                             </div>
                             <div class="col-6 col-sm-4 border-end pt-2 border-top">
                                 <div class="text-muted small">Used Weight</div>
-                                <div class="fw-bold fs-6 text-success mt-1" id="dispUsedWeight"><?= number_format((float)$batch['used_weight'], 2) ?> kg</div>
+                                <div class="fw-bold fs-6 text-success mt-1" id="dispUsedWeight"><?= formatCleanNumber((float)$batch['used_weight'], 2) ?> kg</div>
                             </div>
                             <div class="col-6 col-sm-4 border-end pt-2 border-top">
                                 <div class="text-muted small">Total Cut Qty</div>
-                                <div class="fw-bold fs-6 text-primary mt-1" id="dispTotalCut"><?= number_format((int)$batch['cut_qty']) ?> pcs</div>
+                                <div class="fw-bold fs-6 text-primary mt-1" id="dispTotalCut"><?= formatCleanNumber((int)$batch['cut_qty']) ?> pcs</div>
                             </div>
                             <div class="col-6 col-sm-4 pt-2 border-top">
                                 <div class="text-muted small">Fabric Cost / Pc</div>
@@ -211,7 +211,7 @@ $canDeleteCutting = hasPermission('cutting', 'delete');
                         <small class="text-muted">Enter actual cut pieces per variant</small>
                     </div>
                     <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-success fs-6 px-3 py-2" id="totalCutBadge"><?= number_format((int)$batch['cut_qty']) ?> Cut pcs</span>
+                        <span class="badge bg-success fs-6 px-3 py-2" id="totalCutBadge"><?= formatCleanNumber((int)$batch['cut_qty']) ?> Cut pcs</span>
                     </div>
                 </div>
 
@@ -316,7 +316,7 @@ function buildRollOptionsHtml(selectedRollId = '', rollData = null) {
                 data-material="${escapeHtml(r.material_type || '')}" 
                 data-seller="${escapeHtml(sName)}" 
                 ${isSel ? 'selected' : ''}>
-                Roll #${escapeHtml(r.roll_number || r.id)} (${escapeHtml(r.color || 'Standard')} - ${escapeHtml(r.design_name || 'Plain')}${sName ? ' — ' + escapeHtml(sName) : ''}) — ${parseFloat(w).toFixed(2)} kg / ${formatCurrency(parseFloat(p))}
+                Roll #${escapeHtml(r.roll_number || r.id)} (${escapeHtml(r.color || 'Standard')} - ${escapeHtml(r.design_name || 'Plain')}${sName ? ' � ' + escapeHtml(sName) : ''}) � ${parseFloat(w).toFixed(2)} kg / ${formatCurrency(parseFloat(p))}
             </option>`;
         });
     }
@@ -335,7 +335,7 @@ function buildRollOptionsHtml(selectedRollId = '', rollData = null) {
             data-design="${escapeHtml(des)}" 
             data-seller="${escapeHtml(sName)}" 
             selected>
-            ${escapeHtml(num)} (${escapeHtml(col)} - ${escapeHtml(des)}${sName ? ' — ' + escapeHtml(sName) : ''}) — ${w.toFixed(2)} kg / ${formatCurrency(p)}
+            ${escapeHtml(num)} (${escapeHtml(col)} - ${escapeHtml(des)}${sName ? ' � ' + escapeHtml(sName) : ''}) � ${w.toFixed(2)} kg / ${formatCurrency(p)}
         </option>`;
     }
     return html;
@@ -452,9 +452,9 @@ function addCuttingRollRow(rollData = null) {
                 </div>
             </div>
             <div class="col-6">
-                <label class="form-label small text-muted mb-1">Price (₹)</label>
+                <label class="form-label small text-muted mb-1">Price (?)</label>
                 <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-white border-info text-muted">₹</span>
+                    <span class="input-group-text bg-white border-info text-muted">?</span>
                     <input type="number" step="0.01" min="0" name="rolls[${idx}][roll_price]" class="form-control text-end cutting-roll-price bg-white border-info fw-bold text-primary" value="${price}" readonly style="cursor: not-allowed;" oninput="calculateRollTotals()">
                 </div>
             </div>
@@ -701,7 +701,7 @@ function renderRollWastageRows() {
                     <i class="bi bi-layers text-info me-1"></i>Roll #${escapeHtml(rollNum)} (${escapeHtml(color)} - ${escapeHtml(design)})
                 </span>
                 <div class="d-flex align-items-center gap-2">
-                    <span class="badge bg-danger-subtle text-danger border small roll-wastage-cost-badge" id="roll_wastage_cost_badge_${idx}">Cost: ₹0.00</span>
+                    <span class="badge bg-danger-subtle text-danger border small roll-wastage-cost-badge" id="roll_wastage_cost_badge_${idx}">Cost: ?0.00</span>
                     ${canDeleteCutting ? `
                     <button type="button" class="btn btn-sm btn-outline-danger p-0 px-1 border-0" title="Delete / Remove this Roll" onclick="deleteRollFromWastage('${row.id}')">
                         <i class="bi bi-trash text-danger"></i>
@@ -939,7 +939,7 @@ function regenerateAllRollVariants() {
         if (catSelect && catSelect.selectedIndex > 0) catParts.push(catSelect.options[catSelect.selectedIndex].text);
         if (subcatSelect && subcatSelect.selectedIndex > 0) catParts.push(subcatSelect.options[subcatSelect.selectedIndex].text);
         if (subSubcatSelect && subSubcatSelect.selectedIndex > 0) catParts.push(subSubcatSelect.options[subSubcatSelect.selectedIndex].text);
-        const catalogPath = catParts.length > 0 ? catParts.join(' › ') : 'General Catalog';
+        const catalogPath = catParts.length > 0 ? catParts.join(' � ') : 'General Catalog';
 
         const sellerName = rollOpt ? (rollOpt.getAttribute('data-seller') || '') : '';
 
@@ -1047,8 +1047,8 @@ function regenerateAllRollVariants() {
             const groupKey = 'roll_' + (req.rollId || resIdx);
             let rawRollNum = req.rollNumber ? String(req.rollNumber).trim() : String(resIdx + 1);
             let cleanRollNum = rawRollNum.replace(/^(roll\s*#?|#)\s*/i, '').trim() || (resIdx + 1);
-            const sellerPart = req.sellerName ? ` — ${req.sellerName}` : '';
-            const rollTitle = `Roll #${cleanRollNum} (${req.rollColor || 'Standard'}${req.rollDesign ? ' - ' + req.rollDesign : ''}${sellerPart}) — ${req.catalogPath}`;
+            const sellerPart = req.sellerName ? ` � ${req.sellerName}` : '';
+            const rollTitle = `Roll #${cleanRollNum} (${req.rollColor || 'Standard'}${req.rollDesign ? ' - ' + req.rollDesign : ''}${sellerPart}) � ${req.catalogPath}`;
 
             const groupTr = document.createElement('tr');
             groupTr.className = 'table-light border-top border-2 roll-variant-item roll-variant-header roll-group-' + groupKey;
@@ -1278,7 +1278,7 @@ function updateRollCatalogBadge(rowIdx) {
 
     const badge = row.querySelector('.roll-catalog-badge');
     if (badge) {
-        badge.innerText = parts.length > 0 ? parts.join(' › ') : 'Select Catalog';
+        badge.innerText = parts.length > 0 ? parts.join(' � ') : 'Select Catalog';
     }
 }
 
@@ -1350,7 +1350,7 @@ function calculateMetrics() {
 
             const rollBadge = document.getElementById('roll_wastage_cost_badge_' + rowId);
             if (rollBadge) {
-                rollBadge.innerText = 'Cost: ₹' + rCost.toFixed(2);
+                rollBadge.innerText = 'Cost: ?' + rCost.toFixed(2);
             }
         });
 
@@ -1366,7 +1366,7 @@ function calculateMetrics() {
 
         const totalCostSumEl = document.getElementById('dispTotalWastageCostSum');
         if (totalCostSumEl) {
-            totalCostSumEl.innerText = 'Total Cost: ₹' + sumRollWastageCost.toFixed(2);
+            totalCostSumEl.innerText = 'Total Cost: ?' + sumRollWastageCost.toFixed(2);
         }
     } else {
         totalWastageValue = parseFloat(totalWastageInput ? totalWastageInput.value : 0) || 0;
@@ -1393,16 +1393,16 @@ function calculateMetrics() {
 
     // Update Display Elements
     const badgeRate = document.getElementById('badgeRatePerKg');
-    if (badgeRate) badgeRate.innerText = 'Rate: ₹' + ratePerKg.toFixed(2) + ' / kg';
+    if (badgeRate) badgeRate.innerText = 'Rate: ?' + ratePerKg.toFixed(2) + ' / kg';
 
     const badgeWCost = document.getElementById('dispWastageCostBadge');
-    if (badgeWCost) badgeWCost.innerText = 'Wastage Cost: ₹' + wastageCost.toFixed(2);
+    if (badgeWCost) badgeWCost.innerText = 'Wastage Cost: ?' + wastageCost.toFixed(2);
 
     const dRate = document.getElementById('dispRatePerKg');
-    if (dRate) dRate.innerText = '₹' + ratePerKg.toFixed(2) + ' / kg';
+    if (dRate) dRate.innerText = '?' + ratePerKg.toFixed(2) + ' / kg';
 
     const dWCost = document.getElementById('dispWastageCost');
-    if (dWCost) dWCost.innerText = '₹' + wastageCost.toFixed(2);
+    if (dWCost) dWCost.innerText = '?' + wastageCost.toFixed(2);
 
     const dUsed = document.getElementById('dispUsedWeight');
     if (dUsed) dUsed.innerText = usedWeight.toFixed(2) + ' kg';
@@ -1414,7 +1414,7 @@ function calculateMetrics() {
     if (dCut) dCut.innerText = totalCut.toLocaleString() + ' pcs';
 
     const dCpp = document.getElementById('dispCostPerPiece');
-    if (dCpp) dCpp.innerText = '₹' + costPerPiece.toFixed(2);
+    if (dCpp) dCpp.innerText = '?' + costPerPiece.toFixed(2);
 
     // Update Badge
     const badge = document.getElementById('totalCutBadge');

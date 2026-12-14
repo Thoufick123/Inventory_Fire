@@ -14,19 +14,19 @@
     <div class="col-sm-6 col-xl-4">
         <div class="card border-0 border-start border-primary border-4 p-3 shadow-sm h-100">
             <div class="text-uppercase fw-semibold text-muted small">Total Coupons</div>
-            <div class="fw-bold text-primary fs-3 mt-1"><?= number_format((int)($stats['total'] ?? 0)) ?></div>
+            <div class="fw-bold text-primary fs-3 mt-1"><?= formatCleanNumber((int)($stats['total'] ?? 0)) ?></div>
         </div>
     </div>
     <div class="col-sm-6 col-xl-4">
         <div class="card border-0 border-start border-success border-4 p-3 shadow-sm h-100">
             <div class="text-uppercase fw-semibold text-muted small">Active Coupons</div>
-            <div class="fw-bold text-success fs-3 mt-1"><?= number_format((int)($stats['active'] ?? 0)) ?></div>
+            <div class="fw-bold text-success fs-3 mt-1"><?= formatCleanNumber((int)($stats['active'] ?? 0)) ?></div>
         </div>
     </div>
     <div class="col-sm-6 col-xl-4">
         <div class="card border-0 border-start border-info border-4 p-3 shadow-sm h-100">
             <div class="text-uppercase fw-semibold text-muted small">Total Redemptions</div>
-            <div class="fw-bold text-info-emphasis fs-3 mt-1"><?= number_format((int)($stats['total_uses'] ?? 0)) ?></div>
+            <div class="fw-bold text-info-emphasis fs-3 mt-1"><?= formatCleanNumber((int)($stats['total_uses'] ?? 0)) ?></div>
         </div>
     </div>
 </div>
@@ -74,7 +74,7 @@
                             <td><?= e($c['title'] ?: '—') ?></td>
                             <td class="text-end fw-semibold">
                                 <?php if (strtoupper((string)$c['discount_type']) === 'PERCENT'): ?>
-                                    <?= rtrim(rtrim(number_format((float)$c['discount_value'], 2), '0'), '.') ?>%
+                                    <?= rtrim(rtrim(formatCleanNumber((float)$c['discount_value'], 2), '0'), '.') ?>%
                                 <?php else: ?>
                                     <?= formatCurrency((float)$c['discount_value']) ?>
                                 <?php endif; ?>

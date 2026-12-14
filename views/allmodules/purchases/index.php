@@ -113,7 +113,7 @@
         </div>
 
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" id="purchasesTable">
+            <table class="table table-sm table-hover align-middle mb-0" id="purchasesTable">
                 <thead class="table-light">
                     <tr class="small text-uppercase text-secondary">
                         <th style="width: 45px;" class="text-center">#</th>

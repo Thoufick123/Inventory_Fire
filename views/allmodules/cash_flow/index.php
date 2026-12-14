@@ -657,13 +657,13 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                             <div class="col-md-3 col-6 <?= !empty($spec['is_custom']) ? 'denomination-option' : '' ?>" <?= !empty($spec['is_custom']) ? 'data-denomination-id="' . (int)$spec['custom_id'] . '"' : '' ?>>
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text bg-light fw-bold justify-content-center denomination-option-label" style="width: 74px;"><?= e($spec['label']) ?></span>
-                                    <input type="text" inputmode="numeric" pattern="^\d+$" class="form-control text-center denom-input numeric-only-input" data-multiplier="<?= number_format((float)$spec['mult'], 2, '.', '') ?>" name="<?= e($spec['post']) ?>" value="0">
+                                    <input type="text" inputmode="numeric" pattern="^\d+$" class="form-control text-center denom-input numeric-only-input" data-multiplier="<?= formatCleanNumber((float)$spec['mult'], 2, '.', '') ?>" name="<?= e($spec['post']) ?>" value="0">
                                 </div>
                                 <?php if (!empty($spec['is_custom']) && !empty($spec['is_active'])): ?>
                                     <?php if ((hasPermission('cash_flow', 'edit') && empty($activeShift)) || hasPermission('cash_flow', 'delete')): ?>
                                         <div class="d-flex justify-content-end gap-1 mt-1">
                                             <?php if (hasPermission('cash_flow', 'edit') && empty($activeShift)): ?>
-                                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 edit-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" data-amount="<?= number_format((float)$spec['mult'], 2, '.', '') ?>" title="Edit denomination" aria-label="Edit denomination"><i class="bi bi-pencil me-1"></i>Edit</button>
+                                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 edit-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" data-amount="<?= formatCleanNumber((float)$spec['mult'], 2, '.', '') ?>" title="Edit denomination" aria-label="Edit denomination"><i class="bi bi-pencil me-1"></i>Edit</button>
                                             <?php endif; ?>
                                             <?php if (hasPermission('cash_flow', 'delete')): ?>
                                                 <button type="button" class="btn btn-outline-danger btn-sm py-0 delete-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" title="Delete denomination" aria-label="Delete denomination"><i class="bi bi-trash me-1"></i>Delete</button>
@@ -683,7 +683,7 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                             <label class="form-label fw-semibold small text-muted">Actual Total Physical Cash Counted (₹) <span class="text-danger">*</span></label>
                             <div class="input-group">
                                 <span class="input-group-text bg-white fw-bold">₹</span>
-                                <input type="text" inputmode="decimal" pattern="^\d+(\.\d{1,2})?$" class="form-control fw-bold fs-5 decimal-only-input" name="actual_cash" id="actualCashInput" value="<?= number_format((float)($activeShift['expected_drawer'] ?? 0), 2, '.', '') ?>" required>
+                                <input type="text" inputmode="decimal" pattern="^\d+(\.\d{1,2})?$" class="form-control fw-bold fs-5 decimal-only-input" name="actual_cash" id="actualCashInput" value="<?= formatCleanNumber((float)($activeShift['expected_drawer'] ?? 0), 2, '.', '') ?>" required>
                             </div>
                         </div>
                         <div class="col-sm-6">
@@ -804,7 +804,7 @@ foreach ($openDenomSpecs as $spec) {
                                            class="form-control fw-bold fs-4 text-primary bg-light"
                                            id="openShiftFloatInput"
                                            name="opening_float"
-                                           value="<?= abs($carriedFloatRounded - round($carriedFloatRounded)) < 0.0001 ? number_format($carriedFloatRounded, 0, '.', '') : number_format($carriedFloatRounded, 2, '.', '') ?>"
+                                           value="<?= abs($carriedFloatRounded - round($carriedFloatRounded)) < 0.0001 ? formatCleanNumber($carriedFloatRounded, 0, '.', '') : formatCleanNumber($carriedFloatRounded, 2, '.', '') ?>"
                                            readonly>
                                     <?php if ($hasLastClosed): ?>
                                     <span class="input-group-text bg-light text-muted small"><i class="bi bi-lock-fill me-1"></i>Unmodified</span>
@@ -832,7 +832,7 @@ foreach ($openDenomSpecs as $spec) {
                                     </button>
                                 <?php endif; ?>
                                 <?php $openDenomTotalRounded = round((float)$openDenomTotal, 2); ?>
-                                <span class="btn btn-primary btn-sm pe-none" id="openDenomTotalBadge">Denom Total: <?= abs($openDenomTotalRounded - round($openDenomTotalRounded)) < 0.0001 ? ('₹' . number_format($openDenomTotalRounded, 0)) : formatCurrency($openDenomTotalRounded) ?></span>
+                                <span class="btn btn-primary btn-sm pe-none" id="openDenomTotalBadge">Denom Total: <?= abs($openDenomTotalRounded - round($openDenomTotalRounded)) < 0.0001 ? ('₹' . formatCleanNumber($openDenomTotalRounded, 0)) : formatCurrency($openDenomTotalRounded) ?></span>
                             </div>
                         </div>
                         <?php if (hasPermission('cash_flow', 'create') || hasPermission('cash_flow', 'edit')): ?>
@@ -865,7 +865,7 @@ foreach ($openDenomSpecs as $spec) {
                                            pattern="^\d+$"
                                            class="form-control text-center fw-semibold open-denom-input numeric-only-input"
                                            name="<?= e($spec['post']) ?>"
-                                           data-multiplier="<?= number_format((float)$spec['mult'], 2, '.', '') ?>"
+                                           data-multiplier="<?= formatCleanNumber((float)$spec['mult'], 2, '.', '') ?>"
                                            value="<?= e((string)$val) ?>"
                                            <?= $hasLastClosed ? 'readonly' : '' ?>>
                                 </div>
@@ -873,7 +873,7 @@ foreach ($openDenomSpecs as $spec) {
                                     <?php if (hasPermission('cash_flow', 'edit') || hasPermission('cash_flow', 'delete')): ?>
                                         <div class="d-flex justify-content-end gap-1 mt-1">
                                             <?php if (hasPermission('cash_flow', 'edit')): ?>
-                                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 edit-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" data-amount="<?= number_format((float)$spec['mult'], 2, '.', '') ?>" title="Edit denomination" aria-label="Edit denomination"><i class="bi bi-pencil me-1"></i>Edit</button>
+                                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 edit-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" data-amount="<?= formatCleanNumber((float)$spec['mult'], 2, '.', '') ?>" title="Edit denomination" aria-label="Edit denomination"><i class="bi bi-pencil me-1"></i>Edit</button>
                                             <?php endif; ?>
                                             <?php if (hasPermission('cash_flow', 'delete')): ?>
                                                 <button type="button" class="btn btn-outline-danger btn-sm py-0 delete-denomination-option" data-id="<?= (int)$spec['custom_id'] ?>" data-label="<?= e($spec['label']) ?>" title="Delete denomination" aria-label="Delete denomination"><i class="bi bi-trash me-1"></i>Delete</button>

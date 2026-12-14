@@ -47,9 +47,7 @@ $batchDateFormatted = !empty($batch['created_at']) ? date('d M Y', strtotime($ba
             </div>
         </div>
         <div class="inv-badge-box">
-            <div class="inv-title">BATCH TRANSFER BILL</div>
-            <div class="inv-copy-tag">A4 Software Copy</div>
-            <div class="small muted" style="margin-top:8px;">Batch #: <strong class="mono" style="color:#0f172a;"><?= htmlspecialchars($batch['batch_number']) ?></strong></div>
+            <div class="small muted">Batch #: <strong class="mono" style="color:#0f172a;"><?= htmlspecialchars($batch['batch_number']) ?></strong></div>
             <div class="small muted">Date: <strong style="color:#0f172a;"><?= htmlspecialchars($batchDateFormatted) ?></strong></div>
         </div>
     </div>
@@ -165,20 +163,20 @@ $batchDateFormatted = !empty($batch['created_at']) ? date('d M Y', strtotime($ba
                     <td class="ctr mono small"><?= htmlspecialchars($hsn) ?></td>
                     <td class="ctr"><?= htmlspecialchars($it['size_name'] ?: 'Std') ?></td>
                     <td class="ctr"><?= htmlspecialchars($it['color_name'] ?: 'Std') ?></td>
-                    <td class="ctr" style="font-weight:700;"><?= number_format($qty) ?> pcs</td>
+                    <td class="ctr" style="font-weight:700;"><?= formatCleanNumber($qty) ?> pcs</td>
                     <td class="num mono"><?= formatCurrency((float)$rate) ?></td>
                     <td class="ctr mono small">
                         <?php if ($itemGstType === 'IGST'): ?>
-                            <div style="font-weight:700;"><?= rtrim(rtrim(number_format($igstRate, 2), '0'), '.') ?>%</div>
+                            <div style="font-weight:700;"><?= rtrim(rtrim(formatCleanNumber($igstRate, 2), '0'), '.') ?>%</div>
                             <span class="inv-pill" style="font-size:9.5px;">IGST</span>
                         <?php elseif ($itemGstType === 'BOTH'): ?>
-                            <div style="font-weight:700;"><?= rtrim(rtrim(number_format($gstPercent, 2), '0'), '.') ?>%</div>
-                            <div class="muted" style="font-size:10px; line-height:1.25;">CGST <?= rtrim(rtrim(number_format($cgstRate, 2), '0'), '.') ?>%<br>SGST <?= rtrim(rtrim(number_format($sgstRate, 2), '0'), '.') ?>%</div>
+                            <div style="font-weight:700;"><?= rtrim(rtrim(formatCleanNumber($gstPercent, 2), '0'), '.') ?>%</div>
+                            <div class="muted" style="font-size:10px; line-height:1.25;">CGST <?= rtrim(rtrim(formatCleanNumber($cgstRate, 2), '0'), '.') ?>%<br>SGST <?= rtrim(rtrim(formatCleanNumber($sgstRate, 2), '0'), '.') ?>%</div>
                         <?php elseif ($itemGstType === 'CGST'): ?>
-                            <div style="font-weight:700;"><?= rtrim(rtrim(number_format($cgstRate, 2), '0'), '.') ?>%</div>
+                            <div style="font-weight:700;"><?= rtrim(rtrim(formatCleanNumber($cgstRate, 2), '0'), '.') ?>%</div>
                             <span class="inv-pill" style="font-size:9.5px;">CGST</span>
                         <?php elseif ($itemGstType === 'SGST'): ?>
-                            <div style="font-weight:700;"><?= rtrim(rtrim(number_format($sgstRate, 2), '0'), '.') ?>%</div>
+                            <div style="font-weight:700;"><?= rtrim(rtrim(formatCleanNumber($sgstRate, 2), '0'), '.') ?>%</div>
                             <span class="inv-pill" style="font-size:9.5px;">SGST</span>
                         <?php else: ?>
                             <span class="muted">0% Exempt</span>
@@ -200,7 +198,7 @@ $batchDateFormatted = !empty($batch['created_at']) ? date('d M Y', strtotime($ba
 
     <div class="bottom-grid align-end">
         <div class="summary-box">
-            <div class="sum-line"><span class="muted">Total Packed Quantity</span><span><?= number_format($totalQty) ?> pcs</span></div>
+            <div class="sum-line"><span class="muted">Total Packed Quantity</span><span><?= formatCleanNumber($totalQty) ?> pcs</span></div>
             <div class="sum-line"><span class="muted">Taxable Value</span><span><?= formatCurrency((float)$totalTaxable) ?></span></div>
             <?php if ($totalCgst > 0): ?>
                 <div class="sum-line"><span class="muted">CGST</span><span><?= formatCurrency((float)$totalCgst) ?></span></div>

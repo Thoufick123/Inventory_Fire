@@ -37,7 +37,7 @@
                         <dd class="col-sm-8 fw-semibold font-monospace"><?= htmlspecialchars($record['hsn_code']) ?></dd>
 
                         <dt class="col-sm-4 text-muted">GST Percentage</dt>
-                        <dd class="col-sm-8"><?= number_format((float)$record['gst_percentage'], 2) ?>%</dd>
+                        <dd class="col-sm-8"><?= formatCleanNumber($record['gst_percentage'], 2) ?>%</dd>
 
                         <dt class="col-sm-4 text-muted">Categories</dt>
                         <dd class="col-sm-8"><?= htmlspecialchars($record['categories'] ?? '—') ?></dd>

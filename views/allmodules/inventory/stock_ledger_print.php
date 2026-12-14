@@ -180,20 +180,20 @@ $txLabels = [
         <div class="kpi-grid">
             <div class="kpi-box add">
                 <div class="kpi-title">Total Added (+)</div>
-                <div class="kpi-val">+<?= number_format((float)($summary['total_added'] ?? 0), 2) ?> pcs</div>
+                <div class="kpi-val">+<?= formatCleanNumber((float)($summary['total_added'] ?? 0), 2) ?> pcs</div>
             </div>
             <div class="kpi-box red">
                 <div class="kpi-title">Total Reduced (-)</div>
-                <div class="kpi-val">-<?= number_format((float)($summary['total_reduced'] ?? 0), 2) ?> pcs</div>
+                <div class="kpi-val">-<?= formatCleanNumber((float)($summary['total_reduced'] ?? 0), 2) ?> pcs</div>
             </div>
             <div class="kpi-box net">
                 <div class="kpi-title">Net Movement</div>
                 <?php $net = (float)($summary['net_change'] ?? 0); ?>
-                <div class="kpi-val"><?= ($net > 0 ? '+' : '') . number_format($net, 2) ?> pcs</div>
+                <div class="kpi-val"><?= ($net > 0 ? '+' : '') . formatCleanNumber($net, 2) ?> pcs</div>
             </div>
             <div class="kpi-box cnt">
                 <div class="kpi-title">Total Entries</div>
-                <div class="kpi-val"><?= number_format((int)($summary['entry_count'] ?? count($entries ?? []))) ?></div>
+                <div class="kpi-val"><?= formatCleanNumber((int)($summary['entry_count'] ?? count($entries ?? []))) ?></div>
             </div>
         </div>
 
@@ -248,9 +248,9 @@ $txLabels = [
                                 <div><?= $esc($le['location_name'] ?? ($le['location_type'] ?? '-')) ?></div>
                                 <div class="meta-muted"><?= $esc(($le['location_type'] ?? '') . ' · ' . ($le['stock_state'] ?? '')) ?></div>
                             </td>
-                            <td class="right text-add"><?= $q > 0 ? '+' . number_format($q, 2) : '—' ?></td>
-                            <td class="right text-red"><?= $q < 0 ? '-' . number_format(abs($q), 2) : '—' ?></td>
-                            <td class="right"><strong><?= number_format((float)($le['balance_after'] ?? 0), 2) ?> pcs</strong></td>
+                            <td class="right text-add"><?= $q > 0 ? '+' . formatCleanNumber($q, 2) : '—' ?></td>
+                            <td class="right text-red"><?= $q < 0 ? '-' . formatCleanNumber(abs($q), 2) : '—' ?></td>
+                            <td class="right"><strong><?= formatCleanNumber((float)($le['balance_after'] ?? 0), 2) ?> pcs</strong></td>
                             <td>
                                 <?php if (!empty($le['reference_type'])): ?>
                                     <div><?= $esc(ucwords(str_replace('_', ' ', $le['reference_type'])) . (!empty($le['reference_id']) ? ' #' . (int)$le['reference_id'] : '')) ?></div>

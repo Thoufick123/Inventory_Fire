@@ -41,7 +41,7 @@
                 </div>
                 <div class="col-md-4">
                     <label class="form-label small fw-semibold text-muted">Weight (kg) / Variant</label>
-                    <input type="text" class="form-control form-control-sm bg-light" value="<?= (float)($stock['weight_kg'] ?? 0) > 0 ? number_format((float)$stock['weight_kg'], 2) . ' kg' : ($metaVarCode ?: '—') ?>" readonly>
+                    <input type="text" class="form-control form-control-sm bg-light" value="<?= (float)($stock['weight_kg'] ?? 0) > 0 ? formatCleanNumber((float)$stock['weight_kg'], 2) . ' kg' : ($metaVarCode ?: '—') ?>" readonly>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label small fw-semibold text-muted">Brand Name</label>
@@ -89,7 +89,7 @@
             <span class="fw-bold small text-uppercase text-secondary">
                 <i class="bi bi-upc-scan me-1 text-primary"></i> 2. Individual QR Labels (<?= count($items) ?>)
             </span>
-            <span class="small text-muted">Total Qty: <strong class="text-dark"><?= number_format((float)$stock['purchase_qty'], 2) ?> <?= e($stock['unit'] ?: 'PCS') ?></strong></span>
+            <span class="small text-muted">Total Qty: <strong class="text-dark"><?= formatCleanNumber((float)$stock['purchase_qty'], 2) ?> <?= e($stock['unit'] ?: 'PCS') ?></strong></span>
         </div>
         <div class="table-responsive">
             <table class="table table-sm table-hover align-middle mb-0" style="font-size: 13.5px;">

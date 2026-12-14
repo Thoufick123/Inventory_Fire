@@ -129,9 +129,6 @@
                     </div>
                     <input type="file" class="form-control" name="documents[]" id="purchaseDocuments" accept=".jpg,.jpeg,.png,.webp,.avif,.pdf" multiple>
                     <div class="d-flex justify-content-between align-items-center mt-1">
-                        <small class="text-muted" style="font-size:11px;">
-                            Select 1 or multiple invoices (5+ supported). JPG, PNG, WEBP, AVIF or PDF up to 10 MB each. Images automatically convert to <strong>AVIF</strong> format.
-                        </small>
                         <button type="button" class="btn btn-link btn-sm text-danger p-0 d-none text-decoration-none" id="btnClearAllDocs" onclick="clearAllSelectedDocumentFiles()" style="font-size:11px;">
                             <i class="bi bi-trash3 me-1"></i>Clear All
                         </button>

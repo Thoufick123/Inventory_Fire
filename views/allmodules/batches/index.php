@@ -154,8 +154,8 @@
                                 <td>
                                     <div class="fw-semibold text-dark"><?= e($b['product_name'] ?: '—') ?></div>
                                 </td>
-                                <td class="text-success fw-bold"><?= number_format($b['total_qty']) ?> pcs</td>
-                                <td><span class="fw-semibold"><?= number_format($b['box_count']) ?></span> boxes</td>
+                                <td class="text-success fw-bold"><?= formatCleanNumber($b['total_qty']) ?> pcs</td>
+                                <td><span class="fw-semibold"><?= formatCleanNumber($b['box_count']) ?></span> boxes</td>
                                 <td><span class="badge bg-light text-dark border"><?= e($b['warehouse_name'] ?: 'Unassigned') ?></span></td>
                                 <td><?= e($b['prepared_by_name'] ?: 'Staff') ?></td>
                                 <td><span class="badge <?= $statusClass ?>"><?= e($b['status']) ?></span></td>

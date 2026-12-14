@@ -168,7 +168,7 @@
                                             </div>
                                             <div class="d-flex flex-wrap gap-1 mb-1">
                                                 <?php foreach ($pRolls as $r): ?>
-                                                    <span class="badge bg-light text-dark border small" title="<?= e($r['seller_name'] ?? 'Supplier') ?> - <?= number_format((float)($r['roll_weight'] ?? 0), 2) ?> kg">
+                                                    <span class="badge bg-light text-dark border small" title="<?= e($r['seller_name'] ?? 'Supplier') ?> - <?= formatCleanNumber((float)($r['roll_weight'] ?? 0), 2) ?> kg">
                                                         <?= e(!empty($r['roll_number']) ? $r['roll_number'] : ('#' . ($r['seller_roll_id'] ?? ''))) ?>
                                                         <?php if (!empty($r['roll_color'])): ?> (<?= e($r['roll_color']) ?>)<?php endif; ?>
                                                     </span>
@@ -198,7 +198,7 @@
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <div><strong class="text-dark"><?= number_format((float)($prog['roll_weight'] ?? 0), 2) ?></strong> <small class="text-muted">kg</small></div>
+                                    <div><strong class="text-dark"><?= formatCleanNumber((float)($prog['roll_weight'] ?? 0), 2) ?></strong> <small class="text-muted">kg</small></div>
                                     <div class="small text-success fw-semibold"><?= formatCurrency((float)($prog['roll_price'] ?? 0)) ?></div>
                                 </td>
                                 <td>

@@ -122,10 +122,10 @@ $canVerify = hasPermission('inward', 'verify');
                     <div class="me-2" style="min-width: 0;">
                         <div class="text-uppercase fw-semibold text-muted small text-truncate metric-card-title">Awaiting GRN (Missing Stock)</div>
                         <div class="fw-bold text-danger fs-3 mt-1 metric-card-value">
-                            <?= number_format($pendingBatchesCount ?? 0) ?> <small class="fs-6 text-muted fw-normal">Batches</small>
+                            <?= formatCleanNumber($pendingBatchesCount ?? 0) ?> <small class="fs-6 text-muted fw-normal">Batches</small>
                         </div>
                         <div class="small text-danger fw-semibold mt-2 text-truncate">
-                            <i class="bi bi-exclamation-triangle-fill me-1"></i><?= number_format($totalPendingMissingQty ?? 0) ?> pcs pending verification
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i><?= formatCleanNumber($totalPendingMissingQty ?? 0) ?> pcs pending verification
                         </div>
                     </div>
                     <div class="bg-danger-subtle text-danger revenue-kpi-icon">
@@ -142,10 +142,10 @@ $canVerify = hasPermission('inward', 'verify');
                     <div class="me-2" style="min-width: 0;">
                         <div class="text-uppercase fw-semibold text-muted small text-truncate metric-card-title">Received &amp; Stock Credited</div>
                         <div class="fw-bold text-success fs-3 mt-1 metric-card-value">
-                            <?= number_format($receivedBatchesCount ?? 0) ?> <small class="fs-6 text-muted fw-normal">Batches</small>
+                            <?= formatCleanNumber($receivedBatchesCount ?? 0) ?> <small class="fs-6 text-muted fw-normal">Batches</small>
                         </div>
                         <div class="small text-success fw-semibold mt-2 text-truncate">
-                            <i class="bi bi-check2-circle me-1"></i><?= number_format($totalReceivedQty ?? 0) ?> pcs in warehouse stock
+                            <i class="bi bi-check2-circle me-1"></i><?= formatCleanNumber($totalReceivedQty ?? 0) ?> pcs in warehouse stock
                         </div>
                     </div>
                     <div class="bg-success-subtle text-success revenue-kpi-icon">
@@ -162,10 +162,10 @@ $canVerify = hasPermission('inward', 'verify');
                     <div class="me-2" style="min-width: 0;">
                         <div class="text-uppercase fw-semibold text-muted small text-truncate metric-card-title">Total Inward Dispatches</div>
                         <div class="fw-bold text-primary fs-3 mt-1 metric-card-value">
-                            <?= number_format(count($batches)) ?> <small class="fs-6 text-muted fw-normal">Batches</small>
+                            <?= formatCleanNumber(count($batches)) ?> <small class="fs-6 text-muted fw-normal">Batches</small>
                         </div>
                         <div class="small text-muted mt-2 text-truncate">
-                            <i class="bi bi-truck text-primary me-1"></i><?= number_format(($totalPendingMissingQty ?? 0) + ($totalReceivedQty ?? 0)) ?> total dispatched pcs
+                            <i class="bi bi-truck text-primary me-1"></i><?= formatCleanNumber(($totalPendingMissingQty ?? 0) + ($totalReceivedQty ?? 0)) ?> total dispatched pcs
                         </div>
                     </div>
                     <div class="bg-primary-subtle text-primary revenue-kpi-icon">
@@ -363,8 +363,8 @@ $canVerify = hasPermission('inward', 'verify');
                                                 </div>
                                             </td>
                                             <td>
-                                                <span class="fw-bold text-success fs-6"><?= number_format($b['total_qty']) ?> pcs</span>
-                                                <br><span class="badge bg-light text-dark border"><?= number_format($b['box_count'] ?? 1) ?> Cartons</span>
+                                                <span class="fw-bold text-success fs-6"><?= formatCleanNumber($b['total_qty']) ?> pcs</span>
+                                                <br><span class="badge bg-light text-dark border"><?= formatCleanNumber($b['box_count'] ?? 1) ?> Cartons</span>
                                             </td>
                                             <td>
                                                 <?php if (!empty($b['dispatch_date'])): ?>
@@ -491,7 +491,7 @@ $canVerify = hasPermission('inward', 'verify');
                                                 <div class="d-flex flex-wrap gap-1">
                                                     <?php foreach ($co['items'] as $ci): ?>
                                                         <span class="badge bg-light text-dark border font-monospace">
-                                                            <?= e($ci['batch_number']) ?> (<?= number_format((int)$ci['cut_qty']) ?> pcs)
+                                                            <?= e($ci['batch_number']) ?> (<?= formatCleanNumber((int)$ci['cut_qty']) ?> pcs)
                                                         </span>
                                                     <?php endforeach; ?>
                                                 </div>
@@ -499,7 +499,7 @@ $canVerify = hasPermission('inward', 'verify');
                                                 <span class="text-muted"><?= (int)($co['total_batches'] ?? 0) ?> batch(es)</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="text-end fw-bold text-success"><?= number_format((int)($co['total_cut_qty'] ?? 0)) ?> pcs</td>
+                                        <td class="text-end fw-bold text-success"><?= formatCleanNumber((int)($co['total_cut_qty'] ?? 0)) ?> pcs</td>
                                         <td><?= e(trim(($co['vehicle_number'] ?? '') . ' ' . ($co['driver_name'] ?? '')) ?: '—') ?></td>
                                         <td>
                                             <?php if ($isRec): ?>
@@ -524,7 +524,7 @@ $canVerify = hasPermission('inward', 'verify');
                                                             data-date="<?= !empty($co['outward_date']) ? e(date('d M Y', strtotime($co['outward_date']))) : '—' ?>"
                                                             data-from="<?= e(($co['from_concern_name'] ?? 'Concern') . (!empty($co['from_concern_code']) ? ' (' . $co['from_concern_code'] . ')' : '')) ?>"
                                                             data-items="<?= e($co['batches_summary'] ?? '—') ?>"
-                                                            data-count="<?= (int)($co['total_batches'] ?? 0) ?> batch(es) / <?= number_format((int)($co['total_cut_qty'] ?? 0)) ?> pcs"
+                                                            data-count="<?= (int)($co['total_batches'] ?? 0) ?> batch(es) / <?= formatCleanNumber((int)($co['total_cut_qty'] ?? 0)) ?> pcs"
                                                             data-vehicle="<?= e($co['vehicle_number'] ?? '') ?>"
                                                             data-driver="<?= e($co['driver_name'] ?? '') ?>"
                                                             data-notes="<?= e($co['notes'] ?? '') ?>"
@@ -633,7 +633,7 @@ $canVerify = hasPermission('inward', 'verify');
                                             <?php if (!empty($do['items'])): ?>
                                                 <div class="d-flex flex-wrap gap-1">
                                                     <?php foreach ($do['items'] as $di): ?>
-                                                        <?php $qtyWt = ((int)$di['damaged_quantity'] > 0) ? ((int)$di['damaged_quantity'] . ' pcs') : (number_format((float)$di['damaged_weight'], 2) . ' kg'); ?>
+                                                        <?php $qtyWt = ((int)$di['damaged_quantity'] > 0) ? ((int)$di['damaged_quantity'] . ' pcs') : (formatCleanNumber((float)$di['damaged_weight'], 2) . ' kg'); ?>
                                                         <span class="badge bg-light text-dark border font-monospace">
                                                             <?= e($di['damage_number']) ?> &bull; <?= e($di['product_name']) ?> (<?= e($qtyWt) ?>)
                                                         </span>

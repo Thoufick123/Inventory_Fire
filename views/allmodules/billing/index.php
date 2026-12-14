@@ -51,7 +51,7 @@
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small"><?= ($activeTab ?? 'normal') === 'direct' ? 'Direct Invoices' : (($activeTab ?? 'normal') === 'exchange' ? 'Exchange Invoices' : (($activeTab ?? 'normal') === 'all' ? 'Total Invoices' : 'Standard Invoices')) ?></div>
-                    <div class="fw-bold text-primary fs-3 mt-1"><?= number_format($stats['total_bills'] ?? 0) ?></div>
+                    <div class="fw-bold text-primary fs-3 mt-1"><?= formatCleanNumber($stats['total_bills'] ?? 0) ?></div>
                     <div class="small text-muted mt-2 d-flex align-items-center gap-1 flex-wrap">
                         <span class="badge bg-success-subtle text-success"><?= $stats['paid_count'] ?? 0 ?> Settled</span>
                         <span class="badge bg-warning-subtle text-warning-emphasis"><?= $stats['pending_count'] ?? 0 ?> Unsettled</span>
@@ -70,7 +70,7 @@
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Billed Customers</div>
-                    <div class="fw-bold text-info-emphasis fs-3 mt-1"><?= number_format($stats['unique_customers'] ?? 0) ?></div>
+                    <div class="fw-bold text-info-emphasis fs-3 mt-1"><?= formatCleanNumber($stats['unique_customers'] ?? 0) ?></div>
                     <div class="small text-muted mt-2 text-truncate">
                         <i class="bi bi-people-fill text-info me-1"></i><span class="fw-semibold text-info-emphasis">Unique Clients</span> billed across QC inventory
                     </div>

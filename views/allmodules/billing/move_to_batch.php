@@ -5,7 +5,7 @@ $totalPieces = array_sum(array_map(static fn(array $item): int => (int)($item['q
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
     <div>
         <h4 class="mb-1 fw-bold">Move Bill to Batch</h4>
-        <div class="text-muted small"><?= $escape($bill['bill_number']) ?> · <?= number_format($totalPieces) ?> billed piece(s)</div>
+        <div class="text-muted small"><?= $escape($bill['bill_number']) ?> · <?= formatCleanNumber($totalPieces) ?> billed piece(s)</div>
     </div>
     <a class="btn btn-outline-secondary" href="<?= url('production/billing') ?>"><i class="bi bi-arrow-left me-1"></i>Back to Billing</a>
 </div>
@@ -68,7 +68,7 @@ $totalPieces = array_sum(array_map(static fn(array $item): int => (int)($item['q
                         <input class="form-control" type="number" name="box_count" id="boxCount" min="1" max="10000" step="1" value="1" required>
                     </div>
                     <div class="d-flex justify-content-between align-items-center border-top pt-3">
-                        <span class="text-muted">Pieces to pack</span><strong><?= number_format($totalPieces) ?></strong>
+                        <span class="text-muted">Pieces to pack</span><strong><?= formatCleanNumber($totalPieces) ?></strong>
                     </div>
                     <div class="d-flex justify-content-end gap-2 mt-4">
                         <a class="btn btn-outline-secondary" href="<?= url('production/billing') ?>">Cancel</a>

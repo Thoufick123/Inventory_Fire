@@ -293,7 +293,7 @@ if ($hdrInvNum === '' || $hdrSupName === '' || $hdrInvDate === '') {
                         <?php endif; ?>
                     </div>
                     <div class="d-flex align-items-baseline justify-content-between mt-2">
-                        <h2 class="fw-bolder text-dark mb-0"><?= number_format($loc['available_qty'] ?? $inStockPcs) ?> <span class="fs-6 fw-normal text-muted">pcs</span></h2>
+                        <h2 class="fw-bolder text-dark mb-0"><?= formatCleanNumber($loc['available_qty'] ?? $inStockPcs) ?> <span class="fs-6 fw-normal text-muted">pcs</span></h2>
                         <span class="badge bg-success text-white px-2.5 py-1 text-uppercase fw-bold rounded-1" style="font-size: 11px; letter-spacing: 0.5px;">AVAILABLE</span>
                     </div>
                 </div>
@@ -302,7 +302,7 @@ if ($hdrInvNum === '' || $hdrSupName === '' || $hdrInvDate === '') {
         </div>
         <div class="mt-3 pt-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2">
             <a href="<?= url('production/inventory') ?>" class="text-primary text-decoration-none small fw-semibold d-inline-flex align-items-center gap-2">
-                <i class="bi bi-globe"></i> View All Inventory Stock Combined (<?= number_format($combinedTotalPieces ?? $inStockPcs) ?> pcs)
+                <i class="bi bi-globe"></i> View All Inventory Stock Combined (<?= formatCleanNumber($combinedTotalPieces ?? $inStockPcs) ?> pcs)
             </a>
             <?php
             $invNum = $batchInfo['invoice_number'] ?? '';
@@ -412,7 +412,7 @@ if ($hdrInvNum === '' || $hdrSupName === '' || $hdrInvDate === '') {
                                     <span class="badge bg-secondary-subtle text-secondary border me-1"><?= e($it['size_name'] ?? 'Std') ?></span>
                                     <span class="badge bg-info-subtle text-info border"><?= e($it['color_name'] ?? 'Std') ?></span>
                                 </td>
-                                <td class="text-end fw-bold text-success"><?= number_format($it['passed_qty'] ?? $it['quantity'] ?? 0) ?> pcs</td>
+                                <td class="text-end fw-bold text-success"><?= formatCleanNumber($it['passed_qty'] ?? $it['quantity'] ?? 0) ?> pcs</td>
                                 <td class="text-end font-monospace text-muted"><?= formatCurrency((float)($it['base_price'] ?? $it['mrp'] ?? 0)) ?></td>
                                 <td class="text-end font-monospace fw-bold text-primary"><?= formatCurrency((float)($it['discount_price'] ?? $it['selling_price'] ?? 0)) ?></td>
                                 <td><span class="badge bg-success-subtle text-success border border-success-subtle">IN STOCK</span></td>

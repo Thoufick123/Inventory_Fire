@@ -125,7 +125,7 @@ $unitPrice = (float)($supplyItem['unit_price'] ?? 0);
         <?php endif; ?>
         <?php if ($remainingPieces > 0 && hasPermission('batches', 'create')): ?>
         <a href="<?= url('production/batches/create?supply_item_id=' . $supplyItemId) ?>" class="btn btn-success">
-            <i class="bi bi-box-seam me-1"></i> Pack into Box Batch (<?= number_format($remainingPieces) ?> <?= e($unit) ?>)
+            <i class="bi bi-box-seam me-1"></i> Pack into Box Batch (<?= formatCleanNumber($remainingPieces) ?> <?= e($unit) ?>)
         </a>
         <?php elseif ($totalPieces > 0 && $remainingPieces == 0): ?>
         <span class="btn btn-outline-secondary disabled" title="All items from this inward batch have been outwarded">
@@ -143,7 +143,7 @@ $unitPrice = (float)($supplyItem['unit_price'] ?? 0);
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">In-Stock Remaining</div>
-                    <div class="fw-bold text-success fs-3 mt-1"><?= number_format($remainingPieces) ?> <span class="fs-6 fw-normal text-muted"><?= e(strtolower($unit)) ?></span></div>
+                    <div class="fw-bold text-success fs-3 mt-1"><?= formatCleanNumber($remainingPieces) ?> <span class="fs-6 fw-normal text-muted"><?= e(strtolower($unit)) ?></span></div>
                     <div class="small text-muted mt-2 text-truncate"><i class="bi bi-box-seam-fill text-success me-1"></i>Available in production unit</div>
                 </div>
                 <div class="bg-success-subtle text-success revenue-kpi-icon">
@@ -159,7 +159,7 @@ $unitPrice = (float)($supplyItem['unit_price'] ?? 0);
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Outward & Dispatched</div>
-                    <div class="fw-bold text-danger fs-3 mt-1"><?= number_format($totalOutwardPieces) ?> <span class="fs-6 fw-normal text-muted"><?= e(strtolower($unit)) ?></span></div>
+                    <div class="fw-bold text-danger fs-3 mt-1"><?= formatCleanNumber($totalOutwardPieces) ?> <span class="fs-6 fw-normal text-muted"><?= e(strtolower($unit)) ?></span></div>
                     <div class="small text-muted mt-2 text-truncate"><i class="bi bi-truck text-danger me-1"></i>Dispatched to warehouses</div>
                 </div>
                 <div class="bg-danger-subtle text-danger revenue-kpi-icon">
@@ -175,8 +175,8 @@ $unitPrice = (float)($supplyItem['unit_price'] ?? 0);
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Total Inwarded</div>
-                    <div class="fw-bold text-info-emphasis fs-3 mt-1"><?= number_format($totalPieces) ?> <span class="fs-6 fw-normal text-muted"><?= e(strtolower($unit)) ?></span></div>
-                    <div class="small text-muted mt-2 text-truncate"><?= $poTotalPieces > $totalPieces ? 'PO Total: ' . number_format($poTotalPieces) . ' ' . e(strtolower($unit)) : '1 supply item variant' ?></div>
+                    <div class="fw-bold text-info-emphasis fs-3 mt-1"><?= formatCleanNumber($totalPieces) ?> <span class="fs-6 fw-normal text-muted"><?= e(strtolower($unit)) ?></span></div>
+                    <div class="small text-muted mt-2 text-truncate"><?= $poTotalPieces > $totalPieces ? 'PO Total: ' . formatCleanNumber($poTotalPieces) . ' ' . e(strtolower($unit)) : '1 supply item variant' ?></div>
                     <div class="d-flex flex-wrap gap-1 mt-2">
                         <span class="badge bg-primary-subtle text-primary border border-primary-subtle">HSN: <?= e($hsnCode) ?></span>
                         <span class="badge bg-success-subtle text-success border border-success-subtle">Inward Complete</span>
@@ -196,7 +196,7 @@ $unitPrice = (float)($supplyItem['unit_price'] ?? 0);
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">In-Stock Valuation</div>
                     <div class="fw-bold text-primary fs-3 mt-1"><?= formatCurrency((float)($remainingValue)) ?></div>
-                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-currency-rupee text-primary me-1"></i>Total: <?= formatCurrency((float)($totalValue)) ?><?= $poTotalPieces > $totalPieces ? ' (PO: ₹' . number_format($poTotalValue, 2) . ')' : '' ?></div>
+                    <div class="small text-muted mt-2 text-truncate"><i class="bi bi-currency-rupee text-primary me-1"></i>Total: <?= formatCurrency((float)($totalValue)) ?><?= $poTotalPieces > $totalPieces ? ' (PO: ₹' . formatCleanNumber($poTotalValue, 2) . ')' : '' ?></div>
                 </div>
                 <div class="bg-primary-subtle text-primary revenue-kpi-icon">
                     <i class="bi bi-currency-rupee fs-4"></i>
@@ -247,8 +247,8 @@ $unitPrice = (float)($supplyItem['unit_price'] ?? 0);
                             <div class="fw-semibold text-dark"><?= e($supplierName) ?></div>
                             <small class="text-muted">PO: <?= e($supplyItem['purchase_number']) ?><?= !empty($supplyItem['invoice_number']) ? ' · Inv: ' . e($supplyItem['invoice_number']) : '' ?></small>
                         </td>
-                        <td class="text-center fw-semibold"><?= number_format($poTotalPieces) ?> <?= e($unit) ?></td>
-                        <td class="text-center fw-bold text-success"><?= number_format($totalPieces) ?> <?= e($unit) ?></td>
+                        <td class="text-center fw-semibold"><?= formatCleanNumber($poTotalPieces) ?> <?= e($unit) ?></td>
+                        <td class="text-center fw-bold text-success"><?= formatCleanNumber($totalPieces) ?> <?= e($unit) ?></td>
                         <td class="text-end fw-semibold"><?= formatCurrency((float)($unitPrice)) ?></td>
                         <td class="text-end fw-bold text-primary"><?= formatCurrency((float)($totalValue)) ?></td>
                         <td class="text-center">
@@ -275,7 +275,7 @@ $unitPrice = (float)($supplyItem['unit_price'] ?? 0);
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 fw-bold">
-                <?= count($outwards) ?> Outward & Dispatch(es) &nbsp;·&nbsp; <?= number_format($totalOutwardPieces) ?> <?= e(strtolower($unit)) ?> dispatched
+                <?= count($outwards) ?> Outward & Dispatch(es) &nbsp;·&nbsp; <?= formatCleanNumber($totalOutwardPieces) ?> <?= e(strtolower($unit)) ?> dispatched
             </span>
         </div>
     </div>
@@ -310,7 +310,7 @@ $unitPrice = (float)($supplyItem['unit_price'] ?? 0);
                         </td>
                         <td class="text-end">
                             <span class="fw-bold text-danger fs-6">
-                                <?= number_format((float)($ow['total_quantity'] ?? $ow['quantity'] ?? 0)) ?> <?= e($unit) ?>
+                                <?= formatCleanNumber((float)($ow['total_quantity'] ?? $ow['quantity'] ?? 0)) ?> <?= e($unit) ?>
                             </span>
                         </td>
                         <td>
@@ -344,7 +344,7 @@ $unitPrice = (float)($supplyItem['unit_price'] ?? 0);
         <div class="p-4 text-center text-muted">
             <i class="bi bi-info-circle fs-3 d-block mb-2 text-info"></i>
             <h6 class="fw-semibold text-dark mb-1">No Outward & Dispatch Yet</h6>
-            <p class="small text-muted mb-0">100% of inwarded supplies in this batch (<strong><?= number_format($totalPieces) ?> <?= e($unit) ?></strong>) are currently available in production unit inventory.</p>
+            <p class="small text-muted mb-0">100% of inwarded supplies in this batch (<strong><?= formatCleanNumber($totalPieces) ?> <?= e($unit) ?></strong>) are currently available in production unit inventory.</p>
         </div>
         <?php endif; ?>
     </div>
@@ -387,7 +387,7 @@ $unitPrice = (float)($supplyItem['unit_price'] ?? 0);
                             <tr>
                                 <td class="text-muted"><?= !empty($sh['created_at']) ? date('d M Y, h:i A', strtotime($sh['created_at'])) : '—' ?></td>
                                 <td><span class="badge <?= $isIn ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle' ?>"><?= e($txType) ?></span></td>
-                                <td class="text-end fw-bold"><?= number_format((float)($sh['quantity'] ?? 0), 2) ?></td>
+                                <td class="text-end fw-bold"><?= formatCleanNumber((float)($sh['quantity'] ?? 0), 2) ?></td>
                                 <td><?= e($sh['location_name'] ?? ($sh['location_type'] ?? '—')) ?></td>
                                 <td class="font-monospace"><?= e(($sh['reference_type'] ?? '') . (!empty($sh['reference_id']) ? ' #' . $sh['reference_id'] : '')) ?: '—' ?></td>
                                 <td><?= e($sh['actor_name'] ?? 'System') ?></td>

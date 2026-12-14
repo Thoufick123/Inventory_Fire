@@ -1,4 +1,4 @@
-﻿<div class="page-header mb-4">
+<div class="page-header mb-4">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 w-100">
         <div>
             <h2 class="mb-0"><i class="bi bi-exclamation-octagon me-2 text-danger"></i>Fabric &amp; Roll Damages</h2>
@@ -23,9 +23,9 @@
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Damaged Rolls</div>
-                    <div class="fw-bold text-danger fs-3 mt-1"><?= number_format($stats['total_damaged_records']) ?> <span class="fs-6 fw-normal text-muted">records</span></div>
+                    <div class="fw-bold text-danger fs-3 mt-1"><?= formatCleanNumber($stats['total_damaged_records']) ?> <span class="fs-6 fw-normal text-muted">records</span></div>
                     <div class="small text-muted mt-2 text-truncate">
-                        <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i><?= number_format($stats['total_damaged_weight'], 2) ?> kg total
+                        <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i><?= formatCleanNumber($stats['total_damaged_weight'], 2) ?> kg total
                     </div>
                 </div>
                 <div class="bg-danger-subtle text-danger revenue-kpi-icon">
@@ -55,7 +55,7 @@
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Returns / Claims</div>
-                    <div class="fw-bold text-info-emphasis fs-3 mt-1"><?= number_format($stats['count_return_initiated']) ?> <span class="fs-6 fw-normal text-muted">in transit</span></div>
+                    <div class="fw-bold text-info-emphasis fs-3 mt-1"><?= formatCleanNumber($stats['count_return_initiated']) ?> <span class="fs-6 fw-normal text-muted">in transit</span></div>
                     <div class="small text-muted mt-2 text-truncate">
                         <i class="bi bi-arrow-left-right text-info me-1"></i><?= $stats['count_replacement'] ?> replacements
                     </div>
@@ -208,14 +208,14 @@
                                     ?>
                                     <div class="d-flex align-items-center gap-2">
                                         <!-- Scannable QR Code Thumbnail -->
-                                        <div class="damage-qr-thumb position-relative" style="width: 40px; height: 40px; background: #fff; border: 1.5px solid #0f172a; border-radius: 6px; padding: 2px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;" title="Click to view & scan Damaged Item QR Code" onclick="showDamageQrModal('<?= e($d['damage_number']) ?>', '<?= e($qrCodeVal) ?>', '<?= e(addslashes($displayName)) ?>', '<?= e(addslashes($d['damage_reason'])) ?>', '<?= number_format($d['damaged_weight'], 2) ?> kg', '<?= e(addslashes($supplierOrOrigin)) ?>')">
+                                        <div class="damage-qr-thumb position-relative" style="width: 40px; height: 40px; background: #fff; border: 1.5px solid #0f172a; border-radius: 6px; padding: 2px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;" title="Click to view & scan Damaged Item QR Code" onclick="showDamageQrModal('<?= e($d['damage_number']) ?>', '<?= e($qrCodeVal) ?>', '<?= e(addslashes($displayName)) ?>', '<?= e(addslashes($d['damage_reason'])) ?>', '<?= formatCleanNumber($d['damaged_weight'], 2) ?> kg', '<?= e(addslashes($supplierOrOrigin)) ?>')">
                                             <div id="damage-qr-<?= $d['id'] ?>" class="damage-qr-canvas" data-qr="<?= e($qrCodeVal) ?>" style="width: 34px; height: 34px;"></div>
                                         </div>
 
                                         <div class="min-w-0">
                                             <div class="d-flex align-items-center gap-1 flex-wrap">
                                                 <span class="fw-bold text-dark" style="font-size: 12.5px; line-height: 1.25;"><?= e($displayName) ?></span>
-                                                <span class="badge bg-danger text-white font-monospace" style="font-size: 10px; cursor: pointer;" title="Quarantined Damage QR - Click to inspect" onclick="showDamageQrModal('<?= e($d['damage_number']) ?>', '<?= e($qrCodeVal) ?>', '<?= e(addslashes($displayName)) ?>', '<?= e(addslashes($d['damage_reason'])) ?>', '<?= number_format($d['damaged_weight'], 2) ?> kg', '<?= e(addslashes($supplierOrOrigin)) ?>')">
+                                                <span class="badge bg-danger text-white font-monospace" style="font-size: 10px; cursor: pointer;" title="Quarantined Damage QR - Click to inspect" onclick="showDamageQrModal('<?= e($d['damage_number']) ?>', '<?= e($qrCodeVal) ?>', '<?= e(addslashes($displayName)) ?>', '<?= e(addslashes($d['damage_reason'])) ?>', '<?= formatCleanNumber($d['damaged_weight'], 2) ?> kg', '<?= e(addslashes($supplierOrOrigin)) ?>')">
                                                     <i class="bi bi-qr-code me-1"></i><?= e($qrCodeVal) ?>
                                                 </span>
                                             </div>
@@ -266,14 +266,14 @@
                                         <div class="fw-bold text-dark"><?= (int)$d['damaged_quantity'] ?> Pc(s)</div>
                                         <small class="text-muted">Supply Item</small>
                                     <?php else: ?>
-                                        <div class="fw-bold text-danger"><?= number_format($d['damaged_weight'], 2) ?> kg</div>
+                                        <div class="fw-bold text-danger"><?= formatCleanNumber($d['damaged_weight'], 2) ?> kg</div>
                                         <small class="text-muted"><?= (int)$d['damaged_quantity'] ?> <?= $isProductDamage ? 'Pc(s)' : 'Roll(s)' ?></small>
                                     <?php endif; ?>
                                 </td>
 
                                 <!-- Loss Valuation -->
                                 <td class="text-end text-nowrap">
-                                    <div class="fw-bold text-dark fs-7">₹ <?= number_format($d['loss_amount'], 2) ?></div>
+                                    <div class="fw-bold text-dark fs-7">? <?= formatCleanNumber($d['loss_amount'], 2) ?></div>
                                     <?php if ($d['refund_amount'] > 0 && !in_array($d['status'] ?? '', ['REPLACEMENT_RECEIVED', 'REPLACEMENT_THIRD_PARTY'], true) && !in_array($d['resolution_type'] ?? '', ['SUPPLIER_REPLACEMENT', 'SUPPLIER_REPLACEMENT_THIRD_PARTY'], true)): ?>
                                         <small class="text-success fw-semibold d-block">
                                             <i class="bi bi-check-all me-1"></i><?= formatCurrency((float)($d['refund_amount'])) ?> Refunded
@@ -457,7 +457,7 @@
                                 <input type="number" step="0.01" name="damaged_weight" id="inputDamagedWeight" class="form-control bg-light fw-bold text-dark" placeholder="0.00" readonly tabindex="-1" style="background-color: #f1f3f5 !important; cursor: not-allowed;">
                                 <span class="input-group-text bg-light">kg</span>
                             </div>
-                            <small class="text-muted d-block mt-1" id="reportWeightHelp">Rate: ₹0.00 / kg</small>
+                            <small class="text-muted d-block mt-1" id="reportWeightHelp">Rate: ?0.00 / kg</small>
                         </div>
 
                         <!-- Estimated Loss Valuation (Disabled with clear visibility - Auto-calculated) -->
@@ -466,10 +466,10 @@
                                 <i class="bi bi-currency-rupee me-1"></i>Loss Valuation <span class="badge bg-danger-subtle text-danger border ms-1">Auto</span>
                             </label>
                             <div class="input-group">
-                                <span class="input-group-text bg-danger-subtle text-danger fw-bold">₹</span>
+                                <span class="input-group-text bg-danger-subtle text-danger fw-bold">?</span>
                                 <input type="number" step="0.01" name="loss_amount" id="inputEstimatedLoss" class="form-control fw-bold text-danger bg-light fs-6" placeholder="0.00" readonly tabindex="-1" style="background-color: #f1f3f5 !important; cursor: not-allowed;">
                             </div>
-                            <small class="text-muted d-block mt-1" id="reportLossCalcHelp">Calculated: ₹0.00</small>
+                            <small class="text-muted d-block mt-1" id="reportLossCalcHelp">Calculated: ?0.00</small>
                         </div>
 
                         <!-- Shared notes are optional; reason and evidence are captured per scanned label. -->
@@ -616,7 +616,7 @@
                                 <input type="number" step="0.01" name="damaged_weight" id="editDamagedWeight" class="form-control bg-light fw-bold text-dark" placeholder="0.00" readonly tabindex="-1">
                                 <span class="input-group-text bg-light">kg</span>
                             </div>
-                            <small class="text-muted d-block mt-1" id="editWeightHelp">Rate: ₹0.00 / kg</small>
+                            <small class="text-muted d-block mt-1" id="editWeightHelp">Rate: ?0.00 / kg</small>
                         </div>
 
                         <div class="col-md-6" id="editDamageLossSummary">
@@ -624,9 +624,9 @@
                                 <i class="bi bi-currency-rupee me-1"></i><span id="editDamageLossLabel">Estimated Loss Valuation</span> <span class="badge bg-danger-subtle text-danger border ms-1">Auto</span>
                             </label>
                             <div class="input-group">
-                                <span class="input-group-text bg-danger-subtle text-danger fw-bold">₹</span>
+                                <span class="input-group-text bg-danger-subtle text-danger fw-bold">?</span>
                                 <input type="number" step="0.01" name="loss_amount" id="editEstimatedLoss" class="form-control fw-bold text-danger bg-light" placeholder="0.00" readonly tabindex="-1">
-                                <span class="input-group-text bg-light text-muted small" id="editRateBadge">₹0.00 / kg</span>
+                                <span class="input-group-text bg-light text-muted small" id="editRateBadge">?0.00 / kg</span>
                             </div>
                             <small class="text-muted d-block mt-1" id="editLossCalcHelp">Calculated from roll rate</small>
                         </div>
@@ -670,13 +670,13 @@
                             <span class="badge bg-dark font-monospace" id="resDamageNo">DMG-ROL-XXXX</span>
                             <strong class="text-dark ms-2" id="resSellerName">Supplier</strong>
                             <div class="small text-muted mt-1">
-                                Roll: <span class="fw-semibold text-dark" id="resRollInfo">Roll #01</span> • 
+                                Roll: <span class="fw-semibold text-dark" id="resRollInfo">Roll #01</span> � 
                                 Defect: <span class="badge bg-danger-subtle text-danger" id="resReason">Reason</span>
                             </div>
                         </div>
                         <div class="text-end">
                             <span class="small text-muted d-block">ORIGINAL LOSS VALUATION</span>
-                            <span class="fs-5 fw-bold text-danger" id="resLossAmount">₹0.00</span>
+                            <span class="fs-5 fw-bold text-danger" id="resLossAmount">?0.00</span>
                         </div>
                     </div>
 
@@ -711,7 +711,7 @@
 
                         <!-- Supplier / Seller (Optional) -->
                         <div class="col-12">
-                            <label class="form-label fw-semibold">Supplier / Seller <small class="text-muted fw-normal">(Optional — link to supplier profile)</small></label>
+                            <label class="form-label fw-semibold">Supplier / Seller <small class="text-muted fw-normal">(Optional � link to supplier profile)</small></label>
                             <select name="seller_id" id="resSellerSelect" class="form-select">
                                 <option value="">-- Keep Existing / Own Production --</option>
                                 <?php foreach (($sellers ?? []) as $s): ?>
@@ -722,9 +722,9 @@
 
                         <!-- 1. Refund Fields (shown when Refund / Debit Note) -->
                         <div class="col-md-6 res-field-refund" id="fieldRefundAmount" style="display: none;">
-                            <label class="form-label fw-bold text-success">Refund / Debit Amount Received (₹)</label>
+                            <label class="form-label fw-bold text-success">Refund / Debit Amount Received (?)</label>
                             <div class="input-group">
-                                <span class="input-group-text bg-success-subtle text-success">₹</span>
+                                <span class="input-group-text bg-success-subtle text-success">?</span>
                                 <input type="number" step="0.01" name="refund_amount" id="inputRefundAmount" class="form-control fw-bold text-success" placeholder="0.00">
                             </div>
                         </div>
@@ -777,9 +777,9 @@
                                             </div>
                                         </div>
                                         <div class="col-lg-3 col-md-6">
-                                            <label class="form-label small fw-bold">Purchase Rate (₹)</label>
+                                            <label class="form-label small fw-bold">Purchase Rate (?)</label>
                                             <div class="input-group">
-                                                <span class="input-group-text">₹</span>
+                                                <span class="input-group-text">?</span>
                                                 <input type="text" inputmode="decimal" name="replacement_price" id="inputReplacementPrice" class="form-control" placeholder="150.00">
                                             </div>
                                         </div>
@@ -834,7 +834,7 @@
                                             <label class="form-label small fw-bold">Tax Input Type</label>
                                             <select name="replacement_tax_mode" id="inputReplacementTaxMode" class="form-select" onchange="updateReplacementTaxFields()">
                                                 <option value="PERCENT">Percentage (%)</option>
-                                                <option value="AMOUNT">Amount (₹)</option>
+                                                <option value="AMOUNT">Amount (?)</option>
                                             </select>
                                         </div>
 
@@ -849,7 +849,7 @@
                                         </div>
 
                                         <div class="col-lg-6 col-md-8" id="fieldReplacementPhotoBox">
-                                            <label class="form-label small fw-bold">Roll Sample Photo <small class="text-muted fw-normal">(Optional — JPG, PNG, WEBP)</small></label>
+                                            <label class="form-label small fw-bold">Roll Sample Photo <small class="text-muted fw-normal">(Optional � JPG, PNG, WEBP)</small></label>
                                             <input type="file" name="replacement_photo" id="inputReplacementPhoto" class="form-control" accept=".jpg,.jpeg,.png,.webp">
                                             <div id="replacementPhotoPreview" class="small mt-1" style="display:none;">
                                                 Current replacement photo: <a id="replacementPhotoPreviewLink" href="#" target="_blank" rel="noopener">View photo</a>
@@ -961,7 +961,7 @@
                                         </div>
 
                                         <div class="col-lg-6 col-md-8">
-                                            <label class="form-label small fw-bold">Third Party Sample Photo <small class="text-muted fw-normal">(Optional — JPG, PNG, WEBP)</small></label>
+                                            <label class="form-label small fw-bold">Third Party Sample Photo <small class="text-muted fw-normal">(Optional � JPG, PNG, WEBP)</small></label>
                                             <input type="file" name="replacement_third_party_photo" id="inputTpPhoto" class="form-control" accept=".jpg,.jpeg,.png,.webp">
                                         </div>
 
@@ -979,9 +979,9 @@
                                             <input type="text" inputmode="numeric" data-integer="true" name="tp_quantity" id="inputTpQuantity" class="form-control" value="1" placeholder="1">
                                         </div>
                                         <div class="col-lg-3 col-md-6">
-                                            <label class="form-label small fw-bold">Price (₹)</label>
+                                            <label class="form-label small fw-bold">Price (?)</label>
                                             <div class="input-group">
-                                                <span class="input-group-text">₹</span>
+                                                <span class="input-group-text">?</span>
                                                 <input type="text" inputmode="decimal" name="tp_price" id="inputTpPrice" class="form-control" placeholder="0.00">
                                             </div>
                                         </div>
@@ -1171,8 +1171,8 @@ function renderDamageScannedLabels() {
 
         metadata.append(typeBadge, stockBadge, document.createTextNode(
             isSupply
-                ? `${item.sellerName} • ${item.rollNumber} • ${formatCurrency(item.unitLoss)}/pc • Subtotal: ${formatCurrency(itemLoss)}`
-                : `${item.sellerName} • ${item.rollNumber} • ${itemWeight.toFixed(2)} kg (${item.unitWeight.toFixed(2)} kg/pc) • ${formatCurrency(itemLoss)}`
+                ? `${item.sellerName} � ${item.rollNumber} � ${formatCurrency(item.unitLoss)}/pc � Subtotal: ${formatCurrency(itemLoss)}`
+                : `${item.sellerName} � ${item.rollNumber} � ${itemWeight.toFixed(2)} kg (${item.unitWeight.toFixed(2)} kg/pc) � ${formatCurrency(itemLoss)}`
         ));
         details.append(code, metadata);
 
@@ -1186,7 +1186,7 @@ function renderDamageScannedLabels() {
         const decBtn = document.createElement('button');
         decBtn.type = 'button';
         decBtn.className = 'btn btn-sm btn-link text-decoration-none text-dark fw-bold px-2 py-0';
-        decBtn.textContent = '−';
+        decBtn.textContent = '-';
         decBtn.title = itemQty <= 1 ? 'Minimum 1 pc' : 'Decrease quantity';
         if (itemQty <= 1) {
             decBtn.disabled = true;
@@ -1370,7 +1370,7 @@ function renderDamageScannedLabels() {
     if (weightHelp) weightHelp.textContent = `${damageScannedLabels.length} scanned QR code(s)`;
 
     const rateBadge = document.getElementById('reportRateBadge');
-    if (rateBadge) rateBadge.textContent = totalWeight > 0 ? `${formatCurrency((totalLoss / totalWeight))} / kg` : '₹0.00 / kg';
+    if (rateBadge) rateBadge.textContent = totalWeight > 0 ? `${formatCurrency((totalLoss / totalWeight))} / kg` : '?0.00 / kg';
 
     const lossHelp = document.getElementById('reportLossCalcHelp');
     if (lossHelp) lossHelp.textContent = `Calculated: ${totalQty} pcs = ${formatCurrency(totalLoss)}`;
@@ -1435,7 +1435,7 @@ function scanDamageRollQr() {
     }
 
     damageScanInProgress = true;
-    setDamageRollScanStatus('Looking up item QR (roll, product, or variant)…');
+    setDamageRollScanStatus('Looking up item QR (roll, product, or variant)�');
     fetch('<?= url('api/production/damages/scan-roll') ?>?code=' + encodeURIComponent(scannedCode) + '&scan_type=' + encodeURIComponent(currentDamageScanOption))
         .then(async response => {
             const data = await response.json();
@@ -1451,7 +1451,7 @@ function scanDamageRollQr() {
                     throw new Error('No matching purchase supply was found for this label.');
                 }
 
-                setDamageRollScanStatus('Verifying matching purchase supply…');
+                setDamageRollScanStatus('Verifying matching purchase supply�');
                 const query = new URLSearchParams({code: data.code, supply_item_id: candidate.id});
                 const response = await fetch('<?= url('api/production/damages/scan-roll') ?>?' + query.toString());
                 const supplyData = await response.json();
@@ -1516,7 +1516,7 @@ function addScannedDamageItem(data, scanInput) {
     });
     renderDamageScannedLabels();
     const badgeType = data.damage_kind === 'SUPPLY' ? 'Other Garment Supply' : (isProduct ? 'Finished Product' : 'Fabric Roll');
-    setDamageRollScanStatus(`Added [${badgeType}] ${data.code} — ${data.roll_number}. Qty: 1 pc (Stock: ${availStock} pcs). Scan another label or submit.`);
+    setDamageRollScanStatus(`Added [${badgeType}] ${data.code} � ${data.roll_number}. Qty: 1 pc (Stock: ${availStock} pcs). Scan another label or submit.`);
     if (scanInput) {
         scanInput.value = '';
         scanInput.focus();
@@ -1577,7 +1577,7 @@ function updateEditDamageLabelMeta(sellerName, rollNumber) {
     if (rollNumber) details.push(`Roll ${rollNumber}`);
     if (weight > 0) details.push(`${weight.toFixed(2)} kg`);
     if (loss > 0) details.push(`${formatCurrency(loss)}`);
-    meta.textContent = details.join(' • ');
+    meta.textContent = details.join(' � ');
 }
 
 function openEditDamageModal(damageData) {
@@ -1648,14 +1648,14 @@ function openEditDamageModal(damageData) {
     if (isSupplyDamage) {
         if (rateBadge) rateBadge.textContent = 'Purchase cost';
         if (weightHelp) weightHelp.textContent = 'Purchased supply has no weight recorded';
-        if (lossHelp) lossHelp.textContent = `Purchase valuation: ₹${savedLoss}`;
+        if (lossHelp) lossHelp.textContent = `Purchase valuation: ?${savedLoss}`;
         const meta = document.getElementById('editDamageLabelMeta');
         if (meta) {
-            meta.textContent = [damageData.variant_info, damageData.roll_number, '₹' + savedLoss].filter(Boolean).join(' • ');
+            meta.textContent = [damageData.variant_info, damageData.roll_number, '?' + savedLoss].filter(Boolean).join(' � ');
         }
     } else {
-        if (rateBadge) rateBadge.textContent = '₹0.00 / kg';
-        if (weightHelp) weightHelp.textContent = 'Rate: ₹0.00 / kg';
+        if (rateBadge) rateBadge.textContent = '?0.00 / kg';
+        if (weightHelp) weightHelp.textContent = 'Rate: ?0.00 / kg';
         if (lossHelp) lossHelp.textContent = 'Calculated from roll rate';
         updateEditDamageLabelMeta(damageData.seller_name, damageData.roll_number);
     }
@@ -1723,7 +1723,7 @@ async function scanEditDamageRollQr() {
     const originalRollId = Number(editForm.dataset.originalRollId) || 0;
     const qrLinked = editForm.dataset.qrLinked === '1';
     if (scanInput) scanInput.disabled = true;
-    setEditDamageRollScanStatus('Looking up fabric roll QR…');
+    setEditDamageRollScanStatus('Looking up fabric roll QR�');
     try {
         const scanUrl = '<?= url('api/production/damages/scan-roll-edit') ?>'
             + '?code=' + encodeURIComponent(scannedCode)
@@ -1800,7 +1800,7 @@ function populateSupplierRollsForEdit(data, selectedRollId = null, resetValues =
             const availWt = parseFloat(r.available_weight) || 0;
             const availQty = parseInt(r.available_quantity, 10) || 0;
             const usedQty = parseInt(r.used_quantity, 10) || 0;
-            opt.textContent = `${r.roll_number} (${r.color || 'No Color'} - ${r.design_name || 'No Design'}) • Damageable: ${availQty} pcs / ${availWt.toFixed(2)} kg${usedQty > 0 ? ` • ${usedQty} pcs assigned` : ''}`;
+            opt.textContent = `${r.roll_number} (${r.color || 'No Color'} - ${r.design_name || 'No Design'}) � Damageable: ${availQty} pcs / ${availWt.toFixed(2)} kg${usedQty > 0 ? ` � ${usedQty} pcs assigned` : ''}`;
             if (selectedRollId && Number(selectedRollId) === Number(r.id)) opt.selected = true;
             rollSelect.appendChild(opt);
         });
@@ -1870,11 +1870,11 @@ function handleEditRollSelectionChange(selectEl, resetValues = true) {
 
 function openResolveModal(damageData) {
     document.getElementById('resolveDamageForm').action = '<?= url('production/damages/resolve') ?>/' + damageData.id;
-    document.getElementById('resDamageNo').textContent = damageData.damage_number || '—';
+    document.getElementById('resDamageNo').textContent = damageData.damage_number || '�';
     document.getElementById('resSellerName').textContent = damageData.seller_company || damageData.seller_name || 'Own Production / In-House';
     document.getElementById('resRollInfo').textContent = damageData.roll_number ? `${damageData.roll_number} (${damageData.damaged_weight || 0} kg)` : `${damageData.product_name || damageData.qr_code || 'Damaged Item'} (${damageData.damaged_quantity || 1} pcs)`;
-    document.getElementById('resReason').textContent = damageData.damage_reason || '—';
-    document.getElementById('resLossAmount').textContent = '₹ ' + parseFloat(damageData.loss_amount || 0).toFixed(2);
+    document.getElementById('resReason').textContent = damageData.damage_reason || '�';
+    document.getElementById('resLossAmount').textContent = '? ' + parseFloat(damageData.loss_amount || 0).toFixed(2);
 
     document.getElementById('resStatusSelect').value = damageData.status || 'LOGGED';
     document.getElementById('resTypeSelect').value = (damageData.resolution_type && damageData.resolution_type !== 'NONE') ? damageData.resolution_type : '';
@@ -1983,7 +1983,7 @@ function updateReplacementTaxFields() {
     const isExempted = gstType === 'EXEMPTED';
     const isBoth = gstType === 'BOTH';
     const mode = modeSelect ? modeSelect.value : 'PERCENT';
-    const symbol = mode === 'PERCENT' ? '%' : '₹';
+    const symbol = mode === 'PERCENT' ? '%' : '?';
 
     if (modeField) modeField.style.display = isExempted ? 'none' : '';
     if (valField) valField.style.display = isExempted ? 'none' : '';
@@ -2704,7 +2704,7 @@ async function saveDamageReason() {
             </div>
             <div class="modal-body text-center p-4">
                 <div class="alert alert-danger py-1 px-3 mb-3 d-inline-block fw-bold small">
-                    <i class="bi bi-shield-x me-1"></i> QUARANTINED DEFECTIVE ITEM · NOT FOR SALE
+                    <i class="bi bi-shield-x me-1"></i> QUARANTINED DEFECTIVE ITEM � NOT FOR SALE
                 </div>
 
                 <!-- Big QR Code Container -->
@@ -2963,17 +2963,17 @@ function confirmDeleteDamage(actionUrl, damageNumber) {
                         <td><span class="badge bg-info-subtle text-info-emphasis border"><?= e($do['destination_concern_name'] ?? 'Concern') ?></span></td>
                         <td class="font-monospace text-muted"><?= e($do['damage_numbers_csv'] ?? '') ?></td>
                         <td class="text-center fw-bold"><?= (int)$do['total_items'] ?></td>
-                        <td><?= e(trim(($do['vehicle_number'] ?? '') . ' ' . ($do['driver_name'] ?? '')) ?: '—') ?></td>
+                        <td><?= e(trim(($do['vehicle_number'] ?? '') . ' ' . ($do['driver_name'] ?? '')) ?: '�') ?></td>
                         <td>
                             <?php if (!empty($do['photo_url'])): ?>
                                 <a href="<?= e($do['photo_url']) ?>" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size: 11px;">
                                     <i class="bi bi-image me-1"></i>View
                                 </a>
                             <?php else: ?>
-                                <span class="text-muted">—</span>
+                                <span class="text-muted">�</span>
                             <?php endif; ?>
                         </td>
-                        <td><?= e($do['notes'] ?: '—') ?></td>
+                        <td><?= e($do['notes'] ?: '�') ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

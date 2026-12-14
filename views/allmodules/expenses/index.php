@@ -46,7 +46,7 @@
                         <div class="text-uppercase fw-semibold text-muted small">Total Production Spend</div>
                         <div class="fw-bold text-primary fs-3 mt-1"><?= formatCurrency((float)($stats['total_cost'])) ?></div>
                         <div class="small text-muted mt-2 d-flex align-items-center gap-2 flex-wrap">
-                            <span><?= number_format($stats['total_records']) ?> Transaction(s)</span>
+                            <span><?= formatCleanNumber($stats['total_records']) ?> Transaction(s)</span>
                             <span class="badge bg-light text-dark border">All Units Combined</span>
                         </div>
                     </div>
@@ -128,7 +128,7 @@
                             </div>
                         </div>
                         <div class="small text-muted mt-2 text-truncate">
-                            <i class="bi bi-clock-history text-danger me-1"></i><?= number_format(($stats['count_pending'] ?? 0) + ($stats['count_partial'] ?? 0)) ?> Unsettled Bills
+                            <i class="bi bi-clock-history text-danger me-1"></i><?= formatCleanNumber(($stats['count_pending'] ?? 0) + ($stats['count_partial'] ?? 0)) ?> Unsettled Bills
                         </div>
                     </div>
                     <div class="bg-danger-subtle text-danger revenue-kpi-icon">
@@ -322,13 +322,13 @@
 
                                     <!-- Quantity & Rate -->
                                     <td class="text-end">
-                                        <div class="fw-bold text-dark fs-7"><?= number_format($e['quantity'], 2) ?> <?= e($e['unit_type'] ?: 'PCS') ?></div>
+                                        <div class="fw-bold text-dark fs-7"><?= formatCleanNumber($e['quantity'], 2) ?> <?= e($e['unit_type'] ?: 'PCS') ?></div>
                                         <small class="text-muted">@ <?= formatCurrency((float)($e['unit_cost'])) ?> / <?= e($e['unit_type'] ?: 'PCS') ?></small>
                                     </td>
 
                                     <!-- Total Cost -->
                                     <td class="text-end">
-                                        <div class="fw-bold text-primary fs-6">₹ <?= number_format($e['total_cost'], 2) ?></div>
+                                        <div class="fw-bold text-primary fs-6">₹ <?= formatCleanNumber($e['total_cost'], 2) ?></div>
                                         <?php if ($e['paid_amount'] > 0 && $e['paid_amount'] < $e['total_cost']): ?>
                                             <small class="text-muted d-block">Paid: <?= formatCurrency((float)($e['paid_amount'])) ?></small>
                                             <small class="text-danger fw-semibold d-block">Due: <?= formatCurrency((float)($e['total_cost'] - $e['paid_amount'])) ?></small>

@@ -88,7 +88,7 @@ $sumItemCgst = 0.0;
 $sumItemSgst = 0.0;
 $sumItemIgst = 0.0;
 $fmtGstPct = static function (float $val): string {
-    return rtrim(rtrim(number_format(round($val, 2), 2), '0'), '.') . '%';
+    return rtrim(rtrim(formatCleanNumber(round($val, 2), 2), '0'), '.') . '%';
 };
 foreach ($billItems as $qItem) {
     $qQty = (int)($qItem['quantity'] ?? 0);
@@ -513,7 +513,7 @@ $posPopupMaxPx = (int)($posCfg['popup_max_px'] ?? 490);
                             <div class="text-muted pos-sub-meta">Variant ID: <?= htmlspecialchars($variantDisplay) ?></div>
                         <?php endif; ?>
                         <?php if ($showDiscount && $discountPosition === 'item_row' && $rowDiscAmt > 0): ?>
-                            <div class="text-muted pos-sub-meta"><?= htmlspecialchars($fieldLabels['discount']) ?>: -<?= formatCurrency($rowDiscAmt) ?><?= $rowDiscPct > 0 ? ' (' . rtrim(rtrim(number_format($rowDiscPct, 2), '0'), '.') . '%)' : '' ?></div>
+                            <div class="text-muted pos-sub-meta"><?= htmlspecialchars($fieldLabels['discount']) ?>: -<?= formatCurrency($rowDiscAmt) ?><?= $rowDiscPct > 0 ? ' (' . rtrim(rtrim(formatCleanNumber($rowDiscPct, 2), '0'), '.') . '%)' : '' ?></div>
                         <?php endif; ?>
                         <?php if ($showSellingPrice && $sellingPricePosition === 'item_row'): ?>
                             <div class="text-muted pos-sub-meta"><?= htmlspecialchars($colLabels['sell']) ?>: <?= formatCurrency($rowUnitSell) ?>/pc (<?= formatCurrency($rowLineSell) ?>)</div>

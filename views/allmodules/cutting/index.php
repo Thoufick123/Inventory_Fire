@@ -38,7 +38,7 @@
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Total Cutting Batches</div>
-                    <div class="fw-bold text-primary fs-3 mt-1"><?= number_format($totalBatches) ?></div>
+                    <div class="fw-bold text-primary fs-3 mt-1"><?= formatCleanNumber($totalBatches) ?></div>
                     <div class="small text-muted mt-2 text-truncate"><i class="bi bi-scissors text-primary me-1"></i>Recorded cutting runs</div>
                 </div>
                 <div class="bg-primary-subtle text-primary revenue-kpi-icon">
@@ -52,7 +52,7 @@
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Total Cut Output</div>
-                    <div class="fw-bold text-success fs-3 mt-1"><?= number_format($totalCutPieces) ?> <small class="fs-6 text-muted fw-normal">pcs</small></div>
+                    <div class="fw-bold text-success fs-3 mt-1"><?= formatCleanNumber($totalCutPieces) ?> <small class="fs-6 text-muted fw-normal">pcs</small></div>
                     <div class="small text-muted mt-2 text-truncate"><i class="bi bi-check2-all text-success me-1"></i>Approved garment cuts</div>
                 </div>
                 <div class="bg-success-subtle text-success revenue-kpi-icon">
@@ -66,7 +66,7 @@
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Fabric Scrap / Wastage</div>
-                    <div class="fw-bold text-warning-emphasis fs-3 mt-1"><?= number_format($totalFabricWastageKg, 2) ?> <small class="fs-6 text-muted fw-normal">kg</small></div>
+                    <div class="fw-bold text-warning-emphasis fs-3 mt-1"><?= formatCleanNumber($totalFabricWastageKg, 2) ?> <small class="fs-6 text-muted fw-normal">kg</small></div>
                     <div class="small text-muted mt-2 text-truncate"><i class="bi bi-trash3 text-warning me-1"></i>Cutting room scrap</div>
                 </div>
                 <div class="bg-warning-subtle text-warning-emphasis revenue-kpi-icon">
@@ -243,7 +243,7 @@
                                                 <?= e($r['roll_color'] ?: 'Standard') ?> &bull; <?= e($r['roll_design'] ?: 'Plain') ?>
                                             </div>
                                             <div class="small text-muted">
-                                                <?= number_format($rollWeight, 2) ?> kg / <?= formatCurrency((float)((float)($b['roll_price'] ?? 0))) ?>
+                                                <?= formatCleanNumber($rollWeight, 2) ?> kg / <?= formatCurrency((float)((float)($b['roll_price'] ?? 0))) ?>
                                             </div>
                                         <?php else: ?>
                                             <div class="fw-semibold text-dark mb-1">
@@ -251,14 +251,14 @@
                                             </div>
                                             <div class="d-flex flex-wrap gap-1 mb-1">
                                                 <?php foreach ($cRolls as $r): ?>
-                                                    <span class="badge bg-light text-dark border small" title="<?= e($r['seller_name'] ?? 'Supplier') ?> - <?= number_format((float)($r['roll_weight'] ?? 0), 2) ?> kg">
+                                                    <span class="badge bg-light text-dark border small" title="<?= e($r['seller_name'] ?? 'Supplier') ?> - <?= formatCleanNumber((float)($r['roll_weight'] ?? 0), 2) ?> kg">
                                                         <?= e(!empty($r['roll_number']) ? $r['roll_number'] : ('#' . ($r['seller_roll_id'] ?? ''))) ?>
                                                         <?php if (!empty($r['roll_color'])): ?> (<?= e($r['roll_color']) ?>)<?php endif; ?>
                                                     </span>
                                                 <?php endforeach; ?>
                                             </div>
                                             <div class="small text-muted">
-                                                Total: <?= number_format($rollWeight, 2) ?> kg / <?= formatCurrency((float)((float)($b['roll_price'] ?? 0))) ?>
+                                                Total: <?= formatCleanNumber($rollWeight, 2) ?> kg / <?= formatCurrency((float)((float)($b['roll_price'] ?? 0))) ?>
                                             </div>
                                         <?php endif; ?>
                                     <?php else: ?>
@@ -266,15 +266,15 @@
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <div class="fw-bold text-success fs-6"><?= number_format((int)$b['cut_qty']) ?> <small class="text-muted">pcs</small></div>
+                                    <div class="fw-bold text-success fs-6"><?= formatCleanNumber((int)$b['cut_qty']) ?> <small class="text-muted">pcs</small></div>
                                     <div class="small text-muted">
                                         <?php if ((int)($b['wastage_qty'] ?? 0) > 0): ?>
-                                            <span class="text-warning"><i class="bi bi-trash3 me-1"></i><?= number_format((int)$b['wastage_qty']) ?> cutting wastage</span>
+                                            <span class="text-warning"><i class="bi bi-trash3 me-1"></i><?= formatCleanNumber((int)$b['wastage_qty']) ?> cutting wastage</span>
                                         <?php endif; ?>
                                     </div>
                                 </td>
                                 <td>
-                                    <div><strong class="text-danger"><?= number_format($wastageWeight, 2) ?></strong> <small class="text-muted">kg</small></div>
+                                    <div><strong class="text-danger"><?= formatCleanNumber($wastageWeight, 2) ?></strong> <small class="text-muted">kg</small></div>
                                     <?php 
                                         $wCost = (float)($b['wastage_cost'] ?? 0);
                                         if ($wCost <= 0 && $rollWeight > 0) {
@@ -282,7 +282,7 @@
                                         }
                                     ?>
                                     <div class="small text-danger fw-semibold">
-                                        <?= formatCurrency((float)($wCost)) ?> <span class="text-muted fw-normal">(<?= number_format($wastagePct, 1) ?>%)</span>
+                                        <?= formatCurrency((float)($wCost)) ?> <span class="text-muted fw-normal">(<?= formatCleanNumber($wastagePct, 1) ?>%)</span>
                                     </div>
                                 </td>
                                 <td>
@@ -465,7 +465,7 @@ if (document.readyState === 'loading') {
                         <td><span class="badge bg-info-subtle text-info-emphasis border"><?= e($co['destination_concern_name'] ?? 'Concern') ?></span></td>
                         <td class="font-monospace text-muted"><?= e($co['batch_numbers_csv'] ?? '') ?></td>
                         <td class="text-center fw-bold"><?= (int)$co['total_batches'] ?></td>
-                        <td class="text-end fw-bold text-success"><?= number_format((int)$co['total_cut_qty']) ?> pcs</td>
+                        <td class="text-end fw-bold text-success"><?= formatCleanNumber((int)$co['total_cut_qty']) ?> pcs</td>
                         <td><?= e(trim(($co['vehicle_number'] ?? '') . ' ' . ($co['driver_name'] ?? '')) ?: '—') ?></td>
                         <td><?= e($co['notes'] ?: '—') ?></td>
                     </tr>
@@ -521,7 +521,7 @@ if (document.readyState === 'loading') {
                                     <option value="">-- Quick Select Eligible Cutting Batch --</option>
                                     <?php foreach ($availableOutwardBatches ?? [] as $ab): ?>
                                         <option value="<?= e($ab['batch_number']) ?>">
-                                            <?= e($ab['batch_number']) ?> — <?= e($ab['name'] ?: $ab['batch_number']) ?> (<?= number_format((int)$ab['cut_qty']) ?> pcs)
+                                            <?= e($ab['batch_number']) ?> — <?= e($ab['name'] ?: $ab['batch_number']) ?> (<?= formatCleanNumber((int)$ab['cut_qty']) ?> pcs)
                                         </option>
                                     <?php endforeach; ?>
                                 </select>

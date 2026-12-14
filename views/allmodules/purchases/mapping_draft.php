@@ -104,6 +104,11 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
     ? (string)$bill['invoice_date']
     : (!empty($bill['created_at']) ? date('Y-m-d', strtotime((string)$bill['created_at'])) : date('Y-m-d'));
 ?>
+<?php
+$concernSelectWrapCard = true;
+$concernSelectValue = (int)($bill['concern_id'] ?? 1);
+include BASE_PATH . '/views/partials/admin_concern_select.php';
+?>
 <div class="card border shadow-sm w-100 mb-4" id="supplierInvoiceDetailsCard">
     <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <h5 class="mb-0 fw-bold"><i class="bi bi-receipt me-2 text-success"></i>Supplier Invoice Details</h5>
@@ -125,11 +130,6 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                     }
                 </style>
                 <div class="row g-3 invoice-fields">
-                    <?php
-                    $concernSelectColClass = 'col-12 col-md-6 col-xl';
-                    $concernSelectValue = (int)($bill['concern_id'] ?? 1);
-                    include BASE_PATH . '/views/partials/admin_concern_select.php';
-                    ?>
                     <div class="col-12 col-md-6 col-xl">
                         <label class="form-label fw-semibold" for="mappingInvoiceNumber">Supplier Invoice Number</label>
                         <div class="input-group">
@@ -175,9 +175,6 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                 </span>
                             </div>
                         <div class="d-flex justify-content-between align-items-center mt-1">
-                            <small class="text-muted" style="font-size:11px;">
-                                Select 1 or multiple invoices (5+ supported). JPG, PNG, WEBP, AVIF or PDF up to 10 MB each. Images automatically convert to <strong>AVIF</strong> format.
-                            </small>
                             <button type="button" class="btn btn-link btn-sm text-danger p-0 d-none text-decoration-none" id="btnClearAllDocs" onclick="clearAllSelectedDocumentFiles()" style="font-size:11px;">
                                 <i class="bi bi-trash3 me-1"></i>Clear All
                             </button>
@@ -4957,11 +4954,33 @@ document.addEventListener('DOMContentLoaded', function () {
                 previewBody.append(link);
             }
             previewCard.classList.remove('d-none');
+            const docsInput = document.getElementById('purchaseDocuments');
+            if (sellerSel) {
+                sellerSel.style.pointerEvents = 'none';
+                sellerSel.style.backgroundColor = '#f8f9fa';
+                sellerSel.tabIndex = -1;
+            }
+            if (invoiceDateInput) {
+                invoiceDateInput.readOnly = true;
+                invoiceDateInput.style.backgroundColor = '#f8f9fa';
+            }
+            if (docsInput) docsInput.disabled = true;
         } catch (error) {
             if (version !== requestVersion) return;
             lastLookup = '';
             previewBody.textContent = error.message;
             previewCard.classList.remove('d-none');
+            const docsInput = document.getElementById('purchaseDocuments');
+            if (sellerSel) {
+                sellerSel.style.pointerEvents = 'none';
+                sellerSel.style.backgroundColor = '#f8f9fa';
+                sellerSel.tabIndex = -1;
+            }
+            if (invoiceDateInput) {
+                invoiceDateInput.readOnly = true;
+                invoiceDateInput.style.backgroundColor = '#f8f9fa';
+            }
+            if (docsInput) docsInput.disabled = true;
         }
     }
 
@@ -4974,6 +4993,17 @@ document.addEventListener('DOMContentLoaded', function () {
         filledDate = null;
         if (autoSeller) sellerSel.value = '';
         autoSeller = false;
+        const docsInput = document.getElementById('purchaseDocuments');
+        if (sellerSel) {
+            sellerSel.style.pointerEvents = '';
+            sellerSel.style.backgroundColor = '';
+            sellerSel.tabIndex = 0;
+        }
+        if (invoiceDateInput) {
+            invoiceDateInput.readOnly = false;
+            invoiceDateInput.style.backgroundColor = '';
+        }
+        if (docsInput) docsInput.disabled = false;
         clearExistingState();
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(checkExistingInvoice, 150);
@@ -5375,6 +5405,85 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
         rollHsn.addEventListener('change', applyRollHsnGst);
         rollHsn.addEventListener('blur', applyRollHsnGst);
     }
+})();
+
+(function () {
+    const catItems = <?= json_encode(array_values(array_unique(array_filter(array_map(static fn($c) => trim((string)($c['name'] ?? '')), $categories ?? []))))) ?>;
+    const subcatItems = <?= json_encode(array_values(array_unique(array_filter(array_map(static fn($s) => trim((string)($s['name'] ?? '')), $subcategories ?? []))))) ?>;
+    const prodItems = <?= json_encode(array_values(array_filter(array_map(static function ($p) {
+        $name = trim((string)($p['name'] ?? ''));
+        if ($name === '') return null;
+        $meta = array_filter([trim((string)($p['category'] ?? '')), trim((string)($p['brand'] ?? ''))]);
+        return ['label' => $name, 'sub' => implode(' · ', $meta)];
+    }, $existingProducts ?? [])))) ?>;
+
+    const menu = document.createElement('div');
+    menu.className = 'dropdown-menu shadow-sm p-0';
+    menu.style.cssText = 'position:fixed;z-index:1060;display:none;max-height:240px;overflow-y:auto;';
+    document.body.appendChild(menu);
+
+    let activeInput = null;
+    function hideMenu() {
+        menu.classList.remove('show');
+        menu.style.display = 'none';
+        menu.innerHTML = '';
+        activeInput = null;
+    }
+
+    function showMenu(input, rawItems) {
+        const items = rawItems.map(it => typeof it === 'string' ? { label: it, sub: '' } : it);
+        const q = input.value.trim().toLowerCase();
+        const filtered = !q
+            ? items.slice(0, 100)
+            : items.filter(it => it.label.toLowerCase().includes(q) || it.sub.toLowerCase().includes(q)).slice(0, 80);
+        if (!filtered.length) {
+            hideMenu();
+            return;
+        }
+        activeInput = input;
+        const rect = input.getBoundingClientRect();
+        menu.style.top = `${rect.bottom + 2}px`;
+        menu.style.left = `${Math.min(rect.left, window.innerWidth - 280)}px`;
+        menu.style.width = `${Math.max(rect.width, 240)}px`;
+        menu.innerHTML = '';
+        filtered.forEach(it => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'dropdown-item py-2 px-3 border-bottom text-wrap';
+            btn.innerHTML = `<div class="fw-semibold small text-dark">${it.label.replace(/</g, '&lt;')}</div>` +
+                (it.sub ? `<div class="text-muted" style="font-size:11px;">${it.sub.replace(/</g, '&lt;')}</div>` : '');
+            btn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                input.value = it.label;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                hideMenu();
+            });
+            menu.appendChild(btn);
+        });
+        menu.classList.add('show');
+        menu.style.display = 'block';
+    }
+
+    function bindDropdown(selector, items) {
+        document.addEventListener('focusin', (e) => {
+            if (e.target && e.target.matches(selector)) showMenu(e.target, items);
+        });
+        document.addEventListener('input', (e) => {
+            if (e.target && e.target.matches(selector)) showMenu(e.target, items);
+        });
+    }
+
+    bindDropdown('.gen-category-input', catItems);
+    bindDropdown('.gen-subcategory-input', subcatItems);
+    bindDropdown('.tp-product-name-input', prodItems);
+
+    document.addEventListener('click', (e) => {
+        if (activeInput && e.target !== activeInput && !menu.contains(e.target)) hideMenu();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') hideMenu();
+    });
 })();
 </script>
 <script><?php readfile((defined('BASE_PATH') ? BASE_PATH : __DIR__ . '/../../..') . '/public/js/tsc-qz-print.js'); ?></script>

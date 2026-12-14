@@ -8,7 +8,7 @@ $totals = $report['totals'] ?? [];
 
 $companyName = trim((string)($company['company_name'] ?? $company['name'] ?? 'GRM Inventory Management'));
 $esc = static fn(mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-$num = static fn(float $v): string => number_format($v, 2, '.', ',');
+$num = static fn(float $v): string => formatCleanNumber($v, 2, '.', ',');
 $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)) : '—';
 ?>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"

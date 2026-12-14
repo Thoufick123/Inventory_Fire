@@ -64,6 +64,14 @@ $hasAnyTax = $hasSgst || $hasCgst || $hasIgst;
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Purchase Invoice <?= e($purchase['purchase_number']) ?> — <?= htmlspecialchars($companyName) ?></title>
     <?php include BASE_PATH . '/views/partials/a4_invoice_theme.php'; ?>
+    <style>
+        .a4-sheet .inv-table { width: 100%; }
+        .a4-sheet .inv-table th,
+        .a4-sheet .inv-table td {
+            padding: 6px 5px;
+            font-size: 11px;
+        }
+    </style>
 </head>
 <body class="a4-print-body">
     <div class="no-print">
@@ -94,9 +102,7 @@ $hasAnyTax = $hasSgst || $hasCgst || $hasIgst;
                 </div>
             </div>
             <div class="inv-badge-box">
-                <div class="inv-title">PURCHASE INVOICE</div>
-                <div class="inv-copy-tag">A4 Software Copy</div>
-                <div class="small muted" style="margin-top:8px;">Purchase #: <strong style="color:#0f172a;"><?= e($purchase['purchase_number']) ?></strong></div>
+                <div class="small muted">Purchase #: <strong style="color:#0f172a;"><?= e($purchase['purchase_number']) ?></strong></div>
                 <div class="small muted">Date: <strong style="color:#0f172a;"><?= e(formatDate($purchase['purchase_date'])) ?></strong></div>
                 <?php if (!empty($purchase['invoice_number'])): ?>
                     <div class="small muted">Supplier Inv #: <strong style="color:#0f172a;"><?= e($purchase['invoice_number']) ?></strong></div>
@@ -141,7 +147,7 @@ $hasAnyTax = $hasSgst || $hasCgst || $hasIgst;
                     <th style="width:30px;">#</th>
                     <th>Purchased Item</th>
                     <th>HSN</th>
-                    <th>Quantity</th>
+                    <th style="text-align:center;">Quantity</th>
                     <th>Size</th>
                     <th>Unit</th>
                     <th class="num">Price</th>
@@ -182,20 +188,19 @@ $hasAnyTax = $hasSgst || $hasCgst || $hasIgst;
                     <td><?= $index + 1 ?></td>
                     <td>
                         <div style="font-weight:700;"><?= e($description) ?></div>
-                        <div class="small muted"><?= $item['item_type'] === 'FABRIC_ROLL' ? 'Fabric Roll' : ($item['item_type'] === 'RAW_MATERIAL' ? 'Raw Material' : ($item['item_type'] === 'THIRD_PARTY' ? 'Third-Party Product' : 'Own Production Product')) ?></div>
                     </td>
                     <td class="mono small"><?= e($item['hsn_code'] ?: '—') ?></td>
-                    <td><?= number_format((float)$item['quantity'], 3) ?><?= !empty($item['weight_kg']) ? ' · ' . number_format((float)$item['weight_kg'], 2) . ' kg' : '' ?></td>
-                    <td><?= e(trim((string)($item['size'] ?? $item['count_size'] ?? $item['size_name'] ?? '')) ?: '—') ?></td>
+                    <td style="text-align:center;"><?= formatCleanNumber((float)$item['quantity'], 3) ?></td>
+                    <td style="white-space:nowrap;"><?= e(trim((string)($item['size'] ?? $item['count_size'] ?? $item['size_name'] ?? '')) ?: '—') ?></td>
                     <td><?= e(trim((string)($item['unit'] ?? '')) ?: '—') ?></td>
                     <td class="num">
-                        <?= e($currency) ?><?= number_format((float)$item['unit_price'], 2) ?>
+                        <?= e($currency) ?><?= formatCleanNumber((float)$item['unit_price'], 2) ?>
                         <div class="muted" style="font-size:10px;"><?= $taxTreatment === 'EXCLUDED' ? 'GST Excl.' : 'GST Incl.' ?></div>
                     </td>
-                    <td class="num"><?= e($currency) ?><?= number_format($itemBase, 2) ?></td>
+                    <td class="num"><?= e($currency) ?><?= formatCleanNumber($itemBase, 2) ?></td>
                     <?php if ($hasSgst): ?>
                         <td class="num">
-                            <?= e($currency) ?><?= number_format((float)($item['sgst_amount'] ?? 0), 2) ?>
+                            <?= e($currency) ?><?= formatCleanNumber((float)($item['sgst_amount'] ?? 0), 2) ?>
                             <?php if (count($sgstRates) > 1 && $isPercent && $sgstVal > 0): ?>
                                 <div class="muted mono" style="font-size:10px;">(<?= ($sgstVal + 0) ?>%)</div>
                             <?php endif; ?>
@@ -203,7 +208,7 @@ $hasAnyTax = $hasSgst || $hasCgst || $hasIgst;
                     <?php endif; ?>
                     <?php if ($hasCgst): ?>
                         <td class="num">
-                            <?= e($currency) ?><?= number_format((float)($item['cgst_amount'] ?? 0), 2) ?>
+                            <?= e($currency) ?><?= formatCleanNumber((float)($item['cgst_amount'] ?? 0), 2) ?>
                             <?php if (count($cgstRates) > 1 && $isPercent && $cgstVal > 0): ?>
                                 <div class="muted mono" style="font-size:10px;">(<?= ($cgstVal + 0) ?>%)</div>
                             <?php endif; ?>
@@ -211,7 +216,7 @@ $hasAnyTax = $hasSgst || $hasCgst || $hasIgst;
                     <?php endif; ?>
                     <?php if ($hasIgst): ?>
                         <td class="num">
-                            <?= e($currency) ?><?= number_format((float)($item['igst_amount'] ?? 0), 2) ?>
+                            <?= e($currency) ?><?= formatCleanNumber((float)($item['igst_amount'] ?? 0), 2) ?>
                             <?php if (count($igstRates) > 1 && $isPercent && $igstVal > 0): ?>
                                 <div class="muted mono" style="font-size:10px;">(<?= ($igstVal + 0) ?>%)</div>
                             <?php endif; ?>
@@ -220,7 +225,7 @@ $hasAnyTax = $hasSgst || $hasCgst || $hasIgst;
                     <?php if (!$hasAnyTax): ?>
                         <td class="num muted">—</td>
                     <?php endif; ?>
-                    <td class="num" style="font-weight:700;"><?= e($currency) ?><?= number_format((float)$item['total_price'], 2) ?></td>
+                    <td class="num" style="font-weight:700;"><?= e($currency) ?><?= formatCleanNumber((float)$item['total_price'], 2) ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
@@ -235,7 +240,7 @@ $hasAnyTax = $hasSgst || $hasCgst || $hasIgst;
             <?php endif; ?>
 
             <div class="summary-box">
-                <div class="sum-line"><span class="muted">Subtotal</span><span><?= e($currency) ?><?= number_format((float)$subtotal, 2) ?></span></div>
+                <div class="sum-line"><span class="muted">Subtotal</span><span><?= e($currency) ?><?= formatCleanNumber((float)$subtotal, 2) ?></span></div>
                 <?php if (!empty($taxSummary)): ?>
                     <?php foreach ($taxSummary as $taxRow): ?>
                         <div class="sum-line">
@@ -245,18 +250,18 @@ $hasAnyTax = $hasSgst || $hasCgst || $hasIgst;
                                     <small>(<?= e($taxRow['rate_label']) ?>)</small>
                                 <?php endif; ?>
                             </span>
-                            <span><?= e($currency) ?><?= number_format((float)$taxRow['amount'], 2) ?></span>
+                            <span><?= e($currency) ?><?= formatCleanNumber((float)$taxRow['amount'], 2) ?></span>
                         </div>
                     <?php endforeach; ?>
                 <?php else: ?>
                     <?php foreach ($taxes as $type => $amount): if ((float)$amount > 0): ?>
-                        <div class="sum-line"><span class="muted"><?= e($type) ?></span><span><?= e($currency) ?><?= number_format((float)$amount, 2) ?></span></div>
+                        <div class="sum-line"><span class="muted"><?= e($type) ?></span><span><?= e($currency) ?><?= formatCleanNumber((float)$amount, 2) ?></span></div>
                     <?php endif; endforeach; ?>
                 <?php endif; ?>
-                <div class="sum-line"><span class="muted">Total Taxes</span><span><?= e($currency) ?><?= number_format((float)($totalTax ?? 0), 2) ?></span></div>
+                <div class="sum-line"><span class="muted">Total Taxes</span><span><?= e($currency) ?><?= formatCleanNumber((float)($totalTax ?? 0), 2) ?></span></div>
                 <div class="sum-total">
                     <span>OVERALL TOTAL</span>
-                    <span><?= e($currency) ?><?= number_format((float)($overallTotal ?? $purchase['total_amount'] ?? 0), 2) ?></span>
+                    <span><?= e($currency) ?><?= formatCleanNumber((float)($overallTotal ?? $purchase['total_amount'] ?? 0), 2) ?></span>
                 </div>
             </div>
         </div>

@@ -30,7 +30,7 @@ $inventoryVariantCount = array_sum(array_map(
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Total Available Stock</div>
-                    <div class="fw-bold text-success fs-3 mt-1"><?= number_format($stats['total_remaining_pieces'] ?? 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
+                    <div class="fw-bold text-success fs-3 mt-1"><?= formatCleanNumber($stats['total_remaining_pieces'] ?? 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
                     <div class="small text-muted mt-2 text-truncate"><i class="bi bi-check2-circle text-success me-1"></i>Ready for Allocation</div>
                 </div>
                 <div class="bg-success-subtle text-success revenue-kpi-icon">
@@ -52,7 +52,7 @@ $inventoryVariantCount = array_sum(array_map(
                         $primaryStockVal = $hasStitching ? ($stats['stitching_val'] ?? 0) : ($stats['inward_val'] ?? 0);
                     ?>
                     <div class="text-uppercase fw-semibold text-muted small"><?= $primaryStockTitle ?></div>
-                    <div class="fw-bold text-primary fs-3 mt-1"><?= number_format($primaryStockPieces) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
+                    <div class="fw-bold text-primary fs-3 mt-1"><?= formatCleanNumber($primaryStockPieces) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
                     <div class="small text-muted mt-2 text-truncate"><i class="bi <?= $hasStitching ? 'bi-scissors' : ($hasInward ? 'bi-box-arrow-in-down' : 'bi-scissors') ?> text-primary me-1"></i>Est. Val: <?= formatCurrency((float)($primaryStockVal)) ?></div>
                 </div>
                 <div class="bg-primary-subtle text-primary revenue-kpi-icon">
@@ -67,7 +67,7 @@ $inventoryVariantCount = array_sum(array_map(
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Third-Party Products</div>
-                    <div class="fw-bold text-warning-emphasis fs-3 mt-1"><?= number_format($stats['third_party_pieces'] ?? 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
+                    <div class="fw-bold text-warning-emphasis fs-3 mt-1"><?= formatCleanNumber($stats['third_party_pieces'] ?? 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
                     <div class="small text-muted mt-2 text-truncate"><i class="bi bi-bag-check-fill text-warning me-1"></i>Est. Val: <?= formatCurrency((float)($stats['third_party_val'] ?? 0)) ?></div>
                 </div>
                 <div class="bg-warning-subtle text-warning-emphasis revenue-kpi-icon">
@@ -82,7 +82,7 @@ $inventoryVariantCount = array_sum(array_map(
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Outward / Dispatched</div>
-                    <div class="fw-bold text-danger fs-3 mt-1"><?= number_format($stats['total_outwarded_pieces'] ?? 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
+                    <div class="fw-bold text-danger fs-3 mt-1"><?= formatCleanNumber($stats['total_outwarded_pieces'] ?? 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
                     <div class="small text-muted mt-2 text-truncate"><i class="bi bi-truck text-danger me-1"></i>Dispatched to Warehouse/Billed</div>
                 </div>
                 <div class="bg-danger-subtle text-danger revenue-kpi-icon">
@@ -150,13 +150,13 @@ $inventoryVariantCount = array_sum(array_map(
     <div class="col-md-3 col-6">
         <div class="card border-0 border-start border-success border-4 shadow-sm p-3 h-100">
             <div class="text-uppercase small fw-semibold text-muted">Total Added (+)</div>
-            <div class="fs-4 fw-bold text-success mt-1">+<?= number_format((float)$ledgerSum['total_added'], 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
+            <div class="fs-4 fw-bold text-success mt-1">+<?= formatCleanNumber((float)$ledgerSum['total_added'], 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
         </div>
     </div>
     <div class="col-md-3 col-6">
         <div class="card border-0 border-start border-danger border-4 shadow-sm p-3 h-100">
             <div class="text-uppercase small fw-semibold text-muted">Total Reduced (-)</div>
-            <div class="fs-4 fw-bold text-danger mt-1">-<?= number_format((float)$ledgerSum['total_reduced'], 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
+            <div class="fs-4 fw-bold text-danger mt-1">-<?= formatCleanNumber((float)$ledgerSum['total_reduced'], 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span></div>
         </div>
     </div>
     <div class="col-md-3 col-6">
@@ -164,14 +164,14 @@ $inventoryVariantCount = array_sum(array_map(
             <div class="text-uppercase small fw-semibold text-muted">Net Stock Movement</div>
             <?php $netMov = (float)$ledgerSum['net_change']; ?>
             <div class="fs-4 fw-bold <?= $netMov >= 0 ? 'text-primary' : 'text-danger' ?> mt-1">
-                <?= $netMov > 0 ? '+' : '' ?><?= number_format($netMov, 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span>
+                <?= $netMov > 0 ? '+' : '' ?><?= formatCleanNumber($netMov, 0) ?> <span class="fs-6 fw-normal text-muted">pcs</span>
             </div>
         </div>
     </div>
     <div class="col-md-3 col-6">
         <div class="card border-0 border-start border-secondary border-4 shadow-sm p-3 h-100">
             <div class="text-uppercase small fw-semibold text-muted">Ledger Entries</div>
-            <div class="fs-4 fw-bold text-dark mt-1"><?= number_format((int)$ledgerSum['entry_count']) ?></div>
+            <div class="fs-4 fw-bold text-dark mt-1"><?= formatCleanNumber((int)$ledgerSum['entry_count']) ?></div>
         </div>
     </div>
 </div>
@@ -337,13 +337,13 @@ $inventoryVariantCount = array_sum(array_map(
                                     <span class="badge bg-light text-secondary border" style="font-size: 10px;"><?= e($le['location_type']) ?> · <?= e($le['stock_state']) ?></span>
                                 </td>
                                 <td class="text-end font-monospace fw-bold text-success">
-                                    <?= $isAddition ? ('+' . rtrim(rtrim(number_format($absQty, 2), '0'), '.')) : '—' ?>
+                                    <?= $isAddition ? ('+' . rtrim(rtrim(formatCleanNumber($absQty, 2), '0'), '.')) : '—' ?>
                                 </td>
                                 <td class="text-end font-monospace fw-bold text-danger">
-                                    <?= !$isAddition ? ('-' . rtrim(rtrim(number_format($absQty, 2), '0'), '.')) : '—' ?>
+                                    <?= !$isAddition ? ('-' . rtrim(rtrim(formatCleanNumber($absQty, 2), '0'), '.')) : '—' ?>
                                 </td>
                                 <td class="text-end font-monospace fw-bold text-dark">
-                                    <?= rtrim(rtrim(number_format((float)($le['balance_after'] ?? 0), 2), '0'), '.') ?> pcs
+                                    <?= rtrim(rtrim(formatCleanNumber((float)($le['balance_after'] ?? 0), 2), '0'), '.') ?> pcs
                                 </td>
                                 <td>
                                     <?php if ($refType !== '' || $refId > 0): ?>
@@ -386,7 +386,7 @@ $inventoryVariantCount = array_sum(array_map(
         <div class="card border-0 shadow-sm h-100 border-start border-warning border-4">
             <div class="card-body py-3 px-3">
                 <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Roll Batches</div>
-                <div class="fs-4 fw-bold text-dark font-monospace"><?= number_format((int)($frStats['total_batches'] ?? count($frRows))) ?></div>
+                <div class="fs-4 fw-bold text-dark font-monospace"><?= formatCleanNumber((int)($frStats['total_batches'] ?? count($frRows))) ?></div>
             </div>
         </div>
     </div>
@@ -394,7 +394,7 @@ $inventoryVariantCount = array_sum(array_map(
         <div class="card border-0 shadow-sm h-100 border-start border-primary border-4">
             <div class="card-body py-3 px-3">
                 <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Purchased Qty</div>
-                <div class="fs-4 fw-bold text-primary font-monospace"><?= number_format((float)($frStats['total_purchase_qty'] ?? 0), 2) ?></div>
+                <div class="fs-4 fw-bold text-primary font-monospace"><?= formatCleanNumber((float)($frStats['total_purchase_qty'] ?? 0), 2) ?></div>
             </div>
         </div>
     </div>
@@ -402,7 +402,7 @@ $inventoryVariantCount = array_sum(array_map(
         <div class="card border-0 shadow-sm h-100 border-start border-info border-4">
             <div class="card-body py-3 px-3">
                 <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Used Qty</div>
-                <div class="fs-4 fw-bold text-info font-monospace"><?= number_format((float)($frStats['total_used_qty'] ?? 0), 2) ?></div>
+                <div class="fs-4 fw-bold text-info font-monospace"><?= formatCleanNumber((float)($frStats['total_used_qty'] ?? 0), 2) ?></div>
             </div>
         </div>
     </div>
@@ -410,7 +410,7 @@ $inventoryVariantCount = array_sum(array_map(
         <div class="card border-0 shadow-sm h-100 border-start border-danger border-4">
             <div class="card-body py-3 px-3">
                 <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Damaged Qty</div>
-                <div class="fs-4 fw-bold text-danger font-monospace"><?= number_format((float)($frStats['total_damaged_qty'] ?? 0), 2) ?></div>
+                <div class="fs-4 fw-bold text-danger font-monospace"><?= formatCleanNumber((float)($frStats['total_damaged_qty'] ?? 0), 2) ?></div>
             </div>
         </div>
     </div>
@@ -418,7 +418,7 @@ $inventoryVariantCount = array_sum(array_map(
         <div class="card border-0 shadow-sm h-100 border-start border-success border-4">
             <div class="card-body py-3 px-3">
                 <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Remaining Qty</div>
-                <div class="fs-4 fw-bold text-success font-monospace"><?= number_format((float)($frStats['total_remaining_qty'] ?? 0), 2) ?></div>
+                <div class="fs-4 fw-bold text-success font-monospace"><?= formatCleanNumber((float)($frStats['total_remaining_qty'] ?? 0), 2) ?></div>
             </div>
         </div>
     </div>
@@ -426,7 +426,7 @@ $inventoryVariantCount = array_sum(array_map(
         <div class="card border-0 shadow-sm h-100 border-start border-secondary border-4">
             <div class="card-body py-3 px-3">
                 <div class="small text-muted fw-semibold text-uppercase" style="font-size: 11px;">Remaining Weight</div>
-                <div class="fs-4 fw-bold text-dark font-monospace"><?= number_format((float)($frStats['total_remaining_weight'] ?? 0), 2) ?> kg</div>
+                <div class="fs-4 fw-bold text-dark font-monospace"><?= formatCleanNumber((float)($frStats['total_remaining_weight'] ?? 0), 2) ?> kg</div>
             </div>
         </div>
     </div>
@@ -443,7 +443,7 @@ $inventoryVariantCount = array_sum(array_map(
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
         <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fs-6">
-            <i class="bi bi-boxes me-1"></i> <?= number_format((float)($frStats['total_remaining_qty'] ?? 0), 2) ?> Remaining Qty
+            <i class="bi bi-boxes me-1"></i> <?= formatCleanNumber((float)($frStats['total_remaining_qty'] ?? 0), 2) ?> Remaining Qty
         </span>
         <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fs-6">
             <?= formatCurrency((float)($frStats['total_remaining_value'] ?? 0)) ?> Est. Valuation
@@ -565,16 +565,16 @@ $inventoryVariantCount = array_sum(array_map(
                         </div>
                     </td>
                     <td class="text-center text-nowrap">
-                        <div class="fw-semibold text-dark"><?= number_format($frPurQty, 2) ?> <?= e($frUnit) ?></div>
+                        <div class="fw-semibold text-dark"><?= formatCleanNumber($frPurQty, 2) ?> <?= e($frUnit) ?></div>
                         <?php if ($frWeight > 0): ?>
-                            <small class="text-muted"><?= number_format($frWeight, 2) ?> kg</small>
+                            <small class="text-muted"><?= formatCleanNumber($frWeight, 2) ?> kg</small>
                         <?php endif; ?>
                     </td>
                     <td class="text-center text-nowrap">
                         <div>
-                            <span class="badge bg-info-subtle text-info border">Used: <?= number_format($frUsed, 2) ?></span>
+                            <span class="badge bg-info-subtle text-info border">Used: <?= formatCleanNumber($frUsed, 2) ?></span>
                             <?php if ($frDmg > 0): ?>
-                                <span class="badge bg-danger-subtle text-danger border">Dmg: <?= number_format($frDmg, 2) ?></span>
+                                <span class="badge bg-danger-subtle text-danger border">Dmg: <?= formatCleanNumber($frDmg, 2) ?></span>
                             <?php endif; ?>
                         </div>
                         <?php if (!empty($fr['used_program_number'])): ?>
@@ -585,10 +585,10 @@ $inventoryVariantCount = array_sum(array_map(
                         <?php if ($frRem <= 0): ?>
                             <span class="badge bg-secondary-subtle text-secondary border px-2 py-1">0.00 <?= e($frUnit) ?> (Used)</span>
                         <?php else: ?>
-                            <span class="badge bg-success-subtle text-success border px-2 py-1 fw-bold"><?= number_format($frRem, 2) ?> <?= e($frUnit) ?></span>
+                            <span class="badge bg-success-subtle text-success border px-2 py-1 fw-bold"><?= formatCleanNumber($frRem, 2) ?> <?= e($frUnit) ?></span>
                         <?php endif; ?>
                         <?php if ($frRemWt > 0): ?>
-                            <small class="text-muted d-block mt-1"><?= number_format($frRemWt, 2) ?> kg</small>
+                            <small class="text-muted d-block mt-1"><?= formatCleanNumber($frRemWt, 2) ?> kg</small>
                         <?php endif; ?>
                     </td>
                     <td><?= renderConcernBadge($fr) ?></td>
@@ -739,7 +739,7 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
             </button>
         <?php endif; ?>
         <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fs-6">
-            <i class="bi bi-boxes me-1"></i> <?= number_format($stats['total_remaining_pieces'] ?? 0) ?> pcs Available
+            <i class="bi bi-boxes me-1"></i> <?= formatCleanNumber($stats['total_remaining_pieces'] ?? 0) ?> pcs Available
         </span>
         <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fs-6">
             <?= formatCurrency((float)($stats['total_remaining_valuation'] ?? 0)) ?> Est. Valuation
@@ -1018,16 +1018,16 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                         $displayInwardQcQty = $isInwardOrQc ? $totalPassed : 0;
                     ?>
                     <td class="text-end">
-                        <span class="fw-semibold text-dark"><?= number_format($displayInwardQcQty) ?> pcs</span>
+                        <span class="fw-semibold text-dark"><?= formatCleanNumber($displayInwardQcQty) ?> pcs</span>
                     </td>
 
                     <!-- In Stock Qty -->
                     <td class="text-end">
-                        <span class="fw-bold text-success row-stock-val"><?= number_format($totalInStock) ?> pcs</span>
+                        <span class="fw-bold text-success row-stock-val"><?= formatCleanNumber($totalInStock) ?> pcs</span>
                     </td>
 
                     <!-- Outward Qty -->
-                    <td class="text-end fw-semibold text-danger"><?= number_format($totalOutward) ?> pcs</td>
+                    <td class="text-end fw-semibold text-danger"><?= formatCleanNumber($totalOutward) ?> pcs</td>
 
                     <!-- Stock State -->
                     <td class="text-center">
@@ -1048,14 +1048,14 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                     <!-- MRP (₹) -->
                     <td class="text-end text-nowrap">
                         <span class="text-muted font-monospace row-mrp-val">
-                            <?= formatCurrency((float)($minMrp)) ?><?= ($maxMrp > $minMrp) ? ' - ₹' . number_format($maxMrp, 2) : '' ?>
+                            <?= formatCurrency((float)($minMrp)) ?><?= ($maxMrp > $minMrp) ? ' - ₹' . formatCleanNumber($maxMrp, 2) : '' ?>
                         </span>
                     </td>
 
                     <!-- Disc. Price (₹) -->
                     <td class="text-end text-nowrap">
                         <span class="fw-bold text-success font-monospace row-selling-val">
-                            <?= formatCurrency((float)($minPrice)) ?><?= ($maxPrice > $minPrice) ? ' - ₹' . number_format($maxPrice, 2) : '' ?>
+                            <?= formatCurrency((float)($minPrice)) ?><?= ($maxPrice > $minPrice) ? ' - ₹' . formatCleanNumber($maxPrice, 2) : '' ?>
                         </span>
                     </td>
 
@@ -1297,19 +1297,19 @@ document.addEventListener('DOMContentLoaded', renderFabricRollPagination);
                     <div class="col-4">
                         <div class="p-2 bg-light rounded border">
                             <span class="small text-muted d-block">Inward / QC</span>
-                            <span class="fw-bold text-dark"><?= number_format($batch['total_pieces']) ?></span>
+                            <span class="fw-bold text-dark"><?= formatCleanNumber($batch['total_pieces']) ?></span>
                         </div>
                     </div>
                     <div class="col-4">
                         <div class="p-2 bg-success bg-opacity-10 rounded border border-success-subtle">
                             <span class="small text-success d-block">In Stock</span>
-                            <span class="fw-bold text-success"><?= number_format($batch['remaining_pieces']) ?></span>
+                            <span class="fw-bold text-success"><?= formatCleanNumber($batch['remaining_pieces']) ?></span>
                         </div>
                     </div>
                     <div class="col-4">
                         <div class="p-2 bg-danger bg-opacity-10 rounded border border-danger-subtle">
                             <span class="small text-danger d-block">Outward</span>
-                            <span class="fw-bold text-danger"><?= number_format($batch['total_outward_pieces']) ?></span>
+                            <span class="fw-bold text-danger"><?= formatCleanNumber($batch['total_outward_pieces']) ?></span>
                         </div>
                     </div>
                 </div>

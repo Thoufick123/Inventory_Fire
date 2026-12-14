@@ -56,7 +56,7 @@
                         <?php if (!empty($qrLabel['design'])): ?>
                             <div class="small text-muted">Design: <?= e($qrLabel['design']) ?></div>
                         <?php endif; ?>
-                        <div class="small text-muted">Piece weight: <?= number_format((float)($qrLabel['weight'] ?? 0), 2) ?> kg</div>
+                        <div class="small text-muted">Piece weight: <?= formatCleanNumber((float)($qrLabel['weight'] ?? 0), 2) ?> kg</div>
                     </div>
                 </div>
             <?php endif; ?>

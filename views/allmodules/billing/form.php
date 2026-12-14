@@ -299,18 +299,18 @@ $defaultStaffDisplay = $defaultStaffName
                                 $cpNear = (float)($cp['show_near_amount'] ?? 0);
                                 $cpRequired = max($cpMin, $cpType === 'FIXED' ? $cpVal : 0);
                                 $cpSaveText = $cpType === 'PERCENT'
-                                    ? 'Save ' . rtrim(rtrim(number_format($cpVal, 2), '0'), '.') . "% with '" . $cp['coupon_code'] . "'"
-                                    : 'Save ₹' . number_format($cpVal, 0) . " with '" . $cp['coupon_code'] . "'";
+                                    ? 'Save ' . rtrim(rtrim(formatCleanNumber($cpVal, 2), '0'), '.') . "% with '" . $cp['coupon_code'] . "'"
+                                    : 'Save ₹' . formatCleanNumber($cpVal, 0) . " with '" . $cp['coupon_code'] . "'";
                                 $isCurrentlyApplied = ($bill['applied_coupon_code'] ?? '') === $cp['coupon_code'];
                                 ?>
                                 <div class="coupon-offer-item py-2 <?= $cIdx > 0 ? 'border-top border-dashed' : '' ?> <?= $cIdx >= 4 ? 'd-none' : '' ?>"
                                      data-id="<?= (int)$cp['id'] ?>"
                                      data-code="<?= e($cp['coupon_code']) ?>"
                                      data-type="<?= e($cpType) ?>"
-                                     data-value="<?= number_format($cpVal, 2, '.', '') ?>"
-                                     data-min="<?= number_format($cpMin, 2, '.', '') ?>"
-                                     data-near="<?= number_format($cpNear, 2, '.', '') ?>"
-                                     data-required="<?= number_format($cpRequired, 2, '.', '') ?>">
+                                     data-value="<?= formatCleanNumber($cpVal, 2, '.', '') ?>"
+                                     data-min="<?= formatCleanNumber($cpMin, 2, '.', '') ?>"
+                                     data-near="<?= formatCleanNumber($cpNear, 2, '.', '') ?>"
+                                     data-required="<?= formatCleanNumber($cpRequired, 2, '.', '') ?>">
                                     <div class="d-flex justify-content-between align-items-center gap-2">
                                         <div class="d-flex align-items-start gap-2 min-w-0">
                                             <i class="bi bi-patch-check text-secondary mt-1 flex-shrink-0"></i>
@@ -321,7 +321,7 @@ $defaultStaffDisplay = $defaultStaffName
                                                         <span><?= e($cp['title']) ?></span>
                                                     <?php endif; ?>
                                                     <?php if ($cpRequired > 0): ?>
-                                                        <span><?= !empty($cp['title']) ? ' &bull; ' : '' ?>Min bill ₹<?= number_format($cpRequired, 2) ?></span>
+                                                        <span><?= !empty($cp['title']) ? ' &bull; ' : '' ?>Min bill ₹<?= formatCleanNumber($cpRequired, 2) ?></span>
                                                     <?php endif; ?>
                                                 </div>
                                                 <div class="coupon-near-hint small mt-1 d-none"></div>
@@ -617,7 +617,7 @@ $defaultStaffDisplay = $defaultStaffName
                                         </label>
                                         <input type="text" inputmode="decimal" autocomplete="off" name="paid_amount" id="paidAmountInput"
                                                class="form-control form-control-lg text-end fw-bold font-monospace fs-5 border-warning"
-                                               placeholder="0.00" value="<?= $escape(number_format((float)($bill['paid_amount'] ?? 0), 2, '.', '')) ?>"
+                                               placeholder="0.00" value="<?= $escape(formatCleanNumber((float)($bill['paid_amount'] ?? 0), 2, '.', '')) ?>"
                                                oninput="updateCodAmounts()">
                                     </div>
                                     <div class="col-sm-6">
@@ -626,7 +626,7 @@ $defaultStaffDisplay = $defaultStaffName
                                         </label>
                                         <input type="text" inputmode="decimal" name="remaining_amount" id="remainingAmountInput"
                                                class="form-control form-control-lg text-end fw-bold font-monospace text-danger fs-5 bg-white border-2 border-warning"
-                                               readonly value="<?= $escape(number_format((float)($bill['remaining_amount'] ?? 0), 2, '.', '')) ?>">
+                                               readonly value="<?= $escape(formatCleanNumber((float)($bill['remaining_amount'] ?? 0), 2, '.', '')) ?>">
                                     </div>
                                     <div class="col-12 mt-1">
                                         <div id="codStatusHelp" class="small text-muted fw-semibold">
@@ -680,7 +680,7 @@ $defaultStaffDisplay = $defaultStaffName
                                         </label>
                                         <input type="text" inputmode="decimal" name="change_returned" id="changeToReturnInput" 
                                                class="form-control form-control-lg text-end fw-bold font-monospace text-success fs-5 bg-white border-2" 
-                                               readonly value="<?= number_format((float)($bill['change_returned'] ?? 0), 2) ?>">
+                                               readonly value="<?= formatCleanNumber((float)($bill['change_returned'] ?? 0), 2) ?>">
                                     </div>
                                     <div class="col-12 mt-1">
                                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -725,11 +725,11 @@ $defaultStaffDisplay = $defaultStaffName
                                 <strong id="taxTotal" class="text-info font-monospace">₹0.00</strong>
                             </div>
                             <label class="d-flex justify-content-between align-items-center py-1 small">Bill discount (₹)
-                                <input type="number" class="form-control form-control-sm text-end w-50" name="bill_discount_amount" min="0" step="0.01" value="<?= number_format((float)($bill['bill_discount_amount'] ?? 0), 2, '.', '') ?>" <?= $canEditPrice ? '' : 'readonly' ?>>
+                                <input type="number" class="form-control form-control-sm text-end w-50" name="bill_discount_amount" min="0" step="0.01" value="<?= formatCleanNumber((float)($bill['bill_discount_amount'] ?? 0), 2, '.', '') ?>" <?= $canEditPrice ? '' : 'readonly' ?>>
                             </label>
                             <div class="d-flex justify-content-between py-1 text-success small <?= (float)($bill['coupon_discount_amount'] ?? 0) > 0 ? '' : 'd-none' ?>" id="couponDiscountRow">
                                 <span><i class="bi bi-ticket-perforated me-1"></i>Coupon Discount</span>
-                                <strong id="couponDiscountAmount" class="text-success font-monospace">-₹<?= number_format((float)($bill['coupon_discount_amount'] ?? 0), 2) ?></strong>
+                                <strong id="couponDiscountAmount" class="text-success font-monospace">-₹<?= formatCleanNumber((float)($bill['coupon_discount_amount'] ?? 0), 2) ?></strong>
                             </div>
                             <div class="small text-primary bg-primary-subtle border border-primary-subtle rounded px-2 py-1 mt-1 d-none" id="couponProductBuySummaryNote"></div>
                             <hr class="my-2">

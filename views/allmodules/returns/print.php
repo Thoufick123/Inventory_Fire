@@ -52,9 +52,7 @@ $returnTimeFormatted = !empty($return['created_at']) ? date('d M Y, h:i A', strt
                 </div>
             </div>
             <div class="inv-badge-box">
-                <div class="inv-title"><?= $isExchangeReturn ? 'EXCHANGE CREDIT NOTE' : 'GST CREDIT NOTE' ?></div>
-                <div class="inv-copy-tag">A4 Software Copy</div>
-                <div class="small muted" style="margin-top:8px;">Credit Note #: <strong style="color:#0f172a;"><?= htmlspecialchars($return['return_number']) ?></strong></div>
+                <div class="small muted">Credit Note #: <strong style="color:#0f172a;"><?= htmlspecialchars($return['return_number']) ?></strong></div>
                 <div class="small muted">Date: <strong style="color:#0f172a;"><?= htmlspecialchars($returnDateFormatted) ?></strong></div>
                 <div class="small muted">Original Bill #: <strong style="color:#0f172a;"><?= htmlspecialchars($return['bill_number'] ?? '—') ?></strong></div>
                 <?php if (!empty($return['exchange_bill_number'])): ?>

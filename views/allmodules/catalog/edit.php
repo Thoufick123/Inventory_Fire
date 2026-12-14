@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 $productAttributes = json_decode((string)($product['attributes'] ?? ''), true);
 $savedVariantOptions = is_array($productAttributes) ? ($productAttributes['production_variant_options'] ?? []) : [];
 $existingCustomAttributes = is_array($productAttributes) ? ($productAttributes['custom_attributes'] ?? []) : [];
@@ -66,7 +66,7 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                                     <option value="<?= $cat['id'] ?>" 
                                             data-code="<?= e($cat['code'] ?? '') ?>" 
                                             data-hsn="<?= e($cat['hsn_code'] ?? '') ?>" 
-                                            data-gst="<?= number_format((float)($cat['gst_rate'] ?? 5.00), 2, '.', '') ?>"
+                                            data-gst="<?= formatCleanNumber((float)($cat['gst_rate'] ?? 5.00), 2, '.', '') ?>"
                                             <?= $product['category_id'] == $cat['id'] ? 'selected' : '' ?>>
                                         <?= e($cat['name']) ?><?= !empty($cat['hsn_code']) ? ' (Default HSN: ' . e($cat['hsn_code']) . ')' : '' ?>
                                     </option>
@@ -193,16 +193,16 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                                                 <?php foreach ($hsnCodes as $hsn): ?>
                                                     <a href="javascript:void(0)" class="list-group-item list-group-item-action py-2 px-3 hsn-option-item"
                                                        data-code="<?= e($hsn['hsn_code']) ?>"
-                                                       data-gst="<?= number_format((float)$hsn['gst_rate'], 2, '.', '') ?>"
+                                                       data-gst="<?= formatCleanNumber((float)$hsn['gst_rate'], 2, '.', '') ?>"
                                                        data-desc="<?= e($hsn['description']) ?>"
                                                        data-search="<?= strtolower(e($hsn['hsn_code'] . ' ' . $hsn['description'])) ?>"
-                                                       onclick="selectHsnOption('<?= e($hsn['hsn_code']) ?>', '<?= number_format((float)$hsn['gst_rate'], 2, '.', '') ?>', '<?= e(addslashes($hsn['description'])) ?>')">
+                                                       onclick="selectHsnOption('<?= e($hsn['hsn_code']) ?>', '<?= formatCleanNumber((float)$hsn['gst_rate'], 2, '.', '') ?>', '<?= e(addslashes($hsn['description'])) ?>')">
                                                         <div class="d-flex justify-content-between align-items-center">
                                                             <div>
                                                                 <span class="badge bg-primary-subtle text-primary border me-1 font-monospace fw-bold">HSN <?= e($hsn['hsn_code']) ?></span>
                                                                 <span class="text-dark fw-semibold"><?= e($hsn['description']) ?></span>
                                                             </div>
-                                                            <span class="badge bg-success-subtle text-success border ms-2"><?= number_format((float)$hsn['gst_rate'], 2) ?>% GST</span>
+                                                            <span class="badge bg-success-subtle text-success border ms-2"><?= formatCleanNumber((float)$hsn['gst_rate'], 2) ?>% GST</span>
                                                         </div>
                                                     </a>
                                                 <?php endforeach; ?>
@@ -222,16 +222,16 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                                                 foreach ($defaultHsns as $dh): ?>
                                                     <a href="javascript:void(0)" class="list-group-item list-group-item-action py-2 px-3 hsn-option-item"
                                                        data-code="<?= $dh['hsn_code'] ?>"
-                                                       data-gst="<?= number_format($dh['gst_rate'], 2, '.', '') ?>"
+                                                       data-gst="<?= formatCleanNumber($dh['gst_rate'], 2, '.', '') ?>"
                                                        data-desc="<?= $dh['description'] ?>"
                                                        data-search="<?= strtolower($dh['hsn_code'] . ' ' . $dh['description']) ?>"
-                                                       onclick="selectHsnOption('<?= $dh['hsn_code'] ?>', '<?= number_format($dh['gst_rate'], 2, '.', '') ?>', '<?= addslashes($dh['description']) ?>')">
+                                                       onclick="selectHsnOption('<?= $dh['hsn_code'] ?>', '<?= formatCleanNumber($dh['gst_rate'], 2, '.', '') ?>', '<?= addslashes($dh['description']) ?>')">
                                                         <div class="d-flex justify-content-between align-items-center">
                                                             <div>
                                                                 <span class="badge bg-primary-subtle text-primary border me-1 font-monospace fw-bold">HSN <?= $dh['hsn_code'] ?></span>
                                                                 <span class="text-dark fw-semibold"><?= $dh['description'] ?></span>
                                                             </div>
-                                                            <span class="badge bg-success-subtle text-success border ms-2"><?= number_format($dh['gst_rate'], 2) ?>% GST</span>
+                                                            <span class="badge bg-success-subtle text-success border ms-2"><?= formatCleanNumber($dh['gst_rate'], 2) ?>% GST</span>
                                                         </div>
                                                     </a>
                                                 <?php endforeach; ?>
@@ -275,7 +275,7 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                                 <label class="form-label fw-bold text-dark mb-0" for="is_complementary">
                                     <i class="bi bi-gift-fill text-info-emphasis me-1"></i> Complementary Category / Product
                                 </label>
-                                <div class="small text-muted">When enabled, this product is treated as a free complementary item (₹0.00) during POS billing.</div>
+                                <div class="small text-muted">When enabled, this product is treated as a free complementary item (?0.00) during POS billing.</div>
                             </div>
                             <div class="form-check form-switch m-0">
                                 <input class="form-check-input" type="checkbox" role="switch" id="is_complementary" name="is_complementary" value="1" <?= !empty($product['is_complementary']) ? 'checked' : '' ?> style="width: 3rem; height: 1.5rem; cursor: pointer;">
@@ -760,7 +760,7 @@ function checkQRCodeAvailability(code) {
                         <div class="alert alert-warning py-2 px-3 mb-0 small d-flex align-items-start gap-2 border-warning shadow-sm animate__animated animate__fadeIn">
                             <i class="bi bi-exclamation-triangle-fill text-warning fs-5 flex-shrink-0 mt-0.5"></i>
                             <div class="flex-grow-1">
-                                <div class="fw-bold text-dark">⚠️ Already Have This Code!</div>
+                                <div class="fw-bold text-dark">?? Already Have This Code!</div>
                                 <div class="text-secondary mt-0.5">
                                     The Whole Code <strong>"${trimmed}"</strong> is already in use by Style:
                                     <strong class="text-dark">${data.product?.name || 'Existing Style'}</strong>
@@ -2211,7 +2211,7 @@ function selectHsnOption(code, gst, desc) {
     document.getElementById('hsn_code').value = code;
     document.getElementById('gst_percentage').value = gst;
     const input = document.getElementById('hsnSearchInput');
-    if (input) input.value = `HSN ${code} — ${desc} [${gst}%]`;
+    if (input) input.value = `HSN ${code} � ${desc} [${gst}%]`;
     closeHsnDropdown();
 }
 

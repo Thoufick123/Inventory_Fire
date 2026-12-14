@@ -31,7 +31,7 @@ $companyAddress = trim((string)($company['address'] ?? $company['company_address
 $companyGstin   = trim((string)($company['gstin'] ?? $company['company_gstin'] ?? ''));
 
 $esc = static fn(mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-$cur = static fn(float $v): string => '₹' . number_format($v, 2, '.', ',');
+$cur = static fn(float $v): string => '₹' . formatCleanNumber($v, 2, '.', ',');
 $dt  = static fn(?string $v): string => !empty($v) ? date('d M Y, h:i A', strtotime($v)) : '—';
 $dte = static fn(?string $v): string => !empty($v) ? date('d M Y', strtotime($v)) : '—';
 
@@ -357,7 +357,7 @@ $excelUrl = url('allmodules/cash-flow/export') . '?' . http_build_query($excelQu
                     <tr>
                         <td><?= $esc($cr['category']) ?></td>
                         <td><strong><?= $esc($cr['metric']) ?></strong></td>
-                        <td class="r"><strong><?= number_format((int)$cr['count']) ?></strong></td>
+                        <td class="r"><strong><?= formatCleanNumber((int)$cr['count']) ?></strong></td>
                         <td class="r"><?= $cur((float)$cr['amount']) ?></td>
                         <td><?= $esc($cr['note']) ?></td>
                     </tr>

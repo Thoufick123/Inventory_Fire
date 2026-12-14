@@ -150,13 +150,13 @@ $isCompletedMode = !empty($showCompletedModal);
                             <?php $rowTaxTreat = strtoupper((string)($item['tax_treatment'] ?? ($bill['tax_treatment'] ?? 'INCLUDED'))) === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED'; ?>
                             <div><?= htmlspecialchars($item['gst_type'] ?? 'BOTH') ?> · <?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? 'Percentage' : 'Fixed' ?> <span class="badge <?= $rowTaxTreat === 'EXCLUDED' ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' : 'bg-info-subtle text-info-emphasis border border-info-subtle' ?> ms-1"><?= $rowTaxTreat === 'EXCLUDED' ? 'Excl.' : 'Incl.' ?></span></div>
                             <?php if (($item['gst_type'] ?? '') === 'BOTH'): ?>
-                                <small class="text-muted">SGST <?= number_format((float)$item['sgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?> · CGST <?= number_format((float)$item['cgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
+                                <small class="text-muted">SGST <?= formatCleanNumber((float)$item['sgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?> · CGST <?= formatCleanNumber((float)$item['cgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
                             <?php elseif (($item['gst_type'] ?? '') === 'IGST'): ?>
-                                <small class="text-muted">IGST <?= number_format((float)$item['igst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
+                                <small class="text-muted">IGST <?= formatCleanNumber((float)$item['igst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
                             <?php elseif (($item['gst_type'] ?? '') === 'SGST'): ?>
-                                <small class="text-muted">SGST <?= number_format((float)$item['sgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
+                                <small class="text-muted">SGST <?= formatCleanNumber((float)$item['sgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
                             <?php elseif (($item['gst_type'] ?? '') === 'CGST'): ?>
-                                <small class="text-muted">CGST <?= number_format((float)$item['cgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
+                                <small class="text-muted">CGST <?= formatCleanNumber((float)$item['cgst_rate'], 2) ?><?= ($item['tax_input_type'] ?? 'PERCENT') === 'PERCENT' ? '%' : ' ₹/piece' ?></small>
                             <?php endif; ?>
                         </td>
                         <td class="text-end"><?= formatCurrency((float)((float)$item['tax_amount'])) ?></td>

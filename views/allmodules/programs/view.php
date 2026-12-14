@@ -82,7 +82,7 @@
                 <div class="small text-muted fw-semibold text-uppercase mb-1" style="font-size: 11px;">
                     <i class="bi bi-speedometer2 text-success me-1"></i>Total Weight &amp; Price
                 </div>
-                <div class="fw-bold fs-6 text-dark"><?= number_format((float)($program['roll_weight'] ?? 0), 2) ?> kg</div>
+                <div class="fw-bold fs-6 text-dark"><?= formatCleanNumber((float)($program['roll_weight'] ?? 0), 2) ?> kg</div>
                 <div class="small text-success fw-semibold"><?= formatCurrency((float)($program['roll_price'] ?? 0)) ?></div>
             </div>
 
@@ -115,7 +115,7 @@
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-header bg-white py-2 border-bottom d-flex align-items-center justify-content-between">
             <span class="fw-bold text-dark"><i class="bi bi-layers text-primary me-2"></i>Assigned Fabric Rolls Breakdown (<?= count($programRolls) ?>)</span>
-            <span class="badge bg-light text-dark border">Combined: <?= number_format((float)($program['roll_weight'] ?? 0), 2) ?> kg / <?= formatCurrency((float)($program['roll_price'] ?? 0)) ?></span>
+            <span class="badge bg-light text-dark border">Combined: <?= formatCleanNumber((float)($program['roll_weight'] ?? 0), 2) ?> kg / <?= formatCurrency((float)($program['roll_price'] ?? 0)) ?></span>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -169,8 +169,8 @@
                                         <span class="text-muted small">—</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="text-end fw-semibold text-dark"><?= number_format((int)($pr['roll_qty'] ?? 0)) ?> pcs</td>
-                                <td class="text-end fw-semibold"><?= number_format((float)$pr['roll_weight'], 2) ?> kg</td>
+                                <td class="text-end fw-semibold text-dark"><?= formatCleanNumber((int)($pr['roll_qty'] ?? 0)) ?> pcs</td>
+                                <td class="text-end fw-semibold"><?= formatCleanNumber((float)$pr['roll_weight'], 2) ?> kg</td>
                                 <td class="text-end fw-bold text-success"><?= formatCurrency((float)$pr['roll_price']) ?></td>
                             </tr>
                         <?php endforeach; ?>
@@ -255,8 +255,8 @@
                                         <?= e($it['color_name']) ?>
                                     </td>
                                     <td><?= formatCurrency((float)$it['production_cost']) ?></td>
-                                    <td class="fw-bold"><?= number_format($it['planned_quantity']) ?> pcs</td>
-                                    <td class="text-success fw-bold"><?= number_format($it['completed_quantity']) ?> pcs</td>
+                                    <td class="fw-bold"><?= formatCleanNumber($it['planned_quantity']) ?> pcs</td>
+                                    <td class="text-success fw-bold"><?= formatCleanNumber($it['completed_quantity']) ?> pcs</td>
                                     <td>
                                         <div class="d-flex align-items-center gap-2">
                                             <div class="progress flex-grow-1" style="height: 6px; width: 80px;">
@@ -298,10 +298,10 @@
                                 <?php foreach ($cutting as $c): ?>
                                     <tr>
                                         <td><strong><?= e($c['batch_number']) ?></strong></td>
-                                        <td><?= number_format($c['planned_qty']) ?> pcs</td>
-                                        <td class="text-success fw-bold"><?= number_format($c['cut_qty']) ?> pcs</td>
-                                        <td class="text-danger"><?= number_format($c['rejected_qty']) ?> pcs</td>
-                                        <td class="text-warning"><?= number_format($c['wastage_qty']) ?> pcs</td>
+                                        <td><?= formatCleanNumber($c['planned_qty']) ?> pcs</td>
+                                        <td class="text-success fw-bold"><?= formatCleanNumber($c['cut_qty']) ?> pcs</td>
+                                        <td class="text-danger"><?= formatCleanNumber($c['rejected_qty']) ?> pcs</td>
+                                        <td class="text-warning"><?= formatCleanNumber($c['wastage_qty']) ?> pcs</td>
                                         <td><span class="badge bg-info text-dark"><?= e($c['status']) ?></span></td>
                                         <td class="text-end">
                                             <div class="action-btns-group justify-content-end">
@@ -347,10 +347,10 @@
                                 <?php foreach ($stitching as $st): ?>
                                     <tr>
                                         <td><strong>Batch #<?= $st['id'] ?></strong></td>
-                                        <td><?= number_format($st['received_qty']) ?> pcs</td>
-                                        <td class="text-success fw-bold"><?= number_format($st['stitched_qty']) ?> pcs</td>
-                                        <td class="text-danger"><?= number_format($st['rejected_qty']) ?> pcs</td>
-                                        <td class="text-warning"><?= number_format($st['rework_qty']) ?> pcs</td>
+                                        <td><?= formatCleanNumber($st['received_qty']) ?> pcs</td>
+                                        <td class="text-success fw-bold"><?= formatCleanNumber($st['stitched_qty']) ?> pcs</td>
+                                        <td class="text-danger"><?= formatCleanNumber($st['rejected_qty']) ?> pcs</td>
+                                        <td class="text-warning"><?= formatCleanNumber($st['rework_qty']) ?> pcs</td>
                                         <td><span class="badge bg-warning text-dark"><?= e($st['status']) ?></span></td>
                                         <td class="text-end">
                                             <div class="action-btns-group justify-content-end">
@@ -407,10 +407,10 @@
                                     ?>
                                     <tr>
                                         <td><strong>QC #<?= $q['id'] ?></strong></td>
-                                        <td><?= number_format($q['total_qty']) ?> pcs</td>
-                                        <td class="text-success fw-bold"><?= number_format($q['passed_qty']) ?> pcs</td>
-                                        <td class="text-danger"><?= number_format($q['rejected_qty']) ?> pcs</td>
-                                        <td class="text-warning"><?= number_format($q['rework_qty']) ?> pcs</td>
+                                        <td><?= formatCleanNumber($q['total_qty']) ?> pcs</td>
+                                        <td class="text-success fw-bold"><?= formatCleanNumber($q['passed_qty']) ?> pcs</td>
+                                        <td class="text-danger"><?= formatCleanNumber($q['rejected_qty']) ?> pcs</td>
+                                        <td class="text-warning"><?= formatCleanNumber($q['rework_qty']) ?> pcs</td>
                                         <td><span class="badge <?= $qcClass ?>"><?= e($q['status']) ?></span></td>
                                         <td class="text-end">
                                             <div class="action-btns-group justify-content-end">
@@ -457,8 +457,8 @@
                                 <?php foreach ($batches as $bt): ?>
                                     <tr>
                                         <td><strong><?= e($bt['batch_number']) ?></strong></td>
-                                        <td class="fw-bold text-success"><?= number_format($bt['total_qty']) ?> pcs</td>
-                                        <td><?= number_format($bt['box_count']) ?> boxes</td>
+                                        <td class="fw-bold text-success"><?= formatCleanNumber($bt['total_qty']) ?> pcs</td>
+                                        <td><?= formatCleanNumber($bt['box_count']) ?> boxes</td>
                                         <td>Warehouse #<?= $bt['destination_warehouse_id'] ?></td>
                                         <td><span class="badge bg-primary"><?= e($bt['status']) ?></span></td>
                                         <td class="text-end">

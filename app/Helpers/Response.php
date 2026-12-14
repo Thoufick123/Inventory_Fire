@@ -357,6 +357,18 @@ function formatCurrency(float|int|string $amount): string {
 }
 
 /**
+ * Format a decimal number without trailing .00 on whole numbers.
+ */
+function formatCleanNumber(float|int|string $value, int $decimals = 2): string {
+    $num = (float)$value;
+    if (!is_finite($num)) {
+        return '0';
+    }
+    $formatted = number_format($num, $decimals);
+    return preg_replace('/\.0+$/', '', $formatted);
+}
+
+/**
  * Format date for display.
  */
 function formatDate(?string $date, string $format = 'd M Y'): string {

@@ -127,11 +127,11 @@
             <div class="d-flex gap-4">
                 <div>
                     <span class="text-muted small d-block text-uppercase fw-semibold">Total Quantity:</span>
-                    <span class="fw-bold fs-4 text-success"><?= number_format($batch['total_qty']) ?> Pcs</span>
+                    <span class="fw-bold fs-4 text-success"><?= formatCleanNumber($batch['total_qty']) ?> Pcs</span>
                 </div>
                 <div>
                     <span class="text-muted small d-block text-uppercase fw-semibold">Carton Count:</span>
-                    <span class="fw-bold fs-5"><?= number_format($batch['box_count'] ?? 1) ?> Box(es)</span>
+                    <span class="fw-bold fs-5"><?= formatCleanNumber($batch['box_count'] ?? 1) ?> Box(es)</span>
                 </div>
             </div>
         </div>
@@ -213,7 +213,7 @@
                                         <span class="badge bg-light text-secondary border mt-1" style="font-size: 10px; font-weight: 600;"><?= e($grp['fabric_design']) ?></span>
                                     <?php endif; ?>
                                     <div class="text-muted small mt-1" style="font-size: 10px;">
-                                        Total: <strong class="text-success"><?= number_format($grp['total_qty']) ?></strong> pcs
+                                        Total: <strong class="text-success"><?= formatCleanNumber($grp['total_qty']) ?></strong> pcs
                                     </div>
                                 </td>
                             <?php endif; ?>
@@ -221,7 +221,7 @@
                                 <?= e($it['variant_code'] ?? $it['product_name'] ?? '—') ?>
                             </td>
                             <td><span class="fw-bold"><?= e($it['size_name']) ?></span></td>
-                            <td class="fw-bold text-success fs-6"><?= number_format($it['quantity']) ?></td>
+                            <td class="fw-bold text-success fs-6"><?= formatCleanNumber($it['quantity']) ?></td>
                         </tr>
                     <?php endforeach; ?>
                 <?php endforeach; ?>

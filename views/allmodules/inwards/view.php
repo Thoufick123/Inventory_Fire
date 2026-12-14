@@ -101,7 +101,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.72rem;">Outward & Dispatched</div>
-                    <h4 class="mb-0 fw-bold text-primary mt-1" id="statExpected"><?= number_format($totalExpected) ?> <small class="fs-6 text-muted fw-normal">pcs</small></h4>
+                    <h4 class="mb-0 fw-bold text-primary mt-1" id="statExpected"><?= formatCleanNumber($totalExpected) ?> <small class="fs-6 text-muted fw-normal">pcs</small></h4>
                 </div>
                 <div class="bg-primary-subtle text-primary revenue-kpi-icon">
                     <i class="bi bi-truck fs-4"></i>
@@ -115,7 +115,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.72rem;">Inward Verified (Intact)</div>
-                    <h4 class="mb-0 fw-bold text-success mt-1" id="statScanned"><?= number_format($displayRec) ?> <small class="fs-6 text-muted fw-normal">pcs</small></h4>
+                    <h4 class="mb-0 fw-bold text-success mt-1" id="statScanned"><?= formatCleanNumber($displayRec) ?> <small class="fs-6 text-muted fw-normal">pcs</small></h4>
                 </div>
                 <div class="bg-success-subtle text-success revenue-kpi-icon">
                     <i class="bi bi-upc-scan fs-4"></i>
@@ -129,7 +129,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.72rem;">Damaged / Inactive</div>
-                    <h4 class="mb-0 fw-bold text-danger mt-1" id="statDamaged"><?= number_format($displayDmg) ?> <small class="fs-6 text-muted fw-normal">pcs</small></h4>
+                    <h4 class="mb-0 fw-bold text-danger mt-1" id="statDamaged"><?= formatCleanNumber($displayDmg) ?> <small class="fs-6 text-muted fw-normal">pcs</small></h4>
                     <small class="text-danger d-block mt-1 font-monospace" style="font-size: 0.72rem;" id="statDamagedSubtext"><?= $displayDmg > 0 ? "{$displayDmg} quarantined units" : '0 quarantined units' ?></small>
                 </div>
                 <div class="bg-danger-subtle text-danger revenue-kpi-icon">
@@ -144,7 +144,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-muted small fw-semibold text-uppercase" style="font-size: 0.72rem;">Pending / Missing</div>
-                    <h4 class="mb-0 fw-bold text-warning-emphasis mt-1" id="statMissing"><?= number_format($displayMis) ?> <small class="fs-6 text-muted fw-normal">pcs</small></h4>
+                    <h4 class="mb-0 fw-bold text-warning-emphasis mt-1" id="statMissing"><?= formatCleanNumber($displayMis) ?> <small class="fs-6 text-muted fw-normal">pcs</small></h4>
                 </div>
                 <div class="bg-warning-subtle text-warning-emphasis revenue-kpi-icon">
                     <i class="bi bi-exclamation-triangle fs-4"></i>
@@ -224,7 +224,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                     </li>
                     <li class="list-group-item d-flex justify-content-between align-items-center outward-detail-extra d-none">
                         <span class="text-muted small">Carton Box Count:</span>
-                        <span class="badge bg-light text-dark border font-monospace"><?= number_format($batch['box_count'] ?? 1) ?> Boxes</span>
+                        <span class="badge bg-light text-dark border font-monospace"><?= formatCleanNumber($batch['box_count'] ?? 1) ?> Boxes</span>
                     </li>
                     <li class="list-group-item d-flex justify-content-between align-items-center outward-detail-extra d-none">
                         <span class="text-muted small">Vehicle / Carrier:</span>
@@ -492,7 +492,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                                             </div>
                                         </td>
                                         <td class="text-end">
-                                            <div class="fw-bold fs-6 text-dark"><?= number_format($expected) ?> <small class="text-muted">pcs</small></div>
+                                            <div class="fw-bold fs-6 text-dark"><?= formatCleanNumber($expected) ?> <small class="text-muted">pcs</small></div>
                                             <?php
                                             $credited = (int) ($item['received_qty'] ?? 0);
                                             $rem = max(0, $expected - $credited);
@@ -500,16 +500,16 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                                             <?php if ($batch['status'] === 'RECEIVED' && $credited > 0 && $rem > 0): ?>
                                                 <div class="mt-1 d-flex flex-column align-items-end gap-1" style="font-size: 0.70rem;">
                                                     <span class="badge bg-success-subtle text-success border border-success-subtle px-1.5 py-0.5" title="Already credited to warehouse inventory">
-                                                        <i class="bi bi-check2"></i> <?= number_format($credited) ?> Credited
+                                                        <i class="bi bi-check2"></i> <?= formatCleanNumber($credited) ?> Credited
                                                     </span>
                                                     <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-1.5 py-0.5" title="Remaining to inward in this session">
-                                                        <i class="bi bi-hourglass-split"></i> <?= number_format($rem) ?> Remaining
+                                                        <i class="bi bi-hourglass-split"></i> <?= formatCleanNumber($rem) ?> Remaining
                                                     </span>
                                                 </div>
                                             <?php elseif ($batch['status'] === 'RECEIVED' && $credited >= $expected): ?>
                                                 <div class="mt-1" style="font-size: 0.70rem;">
                                                     <span class="badge bg-success text-white px-1.5 py-0.5">
-                                                        <i class="bi bi-check-all"></i> All <?= number_format($expected) ?> Credited
+                                                        <i class="bi bi-check-all"></i> All <?= formatCleanNumber($expected) ?> Credited
                                                     </span>
                                                 </div>
                                             <?php endif; ?>
@@ -544,7 +544,7 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                                                 <div class="text-danger <?= $initDamaged > 0 ? '' : 'd-none' ?> mt-1 fw-bold font-monospace text-center" id="dmg-label-<?= $vid ?>" style="font-size: 9px; line-height: 1;"><?= $initDamaged ?> QUARANTINED</div>
                                             <?php else: ?>
                                                 <div class="d-flex align-items-center justify-content-center gap-2">
-                                                    <span class="fw-bold text-success fs-7" title="Verified Good"><?= number_format($initReceived) ?> Good</span>
+                                                    <span class="fw-bold text-success fs-7" title="Verified Good"><?= formatCleanNumber($initReceived) ?> Good</span>
                                                     <span class="text-muted">/</span>
                                                     <span class="<?= $initDamaged > 0 ? 'badge bg-danger text-white' : 'text-muted small' ?>" title="Damaged"><?= $initDamaged ?> Dmg</span>
                                                 </div>
@@ -580,9 +580,9 @@ $canScanOrEdit = $canVerify && ($batch['status'] === 'DISPATCHED' || !$isFullyRe
                         <?php if ($batch['status'] === 'RECEIVED' && $displayMis > 0): ?>
                             <div class="alert alert-warning py-2 px-3 mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2 shadow-xs">
                                 <div class="small">
-                                    <i class="bi bi-info-circle-fill me-1 text-warning"></i><strong>Partial Inward Batch:</strong> <?= number_format($displayRec) ?> pcs have already been credited. Scan or enter remaining <?= number_format($displayMis) ?> pcs below to credit incremental stock to warehouse.
+                                    <i class="bi bi-info-circle-fill me-1 text-warning"></i><strong>Partial Inward Batch:</strong> <?= formatCleanNumber($displayRec) ?> pcs have already been credited. Scan or enter remaining <?= formatCleanNumber($displayMis) ?> pcs below to credit incremental stock to warehouse.
                                 </div>
-                                <span class="badge bg-danger font-monospace"><?= number_format($displayMis) ?> pcs pending</span>
+                                <span class="badge bg-danger font-monospace"><?= formatCleanNumber($displayMis) ?> pcs pending</span>
                             </div>
                         <?php endif; ?>
                         <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">

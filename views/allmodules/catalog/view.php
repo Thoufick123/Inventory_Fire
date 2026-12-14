@@ -1,4 +1,4 @@
-ï»¿<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
+<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
     <div>
         <div class="d-flex align-items-center gap-2 mb-1">
             <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 fs-6">
@@ -78,11 +78,11 @@
                     <?php endif; ?>
                     <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
                         <span class="text-muted small">HSN Code:</span>
-                        <span class="fw-semibold font-monospace"><?= e($product['hsn_code'] ?: 'â€”') ?></span>
+                        <span class="fw-semibold font-monospace"><?= e($product['hsn_code'] ?: '—') ?></span>
                     </li>
                     <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
                         <span class="text-muted small">Default GST Rate:</span>
-                        <span class="fw-semibold"><?= number_format((float)($product['gst_percentage'] ?? 0), 2) ?>%</span>
+                        <span class="fw-semibold"><?= formatCleanNumber((float)($product['gst_percentage'] ?? 0), 2) ?>%</span>
                     </li>
                     <li class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
                         <span class="text-muted small">Complementary:</span>
@@ -266,7 +266,7 @@
                                 <?php foreach ($programs as $prg): ?>
                                     <tr>
                                         <td><code><?= e($prg['program_number'] ?? $prg['code'] ?? ('PRG-' . $prg['id'])) ?></code></td>
-                                        <td><?= e($prg['unit_name'] ?? 'â€”') ?></td>
+                                        <td><?= e($prg['unit_name'] ?? '—') ?></td>
                                         <td class="fw-semibold"><?= (int)($prg['planned_quantity'] ?? $prg['target_pieces'] ?? 0) ?> pcs</td>
                                         <td>
                                             <span class="badge bg-secondary"><?= e($prg['status']) ?></span>

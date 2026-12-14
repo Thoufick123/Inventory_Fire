@@ -86,7 +86,7 @@ if (!empty($bill['total_amount'])) {
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Total Garments</div>
-                    <div class="fw-bold text-primary fs-3 mt-1"><?= number_format((int)($batch['total_qty'] ?? $batch['quantity'] ?? 0)) ?> <span class="fs-6 text-muted fw-normal">pcs</span></div>
+                    <div class="fw-bold text-primary fs-3 mt-1"><?= formatCleanNumber((int)($batch['total_qty'] ?? $batch['quantity'] ?? 0)) ?> <span class="fs-6 text-muted fw-normal">pcs</span></div>
                     <div class="small text-muted mt-2 text-truncate"><i class="bi bi-layers text-primary me-1"></i>Packed pieces</div>
                 </div>
                 <div class="bg-primary-subtle text-primary revenue-kpi-icon">
@@ -100,7 +100,7 @@ if (!empty($bill['total_amount'])) {
             <div class="d-flex align-items-center justify-content-between">
                 <div class="me-2" style="min-width: 0;">
                     <div class="text-uppercase fw-semibold text-muted small">Carton / Boxes</div>
-                    <div class="fw-bold text-warning-emphasis fs-3 mt-1"><?= number_format((int)($batch['box_count'] ?? 1)) ?> <span class="fs-6 text-muted fw-normal">boxes</span></div>
+                    <div class="fw-bold text-warning-emphasis fs-3 mt-1"><?= formatCleanNumber((int)($batch['box_count'] ?? 1)) ?> <span class="fs-6 text-muted fw-normal">boxes</span></div>
                     <div class="small text-muted mt-2 text-truncate"><i class="bi bi-boxes text-warning me-1"></i>Dispatch cartons</div>
                 </div>
                 <div class="bg-warning-subtle text-warning-emphasis revenue-kpi-icon">
@@ -288,7 +288,7 @@ if (!empty($bill['total_amount'])) {
         <h5 class="card-title mb-0 fw-bold">
             <i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Packed Garments Breakdown &amp; Piece QR Codes
         </h5>
-        <span class="badge bg-primary fs-6 px-3 py-1.5"><?= number_format(count($items)) ?> Variants Packed</span>
+        <span class="badge bg-primary fs-6 px-3 py-1.5"><?= formatCleanNumber(count($items)) ?> Variants Packed</span>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -331,7 +331,7 @@ if (!empty($bill['total_amount'])) {
                                 <span class="badge bg-light text-dark border"><?= e($it['size_name'] ?: 'Std') ?></span>
                                 <span class="badge bg-light text-dark border"><?= e($it['color_name'] ?: 'Std') ?></span>
                             </td>
-                            <td class="text-center fw-bold text-success fs-6"><?= number_format($qty) ?> pcs</td>
+                            <td class="text-center fw-bold text-success fs-6"><?= formatCleanNumber($qty) ?> pcs</td>
                             <td class="text-end"><?= formatCurrency((float)($price)) ?></td>
                             <td class="text-end fw-bold"><?= formatCurrency((float)($rowTot)) ?></td>
                             <td>
@@ -353,7 +353,7 @@ if (!empty($bill['total_amount'])) {
             <tfoot class="table-light fw-bold">
                 <tr>
                     <td colspan="3" class="text-end">Total Packed Garments:</td>
-                    <td class="text-center text-success"><?= number_format($totalQtyAll ?? 0) ?> pcs</td>
+                    <td class="text-center text-success"><?= formatCleanNumber($totalQtyAll ?? 0) ?> pcs</td>
                     <td class="text-end">Total Taxable:</td>
                     <td class="text-end"><?= formatCurrency((float)($totalSumAll ?? 0)) ?></td>
                     <td></td>

@@ -68,7 +68,7 @@
                                 </td>
                                 <td>
                                     <div class="fw-bold text-success fs-6">
-                                        <i class="bi bi-check-circle me-1"></i><?= number_format((int)$pb['total_qty']) ?> pcs
+                                        <i class="bi bi-check-circle me-1"></i><?= formatCleanNumber((int)$pb['total_qty']) ?> pcs
                                     </div>
                                 </td>
                                 <td class="text-end fw-semibold"><?= formatCurrency((float)($pb['total_amount'] ?? 0)) ?></td>
@@ -196,7 +196,7 @@ $damageOutwards  = $damageOutwards ?? [];
                                     <div class="fw-bold text-dark"><?= e($o['product_name'] ?: 'Finished Product') ?></div>
                                 </td>
                                 <td><span class="badge bg-light text-dark border"><?= e($o['warehouse_name']) ?></span></td>
-                                <td class="text-success fw-bold"><?= number_format($o['total_quantity'] ?: $o['total_qty']) ?> pcs (<?= (int)($o['total_boxes'] ?: $o['box_count']) ?> <?= ($o['total_boxes'] ?: $o['box_count']) == 1 ? 'box' : 'boxes' ?>)</td>
+                                <td class="text-success fw-bold"><?= formatCleanNumber($o['total_quantity'] ?: $o['total_qty']) ?> pcs (<?= (int)($o['total_boxes'] ?: $o['box_count']) ?> <?= ($o['total_boxes'] ?: $o['box_count']) == 1 ? 'box' : 'boxes' ?>)</td>
                                 <td><span class="badge bg-dark font-monospace"><?= e($o['vehicle_number'] ?: 'Direct Handover') ?></span></td>
                                 <td><?= formatDateTime($o['dispatch_date']) ?></td>
                                 <td><span class="badge bg-success px-2 py-1"><i class="bi bi-check-all me-1"></i>DISPATCHED</span></td>
@@ -301,7 +301,7 @@ $damageOutwards  = $damageOutwards ?? [];
                                     </span>
                                 </td>
                                 <td><span class="small text-dark fw-medium"><?= e($co['items_summary'] ?? '—') ?></span></td>
-                                <td class="text-center small fw-semibold"><?= (int)($co['total_batches'] ?? 0) ?> / <?= number_format((int)($co['total_cut_qty'] ?? 0)) ?> pcs</td>
+                                <td class="text-center small fw-semibold"><?= (int)($co['total_batches'] ?? 0) ?> / <?= formatCleanNumber((int)($co['total_cut_qty'] ?? 0)) ?> pcs</td>
                                 <td class="small"><?= e(trim(($co['vehicle_number'] ?? '') . ' ' . ($co['driver_name'] ?? '')) ?: '—') ?></td>
                                 <td>
                                     <?php if ($isRec): ?>
@@ -322,7 +322,7 @@ $damageOutwards  = $damageOutwards ?? [];
                                                     data-date="<?= !empty($co['outward_date']) ? e(date('d M Y', strtotime($co['outward_date']))) : '—' ?>"
                                                     data-to="<?= e(($co['destination_concern_name'] ?? 'Concern') . (!empty($co['destination_concern_code']) ? ' (' . $co['destination_concern_code'] . ')' : '')) ?>"
                                                     data-items="<?= e($co['items_summary'] ?? '—') ?>"
-                                                    data-count="<?= (int)($co['total_batches'] ?? 0) ?> batch(es) / <?= number_format((int)($co['total_cut_qty'] ?? 0)) ?> pcs"
+                                                    data-count="<?= (int)($co['total_batches'] ?? 0) ?> batch(es) / <?= formatCleanNumber((int)($co['total_cut_qty'] ?? 0)) ?> pcs"
                                                     data-vehicle="<?= e($co['vehicle_number'] ?? '') ?>"
                                                     data-driver="<?= e($co['driver_name'] ?? '') ?>"
                                                     data-notes="<?= e($co['notes'] ?? '') ?>"
@@ -743,7 +743,7 @@ function openCdOutwardEditModal(btn) {
                                 <?php else: ?>
                                     <?php foreach ($pendingOutwardBills as $pb): ?>
                                         <option value="<?= (int)$pb['id'] ?>" <?= ((int)($preselectBillId ?? 0) === (int)$pb['id']) ? 'selected' : '' ?>>
-                                            <?= e($pb['bill_number']) ?> — <?= e($pb['company_name'] ?: 'Company') ?> (<?= number_format((int)$pb['total_qty']) ?> pcs)
+                                            <?= e($pb['bill_number']) ?> — <?= e($pb['company_name'] ?: 'Company') ?> (<?= formatCleanNumber((int)$pb['total_qty']) ?> pcs)
                                         </option>
                                     <?php endforeach; ?>
                                 <?php endif; ?>

@@ -72,7 +72,7 @@ $dispatchTimeStr = !empty($outward['dispatch_date']) ? date('d M Y, h:i A', strt
             <h4>Destination Warehouse &amp; Transit</h4>
             <div style="font-weight:700; font-size:14px;"><?= e($batch['warehouse_name']) ?> (<?= e($batch['warehouse_code']) ?>)</div>
             <div class="meta-row small" style="margin-top:4px;"><span class="muted">Vehicle:</span><strong><?= e($outward['vehicle_number'] ?? 'Internal Transfer Van') ?></strong></div>
-            <div class="meta-row small"><span class="muted">Carton Boxes:</span><span class="inv-pill mono"><?= number_format($batch['box_count'] ?? 1) ?> Boxes</span></div>
+            <div class="meta-row small"><span class="muted">Carton Boxes:</span><span class="inv-pill mono"><?= formatCleanNumber($batch['box_count'] ?? 1) ?> Boxes</span></div>
         </div>
     </div>
 
@@ -115,7 +115,7 @@ $dispatchTimeStr = !empty($outward['dispatch_date']) ? date('d M Y, h:i A', strt
                         </div>
                     </td>
                     <td class="num"><?= formatCurrency((float)($item['selling_price'] ?? 0)) ?></td>
-                    <td class="num" style="font-weight:700;"><?= number_format($item['quantity']) ?> pcs</td>
+                    <td class="num" style="font-weight:700;"><?= formatCleanNumber($item['quantity']) ?> pcs</td>
                 </tr>
             <?php endforeach; ?>
         </tbody>
@@ -123,10 +123,10 @@ $dispatchTimeStr = !empty($outward['dispatch_date']) ? date('d M Y, h:i A', strt
 
     <div class="bottom-grid align-end">
         <div class="summary-box">
-            <div class="sum-line"><span class="muted">Carton Box Count</span><span><?= number_format($batch['box_count'] ?? 1) ?> Boxes</span></div>
+            <div class="sum-line"><span class="muted">Carton Box Count</span><span><?= formatCleanNumber($batch['box_count'] ?? 1) ?> Boxes</span></div>
             <div class="sum-total">
                 <span>TOTAL DISPATCHED</span>
-                <span><?= number_format($totalQty) ?> pcs</span>
+                <span><?= formatCleanNumber($totalQty) ?> pcs</span>
             </div>
         </div>
     </div>

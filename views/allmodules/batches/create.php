@@ -12,7 +12,7 @@
                 <div>
                     <h5 class="fw-bold mb-1 text-dark">Reworked Inventory Available for Next Batch</h5>
                     <p class="text-muted small mb-0">
-                        All regular QC-passed pieces have been packed, but <strong><?= number_format($totalQCRework) ?> repaired / reworked pieces</strong> are available. Enable the <strong>Admin Rework Option</strong> toggle below to pack these reworked pieces into a new batch for Outward dispatch.
+                        All regular QC-passed pieces have been packed, but <strong><?= formatCleanNumber($totalQCRework) ?> repaired / reworked pieces</strong> are available. Enable the <strong>Admin Rework Option</strong> toggle below to pack these reworked pieces into a new batch for Outward dispatch.
                     </p>
                 </div>
             </div>
@@ -28,7 +28,7 @@
                 <div>
                     <h5 class="fw-bold mb-1 text-dark">QC Batch #<?= $selectedQC['id'] ?> is Already Fully Packed</h5>
                     <p class="text-muted small mb-0">
-                        All <strong><?= number_format($selectedQC['total_qc_passed'] ?? $selectedQC['passed_qty']) ?> passed pieces</strong> from this QC inspection have already been packed into finished batch(es) and dispatched. There are 0 remaining pieces to pack.
+                        All <strong><?= formatCleanNumber($selectedQC['total_qc_passed'] ?? $selectedQC['passed_qty']) ?> passed pieces</strong> from this QC inspection have already been packed into finished batch(es) and dispatched. There are 0 remaining pieces to pack.
                     </p>
                     <?php if (!empty($existingBatches)): ?>
                     <div class="mt-2 d-flex gap-2 flex-wrap align-items-center">
@@ -74,7 +74,7 @@
                             <option value="">-- Select QC Batch --</option>
                             <?php foreach ($qcBatches as $qb): ?>
                                 <option value="<?= $qb['id'] ?>" <?= ($selectedQC && (int)$selectedQC['id'] === (int)$qb['id']) ? 'selected' : '' ?>>
-                                    QC #<?= $qb['id'] ?> (<?= e($qb['program_number'] ?? '') ?> — <?= e($qb['product_name'] ?? '') ?>) [<?= number_format($qb['remaining_qty'] ?? $qb['passed_qty']) ?> pcs rem<?= !empty($qb['total_qc_rework']) ? ' · ' . number_format($qb['total_qc_rework']) . ' rework' : '' ?> / <?= number_format($qb['total_qc_passed'] ?? $qb['passed_qty']) ?> passed]
+                                    QC #<?= $qb['id'] ?> (<?= e($qb['program_number'] ?? '') ?> — <?= e($qb['product_name'] ?? '') ?>) [<?= formatCleanNumber($qb['remaining_qty'] ?? $qb['passed_qty']) ?> pcs rem<?= !empty($qb['total_qc_rework']) ? ' · ' . formatCleanNumber($qb['total_qc_rework']) . ' rework' : '' ?> / <?= formatCleanNumber($qb['total_qc_passed'] ?? $qb['passed_qty']) ?> passed]
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -105,7 +105,7 @@
                                     $isSelected = in_array((int)$eab['id'], $additionalQcIds ?? [], true);
                                 ?>
                                     <option value="<?= $eab['id'] ?>" <?= $isSelected ? 'selected' : '' ?>>
-                                        QC #<?= $eab['id'] ?> (<?= e($eab['program_number'] ?? '') ?> — <?= e($eab['product_name'] ?? '') ?>) [<?= number_format($eab['remaining_qty'] ?? $eab['passed_qty']) ?> pcs ready<?= !empty($eab['rework_completed_qty']) ? ' · ' . $eab['rework_completed_qty'] . ' rework-fixed' : '' ?>]
+                                        QC #<?= $eab['id'] ?> (<?= e($eab['program_number'] ?? '') ?> — <?= e($eab['product_name'] ?? '') ?>) [<?= formatCleanNumber($eab['remaining_qty'] ?? $eab['passed_qty']) ?> pcs ready<?= !empty($eab['rework_completed_qty']) ? ' · ' . $eab['rework_completed_qty'] . ' rework-fixed' : '' ?>]
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -142,11 +142,11 @@
                                     <div class="fw-semibold text-dark mb-1">Batches Combined in this Pack:</div>
                                     <div class="d-flex flex-wrap gap-1">
                                         <span class="badge bg-primary text-white border">
-                                            <i class="bi bi-check-circle me-1"></i>Primary: QC #<?= $selectedQC['id'] ?> (<?= number_format($selectedQC['remaining_qty']) ?> pcs)
+                                            <i class="bi bi-check-circle me-1"></i>Primary: QC #<?= $selectedQC['id'] ?> (<?= formatCleanNumber($selectedQC['remaining_qty']) ?> pcs)
                                         </span>
                                         <?php foreach ($additionalQCBatches as $ab): ?>
                                             <span class="badge bg-info-subtle text-dark border border-info">
-                                                <i class="bi bi-plus me-1"></i>QC #<?= $ab['id'] ?> &bull; <?= e($ab['program_number'] ?? '') ?> (<?= number_format($ab['remaining_qty']) ?> pcs)
+                                                <i class="bi bi-plus me-1"></i>QC #<?= $ab['id'] ?> &bull; <?= e($ab['program_number'] ?? '') ?> (<?= formatCleanNumber($ab['remaining_qty']) ?> pcs)
                                             </span>
                                         <?php endforeach; ?>
                                     </div>
@@ -156,19 +156,19 @@
                             <div class="row g-2 mt-2 pt-2 border-top text-center">
                                 <div class="col-3">
                                     <div class="small text-muted" style="font-size: 10px;">Total Passed</div>
-                                    <div class="fw-bold text-dark small"><?= number_format(!empty($isMultiQC) && !empty($additionalQCBatches) ? ($combinedTotals['total_passed'] ?? 0) : ($selectedQC['total_qc_passed'] ?? $selectedQC['passed_qty'])) ?></div>
+                                    <div class="fw-bold text-dark small"><?= formatCleanNumber(!empty($isMultiQC) && !empty($additionalQCBatches) ? ($combinedTotals['total_passed'] ?? 0) : ($selectedQC['total_qc_passed'] ?? $selectedQC['passed_qty'])) ?></div>
                                 </div>
                                 <div class="col-3">
                                     <div class="small text-muted" style="font-size: 10px;">Packed</div>
-                                    <div class="fw-bold text-danger small"><?= number_format(!empty($isMultiQC) && !empty($additionalQCBatches) ? ($combinedTotals['packed'] ?? 0) : ($selectedQC['already_packed_qty'] ?? 0)) ?></div>
+                                    <div class="fw-bold text-danger small"><?= formatCleanNumber(!empty($isMultiQC) && !empty($additionalQCBatches) ? ($combinedTotals['packed'] ?? 0) : ($selectedQC['already_packed_qty'] ?? 0)) ?></div>
                                 </div>
                                 <div class="col-3">
                                     <div class="small text-muted" style="font-size: 10px;">Passed Rem.</div>
-                                    <div class="fw-bold text-success small"><?= number_format(!empty($isMultiQC) && !empty($additionalQCBatches) ? ($combinedTotals['remaining'] ?? 0) : ($selectedQC['remaining_qty'] ?? $selectedQC['passed_qty'])) ?></div>
+                                    <div class="fw-bold text-success small"><?= formatCleanNumber(!empty($isMultiQC) && !empty($additionalQCBatches) ? ($combinedTotals['remaining'] ?? 0) : ($selectedQC['remaining_qty'] ?? $selectedQC['passed_qty'])) ?></div>
                                 </div>
                                 <div class="col-3">
                                     <div class="small text-muted" style="font-size: 10px;">Rework</div>
-                                    <div class="fw-bold text-warning small"><?= number_format(!empty($isMultiQC) && !empty($additionalQCBatches) ? ($combinedTotals['rework'] ?? 0) : ($totalQCRework ?? 0)) ?></div>
+                                    <div class="fw-bold text-warning small"><?= formatCleanNumber(!empty($isMultiQC) && !empty($additionalQCBatches) ? ($combinedTotals['rework'] ?? 0) : ($totalQCRework ?? 0)) ?></div>
                                 </div>
                             </div>
                         </div>
@@ -230,7 +230,7 @@
                             </div>
                             <div>
                                 <span class="badge bg-warning text-dark border border-warning-subtle fw-semibold" id="reworkCountBadge">
-                                    <i class="bi bi-arrow-repeat me-1"></i> <?= number_format($totalQCRework ?? 0) ?> Rework Pcs in this QC Batch
+                                    <i class="bi bi-arrow-repeat me-1"></i> <?= formatCleanNumber($totalQCRework ?? 0) ?> Rework Pcs in this QC Batch
                                 </span>
                             </div>
                         </div>
@@ -331,35 +331,35 @@
                                                 <td>
                                                     <div>
                                                         <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
-                                                            <i class="bi bi-box-seam me-1"></i><?= number_format($remPassedQty) ?> pcs Passed Available
+                                                            <i class="bi bi-box-seam me-1"></i><?= formatCleanNumber($remPassedQty) ?> pcs Passed Available
                                                         </span>
                                                         <?php if ($reworkQty > 0): ?>
                                                             <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 mt-1 d-inline-block">
-                                                                <i class="bi bi-tools me-1"></i><?= number_format($reworkQty) ?> Rework Pcs <?= !empty($includeRework) ? '(Unlocked)' : '(Admin Toggle)' ?>
+                                                                <i class="bi bi-tools me-1"></i><?= formatCleanNumber($reworkQty) ?> Rework Pcs <?= !empty($includeRework) ? '(Unlocked)' : '(Admin Toggle)' ?>
                                                             </span>
                                                         <?php endif; ?>
                                                     </div>
                                                     <?php
                                                         $metaDetails = [];
-                                                        if (($it['already_packed'] ?? 0) > 0) $metaDetails[] = number_format($it['already_packed']) . ' packed';
-                                                        if (($it['already_billed'] ?? 0) > 0) $metaDetails[] = number_format($it['already_billed']) . ' billed';
-                                                        if (($it['already_deleted'] ?? 0) > 0) $metaDetails[] = number_format($it['already_deleted']) . ' deleted';
+                                                        if (($it['already_packed'] ?? 0) > 0) $metaDetails[] = formatCleanNumber($it['already_packed']) . ' packed';
+                                                        if (($it['already_billed'] ?? 0) > 0) $metaDetails[] = formatCleanNumber($it['already_billed']) . ' billed';
+                                                        if (($it['already_deleted'] ?? 0) > 0) $metaDetails[] = formatCleanNumber($it['already_deleted']) . ' deleted';
                                                     ?>
                                                     <small class="text-muted d-block mt-1">
-                                                        Total Passed: <?= number_format($it['passed_qty']) ?> pcs<?= !empty($metaDetails) ? ' (' . implode(', ', $metaDetails) . ')' : '' ?>
+                                                        Total Passed: <?= formatCleanNumber($it['passed_qty']) ?> pcs<?= !empty($metaDetails) ? ' (' . implode(', ', $metaDetails) . ')' : '' ?>
                                                     </small>
                                                 </td>
                                                 <td>
                                                     <?php if ($hasAvailableTags): ?>
                                                         <div class="small fw-semibold text-success mb-1">
                                                             <i class="bi bi-patch-check-fill me-1"></i>
-                                                            <?= number_format(count($availablePieceTags)) ?> approved QR code(s) available
+                                                            <?= formatCleanNumber(count($availablePieceTags)) ?> approved QR code(s) available
                                                         </div>
                                                         <?php if ($rejectedQty > 0 || $reworkQty > 0): ?>
                                                             <div class="small text-danger mb-2">
-                                                                <?= $rejectedQty > 0 ? number_format($rejectedQty) . ' rejected' : '' ?>
+                                                                <?= $rejectedQty > 0 ? formatCleanNumber($rejectedQty) . ' rejected' : '' ?>
                                                                 <?= $rejectedQty > 0 && $reworkQty > 0 ? ' · ' : '' ?>
-                                                                <?= $reworkQty > 0 ? number_format($reworkQty) . ' need rework' : '' ?> QR code(s) excluded.
+                                                                <?= $reworkQty > 0 ? formatCleanNumber($reworkQty) . ' need rework' : '' ?> QR code(s) excluded.
                                                                 Re-inspect and pass them in QC before packing.
                                                             </div>
                                                         <?php endif; ?>
@@ -410,7 +410,7 @@
                                                         <span class="input-group-text bg-light text-muted">pcs</span>
                                                     </div>
                                                     <small class="text-muted d-block mt-1">
-                                                        Max: <span class="max-display-val"><?= number_format($packQty) ?></span> pcs
+                                                        Max: <span class="max-display-val"><?= formatCleanNumber($packQty) ?></span> pcs
                                                         <?php if (!empty($includeRework) && $reworkQty > 0): ?>
                                                             <span class="text-warning fw-semibold">(incl. <?= $reworkQty ?> rework)</span>
                                                         <?php endif; ?>

@@ -1,6 +1,6 @@
-ï»¿<?php
+<?php
 /**
- * Production HSN Config â€“ Index View
+ * Production HSN Config – Index View
  */
 ?>
 <div class="px-0 pb-4">
@@ -64,7 +64,7 @@
                         <?php
                             $searchBlob = strtolower(implode(' ', [
                                 $item['hsn_code'] ?? '',
-                                number_format((float)$item['gst_percentage'], 2),
+                                formatCleanNumber((float)$item['gst_percentage'], 2),
                                 $item['categories'] ?? '',
                                 $item['subcategories'] ?? '',
                                 $item['sub_subcategories'] ?? '',
@@ -74,11 +74,11 @@
                         <tr class="hsn-row" data-search="<?= htmlspecialchars($searchBlob) ?>">
                             <td class="text-muted small text-nowrap hsn-row-num"><?= $i + 1 ?></td>
                             <td class="fw-semibold font-monospace text-nowrap"><?= htmlspecialchars($item['hsn_code']) ?></td>
-                            <td class="text-nowrap"><?= number_format((float)$item['gst_percentage'], 2) ?>%</td>
-                            <td class="text-nowrap"><?= htmlspecialchars($item['categories'] ?? 'â€”') ?></td>
-                            <td><?= htmlspecialchars($item['subcategories'] ?? 'â€”') ?></td>
-                            <td><?= htmlspecialchars($item['sub_subcategories'] ?? 'â€”') ?></td>
-                            <td><?= htmlspecialchars($item['product'] ?? 'â€”') ?></td>
+                            <td class="text-nowrap"><?= formatCleanNumber($item['gst_percentage'], 2) ?>%</td>
+                            <td class="text-nowrap"><?= htmlspecialchars($item['categories'] ?? '—') ?></td>
+                            <td><?= htmlspecialchars($item['subcategories'] ?? '—') ?></td>
+                            <td><?= htmlspecialchars($item['sub_subcategories'] ?? '—') ?></td>
+                            <td><?= htmlspecialchars($item['product'] ?? '—') ?></td>
                             <td class="text-nowrap">
                                 <?php if ($item['is_active']): ?>
                                     <span class="badge bg-success">Active</span>
@@ -220,7 +220,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="col-md-7">
                         <label for="hsnPdfFileInput" class="form-label fw-semibold">Select HSN / GST PDF File <span class="text-danger">*</span></label>
                         <input type="file" class="form-control" id="hsnPdfFileInput" accept=".pdf,application/pdf">
-                        <small class="text-muted">Extracts HSN codes (4â€“8 digits), descriptions, and GST % directly in your browser for review before saving.</small>
+                        <small class="text-muted">Extracts HSN codes (4–8 digits), descriptions, and GST % directly in your browser for review before saving.</small>
                     </div>
                     <div class="col-md-5 d-flex gap-2">
                         <button type="button" class="btn btn-primary fw-semibold" id="btnParseHsnPdf">

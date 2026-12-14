@@ -117,12 +117,12 @@ $variantScope  = (string)($report['variant_scope_label'] ?? 'All Variants');
     <div class="kpi-grid">
         <div class="kpi-card in">
             <div class="kpi-label text-success">Stock In (This Month)</div>
-            <div class="kpi-val text-success">+<?= number_format((float)($summary['stock_in_qty'] ?? 0), 0) ?> pcs</div>
-            <div class="kpi-sub"><?= (int)($summary['stock_in_count'] ?? 0) ?> stock-in entries · Out: <?= number_format((float)($summary['stock_out_qty'] ?? 0), 0) ?> pcs</div>
+            <div class="kpi-val text-success">+<?= formatCleanNumber((float)($summary['stock_in_qty'] ?? 0), 0) ?> pcs</div>
+            <div class="kpi-sub"><?= (int)($summary['stock_in_count'] ?? 0) ?> stock-in entries · Out: <?= formatCleanNumber((float)($summary['stock_out_qty'] ?? 0), 0) ?> pcs</div>
         </div>
         <div class="kpi-card bills">
             <div class="kpi-label text-primary">Billed Qty (This Month)</div>
-            <div class="kpi-val text-primary"><?= number_format((int)($summary['billed_qty'] ?? 0)) ?> pcs</div>
+            <div class="kpi-val text-primary"><?= formatCleanNumber((int)($summary['billed_qty'] ?? 0)) ?> pcs</div>
             <div class="kpi-sub">Across <?= (int)($summary['billed_count'] ?? 0) ?> bill(s)</div>
         </div>
         <div class="kpi-card rev">
@@ -132,7 +132,7 @@ $variantScope  = (string)($report['variant_scope_label'] ?? 'All Variants');
         </div>
         <div class="kpi-card bal">
             <div class="kpi-label" style="color: #6d28d9;">Current On-Hand Stock</div>
-            <div class="kpi-val" style="color: #6d28d9;"><?= number_format((float)($summary['current_stock'] ?? 0), 0) ?> pcs</div>
+            <div class="kpi-val" style="color: #6d28d9;"><?= formatCleanNumber((float)($summary['current_stock'] ?? 0), 0) ?> pcs</div>
             <div class="kpi-sub">Live available warehouse/unit balance</div>
         </div>
     </div>
@@ -141,7 +141,7 @@ $variantScope  = (string)($report['variant_scope_label'] ?? 'All Variants');
     <div class="section">
         <div class="section-header green">
             <h3 class="section-title">1. Monthly Stock In Movements (<?= htmlspecialchars($periodLabel) ?>)</h3>
-            <span class="section-count"><?= count($stockInRows) ?> entries · +<?= number_format((float)($summary['stock_in_qty'] ?? 0), 0) ?> pcs</span>
+            <span class="section-count"><?= count($stockInRows) ?> entries · +<?= formatCleanNumber((float)($summary['stock_in_qty'] ?? 0), 0) ?> pcs</span>
         </div>
         <?php if (empty($stockInRows)): ?>
             <div class="empty-box">No stock-in ledger movements recorded for this product in <?= htmlspecialchars($periodLabel) ?>.</div>
@@ -173,8 +173,8 @@ $variantScope  = (string)($report['variant_scope_label'] ?? 'All Variants');
                             <td><?= htmlspecialchars((string)($inRow['size_name'] ?? 'STD')) ?> / <?= htmlspecialchars((string)($inRow['color_name'] ?? 'STD')) ?></td>
                             <td><?= htmlspecialchars((string)($inRow['location_name'] ?? '-')) ?></td>
                             <td><span class="badge badge-success"><?= htmlspecialchars((string)($inRow['transaction_type'] ?? 'IN')) ?></span></td>
-                            <td class="right fw-bold text-success">+<?= number_format((float)($inRow['quantity'] ?? 0), 0) ?></td>
-                            <td class="right fw-bold"><?= number_format((float)($inRow['balance_after'] ?? 0), 0) ?></td>
+                            <td class="right fw-bold text-success">+<?= formatCleanNumber((float)($inRow['quantity'] ?? 0), 0) ?></td>
+                            <td class="right fw-bold"><?= formatCleanNumber((float)($inRow['balance_after'] ?? 0), 0) ?></td>
                             <td>
                                 <?php if (!empty($inRow['reference_type'])): ?>
                                     <span class="badge badge-secondary"><?= htmlspecialchars((string)$inRow['reference_type']) ?><?= !empty($inRow['reference_id']) ? ' #' . (int)$inRow['reference_id'] : '' ?></span>
@@ -190,7 +190,7 @@ $variantScope  = (string)($report['variant_scope_label'] ?? 'All Variants');
                 <tfoot>
                     <tr>
                         <td colspan="5" class="right">TOTAL STOCK IN (<?= htmlspecialchars($periodLabel) ?>)</td>
-                        <td class="right text-success">+<?= number_format((float)($summary['stock_in_qty'] ?? 0), 0) ?> pcs</td>
+                        <td class="right text-success">+<?= formatCleanNumber((float)($summary['stock_in_qty'] ?? 0), 0) ?> pcs</td>
                         <td colspan="3"></td>
                     </tr>
                 </tfoot>

@@ -9,8 +9,8 @@ $couponCode = (string)($coupon['coupon_code'] ?? '');
 $discountType = strtoupper((string)($coupon['discount_type'] ?? 'FIXED'));
 $discountVal = (float)($coupon['discount_value'] ?? 0);
 $discountLabel = $discountType === 'PERCENT'
-    ? rtrim(rtrim(number_format($discountVal, 2), '0'), '.') . '% OFF'
-    : '₹ ' . number_format($discountVal, 2) . ' OFF';
+    ? rtrim(rtrim(formatCleanNumber($discountVal, 2), '0'), '.') . '% OFF'
+    : '₹ ' . formatCleanNumber($discountVal, 2) . ' OFF';
 $minRedeem = (float)($coupon['min_redemption_amount'] ?? 0);
 ?>
 <!doctype html>
@@ -157,7 +157,7 @@ $minRedeem = (float)($coupon['min_redemption_amount'] ?? 0);
         <div class="meta-row"><strong>Phone:</strong><span><?= htmlspecialchars($coupon['customer_phone'] ?: ($bill['customer_phone'] ?? '—')) ?></span></div>
         <div class="meta-row"><strong>Issued Bill:</strong><span><?= htmlspecialchars($bill['bill_number'] ?? '') ?></span></div>
         <?php if ($minRedeem > 0): ?>
-        <div class="meta-row"><strong>Min Next Bill:</strong><span>₹ <?= number_format($minRedeem, 2) ?></span></div>
+        <div class="meta-row"><strong>Min Next Bill:</strong><span>₹ <?= formatCleanNumber($minRedeem, 2) ?></span></div>
         <?php endif; ?>
         <div class="meta-row"><strong>Valid Until:</strong><span><?= !empty($coupon['expires_at']) ? htmlspecialchars(date('d M Y', strtotime($coupon['expires_at']))) : 'No Expiry' ?></span></div>
         <div class="meta-row"><strong>Status:</strong><span><?= htmlspecialchars($coupon['status'] ?? 'ACTIVE') ?></span></div>
