@@ -131,6 +131,29 @@ if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('curren
     </select>
 </div>
 <?php endif; ?>
+<script>
+(function() {
+    const sel = document.getElementById(<?= json_encode($fieldId) ?>);
+    if (!sel) return;
+    document.addEventListener('submit', function(e) {
+        const val = String(sel.value || '').trim();
+        if (val === '' || val === '0') {
+            e.preventDefault();
+            e.stopPropagation();
+            sel.classList.add('is-invalid');
+            sel.focus();
+            alert('Please select a Target Concern before saving.');
+        } else {
+            sel.classList.remove('is-invalid');
+        }
+    }, true);
+    sel.addEventListener('change', function() {
+        if (String(sel.value || '').trim() !== '' && String(sel.value || '').trim() !== '0') {
+            sel.classList.remove('is-invalid');
+        }
+    });
+})();
+</script>
 <?php
     endif;
 endif;
