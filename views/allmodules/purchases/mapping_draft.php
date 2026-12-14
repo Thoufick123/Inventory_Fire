@@ -526,7 +526,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                                             </select>
                                         </div>
                                         <div class="col-6 col-md" style="min-width: 195px;">
-                                            <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1 flex-wrap"><span>GST %</span> <span class="gen-gst-split-preview text-primary fw-normal" style="font-size:0.68rem;">(CGST 2.50% + SGST 2.50%)</span></label>
+                                            <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1 flex-wrap"><span>GST %</span></label>
                                             <input type="text" inputmode="decimal" class="form-control form-control-sm gen-gst" value="5">
                                         </div>
                                     </div>
@@ -764,7 +764,7 @@ $currentInvoiceDateVal = !empty($bill['invoice_date'])
                         <!-- Row 3: GST rate, mode, dates and save -->
                         <div class="qr-roll-fields mt-2">
                             <div>
-                                <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1 flex-wrap"><span>GST %</span> <span id="draftRollGstSplitPreview" class="text-primary fw-normal" style="font-size:0.68rem;">(CGST 2.50% + SGST 2.50%)</span></label>
+                                <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1 flex-wrap"><span>GST %</span></label>
                                 <input type="text" inputmode="decimal" class="form-control form-control-sm roll-gst-input roll-num-dec" id="draftRollGstRate" name="rolls[0][gst_rate]" value="5" autocomplete="off">
                             </div>
                             <div>
@@ -3747,6 +3747,50 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         return $unique;
     })(), JSON_UNESCAPED_UNICODE) ?>;
+    (function() {
+        function syncHsnGstAndPreview(hsnInput) {
+            if (!hsnInput) return;
+            const code = String(hsnInput.value || '').trim();
+            const match = draftHsnList.find(it => String(it.hsn_code || '').trim() === code);
+            if (!match || match.gst_rate === null || match.gst_rate === undefined || match.gst_rate === '') return;
+            const gstVal = parseFloat(match.gst_rate);
+            if (isNaN(gstVal)) return;
+            const isRoll = hsnInput.id === 'draftRollHsnInput';
+            const gstInput = isRoll
+                ? document.getElementById('draftRollGstRate')
+                : (hsnInput.closest('.tp-product-card, .card, form, div')?.querySelector('.gen-gst'));
+            if (gstInput) {
+                gstInput.value = gstVal.toFixed(2);
+                const splitPrev = isRoll
+                    ? document.getElementById('draftRollGstSplitPreview')
+                    : gstInput.closest('div')?.querySelector('.gen-gst-split-preview');
+                if (splitPrev) {
+                    const half = (gstVal / 2).toFixed(2);
+                    splitPrev.textContent = `(CGST ${half}% + SGST ${half}%)`;
+                }
+            }
+        }
+        document.addEventListener('change', function(e) {
+            if (e.target && e.target.classList && e.target.classList.contains('gen-hsn')) {
+                syncHsnGstAndPreview(e.target);
+            }
+        });
+        document.addEventListener('input', function(e) {
+            if (e.target && e.target.classList && e.target.classList.contains('gen-hsn')) {
+                syncHsnGstAndPreview(e.target);
+            }
+        });
+        document.addEventListener('click', function(e) {
+            if (e.target && e.target.closest && e.target.closest('.hsn-dropdown-menu, .dropdown-menu, [data-hsn-code]')) {
+                setTimeout(function() {
+                    const rollHsn = document.getElementById('draftRollHsnInput');
+                    if (rollHsn && rollHsn.value) {
+                        syncHsnGstAndPreview(rollHsn);
+                    }
+                }, 50);
+            }
+        });
+    })();
     const draftCategoryHsnMap = <?= json_encode($categoryHsnMap ?? [], JSON_UNESCAPED_UNICODE) ?>;
     const draftHsnConfigProductsMap = <?= json_encode((static function () use ($hsnList) {
         $map = [];
@@ -4042,7 +4086,9 @@ document.addEventListener('DOMContentLoaded', function() {
         const config = draftHsnConfigProductsMap[productName];
         const preview = card.querySelector('.gen-hsn-config-preview');
         const hsnInput = card.querySelector('.gen-hsn');
-        const gstInput = card.querySelector('.gen-gst, .roll-gst-input');
+        const gstInput = (input && input.id === 'draftRollHsnInput')
+            ? document.getElementById('draftRollGstRate')
+            : card.querySelector('.gen-gst');
 
         const clearAutoValue = element => {
             if (!element) return;
