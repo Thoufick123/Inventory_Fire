@@ -18,6 +18,8 @@ if (defined('BASE_PATH') && file_exists(BASE_PATH . '/app/Services/QrGenerationS
 class ReminderService {
 
     public const DEFAULT_THRESHOLD_DAYS = 30;
+    private static ?bool $hasStockLotTable = null;
+    private static array $alertCountCache = [];
 
     /**
      * Get the admin-configured dynamic reminder threshold in days.
@@ -78,6 +80,10 @@ class ReminderService {
      * Lightweight count of expired + expiring-soon QR batches for sidebar/navbar badges.
      */
     public static function getAlertCount(?int $concernId = null, ?int $thresholdDays = null): int {
+        $cacheKey = (int)($concernId ?? 0) . ':' . (int)($thresholdDays ?? 0);
+        if (isset(self::$alertCountCache[$cacheKey])) {
+            return self::$alertCountCache[$cacheKey];
+        }
         try {
             if (class_exists('QrGenerationService')) {
                 QrGenerationService::ensureSourceSchema();
@@ -88,7 +94,8 @@ class ReminderService {
             $where = "COALESCE(qg.expiry_date, mi.expiry_date) IS NOT NULL AND COALESCE(qg.expiry_date, mi.expiry_date) <= ?";
             $params = [$cutoffDate];
             if ($concernId !== null && $concernId > 0) {
-                $where .= " AND COALESCE(qg.concern_id, 1) = ?";
+                $where .= " AND (qg.concern_id = ? OR (qg.concern_id IS NULL AND ? = 1))";
+                $params[] = $concernId;
                 $params[] = $concernId;
             }
 
@@ -99,7 +106,9 @@ class ReminderService {
                  WHERE {$where}",
                 $params
             );
-            return (int)($row['cnt'] ?? 0);
+            $count = (int)($row['cnt'] ?? 0);
+            self::$alertCountCache[$cacheKey] = $count;
+            return $count;
         } catch (\Throwable $e) {
             return 0;
         }
@@ -143,12 +152,14 @@ class ReminderService {
             $params[] = $sourceFilter;
         }
 
-        $hasLotTable = false;
-        try {
-            $hasLotTable = (bool)Database::fetchOne("SHOW TABLES LIKE 'stock_lot_balances'");
-        } catch (\Throwable $e) {
-            $hasLotTable = false;
+        if (self::$hasStockLotTable === null) {
+            try {
+                self::$hasStockLotTable = (bool)Database::fetchOne("SHOW TABLES LIKE 'stock_lot_balances'");
+            } catch (\Throwable $e) {
+                self::$hasStockLotTable = false;
+            }
         }
+        $hasLotTable = self::$hasStockLotTable;
 
         $lotJoinSql = $hasLotTable
             ? "LEFT JOIN (

@@ -967,6 +967,7 @@ class ExportService
                      ORDER BY h.hsn_code ASC"
                 ) ?: [];
             } catch (\Throwable $e) {
+                error_log('ExportService hsn_config error: ' . $e->getMessage());
                 $data['hsn_config'] = [];
             }
         }

@@ -21,6 +21,10 @@ class AllmodulesHsnController {
 
     private static function ensureSchema(): void {
         if (self::$schemaEnsured) return;
+        if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_hsn_schema_ensured_v1'])) {
+            self::$schemaEnsured = true;
+            return;
+        }
         self::$schemaEnsured = true;
         try {
             $tableCheck = Database::fetchOne("SHOW TABLES LIKE 'production_hsn_config'");
@@ -47,6 +51,9 @@ class AllmodulesHsnController {
                 foreach (self::standardMasterRows() as $mRow) {
                     self::upsertHsnRecord($mRow['hsn_code'], $mRow['gst_rate'], $mRow['description'], $mRow['category'], 0);
                 }
+            }
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                $_SESSION['_hsn_schema_ensured_v1'] = 1;
             }
         } catch (\Throwable $e) {
             error_log('ProductionHsnController schema error: ' . $e->getMessage());
