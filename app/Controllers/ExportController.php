@@ -111,7 +111,7 @@ class ExportController {
             'purchases', 'rolls', 'raw_materials', 'third_party_products', 'qr_generations', 'qr_profit_loss', 'suppliers', 'goods_inward',
             'programs', 'cuttings', 'cutting_outwards', 'stitching', 'qc', 'damages', 'damage_outwards', 'catalog', 'variants',
             'outward', 'inventory', 'stock_ledger', 'stock_requests',
-            'billing', 'direct_billing', 'coupons', 'returns', 'wastage', 'expenses', 'cash_flow', 'assets', 'asset_maintenance'
+            'billing', 'direct_billing', 'coupons', 'hsn_config', 'returns', 'wastage', 'expenses', 'cash_flow', 'assets', 'asset_maintenance'
         ];
         if (!function_exists('isAdmin') || !isAdmin()) {
             $allModules = array_keys($this->filterModulesForCurrentUser(array_flip($allModules)));
@@ -386,6 +386,13 @@ class ExportController {
                 'color' => 'primary',
                 'category' => 'Sales & Finance'
             ],
+            'hsn_config' => [
+                'name' => 'HSN Config',
+                'desc' => 'HSN codes, GST/CGST/SGST/IGST rates, mapped categories, subcategories, products, variants & QR quantities',
+                'icon' => 'bi bi-percent',
+                'color' => 'info',
+                'category' => 'Sales & Finance'
+            ],
             'returns' => [
                 'name' => 'Returns & Exchanges',
                 'desc' => 'Returned merchandise, condition inspection, refund modes & tax reversals',
@@ -575,6 +582,7 @@ class ExportController {
             'billing'              => ['production_billing'],
             'direct_billing'       => ['production_billing'],
             'coupons'              => ['coupons'],
+            'hsn_config'           => ['production_hsn', 'hsn_config'],
             'returns'              => ['production_returns'],
             'wastage'              => ['wastage'],
             'expenses'             => ['production_expenses'],

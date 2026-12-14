@@ -953,6 +953,24 @@ class ExportService
             }
         }
 
+        // 19e. HSN Config & Category/Product Mapping
+        if (in_array('hsn_config', $selectedModules, true)) {
+            try {
+                $data['hsn_config'] = Database::fetchAll(
+                    "SELECT h.id, h.hsn_code, h.gst_percentage, h.categories, h.subcategories,
+                            h.sub_subcategories, h.product, h.is_active, h.created_at,
+                            0 AS mapped_products_count,
+                            0 AS mapped_variants_count,
+                            0 AS qr_batch_count,
+                            0 AS qr_total_qty
+                     FROM production_hsn_config h
+                     ORDER BY h.hsn_code ASC"
+                ) ?: [];
+            } catch (\Throwable $e) {
+                $data['hsn_config'] = [];
+            }
+        }
+
         // 20. Inventory (On-Hand Balances)
         if (in_array('inventory', $selectedModules, true)) {
             $data['inventory'] = Database::fetchAll(
@@ -2194,6 +2212,33 @@ class ExportService
             fputcsv($out, []);
         }
 
+        // 20e. HSN Config & Category/Product Mapping
+        if (!empty($data['hsn_config'])) {
+            fputcsv($out, ['=== HSN CONFIG & CATEGORY / PRODUCT MAPPING ===']);
+            fputcsv($out, ['HSN Code', 'GST %', 'CGST %', 'SGST %', 'IGST %', 'Categories', 'Subcategories', 'Sub-Subcategories', 'Products', 'Mapped Products', 'Mapped Variants', 'QR Batches', 'QR Total Qty', 'Status']);
+            foreach ($data['hsn_config'] as $hsn) {
+                $gst = (float)($hsn['gst_percentage'] ?? 0);
+                $halfGst = $gst / 2;
+                fputcsv($out, [
+                    $hsn['hsn_code'],
+                    number_format($gst, 2, '.', ''),
+                    number_format($halfGst, 2, '.', ''),
+                    number_format($halfGst, 2, '.', ''),
+                    number_format($gst, 2, '.', ''),
+                    $hsn['categories'] ?: '-',
+                    $hsn['subcategories'] ?: '-',
+                    $hsn['sub_subcategories'] ?: '-',
+                    $hsn['product'] ?: '-',
+                    (int)($hsn['mapped_products_count'] ?? 0),
+                    (int)($hsn['mapped_variants_count'] ?? 0),
+                    (int)($hsn['qr_batch_count'] ?? 0),
+                    number_format((float)($hsn['qr_total_qty'] ?? 0), 2, '.', ''),
+                    !empty($hsn['is_active']) ? 'ACTIVE' : 'INACTIVE',
+                ]);
+            }
+            fputcsv($out, []);
+        }
+
         // 21. Inventory (On-Hand)
         if (!empty($data['inventory'])) {
             fputcsv($out, ['=== 21. FINISHED GOODS INVENTORY (ON-HAND) ===']);
@@ -2384,6 +2429,7 @@ class ExportService
             'billing'              => ["SELECT COUNT(*) AS c FROM production_bills pb WHERE COALESCE(pb.is_direct_bill, 0) = 0 AND pb.bill_date >= ? AND pb.bill_date <= ?" . $cWhere('pb.concern_id'), $cParams([$startDate, $endDate])],
             'direct_billing'       => ["SELECT COUNT(*) AS c FROM production_bills pb WHERE pb.is_direct_bill = 1 AND pb.bill_date >= ? AND pb.bill_date <= ?" . $cWhere('pb.concern_id'), $cParams([$startDate, $endDate])],
             'coupons'              => ["SELECT COUNT(*) AS c FROM pos_coupons pc WHERE pc.created_at >= ? AND pc.created_at <= ?" . $cWhere('pc.concern_id'), $cParams([$startDT, $endDT])],
+            'hsn_config'           => ["SELECT COUNT(*) AS c FROM production_hsn_config h WHERE h.is_active = 1", []],
             'returns'              => ["SELECT COUNT(*) AS c FROM production_returns pr WHERE pr.created_at >= ? AND pr.created_at <= ?" . $cWhere('pr.concern_id'), $cParams([$startDT, $endDT])],
             'cash_flow'            => ["SELECT COUNT(*) AS c FROM cash_flow_transactions c WHERE c.created_at >= ? AND c.created_at <= ?" . $cWhere('c.concern_id'), $cParams([$startDT, $endDT])],
             'wastage'              => ["SELECT COUNT(*) AS c FROM wastage_sales ws WHERE ws.sale_date >= ? AND ws.sale_date <= ?" . $cWhere('ws.concern_id'), $cParams([$startDate, $endDate])],
