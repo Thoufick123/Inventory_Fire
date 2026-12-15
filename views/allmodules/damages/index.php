@@ -156,18 +156,18 @@
             </div>
         <?php else: ?>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0" id="damagesTable" style="font-size: 12.5px; --bs-table-cell-padding-y: 0.55rem; --bs-table-cell-padding-x: 0.55rem;">
+                <table class="table table-sm table-hover align-middle mb-0" id="damagesTable" style="font-size: 11.5px; --bs-table-cell-padding-y: 0.2rem; --bs-table-cell-padding-x: 0.3rem;">
                     <thead class="table-light small text-uppercase">
                         <tr>
-                            <th>Damage # &amp; Date</th>
-                            <th>Supplier &amp; Lot</th>
-                            <th style="min-width: 210px;">Roll Details</th>
+                            <th class="text-nowrap">Damage # &amp; Date</th>
+                            <th class="text-nowrap">Supplier &amp; Lot</th>
+                            <th style="min-width: 150px;">Item Details</th>
                             <th>Defect Reason &amp; Notes</th>
-                            <th class="text-end text-nowrap">Damaged Qty / Wt</th>
-                            <th class="text-end text-nowrap">Loss Valuation</th>
-                            <th class="text-center">Status</th>
-                            <th>Concern</th>
-                            <th class="text-center text-nowrap" style="width: 120px;">Actions</th>
+                            <th class="text-end">Damaged Qty / Wt</th>
+                            <th class="text-end">Loss Valuation</th>
+                            <th class="text-center text-nowrap">Status</th>
+                            <th class="text-nowrap">Concern</th>
+                            <th class="text-center text-nowrap" style="width: 110px;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -208,16 +208,13 @@
                                     ?>
                                     <div class="d-flex align-items-center gap-2">
                                         <!-- Scannable QR Code Thumbnail -->
-                                        <div class="damage-qr-thumb position-relative" style="width: 40px; height: 40px; background: #fff; border: 1.5px solid #0f172a; border-radius: 6px; padding: 2px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;" title="Click to view & scan Damaged Item QR Code" onclick="showDamageQrModal('<?= e($d['damage_number']) ?>', '<?= e($qrCodeVal) ?>', '<?= e(addslashes($displayName)) ?>', '<?= e(addslashes($d['damage_reason'])) ?>', '<?= formatCleanNumber($d['damaged_weight'], 2) ?> kg', '<?= e(addslashes($supplierOrOrigin)) ?>')">
+                                        <div class="damage-qr-thumb position-relative" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;" title="Click to view & scan Damaged Item QR Code" onclick="showDamageQrModal('<?= e($d['damage_number']) ?>', '<?= e($qrCodeVal) ?>', '<?= e(addslashes($displayName)) ?>', '<?= e(addslashes($d['damage_reason'])) ?>', '<?= formatCleanNumber($d['damaged_weight'], 2) ?> kg', '<?= e(addslashes($supplierOrOrigin)) ?>')">
                                             <div id="damage-qr-<?= $d['id'] ?>" class="damage-qr-canvas" data-qr="<?= e($qrCodeVal) ?>" style="width: 34px; height: 34px;"></div>
                                         </div>
 
                                         <div class="min-w-0">
                                             <div class="d-flex align-items-center gap-1 flex-wrap">
                                                 <span class="fw-bold text-dark" style="font-size: 12.5px; line-height: 1.25;"><?= e($displayName) ?></span>
-                                                <span class="badge bg-danger text-white font-monospace" style="font-size: 10px; cursor: pointer;" title="Quarantined Damage QR - Click to inspect" onclick="showDamageQrModal('<?= e($d['damage_number']) ?>', '<?= e($qrCodeVal) ?>', '<?= e(addslashes($displayName)) ?>', '<?= e(addslashes($d['damage_reason'])) ?>', '<?= formatCleanNumber($d['damaged_weight'], 2) ?> kg', '<?= e(addslashes($supplierOrOrigin)) ?>')">
-                                                    <i class="bi bi-qr-code me-1"></i><?= e($qrCodeVal) ?>
-                                                </span>
                                             </div>
                                             <div class="d-flex gap-1 flex-wrap mt-1" style="font-size: 11px;">
                                                 <?php if ($isProductDamage): ?>
@@ -226,9 +223,6 @@
                                                     <?php endif; ?>
                                                     <?php if (!empty($d['variant_color_name'])): ?>
                                                         <span class="badge bg-info-subtle text-info border px-1"><?= e($d['variant_color_name']) ?></span>
-                                                    <?php endif; ?>
-                                                    <?php if (!empty($d['variant_sku'])): ?>
-                                                        <span class="badge bg-secondary-subtle text-secondary border px-1"><?= e($d['variant_sku']) ?></span>
                                                     <?php endif; ?>
                                                 <?php else: ?>
                                                     <?php if (!empty($d['roll_color'])): ?>
@@ -522,6 +516,7 @@
                     </div>
 
                     <div class="row g-3">
+                        <?php $concernSelectColClass = 'col-12'; $concernSelectId = 'adminConcernEditDamage'; unset($concernSelectFilterModule); $concernSelectAlwaysShowForSuperAdmin = true; include BASE_PATH . '/views/partials/admin_concern_select.php'; ?>
                         <div class="col-12" id="editDamageRollScanner">
                             <div class="p-3 bg-light rounded-3 border">
                                 <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
@@ -670,7 +665,7 @@
                             <span class="badge bg-dark font-monospace" id="resDamageNo">DMG-ROL-XXXX</span>
                             <strong class="text-dark ms-2" id="resSellerName">Supplier</strong>
                             <div class="small text-muted mt-1">
-                                Roll: <span class="fw-semibold text-dark" id="resRollInfo">Roll #01</span> • 
+                                Roll: <span class="fw-semibold text-dark" id="resRollInfo">Roll #01</span> ï¿½ 
                                 Defect: <span class="badge bg-danger-subtle text-danger" id="resReason">Reason</span>
                             </div>
                         </div>
@@ -711,7 +706,7 @@
 
                         <!-- Supplier / Seller (Optional) -->
                         <div class="col-12">
-                            <label class="form-label fw-semibold">Supplier / Seller <small class="text-muted fw-normal">(Optional — link to supplier profile)</small></label>
+                            <label class="form-label fw-semibold">Supplier / Seller <small class="text-muted fw-normal">(Optional ï¿½ link to supplier profile)</small></label>
                             <select name="seller_id" id="resSellerSelect" class="form-select">
                                 <option value="">-- Keep Existing / Own Production --</option>
                                 <?php foreach (($sellers ?? []) as $s): ?>
@@ -849,7 +844,7 @@
                                         </div>
 
                                         <div class="col-lg-6 col-md-8" id="fieldReplacementPhotoBox">
-                                            <label class="form-label small fw-bold">Roll Sample Photo <small class="text-muted fw-normal">(Optional — JPG, PNG, WEBP)</small></label>
+                                            <label class="form-label small fw-bold">Roll Sample Photo <small class="text-muted fw-normal">(Optional ï¿½ JPG, PNG, WEBP)</small></label>
                                             <input type="file" name="replacement_photo" id="inputReplacementPhoto" class="form-control" accept=".jpg,.jpeg,.png,.webp">
                                             <div id="replacementPhotoPreview" class="small mt-1" style="display:none;">
                                                 Current replacement photo: <a id="replacementPhotoPreviewLink" href="#" target="_blank" rel="noopener">View photo</a>
@@ -961,7 +956,7 @@
                                         </div>
 
                                         <div class="col-lg-6 col-md-8">
-                                            <label class="form-label small fw-bold">Third Party Sample Photo <small class="text-muted fw-normal">(Optional — JPG, PNG, WEBP)</small></label>
+                                            <label class="form-label small fw-bold">Third Party Sample Photo <small class="text-muted fw-normal">(Optional ï¿½ JPG, PNG, WEBP)</small></label>
                                             <input type="file" name="replacement_third_party_photo" id="inputTpPhoto" class="form-control" accept=".jpg,.jpeg,.png,.webp">
                                         </div>
 
@@ -1171,8 +1166,8 @@ function renderDamageScannedLabels() {
 
         metadata.append(typeBadge, stockBadge, document.createTextNode(
             isSupply
-                ? `${item.sellerName} • ${item.rollNumber} • ${formatCurrency(item.unitLoss)}/pc • Subtotal: ${formatCurrency(itemLoss)}`
-                : `${item.sellerName} • ${item.rollNumber} • ${itemWeight.toFixed(2)} kg (${item.unitWeight.toFixed(2)} kg/pc) • ${formatCurrency(itemLoss)}`
+                ? `${item.sellerName} ï¿½ ${item.rollNumber} ï¿½ ${formatCurrency(item.unitLoss)}/pc ï¿½ Subtotal: ${formatCurrency(itemLoss)}`
+                : `${item.sellerName} ï¿½ ${item.rollNumber} ï¿½ ${itemWeight.toFixed(2)} kg (${item.unitWeight.toFixed(2)} kg/pc) ï¿½ ${formatCurrency(itemLoss)}`
         ));
         details.append(code, metadata);
 
@@ -1435,7 +1430,7 @@ function scanDamageRollQr() {
     }
 
     damageScanInProgress = true;
-    setDamageRollScanStatus('Looking up item QR (roll, product, or variant)…');
+    setDamageRollScanStatus('Looking up item QR (roll, product, or variant)ï¿½');
     fetch('<?= url('api/production/damages/scan-roll') ?>?code=' + encodeURIComponent(scannedCode) + '&scan_type=' + encodeURIComponent(currentDamageScanOption))
         .then(async response => {
             const data = await response.json();
@@ -1451,7 +1446,7 @@ function scanDamageRollQr() {
                     throw new Error('No matching purchase supply was found for this label.');
                 }
 
-                setDamageRollScanStatus('Verifying matching purchase supply…');
+                setDamageRollScanStatus('Verifying matching purchase supplyï¿½');
                 const query = new URLSearchParams({code: data.code, supply_item_id: candidate.id});
                 const response = await fetch('<?= url('api/production/damages/scan-roll') ?>?' + query.toString());
                 const supplyData = await response.json();
@@ -1516,7 +1511,7 @@ function addScannedDamageItem(data, scanInput) {
     });
     renderDamageScannedLabels();
     const badgeType = data.damage_kind === 'SUPPLY' ? 'Other Garment Supply' : (isProduct ? 'Finished Product' : 'Fabric Roll');
-    setDamageRollScanStatus(`Added [${badgeType}] ${data.code} — ${data.roll_number}. Qty: 1 pc (Stock: ${availStock} pcs). Scan another label or submit.`);
+    setDamageRollScanStatus(`Added [${badgeType}] ${data.code} ï¿½ ${data.roll_number}. Qty: 1 pc (Stock: ${availStock} pcs). Scan another label or submit.`);
     if (scanInput) {
         scanInput.value = '';
         scanInput.focus();
@@ -1577,7 +1572,7 @@ function updateEditDamageLabelMeta(sellerName, rollNumber) {
     if (rollNumber) details.push(`Roll ${rollNumber}`);
     if (weight > 0) details.push(`${weight.toFixed(2)} kg`);
     if (loss > 0) details.push(`${formatCurrency(loss)}`);
-    meta.textContent = details.join(' • ');
+    meta.textContent = details.join(' ï¿½ ');
 }
 
 function openEditDamageModal(damageData) {
@@ -1651,7 +1646,7 @@ function openEditDamageModal(damageData) {
         if (lossHelp) lossHelp.textContent = `Purchase valuation: ?${savedLoss}`;
         const meta = document.getElementById('editDamageLabelMeta');
         if (meta) {
-            meta.textContent = [damageData.variant_info, damageData.roll_number, '?' + savedLoss].filter(Boolean).join(' • ');
+            meta.textContent = [damageData.variant_info, damageData.roll_number, '?' + savedLoss].filter(Boolean).join(' ï¿½ ');
         }
     } else {
         if (rateBadge) rateBadge.textContent = '?0.00 / kg';
@@ -1667,11 +1662,14 @@ function openEditDamageModal(damageData) {
     const photoInput = document.getElementById('editPhotoInput');
     const photoReqStar = document.getElementById('editPhotoReqStar');
 
+    const editConcernSel = document.getElementById('adminConcernEditDamage'); if (editConcernSel) editConcernSel.value = damageData.concern_id ? String(damageData.concern_id) : '';
     if (damageData.photo_url) {
         photoBox.style.display = '';
-        const url = damageData.photo_url.startsWith('http') ? damageData.photo_url : ('<?= uploadUrl('') ?>/' + damageData.photo_url);
+        const cleanPath = String(damageData.photo_url).replace(/^\/+/, '');
+        const url = cleanPath.startsWith('http') ? cleanPath : ('<?= rtrim(uploadUrl(''), '/') ?>/' + cleanPath);
         photoLink.href = url;
         photoImg.src = url;
+        photoImg.onerror = function() { photoBox.style.display = 'none'; };
         if (photoInput) photoInput.removeAttribute('required');
         if (photoReqStar) photoReqStar.style.display = 'none';
     } else {
@@ -1723,7 +1721,7 @@ async function scanEditDamageRollQr() {
     const originalRollId = Number(editForm.dataset.originalRollId) || 0;
     const qrLinked = editForm.dataset.qrLinked === '1';
     if (scanInput) scanInput.disabled = true;
-    setEditDamageRollScanStatus('Looking up fabric roll QR…');
+    setEditDamageRollScanStatus('Looking up fabric roll QRï¿½');
     try {
         const scanUrl = '<?= url('api/production/damages/scan-roll-edit') ?>'
             + '?code=' + encodeURIComponent(scannedCode)
@@ -1800,7 +1798,7 @@ function populateSupplierRollsForEdit(data, selectedRollId = null, resetValues =
             const availWt = parseFloat(r.available_weight) || 0;
             const availQty = parseInt(r.available_quantity, 10) || 0;
             const usedQty = parseInt(r.used_quantity, 10) || 0;
-            opt.textContent = `${r.roll_number} (${r.color || 'No Color'} - ${r.design_name || 'No Design'}) • Damageable: ${availQty} pcs / ${availWt.toFixed(2)} kg${usedQty > 0 ? ` • ${usedQty} pcs assigned` : ''}`;
+            opt.textContent = `${r.roll_number} (${r.color || 'No Color'} - ${r.design_name || 'No Design'}) ï¿½ Damageable: ${availQty} pcs / ${availWt.toFixed(2)} kg${usedQty > 0 ? ` ï¿½ ${usedQty} pcs assigned` : ''}`;
             if (selectedRollId && Number(selectedRollId) === Number(r.id)) opt.selected = true;
             rollSelect.appendChild(opt);
         });
@@ -1870,10 +1868,10 @@ function handleEditRollSelectionChange(selectEl, resetValues = true) {
 
 function openResolveModal(damageData) {
     document.getElementById('resolveDamageForm').action = '<?= url('production/damages/resolve') ?>/' + damageData.id;
-    document.getElementById('resDamageNo').textContent = damageData.damage_number || '—';
+    document.getElementById('resDamageNo').textContent = damageData.damage_number || 'ï¿½';
     document.getElementById('resSellerName').textContent = damageData.seller_company || damageData.seller_name || 'Own Production / In-House';
     document.getElementById('resRollInfo').textContent = damageData.roll_number ? `${damageData.roll_number} (${damageData.damaged_weight || 0} kg)` : `${damageData.product_name || damageData.qr_code || 'Damaged Item'} (${damageData.damaged_quantity || 1} pcs)`;
-    document.getElementById('resReason').textContent = damageData.damage_reason || '—';
+    document.getElementById('resReason').textContent = damageData.damage_reason || 'ï¿½';
     document.getElementById('resLossAmount').textContent = '? ' + parseFloat(damageData.loss_amount || 0).toFixed(2);
 
     document.getElementById('resStatusSelect').value = damageData.status || 'LOGGED';
@@ -2704,7 +2702,7 @@ async function saveDamageReason() {
             </div>
             <div class="modal-body text-center p-4">
                 <div class="alert alert-danger py-1 px-3 mb-3 d-inline-block fw-bold small">
-                    <i class="bi bi-shield-x me-1"></i> QUARANTINED DEFECTIVE ITEM · NOT FOR SALE
+                    <i class="bi bi-shield-x me-1"></i> QUARANTINED DEFECTIVE ITEM ï¿½ NOT FOR SALE
                 </div>
 
                 <!-- Big QR Code Container -->
@@ -2963,17 +2961,17 @@ function confirmDeleteDamage(actionUrl, damageNumber) {
                         <td><span class="badge bg-info-subtle text-info-emphasis border"><?= e($do['destination_concern_name'] ?? 'Concern') ?></span></td>
                         <td class="font-monospace text-muted"><?= e($do['damage_numbers_csv'] ?? '') ?></td>
                         <td class="text-center fw-bold"><?= (int)$do['total_items'] ?></td>
-                        <td><?= e(trim(($do['vehicle_number'] ?? '') . ' ' . ($do['driver_name'] ?? '')) ?: '—') ?></td>
+                        <td><?= e(trim(($do['vehicle_number'] ?? '') . ' ' . ($do['driver_name'] ?? '')) ?: 'ï¿½') ?></td>
                         <td>
                             <?php if (!empty($do['photo_url'])): ?>
                                 <a href="<?= e($do['photo_url']) ?>" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size: 11px;">
                                     <i class="bi bi-image me-1"></i>View
                                 </a>
                             <?php else: ?>
-                                <span class="text-muted">—</span>
+                                <span class="text-muted">ï¿½</span>
                             <?php endif; ?>
                         </td>
-                        <td><?= e($do['notes'] ?: '—') ?></td>
+                        <td><?= e($do['notes'] ?: 'ï¿½') ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

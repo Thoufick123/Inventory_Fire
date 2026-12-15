@@ -270,7 +270,7 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                                 <th>Concern</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="shiftsTableBody">
                             <?php if (empty($shiftLogs)): ?>
                                 <tr><td colspan="12" class="text-center text-muted py-5">No shift history found. Open a shift to record your starting drawer count.</td></tr>
                             <?php else: foreach ($shiftLogs as $sh):
@@ -326,6 +326,19 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                         </tbody>
                     </table>
                 </div>
+                <div id="cashShiftsPaginationFooter" class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2 py-2 border-top">
+                    <div class="d-flex align-items-center gap-2 small text-muted">
+                        <span id="cashShiftsPageInfo"></span>
+                        <select id="cashShiftsPageSizeSelect" class="form-select form-select-sm" style="width: auto;">
+                            <option value="10" selected>10 per page</option>
+                            <option value="25">25 per page</option>
+                            <option value="50">50 per page</option>
+                        </select>
+                    </div>
+                    <nav aria-label="Shift logs pagination">
+                        <ul class="pagination pagination-sm mb-0" id="cashShiftsPaginationList"></ul>
+                    </nav>
+                </div>
             </div>
 
             <!-- TAB 2: Cash Flow Ledger -->
@@ -334,7 +347,7 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                     <input type="text" id="ledgerSearchInput" class="form-control form-control-sm" placeholder="🔍 Search records..." style="width: 240px;" oninput="filterLedgerTable(this.value)">
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0" id="ledgerTable" style="font-size: 13px; white-space: nowrap;">
+                    <table class="table table-sm table-hover align-middle mb-0" id="ledgerTable" style="font-size: 12.5px;">
                         <thead class="table-light">
                             <tr class="small text-uppercase text-secondary">
                                 <th>TX #</th>
@@ -356,9 +369,9 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                                 $isInflow = ($tx['flow'] === 'INFLOW');
                             ?>
                                 <tr class="ledger-row" data-search="<?= strtolower(e($tx['tx_number'] . ' ' . $tx['transaction_type'] . ' ' . ($tx['source_or_recipient'] ?? '') . ' ' . ($tx['reason'] ?? '') . ' ' . ($tx['shift_code'] ?? '') . ' ' . ($tx['concern_name'] ?? '') . ' ' . ($tx['concern_code'] ?? ''))) ?>">
-                                    <td class="font-monospace fw-bold text-primary"><?= e($tx['tx_number']) ?></td>
-                                    <td class="small text-nowrap"><?= e(formatDateTime($tx['created_at'])) ?></td>
-                                    <td>
+                                    <td class="py-2 font-monospace fw-bold text-primary text-nowrap"><?= e($tx['tx_number']) ?></td>
+                                    <td class="py-2 small text-nowrap"><?= e(formatDateTime($tx['created_at'])) ?></td>
+                                    <td class="py-2 text-nowrap">
                                         <?php if ($tx['transaction_type'] === 'FLOAT_OPEN'): ?>
                                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Float Opening</span>
                                         <?php elseif ($tx['transaction_type'] === 'FLOAT_TOPUP'): ?>
@@ -378,17 +391,17 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                                             <i class="bi <?= $isInflow ? 'bi-arrow-down-left' : 'bi-arrow-up-right' ?> me-1"></i><?= e($tx['flow']) ?>
                                         </span>
                                     </td>
-                                    <td><span class="badge bg-light text-dark border"><?= e($tx['payment_mode']) ?></span></td>
-                                    <td class="text-end fw-bold <?= $isInflow ? 'text-success' : 'text-danger' ?>">
+                                    <td class="py-2 text-nowrap"><span class="badge bg-light text-dark border"><?= e($tx['payment_mode']) ?></span></td>
+                                    <td class="py-2 text-end fw-bold text-nowrap <?= $isInflow ? 'text-success' : 'text-danger' ?>">
                                         <?= $isInflow ? '+' : '-' ?><?= formatCurrency((float)((float)$tx['amount'])) ?>
                                     </td>
-                                    <td class="font-monospace small"><?= e($tx['shift_code'] ?? '—') ?></td>
-                                    <td>
-                                        <div class="fw-semibold small text-dark"><?= e($tx['source_or_recipient'] ?: '—') ?></div>
-                                        <div class="small text-muted"><?= e($tx['reason'] ?: '—') ?></div>
+                                    <td class="py-2 font-monospace small text-nowrap"><?= e($tx['shift_code'] ?? '—') ?></td>
+                                    <td class="py-2">
+                                        <div class="fw-semibold small text-dark text-truncate" style="max-width: 210px;" title="<?= e($tx['source_or_recipient'] ?: '—') ?>"><?= e($tx['source_or_recipient'] ?: '—') ?></div>
+                                        <div class="small text-muted text-truncate" style="max-width: 210px;" title="<?= e($tx['reason'] ?: '—') ?>"><?= e($tx['reason'] ?: '—') ?></div>
                                     </td>
-                                    <td><?= renderConcernBadge($tx) ?></td>
-                                    <td class="small text-muted"><?= e($tx['user_name'] ?? 'System') ?></td>
+                                    <td class="py-2 text-nowrap"><?= renderConcernBadge($tx) ?></td>
+                                    <td class="py-2 small text-muted text-nowrap"><?= e($tx['user_name'] ?? 'System') ?></td>
                                 </tr>
                             <?php endforeach; endif; ?>
                         </tbody>
@@ -422,7 +435,7 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                                 <th>Handled By</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="shiftsTableBody">
                             <?php if (empty($expenses)): ?>
                                 <tr><td colspan="8" class="text-center text-muted py-5">No petty cash expenses recorded yet.</td></tr>
                             <?php else: foreach ($expenses as $ex): ?>
@@ -439,6 +452,19 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                             <?php endforeach; endif; ?>
                         </tbody>
                     </table>
+                </div>
+                <div id="cashShiftsPaginationFooter" class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2 py-2 border-top">
+                    <div class="d-flex align-items-center gap-2 small text-muted">
+                        <span id="cashShiftsPageInfo"></span>
+                        <select id="cashShiftsPageSizeSelect" class="form-select form-select-sm" style="width: auto;">
+                            <option value="10" selected>10 per page</option>
+                            <option value="25">25 per page</option>
+                            <option value="50">50 per page</option>
+                        </select>
+                    </div>
+                    <nav aria-label="Shift logs pagination">
+                        <ul class="pagination pagination-sm mb-0" id="cashShiftsPaginationList"></ul>
+                    </nav>
                 </div>
             </div>
 
@@ -461,7 +487,7 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                                 <th>Logged By</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="shiftsTableBody">
                             <?php if (empty($bankDeposits)): ?>
                                 <tr><td colspan="8" class="text-center text-muted py-5">No bank deposits logged yet.</td></tr>
                             <?php else: foreach ($bankDeposits as $bd): ?>
@@ -478,6 +504,19 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                             <?php endforeach; endif; ?>
                         </tbody>
                     </table>
+                </div>
+                <div id="cashShiftsPaginationFooter" class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2 py-2 border-top">
+                    <div class="d-flex align-items-center gap-2 small text-muted">
+                        <span id="cashShiftsPageInfo"></span>
+                        <select id="cashShiftsPageSizeSelect" class="form-select form-select-sm" style="width: auto;">
+                            <option value="10" selected>10 per page</option>
+                            <option value="25">25 per page</option>
+                            <option value="50">50 per page</option>
+                        </select>
+                    </div>
+                    <nav aria-label="Shift logs pagination">
+                        <ul class="pagination pagination-sm mb-0" id="cashShiftsPaginationList"></ul>
+                    </nav>
                 </div>
             </div>
 
@@ -1259,9 +1298,20 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
+let cashShiftsPagination = null;
 let cashLedgerPagination = null;
 document.addEventListener('DOMContentLoaded', function() {
     if (typeof window.initClientPagination === 'function') {
+        cashShiftsPagination = window.initClientPagination({
+            container: '#shiftsTableBody',
+            itemSelector: 'tr.shift-row, tr',
+            footer: '#cashShiftsPaginationFooter',
+            infoEl: '#cashShiftsPageInfo',
+            paginationList: '#cashShiftsPaginationList',
+            pageSizeSelect: '#cashShiftsPageSizeSelect',
+            pageSize: 10,
+            itemName: 'shifts'
+        });
         cashLedgerPagination = window.initClientPagination({
             container: '#ledgerTableBody',
             itemSelector: '.ledger-row',

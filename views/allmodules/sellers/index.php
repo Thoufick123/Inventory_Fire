@@ -59,13 +59,13 @@
         <table class="table table-hover align-middle mb-0" id="sellersTable">
             <thead class="table-light">
                 <tr>
-                    <th>Supplier / Contact</th>
-                    <th>Company</th>
-                    <th>Concern</th>
-                    <th>Contact Details</th>
-                    <th>Location</th>
-                    <th>Damages &amp; Replacements</th>
-                    <th class="text-end">Actions</th>
+                    <th class="text-nowrap">Supplier / Contact</th>
+                    <th class="text-nowrap">Company</th>
+                    <th class="text-nowrap">Concern</th>
+                    <th class="text-nowrap">Contact Details</th>
+                    <th class="text-nowrap">Location</th>
+                    <th class="text-nowrap">Damages &amp; Replacements</th>
+                    <th class="text-end text-nowrap">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -79,9 +79,9 @@
                     </td></tr>
                 <?php else: foreach ($sellers as $seller): ?>
                     <tr class="seller-row" data-city="<?= strtolower(e($seller['city'] ?? '')) ?>" data-search="<?= strtolower(e($seller['name'] . ' ' . ($seller['company'] ?? '') . ' ' . ($seller['concern_name'] ?? '') . ' ' . ($seller['concern_code'] ?? '') . ' ' . ($seller['phone'] ?? '') . ' ' . ($seller['email'] ?? '') . ' ' . ($seller['address'] ?? '') . ' ' . ($seller['city'] ?? '') . ' ' . ($seller['state'] ?? '') . ' ' . ($seller['gst_number'] ?? ''))) ?>">
-                        <td class="fw-semibold"><?= e($seller['name']) ?></td>
-                        <td><?= e($seller['company'] ?: '—') ?></td>
-                        <td>
+                        <td class="py-2 fw-semibold text-nowrap"><?= e($seller['name']) ?></td>
+                        <td class="py-2 text-nowrap"><?= e($seller['company'] ?: '—') ?></td>
+                        <td class="py-2 text-nowrap">
                             <?php if (!empty($seller['concern_name']) || !empty($seller['concern_code'])): ?>
                                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1" style="font-size: 11px;">
                                     <i class="bi bi-building me-1"></i><?= e($seller['concern_name'] ?: 'Concern') ?><?= !empty($seller['concern_code']) ? ' (' . e($seller['concern_code']) . ')' : '' ?>
@@ -90,15 +90,15 @@
                                 <span class="text-muted">—</span>
                             <?php endif; ?>
                         </td>
-                        <td>
+                        <td class="py-2 text-nowrap">
                             <div><?= e($seller['phone']) ?></div>
                             <?php if (!empty($seller['email'])): ?><small class="text-muted"><?= e($seller['email']) ?></small><?php endif; ?>
                         </td>
-                        <td>
+                        <td class="py-2 text-nowrap">
                             <?= e($seller['city'] ?: '—') ?><?= !empty($seller['state']) ? ', ' . e($seller['state']) : '' ?>
                             <?php if (!empty($seller['gst_number'])): ?><small class="d-block text-muted">GSTIN: <?= e($seller['gst_number']) ?></small><?php endif; ?>
                         </td>
-                        <td>
+                        <td class="py-2 text-nowrap">
                             <div class="d-flex flex-wrap gap-1 align-items-center">
                                 <?php $dmgCount = (int)($seller['damages_count'] ?? 0); ?>
                                 <?php $replCount = (int)($seller['replaced_count'] ?? 0); ?>

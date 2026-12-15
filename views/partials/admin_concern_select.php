@@ -3,7 +3,7 @@
  * Global Admin Target Concern Selector Partial
  * Shown ONLY when Super Admin is in the Global Admin context (currentConcernId() === null).
  */
-if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('currentConcernId') && currentConcernId() === null):
+if (function_exists('isSuperAdmin') && isSuperAdmin() && (!empty($concernSelectAlwaysShowForSuperAdmin) || (function_exists('currentConcernId') && currentConcernId() === null))):
     $adminConcerns = function_exists('allActiveConcerns') ? allActiveConcerns() : [];
     if (!empty($concernSelectFilterModule) && !empty($adminConcerns) && class_exists('Database')) {
         $filterModKey = (string)$concernSelectFilterModule;
@@ -136,6 +136,7 @@ if (function_exists('isSuperAdmin') && isSuperAdmin() && function_exists('curren
     const sel = document.getElementById(<?= json_encode($fieldId) ?>);
     if (!sel) return;
     document.addEventListener('submit', function(e) {
+        if (!e.target || !e.target.contains(sel)) return;
         const val = String(sel.value || '').trim();
         if (val === '' || val === '0') {
             e.preventDefault();
