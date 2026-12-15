@@ -462,16 +462,6 @@ class AllmodulesController {
                   AND s.production_deleted_at IS NULL";
         $params = [];
 
-        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
-        if ($activeCid) {
-            if ($activeCid === 1) {
-                $sql .= " AND (s.concern_id = ? OR s.concern_id IS NULL)";
-            } else {
-                $sql .= " AND s.concern_id = ?";
-            }
-            $params[] = $activeCid;
-        }
-
         if ($search !== '') {
             $sql .= " AND (s.name LIKE ? OR s.company LIKE ? OR s.phone LIKE ? OR s.city LIKE ?
                 OR s.state LIKE ? OR s.gst_number LIKE ? OR s.address LIKE ?
@@ -498,14 +488,6 @@ class AllmodulesController {
 
         $cityWhere = "WHERE seller_type = 'MATERIAL_SUPPLIER' AND (is_active = 1 OR is_active IS NULL) AND production_deleted_at IS NULL AND city IS NOT NULL AND TRIM(city) != ''";
         $cityParams = [];
-        if ($activeCid) {
-            if ($activeCid === 1) {
-                $cityWhere .= " AND (concern_id = ? OR concern_id IS NULL)";
-            } else {
-                $cityWhere .= " AND concern_id = ?";
-            }
-            $cityParams[] = $activeCid;
-        }
         $cities = Database::fetchAll("SELECT DISTINCT city FROM sellers $cityWhere ORDER BY city ASC", $cityParams);
 
         Response::view('allmodules.sellers.index', [
@@ -723,17 +705,7 @@ class AllmodulesController {
         }
         $sellerId = (int)$id;
         $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
-        $cWhere = "";
-        $sellerParams = [$sellerId];
-        if ($activeCid) {
-            if ($activeCid === 1) {
-                $cWhere = " AND (concern_id = ? OR concern_id IS NULL)";
-            } else {
-                $cWhere = " AND concern_id = ?";
-            }
-            $sellerParams[] = $activeCid;
-        }
-        $seller = Database::fetchOne("SELECT * FROM sellers WHERE id = ? AND seller_type = 'MATERIAL_SUPPLIER'" . $cWhere, $sellerParams);
+        $seller = Database::fetchOne("SELECT * FROM sellers WHERE id = ? AND seller_type = 'MATERIAL_SUPPLIER'", [$sellerId]);
         if (!$seller) {
             Session::flash('error', 'Material Supplier not found or does not belong to the active concern.');
             Response::redirect(url('production/sellers'));
@@ -1092,18 +1064,7 @@ class AllmodulesController {
     public function editSeller(string $id): void {
         self::ensureDatabaseSchema();
         $sellerId = (int)$id;
-        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
-        $cWhere = "";
-        $params = [$sellerId];
-        if ($activeCid) {
-            if ($activeCid === 1) {
-                $cWhere = " AND (concern_id = ? OR concern_id IS NULL)";
-            } else {
-                $cWhere = " AND concern_id = ?";
-            }
-            $params[] = $activeCid;
-        }
-        $seller = Database::fetchOne("SELECT * FROM sellers WHERE id = ? AND seller_type = 'MATERIAL_SUPPLIER' AND production_deleted_at IS NULL" . $cWhere, $params);
+        $seller = Database::fetchOne("SELECT * FROM sellers WHERE id = ? AND seller_type = 'MATERIAL_SUPPLIER' AND production_deleted_at IS NULL", [$sellerId]);
         if (!$seller) {
             Session::flash('error', 'Supplier not found or does not belong to active concern.');
             Response::redirect(url('production/sellers'));
@@ -1257,18 +1218,7 @@ class AllmodulesController {
     public function confirmDeleteSeller(string $id): void {
         self::ensureDatabaseSchema();
         $sellerId = (int)$id;
-        $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
-        $cWhere = "";
-        $params = [$sellerId];
-        if ($activeCid) {
-            if ($activeCid === 1) {
-                $cWhere = " AND (concern_id = ? OR concern_id IS NULL)";
-            } else {
-                $cWhere = " AND concern_id = ?";
-            }
-            $params[] = $activeCid;
-        }
-        $seller = Database::fetchOne("SELECT * FROM sellers WHERE id = ? AND seller_type = 'MATERIAL_SUPPLIER' AND production_deleted_at IS NULL" . $cWhere, $params);
+        $seller = Database::fetchOne("SELECT * FROM sellers WHERE id = ? AND seller_type = 'MATERIAL_SUPPLIER' AND production_deleted_at IS NULL", [$sellerId]);
         if (!$seller) {
             Session::flash('error', 'Supplier not found or does not belong to active concern.');
             Response::redirect(url('production/sellers'));
@@ -1300,16 +1250,7 @@ class AllmodulesController {
         $id = (int)($_GET['id'] ?? 0);
         $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
         $cWhere = "";
-        $params = [$id];
-        if ($activeCid) {
-            if ($activeCid === 1) {
-                $cWhere = " AND (concern_id = ? OR concern_id IS NULL)";
-            } else {
-                $cWhere = " AND concern_id = ?";
-            }
-            $params[] = $activeCid;
-        }
-        $seller = Database::fetchOne("SELECT id, name, company FROM sellers WHERE id = ? AND seller_type = 'MATERIAL_SUPPLIER' AND production_deleted_at IS NULL" . $cWhere, $params);
+        $seller = Database::fetchOne("SELECT id, name, company FROM sellers WHERE id = ? AND seller_type = 'MATERIAL_SUPPLIER' AND production_deleted_at IS NULL", [$id]);
         if (!$seller) {
             Response::json(['success' => false, 'message' => 'Supplier not found or does not belong to active concern.'], 404);
             return;
@@ -1344,15 +1285,7 @@ class AllmodulesController {
         $activeCid = function_exists('currentConcernId') ? currentConcernId() : null;
         $cWhere = "";
         $params = [$sellerId];
-        if ($activeCid) {
-            if ($activeCid === 1) {
-                $cWhere = " AND (concern_id = ? OR concern_id IS NULL)";
-            } else {
-                $cWhere = " AND concern_id = ?";
-            }
-            $params[] = $activeCid;
-        }
-        $seller = Database::fetchOne("SELECT * FROM sellers WHERE id = ? AND seller_type = 'MATERIAL_SUPPLIER' AND production_deleted_at IS NULL" . $cWhere, $params);
+        $seller = Database::fetchOne("SELECT * FROM sellers WHERE id = ? AND seller_type = 'MATERIAL_SUPPLIER' AND production_deleted_at IS NULL", [(int)$id]);
         if (!$seller) {
             if ($isAjax) {
                 Response::json(['success' => false, 'message' => 'Supplier not found or does not belong to active concern.'], 404);
