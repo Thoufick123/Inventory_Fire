@@ -423,16 +423,57 @@ function renderQrFinderResults(data) {
                 const copiesRaw = window.prompt('How many QR label copies to print?', '1');
                 if (copiesRaw === null) return;
                 const copies = Math.max(1, Math.min(100, parseInt(copiesRaw, 10) || 1));
+                <?php
+                    $printerCfgList = [];
+                    try {
+                        if (class_exists('SettingsService')) {
+                            $rawP = SettingsService::get('printer_versions_json', '[]');
+                            $decodedP = is_string($rawP) ? json_decode($rawP, true) : $rawP;
+                            if (is_array($decodedP)) $printerCfgList = $decodedP;
+                        }
+                    } catch (\Throwable $e) {}
+                ?>
+                const dbPrinters = <?= json_encode($printerCfgList, JSON_UNESCAPED_UNICODE) ?>;
+                const activePrinter = (Array.isArray(dbPrinters) && dbPrinters.length)
+                    ? (dbPrinters.find(p => p.is_default || p.is_active) || dbPrinters[0])
+                    : null;
+                const labelW = activePrinter && Number(activePrinter.width_mm || activePrinter.label_width_mm || 0) > 0
+                    ? Number(activePrinter.width_mm || activePrinter.label_width_mm) + 'mm'
+                    : '40mm';
+                const labelH = activePrinter && Number(activePrinter.height_mm || activePrinter.label_height_mm || 0) > 0
+                    ? Number(activePrinter.height_mm || activePrinter.label_height_mm) + 'mm'
+                    : '25mm';
+                const cols = activePrinter && Number(activePrinter.stickers_per_row || activePrinter.columns || 0) > 0
+                    ? Number(activePrinter.stickers_per_row || activePrinter.columns)
+                    : 2;
+                const gapMm = activePrinter && Number(activePrinter.gap_mm || 0) > 0
+                    ? Number(activePrinter.gap_mm) + 'mm'
+                    : '2mm';
                 const codeText = String(data.code || '');
-                const titleText = String(data.title || data.product_name || 'Inventory Item');
+                const det = data.details || {};
+                const titleText = String(data.item_title || data.title || data.product_name || 'Inventory Item');
                 const qrImgUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=' + encodeURIComponent(codeText);
                 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                const mrpVal = data.mrp || det['MRP'] || det['Mrp'] || '';
+                const spVal = data.selling_price || det['Selling Price'] || det['Sale Price'] || det['SP'] || '';
+                const mrpText = mrpVal ? ('MRP: ' + String(mrpVal).replace(/^₹\s*/, '₹')) : '';
+                const spText = spVal ? ('Disc: ' + String(spVal).replace(/^₹\s*/, '₹')) : '';
+                const variantText = [data.size || det['Size'], data.color || det['Color'], data.weight || det['Weight']].filter(Boolean).join(' / ');
+                const headerText = String(data.concern_name || det['Concern'] || 'GRM APPARELS');
                 let labelsHtml = '';
                 for (let i = 0; i < copies; i++) {
                     labelsHtml += `<div class="qr-label">
-                        <img src="${qrImgUrl}" alt="QR" />
-                        <div class="qr-code">${esc(codeText)}</div>
-                        <div class="qr-title">${esc(titleText)}</div>
+                        <div class="qr-left">
+                            <img src="${qrImgUrl}" alt="QR" />
+                            <div class="qr-code">${esc(codeText)}</div>
+                        </div>
+                        <div class="qr-right">
+                            <div class="qr-header">${esc(headerText)}</div>
+                            <div class="qr-title">${esc(titleText)}</div>
+                            ${variantText ? `<div class="qr-meta">${esc(variantText)}</div>` : ''}
+                            ${mrpText ? `<div class="qr-meta" style="text-decoration: line-through;">${esc(mrpText)}</div>` : ''}
+                            ${spText ? `<div class="qr-disc">${esc(spText)}</div>` : ''}
+                        </div>
                     </div>`;
                 }
                 const win = window.open('', '_blank', 'width=800,height=600');
@@ -440,12 +481,17 @@ function renderQrFinderResults(data) {
                 win.document.write(`<!DOCTYPE html><html><head><title>Print QR - ${esc(codeText)}</title>
                 <style>
                     body { font-family: Arial, sans-serif; margin: 12px; }
-                    .grid { display: flex; flex-wrap: wrap; gap: 12px; }
-                    .qr-label { border: 1px dashed #999; padding: 10px; width: 180px; text-align: center; page-break-inside: avoid; }
-                    .qr-label img { width: 140px; height: 140px; display: block; margin: 0 auto 6px; }
-                    .qr-code { font-family: monospace; font-size: 12px; font-weight: bold; word-break: break-all; }
-                    .qr-title { font-size: 11px; color: #333; margin-top: 3px; }
-                    @media print { .no-print { display: none; } }
+                    .grid { display: grid; grid-template-columns: repeat(${cols}, ${labelW}); gap: ${gapMm}; }
+                    .qr-label { border: 1px dashed #999; padding: 1.5mm; width: ${labelW}; height: ${labelH}; display: flex; align-items: center; gap: 2mm; page-break-inside: avoid; box-sizing: border-box; overflow: hidden; }
+                    .qr-left { flex: 0 0 15mm; text-align: center; }
+                    .qr-left img { width: 14mm; height: 14mm; display: block; margin: 0 auto 1px; }
+                    .qr-code { font-family: monospace; font-size: 6px; font-weight: bold; word-break: break-all; }
+                    .qr-right { flex: 1; min-width: 0; text-align: left; line-height: 1.2; }
+                    .qr-header { font-size: 6.5px; font-weight: bold; color: #111; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                    .qr-title { font-size: 7.5px; font-weight: bold; color: #881337; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                    .qr-meta { font-size: 6px; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                    .qr-disc { font-size: 6.5px; font-weight: bold; color: #15803d; }
+                    @media print { body { margin: 0; } .no-print { display: none; } }
                 </style></head><body>
                 <div class="no-print" style="margin-bottom:12px;">
                     <button onclick="window.print()" style="padding:6px 14px;font-weight:bold;cursor:pointer;">Print Now</button>
