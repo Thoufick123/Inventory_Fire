@@ -95,7 +95,7 @@
                     <th>Style Code</th>
                     <th>Product Style Name</th>
                     <th>Category Hierarchy</th>
-                    <th>HSN &amp; GST</th>
+                    <th class="d-none">HSN &amp; GST</th>
                     <th class="text-center">Status</th>
                     <th>Concern</th>
                     <th class="text-end">Actions</th>
