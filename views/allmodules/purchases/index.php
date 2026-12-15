@@ -116,13 +116,13 @@
             <table class="table table-sm table-hover align-middle mb-0" id="purchasesTable">
                 <thead class="table-light">
                     <tr class="small text-uppercase text-secondary">
-                        <th style="width: 45px;" class="text-center">#</th>
-                        <th>Purchase / PO #</th>
-                        <th>Date</th>
-                        <th>Supplier / Vendor</th>
-                        <th>Invoice #</th>
-                        <th class="text-end">Total Amount (₹)</th>
-                        <th>Concern</th>
+                        <th style="width: 45px;" class="text-center text-nowrap">#</th>
+                        <th class="text-nowrap">Purchase / PO #</th>
+                        <th class="text-nowrap">Date</th>
+                        <th class="text-nowrap">Supplier / Vendor</th>
+                        <th class="text-nowrap">Invoice #</th>
+                        <th class="text-end text-nowrap">Total Amount (₹)</th>
+                        <th class="text-nowrap">Concern</th>
                         <th class="text-center text-nowrap" style="width: 170px; min-width: 160px;">Actions</th>
                     </tr>
                 </thead>
@@ -133,18 +133,18 @@
                     $pType = $purchase['purchase_type'] ?? 'FABRIC_ROLL';
                 ?>
                     <tr class="purchase-row" data-search="<?= strtolower(e($purchase['purchase_number'] . ' ' . $pType . ' ' . ($purchase['company'] ?? '') . ' ' . ($purchase['seller_name'] ?? '') . ' ' . ($purchase['invoice_number'] ?? '') . ' ' . ($purchase['concern_name'] ?? '') . ' ' . ($purchase['concern_code'] ?? ''))) ?>">
-                        <td class="text-center text-muted small fw-semibold"><?= $idx + 1 ?></td>
-                        <td>
+                        <td class="py-2 text-center text-muted small fw-semibold"><?= $idx + 1 ?></td>
+                        <td class="py-2 text-nowrap">
                             <strong class="font-monospace text-primary"><?= e($purchase['purchase_number']) ?></strong>
                         </td>
-                        <td class="text-nowrap small text-dark">
+                        <td class="py-2 text-nowrap small text-dark">
                             <i class="bi bi-calendar3 me-1 text-muted"></i><?= e(formatDate($purchase['purchase_date'])) ?>
                         </td>
-                        <td>
+                        <td class="py-2 text-nowrap">
                             <div class="fw-bold text-dark"><?= e($purchase['company'] ?: $purchase['seller_name']) ?></div>
                             <small class="text-muted"><i class="bi bi-person me-1"></i><?= e($purchase['seller_name']) ?></small>
                         </td>
-                        <td>
+                        <td class="py-2 text-nowrap">
                             <?php if (!empty($purchase['invoice_number'])): ?>
                                 <span class="badge bg-light text-dark border font-monospace"><?= e($purchase['invoice_number']) ?></span>
                             <?php else: ?>

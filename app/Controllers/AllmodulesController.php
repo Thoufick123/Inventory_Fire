@@ -12823,6 +12823,23 @@ class AllmodulesController {
         $damageReason = trim($_POST['damage_reason'] ?? $existing['damage_reason']);
         $defectNotes = trim($_POST['defect_notes'] ?? '');
         $damagedQty = max(1, (int)($_POST['damaged_quantity'] ?? 1));
+        $targetConcernId = $existing['concern_id'] ?? null;
+        if (isset($_POST['concern_id']) && $_POST['concern_id'] !== '') {
+            $postedConcernId = (int)$_POST['concern_id'];
+            if (function_exists('isSuperAdmin') && isSuperAdmin()) {
+                $validConcern = Database::fetchOne("SELECT id FROM concerns WHERE id = ? AND is_active = 1", [$postedConcernId]);
+                if (!$validConcern) {
+                    Session::flash('error', 'Invalid target concern selected.');
+                    Response::back();
+                    return;
+                }
+                $targetConcernId = $postedConcernId;
+            } elseif ($postedConcernId !== (int)($existing['concern_id'] ?? 0)) {
+                Session::flash('error', 'Unauthorized: You cannot change the target concern.');
+                Response::back();
+                return;
+            }
+        }
 
         $isPurchasedSupplyDamage = (
             empty($existing['seller_roll_id']) ||
@@ -12873,6 +12890,7 @@ class AllmodulesController {
                         damaged_quantity = ?,
                         damaged_weight = ?,
                         loss_amount = ?,
+                        concern_id = ?,
                         updated_at = NOW() 
                      WHERE id = ?",
                     [
@@ -12882,6 +12900,7 @@ class AllmodulesController {
                         $damagedQty,
                         $damagedWeight,
                         $lossAmount,
+                        $targetConcernId,
                         $damageId
                     ]
                 );
@@ -12988,6 +13007,7 @@ class AllmodulesController {
                     damage_reason = ?,
                     defect_notes = ?,
                     photo_url = ?,
+                    concern_id = ?,
                     updated_at = NOW()
                  WHERE id = ?",
                 [
@@ -12999,6 +13019,7 @@ class AllmodulesController {
                     $damageReason,
                     $defectNotes ?: null,
                     $photoUrl,
+                    $targetConcernId,
                     $damageId
                 ]
             );
@@ -30098,6 +30119,7 @@ class AllmodulesController {
                     expense_date = ?,
                     notes = ?,
                     photo_url = ?,
+                    concern_id = ?,
                     updated_at = NOW()
                  WHERE id = ?",
                 [
@@ -30503,6 +30525,7 @@ class AllmodulesController {
                 'price'           => $unitPrice,
                 'defect_reason'   => $damage['damage_reason'] ?? '',
                 'weight'          => 0.00,
+                'photo_url'       => $damage['photo_url'] ?? '',
             ];
         } else {
             $fields = [
@@ -30533,6 +30556,7 @@ class AllmodulesController {
                 'color'       => $damage['roll_color'] ?? ($damage['variant_color_name'] ?? ''),
                 'design'      => $damage['roll_design'] ?? ($damage['variant_sku'] ?? ''),
                 'weight'      => (float)($damage['damaged_weight'] ?? 0),
+                'photo_url'   => $damage['photo_url'] ?? '',
             ];
         }
 

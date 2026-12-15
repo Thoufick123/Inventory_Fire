@@ -155,6 +155,21 @@
                 </div>
             <?php endforeach; ?>
         </div>
+        <?php $photoUrl = trim((string)($record['photo_url'] ?? ($qrLabel['photo_url'] ?? ''))); ?>
+        <?php if ($photoUrl !== ''): ?>
+            <?php $resolvedPhotoUrl = str_starts_with($photoUrl, 'http') ? $photoUrl : uploadUrl(ltrim($photoUrl, '/')); ?>
+            <div class="mt-3 pt-3 border-top">
+                <div class="small text-muted fw-semibold mb-2"><i class="bi bi-image me-1"></i>Damaged Product / Roll Photo</div>
+                <a href="<?= e($resolvedPhotoUrl) ?>" target="_blank" rel="noopener" class="d-inline-block">
+                    <img src="<?= e($resolvedPhotoUrl) ?>" alt="Damaged Item Photo" class="img-thumbnail shadow-sm" style="max-height: 220px; object-fit: contain;">
+                </a>
+            </div>
+        <?php elseif (!empty($qrLabel)): ?>
+            <div class="mt-3 pt-3 border-top">
+                <div class="small text-muted fw-semibold mb-1"><i class="bi bi-image me-1"></i>Damaged Product / Roll Photo</div>
+                <div class="small text-muted fst-italic">No defect photo attached.</div>
+            </div>
+        <?php endif; ?>
     </div>
 </div>
 

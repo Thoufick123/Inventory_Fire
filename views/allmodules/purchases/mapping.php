@@ -123,14 +123,14 @@ foreach (($mappingDrafts ?? []) as $md) {
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr>
-                    <th>Supplier Invoice</th>
-                    <th>Supplier</th>
-                    <th>Products</th>
-                    <th>Qty</th>
-                    <th>Status</th>
-                    <th>Purchase</th>
-                    <th>Concern</th>
-                    <th class="text-end">Action</th>
+                    <th class="text-nowrap">Supplier Invoice</th>
+                    <th class="text-nowrap">Supplier</th>
+                    <th class="text-nowrap">Products</th>
+                    <th class="text-nowrap">Qty</th>
+                    <th class="text-nowrap">Status</th>
+                    <th class="text-nowrap">Purchase</th>
+                    <th class="text-nowrap">Concern</th>
+                    <th class="text-end text-nowrap">Action</th>
                 </tr>
             </thead>
             <tbody id="mappingInvoiceLogBody">
@@ -150,12 +150,12 @@ foreach (($mappingDrafts ?? []) as $md) {
                         ])));
                     ?>
                     <tr class="mapping-invoice-log-row" data-search="<?= e($logSearchText) ?>">
-                        <td><strong class="font-monospace"><?= e($draft['invoice_number']) ?></strong><div class="small text-muted"><?= e(date('d M Y', strtotime($draft['created_at']))) ?></div></td>
-                        <td><?= e($draft['seller_company'] ?: $draft['seller_name']) ?></td>
-                        <td><?= (int)($draft['product_count'] ?? 0) ?></td>
-                        <td><?= number_format((float)($draft['total_quantity'] ?? 0), 3) ?></td>
-                        <td><span class="badge <?= $draft['status'] === 'MOVED' ? 'bg-success' : ($draft['status'] === 'READY' ? 'bg-info text-dark' : 'bg-secondary') ?>"><?= e($draft['status']) ?></span></td>
-                        <td>
+                        <td class="py-2 text-nowrap"><strong class="font-monospace"><?= e($draft['invoice_number']) ?></strong><div class="small text-muted"><?= e(date('d M Y', strtotime($draft['created_at']))) ?></div></td>
+                        <td class="py-2 text-nowrap"><?= e($draft['seller_company'] ?: $draft['seller_name']) ?></td>
+                        <td class="py-2 text-nowrap"><?= (int)($draft['product_count'] ?? 0) ?></td>
+                        <td class="py-2 text-nowrap"><?= number_format((float)($draft['total_quantity'] ?? 0), 3) ?></td>
+                        <td class="py-2 text-nowrap"><span class="badge <?= $draft['status'] === 'MOVED' ? 'bg-success' : ($draft['status'] === 'READY' ? 'bg-info text-dark' : 'bg-secondary') ?>"><?= e($draft['status']) ?></span></td>
+                        <td class="py-2 text-nowrap">
                             <?php if (!empty($draft['purchase_number'])): ?>
                                 <a href="<?= url('purchases/view/' . (int)$draft['purchase_id']) ?>" class="fw-bold font-monospace text-primary text-decoration-none" title="View Purchase Bill">
                                     <i class="bi bi-receipt me-1"></i><?= e($draft['purchase_number']) ?>
@@ -164,8 +164,8 @@ foreach (($mappingDrafts ?? []) as $md) {
                                 <span class="badge bg-light text-muted border">Not linked</span>
                             <?php endif; ?>
                         </td>
-                        <td><?= renderConcernBadge($draft) ?></td>
-                        <td class="text-end text-nowrap">
+                        <td class="py-2 text-nowrap"><?= renderConcernBadge($draft) ?></td>
+                        <td class="py-2 text-end text-nowrap">
                             <div class="d-inline-flex gap-1 align-items-center">
                                 <a class="btn btn-sm btn-outline-secondary" href="<?= url('purchases/mapping/draft/' . (int)$draft['id'] . '/view') ?>" title="View Mapping History &amp; Stock">
                                     <i class="bi bi-eye"></i>

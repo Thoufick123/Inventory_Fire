@@ -130,8 +130,9 @@ class AuthController {
         Session::remove('_intended_url');
         if ($intended !== '') {
             $basePath = rtrim((string)parse_url(url(''), PHP_URL_PATH), '/');
-            if ($basePath !== '' && str_starts_with($intended, $basePath . '/')) {
-                $intended = url(ltrim(substr($intended, strlen($basePath)), '/'));
+            $decodedIntended = rawurldecode($intended);
+            if ($basePath !== '' && str_starts_with($decodedIntended, $basePath . '/')) {
+                $intended = url(ltrim(substr($decodedIntended, strlen($basePath)), '/'));
             } elseif (str_starts_with($intended, '/') && !str_starts_with($intended, '//')) {
                 $intended = url(ltrim($intended, '/'));
             }
