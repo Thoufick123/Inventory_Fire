@@ -210,7 +210,8 @@
                 <?php endforeach; ?>
             <?php endif; ?>
 
-            <!-- 1c. Destination Warehouse Filter -->
+            <!-- 1c. Destination Warehouse Filter (Hidden) -->
+            <?php if (false): ?>
             <div class="mb-4 pb-3 border-bottom">
                 <div class="warehouse-filter-panel border rounded-3 bg-light bg-opacity-50 p-3 p-md-4">
                     <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
@@ -274,6 +275,7 @@
                     </div>
                 </div>
             </div>
+            <?php endif; ?>
 
             <!-- 1d. Staff / User & Employee ID Filter -->
             <div class="mb-4 pb-3 border-bottom">
