@@ -422,13 +422,13 @@ if (!empty($authUser['production_unit_name'])) {
         <main class="main-content">
             <!-- Top Navbar -->
             <header class="top-navbar">
-                <div class="navbar-left d-flex align-items-center gap-3">
+                <div class="navbar-left d-flex align-items-center gap-2 min-w-0 flex-shrink-1 overflow-hidden">
                     <button class="sidebar-toggle-btn" id="sidebarToggle" type="button" aria-label="Toggle navigation">
                         <i class="bi bi-list fs-5"></i>
                     </button>
                     <!-- Breadcrumbs -->
-                    <nav aria-label="breadcrumb">
-                        <ol class="breadcrumb mb-0 py-1">
+                    <nav aria-label="breadcrumb" class="min-w-0 flex-shrink-1 overflow-hidden">
+                        <ol class="breadcrumb mb-0 py-1 flex-nowrap text-nowrap overflow-hidden text-truncate">
                             <li class="breadcrumb-item"><a href="<?= url('admin/dashboard') ?>" class="text-decoration-none"><i class="bi bi-house-door text-primary"></i></a></li>
                             <?php if (!empty($breadcrumb) && is_array($breadcrumb)): ?>
                                 <?php foreach ($breadcrumb as $bc): ?>

@@ -630,6 +630,7 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
             <form method="POST" action="<?= url('production/cash-flow/close-shift') ?>" id="closeShiftReconciliationForm">
                 <?= CSRF::field() ?>
                 <div class="modal-body p-4">
+                    <?php $concernSelectColClass = 'col-12 mb-3'; $concernSelectId = 'adminConcernCloseShift'; $concernSelectAlwaysShowForSuperAdmin = true; $concernSelectSelected = (int)($activeShift['concern_id'] ?? 0); include BASE_PATH . '/views/partials/admin_concern_select.php'; ?>
                     <!-- Expected Cash Banner -->
                     <div class="p-3 bg-light rounded-3 border mb-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
                         <div>
@@ -670,7 +671,7 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                                         <i class="bi bi-plus-circle me-1"></i>Add denomination
                                     </button>
                                 <?php endif; ?>
-                                <span class="badge bg-primary" id="denomCountedBadge">Counted Total: ₹0.00</span>
+                                <span class="btn btn-primary btn-sm fw-semibold pe-none" id="denomCountedBadge">Counted Total: ₹0</span>
                             </div>
                         </div>
                         <?php if (hasPermission('cash_flow', 'create') || hasPermission('cash_flow', 'edit')): ?>
@@ -727,10 +728,10 @@ $formatDenomBadges = static function (array $map) use ($allDenomSpecs): string {
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label fw-semibold small text-muted">Cash Discrepancy / Variance</label>
-                            <div id="varianceBadgeContainer" class="d-flex align-items-center h-75 pt-1">
-                                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fs-6 w-100 text-center" id="varianceBadge">
+                            <div id="varianceBadgeContainer">
+                                <div class="form-control fw-bold fs-6 d-flex align-items-center justify-content-center bg-success-subtle text-success border border-success-subtle" id="varianceBadge" style="min-height: 44px;">
                                     <i class="bi bi-check-circle me-1"></i>₹0.00 (Exact Match)
-                                </span>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -893,9 +894,7 @@ foreach ($openDenomSpecs as $spec) {
                             </div>
                         <?php endif; ?>
                         <div class="row g-2 denomination-grid open-denomination-grid">
-                            <?php foreach ($openDenomSpecs as $spec):
-                                $val = $carriedDenoms[$spec['key']] ?? 0;
-                            ?>
+                            <?php foreach ($openDenomSpecs as $spec): ?>
                             <div class="col-md-3 col-6 <?= !empty($spec['is_custom']) ? 'denomination-option' : '' ?>" <?= !empty($spec['is_custom']) ? 'data-denomination-id="' . (int)$spec['custom_id'] . '"' : '' ?>>
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text bg-light fw-bold justify-content-center denomination-option-label" style="width: 74px;"><?= e($spec['label']) ?></span>
@@ -905,8 +904,7 @@ foreach ($openDenomSpecs as $spec) {
                                            class="form-control text-center fw-semibold open-denom-input numeric-only-input"
                                            name="<?= e($spec['post']) ?>"
                                            data-multiplier="<?= formatCleanNumber((float)$spec['mult'], 2, '.', '') ?>"
-                                           value="<?= e((string)$val) ?>"
-                                           <?= $hasLastClosed ? 'readonly' : '' ?>>
+                                           value="0">
                                 </div>
                                 <?php if (!empty($spec['is_custom']) && !empty($spec['is_active']) && empty($activeShift)): ?>
                                     <?php if (hasPermission('cash_flow', 'edit') || hasPermission('cash_flow', 'delete')): ?>
@@ -1382,7 +1380,11 @@ document.addEventListener('DOMContentLoaded', function() {
         });
 
         if (countedBadge) {
-            countedBadge.textContent = 'Counted Total: ₹' + totalCounted.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const displayCounted = anyCountedEntered ? totalCounted : (parseFloat(actualCashInput?.value) || 0);
+            const formattedCounted = Number.isInteger(displayCounted)
+                ? displayCounted.toLocaleString('en-IN')
+                : displayCounted.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            countedBadge.textContent = 'Counted Total: ₹' + formattedCounted;
         }
 
         if (anyCountedEntered && actualCashInput) {
@@ -1454,10 +1456,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 openVarianceBadge.innerHTML = '<span><i class="bi bi-check-circle me-1"></i>₹0.00 (Exact Match)</span><span class="badge bg-success-subtle text-success border border-success-subtle">Matched</span>';
             } else if (diff > 0) {
                 openVarianceBadge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2 fs-6 w-100 d-flex align-items-center justify-content-between';
-                openVarianceBadge.innerHTML = '<span><i class="bi bi-arrow-up-circle me-1"></i>+₹' + diff.toFixed(2) + ' (Surplus)</span><span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Differs</span>';
+                openVarianceBadge.innerHTML = '<span><i class="bi bi-arrow-up-circle me-1"></i>+₹' + Math.round(diff) + ' (Surplus)</span><span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Differs</span>';
             } else {
                 openVarianceBadge.className = 'badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 fs-6 w-100 d-flex align-items-center justify-content-between';
-                openVarianceBadge.innerHTML = '<span><i class="bi bi-exclamation-triangle me-1"></i>-₹' + Math.abs(diff).toFixed(2) + ' (Shortage)</span><span class="badge bg-danger-subtle text-danger border border-danger-subtle">Differs</span>';
+                openVarianceBadge.innerHTML = '<span><i class="bi bi-exclamation-triangle me-1"></i>-₹' + Math.round(Math.abs(diff)) + ' (Shortage)</span><span class="badge bg-danger-subtle text-danger border border-danger-subtle">Differs</span>';
             }
         }
     }
