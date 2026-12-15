@@ -523,7 +523,7 @@ include BASE_PATH . '/views/partials/admin_concern_select.php';
                                             </select>
                                         </div>
                                         <div class="col-6 col-md" style="min-width: 195px;">
-                                            <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1 flex-wrap"><span>GST %</span></label>
+                                            <label class="form-label small fw-semibold mb-1 d-flex align-items-center gap-1 flex-wrap"><span>GST %</span><span class="gen-gst-split-preview text-muted fw-normal" style="font-size:11px;">(CGST 2.5% + SGST 2.5%)</span></label>
                                             <input type="text" inputmode="decimal" class="form-control form-control-sm gen-gst" value="5">
                                         </div>
                                     </div>
@@ -3744,6 +3744,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         return $unique;
     })(), JSON_UNESCAPED_UNICODE) ?>;
+    window.draftHsnList = draftHsnList;
     (function() {
         function syncHsnGstAndPreview(hsnInput) {
             if (!hsnInput) return;
@@ -3755,18 +3756,151 @@ document.addEventListener('DOMContentLoaded', function() {
             const isRoll = hsnInput.id === 'draftRollHsnInput';
             const gstInput = isRoll
                 ? document.getElementById('draftRollGstRate')
-                : (hsnInput.closest('.tp-product-card, .card, form, div')?.querySelector('.gen-gst'));
+                : (hsnInput.closest('.tp-product-card, .card, form')?.querySelector('.gen-gst'));
             if (gstInput) {
-                gstInput.value = gstVal.toFixed(2);
-                const splitPrev = isRoll
-                    ? document.getElementById('draftRollGstSplitPreview')
-                    : gstInput.closest('div')?.querySelector('.gen-gst-split-preview');
-                if (splitPrev) {
-                    const half = (gstVal / 2).toFixed(2);
-                    splitPrev.textContent = `(CGST ${half}% + SGST ${half}%)`;
+                gstInput.value = String(Number(gstVal.toFixed(2)));
+                gstInput.dispatchEvent(new Event('input', { bubbles: true }));
+                gstInput.dispatchEvent(new Event('change', { bubbles: true }));
+                if (typeof window.updateDraftGstSplit === 'function') {
+                    window.updateDraftGstSplit(gstInput);
                 }
             }
         }
+
+        function applyHsnGstValues(hsnInput, gstInput, hsnCode, gstRate) {
+            if (hsnInput && hsnCode) {
+                hsnInput.value = String(hsnCode).trim();
+            }
+            if (gstInput && gstRate !== null && gstRate !== undefined && gstRate !== '') {
+                const gstVal = parseFloat(gstRate);
+                if (!isNaN(gstVal)) {
+                    gstInput.value = String(Number(gstVal.toFixed(2)));
+                    gstInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    gstInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    if (typeof window.updateDraftGstSplit === 'function') {
+                        window.updateDraftGstSplit(gstInput);
+                    }
+                }
+            }
+        }
+
+        function autoFillHsnAndGstForCard(card) {
+            if (!card) return;
+            const catInput = card.querySelector('.gen-category-input');
+            const subcatInput = card.querySelector('.gen-subcategory-input');
+            const prodInput = card.querySelector('.gen-product-input');
+            const hsnInput = card.querySelector('.gen-hsn');
+            const gstInput = card.querySelector('.gen-gst');
+            if (!hsnInput && !gstInput) return;
+
+            const catLower = String(catInput?.value || '').trim().toLowerCase();
+            const subcatLower = String(subcatInput?.value || '').trim().toLowerCase();
+            const prodLower = String(prodInput?.value || '').trim().toLowerCase();
+
+            let matchedHsn = '';
+            let matchedGst = '';
+
+            // 1. Product-level match (highest priority)
+            if (prodLower) {
+                const prodMapEntry = (typeof draftCatalogProductsMap === 'object' && draftCatalogProductsMap)
+                    ? draftCatalogProductsMap[prodLower]
+                    : null;
+                if (prodMapEntry && (prodMapEntry.hsn_code || (prodMapEntry.gst_percentage !== '' && prodMapEntry.gst_percentage !== null && prodMapEntry.gst_percentage !== undefined))) {
+                    matchedHsn = prodMapEntry.hsn_code || '';
+                    matchedGst = prodMapEntry.gst_percentage ?? '';
+                } else {
+                    const hsnProdMatch = draftHsnList.find(it => String(it.product_name || '').trim().toLowerCase() === prodLower);
+                    if (hsnProdMatch) {
+                        matchedHsn = hsnProdMatch.hsn_code || '';
+                        matchedGst = hsnProdMatch.gst_rate ?? '';
+                    }
+                }
+            }
+
+            // 2. Subcategory-level match
+            if (!matchedHsn && matchedGst === '' && subcatLower) {
+                const hsnSubMatch = draftHsnList.find(it => {
+                    const s = String(it.subcategory_name || '').trim().toLowerCase();
+                    const c = String(it.category_name || '').trim().toLowerCase();
+                    return s === subcatLower && (!catLower || !c || c === catLower);
+                });
+                if (hsnSubMatch) {
+                    matchedHsn = hsnSubMatch.hsn_code || '';
+                    matchedGst = hsnSubMatch.gst_rate ?? '';
+                }
+            }
+
+            // 3. Category-level match
+            if (!matchedHsn && matchedGst === '' && catLower) {
+                const hsnCatMatch = draftHsnList.find(it => String(it.category_name || '').trim().toLowerCase() === catLower);
+                if (hsnCatMatch) {
+                    matchedHsn = hsnCatMatch.hsn_code || '';
+                    matchedGst = hsnCatMatch.gst_rate ?? '';
+                } else if (typeof draftCatalogProductsMap === 'object' && draftCatalogProductsMap) {
+                    const catProdEntry = Object.values(draftCatalogProductsMap).find(p =>
+                        String(p.category_name || '').trim().toLowerCase() === catLower &&
+                        (p.hsn_code || (p.gst_percentage !== '' && p.gst_percentage !== null && p.gst_percentage !== undefined))
+                    );
+                    if (catProdEntry) {
+                        matchedHsn = catProdEntry.hsn_code || '';
+                        matchedGst = catProdEntry.gst_percentage ?? '';
+                    }
+                }
+            }
+
+            if (matchedHsn || (matchedGst !== '' && matchedGst !== null && matchedGst !== undefined)) {
+                applyHsnGstValues(hsnInput, gstInput, matchedHsn, matchedGst);
+                if (matchedHsn && (matchedGst === '' || matchedGst === null || matchedGst === undefined)) {
+                    syncHsnGstAndPreview(hsnInput);
+                }
+            }
+        }
+
+        function autoFillRollHsnAndGst() {
+            const rollProdInput = document.getElementById('draftRollProductInput');
+            const rollHsnInput = document.getElementById('draftRollHsnInput');
+            const rollGstInput = document.getElementById('draftRollGstRate');
+            if (!rollProdInput || (!rollHsnInput && !rollGstInput)) return;
+
+            const prodLower = String(rollProdInput.value || '').trim().toLowerCase();
+            if (!prodLower) return;
+
+            const rollEntry = (typeof draftRollProductsMap === 'object' && draftRollProductsMap)
+                ? draftRollProductsMap[prodLower]
+                : null;
+            if (rollEntry && (rollEntry.hsn_code || (rollEntry.gst_percentage !== '' && rollEntry.gst_percentage !== null && rollEntry.gst_percentage !== undefined))) {
+                applyHsnGstValues(rollHsnInput, rollGstInput, rollEntry.hsn_code || '', rollEntry.gst_percentage ?? '');
+                if (rollEntry.hsn_code && (rollEntry.gst_percentage === '' || rollEntry.gst_percentage === null || rollEntry.gst_percentage === undefined)) {
+                    syncHsnGstAndPreview(rollHsnInput);
+                }
+            }
+        }
+
+        document.addEventListener('change', function(e) {
+            const t = e.target;
+            if (!t || !t.classList) return;
+            if (t.classList.contains('gen-category-input') || t.classList.contains('gen-subcategory-input') || t.classList.contains('gen-product-input')) {
+                autoFillHsnAndGstForCard(t.closest('.tp-product-card, .card, form'));
+            } else if (t.id === 'draftRollProductInput') {
+                autoFillRollHsnAndGst();
+            }
+        });
+        document.addEventListener('input', function(e) {
+            const t = e.target;
+            if (!t || !t.classList) return;
+            if (t.classList.contains('gen-category-input') || t.classList.contains('gen-subcategory-input') || t.classList.contains('gen-product-input')) {
+                autoFillHsnAndGstForCard(t.closest('.tp-product-card, .card, form'));
+            } else if (t.id === 'draftRollProductInput') {
+                autoFillRollHsnAndGst();
+            }
+        });
+        document.addEventListener('click', function(e) {
+            const sugItem = e.target && e.target.closest ? e.target.closest('.gen-category-suggestions .list-group-item, .gen-subcategory-suggestions .list-group-item, .gen-product-suggestions .list-group-item') : null;
+            if (sugItem) {
+                const card = sugItem.closest('.tp-product-card, .card, form');
+                setTimeout(function() { autoFillHsnAndGstForCard(card); }, 30);
+            }
+        });
         document.addEventListener('change', function(e) {
             if (e.target && e.target.classList && e.target.classList.contains('gen-hsn')) {
                 syncHsnGstAndPreview(e.target);
@@ -3972,6 +4106,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const gstInp = card.querySelector('.gen-gst');
             if (gstInp && item.gst_rate !== null && item.gst_rate !== undefined && item.gst_rate !== '') {
                 gstInp.value = String(item.gst_rate);
+                if (typeof window.updateDraftGstSplit === 'function') {
+                    window.updateDraftGstSplit(gstInp);
+                }
             }
             const catName = String(item.category_name || '').trim().toLowerCase();
             if (catName) {
@@ -4147,10 +4284,8 @@ document.addEventListener('DOMContentLoaded', function() {
             gstInput.value = String(config.gst_rate);
             gstInput.dispatchEvent(new Event('input', { bubbles: true }));
             gstInput.dispatchEvent(new Event('change', { bubbles: true }));
-            const splitPrev = gstInput.closest('div')?.querySelector('.gen-gst-split-preview, #draftRollGstSplitPreview');
-            if (splitPrev) {
-                const half = (parseFloat(config.gst_rate || 0) / 2).toFixed(2);
-                splitPrev.textContent = `(CGST ${half}% + SGST ${half}%)`;
+            if (typeof window.updateDraftGstSplit === 'function') {
+                window.updateDraftGstSplit(gstInput);
             }
             gstInput.dataset.hsnConfigValue = String(config.gst_rate);
             gstInput.dataset.hsnConfigAutofilled = '1';
@@ -5423,6 +5558,7 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
     document.body.appendChild(menu);
 
     let activeInput = null;
+    let isSelecting = false;
     function hideMenu() {
         menu.classList.remove('show');
         menu.style.display = 'none';
@@ -5454,9 +5590,14 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
                 (it.sub ? `<div class="text-muted" style="font-size:11px;">${it.sub.replace(/</g, '&lt;')}</div>` : '');
             btn.addEventListener('mousedown', (e) => {
                 e.preventDefault();
+                isSelecting = true;
                 input.value = it.label;
                 input.dispatchEvent(new Event('input', { bubbles: true }));
                 input.dispatchEvent(new Event('change', { bubbles: true }));
+                if (typeof window.autoMatchHsnFromFields === 'function') {
+                    window.autoMatchHsnFromFields(input);
+                }
+                isSelecting = false;
                 hideMenu();
             });
             menu.appendChild(btn);
@@ -5470,7 +5611,7 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
             if (e.target && e.target.matches(selector)) showMenu(e.target, items);
         });
         document.addEventListener('input', (e) => {
-            if (e.target && e.target.matches(selector)) showMenu(e.target, items);
+            if (!isSelecting && e.target && e.target.matches(selector)) showMenu(e.target, items);
         });
     }
 
@@ -5483,6 +5624,144 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
     });
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') hideMenu();
+    });
+})();
+
+(function () {
+    function updateGstSplit(el) {
+        const card = el?.closest('.tp-product-card, .card, form');
+        if (!card) return;
+        const gstInput = card.querySelector('.gen-gst');
+        const typeSelect = card.querySelector('.gen-gst-type');
+        const preview = card.querySelector('.gen-gst-split-preview');
+        if (!gstInput || !preview) return;
+        const rate = parseFloat(gstInput.value || '0') || 0;
+        const type = String(typeSelect?.value || 'BOTH').toUpperCase();
+        const fmt = (n) => String(Number(n.toFixed(2)));
+        if (type === 'EXEMPTED' || rate <= 0) {
+            preview.textContent = '(Exempted)';
+        } else if (type === 'BOTH') {
+            const half = fmt(rate / 2);
+            preview.textContent = `(CGST ${half}% + SGST ${half}%)`;
+        } else {
+            preview.textContent = `(${type} ${fmt(rate)}%)`;
+        }
+    }
+    window.updateDraftGstSplit = updateGstSplit;
+
+    function setHsnMatchStatus(card, text, toneClass) {
+        if (!card) return;
+        let badge = card.querySelector('.gen-hsn-match-status');
+        if (!badge) {
+            const hsnWrap = card.querySelector('.gen-hsn')?.closest('.col-6, .col-md, .col-md-3, div[class*="col-"]');
+            if (hsnWrap) {
+                badge = document.createElement('div');
+                badge.className = 'gen-hsn-match-status small mt-1';
+                hsnWrap.appendChild(badge);
+            }
+        }
+        if (badge) {
+            badge.className = 'gen-hsn-match-status small mt-1 ' + (toneClass || 'text-muted');
+            badge.textContent = text || '';
+        }
+    }
+
+    function autoMatchHsnFromFields(el) {
+        const card = el?.closest('.tp-product-card, .card, form');
+        const list = window.draftHsnList || [];
+        if (!card || !list.length) return;
+        const cat = String(card.querySelector('.gen-category-input')?.value || '').trim().toLowerCase();
+        const sub = String(card.querySelector('.gen-subcategory-input')?.value || '').trim().toLowerCase();
+        const prod = String(card.querySelector('.tp-product-name-input')?.value || '').trim().toLowerCase();
+        const hsnInp = card.querySelector('.gen-hsn');
+        const gstInp = card.querySelector('.gen-gst');
+
+        if (!cat && !sub && !prod) {
+            setHsnMatchStatus(card, '', '');
+            return;
+        }
+
+        const norm = (v) => String(v || '').trim().toLowerCase();
+        const getCat = (it) => norm(it.categories || it.category_name);
+        const getSub = (it) => norm(it.subcategories || it.subcategory_name);
+        const getProd = (it) => norm(it.sub_subcategories || it.sub_subcategory_name || it.product_name);
+
+        const tiers = [
+            () => (prod && sub && cat) ? list.filter(it => getProd(it) === prod && getSub(it) === sub && getCat(it) === cat) : [],
+            () => (prod && sub) ? list.filter(it => getProd(it) === prod && getSub(it) === sub) : [],
+            () => (prod && cat) ? list.filter(it => getProd(it) === prod && getCat(it) === cat) : [],
+            () => prod ? list.filter(it => getProd(it) === prod) : [],
+            () => (sub && cat) ? list.filter(it => getSub(it) === sub && getCat(it) === cat) : [],
+            () => sub ? list.filter(it => getSub(it) === sub) : [],
+            () => cat ? list.filter(it => getCat(it) === cat) : []
+        ];
+
+        let matches = [];
+        for (const runTier of tiers) {
+            matches = runTier();
+            if (matches.length > 0) break;
+        }
+
+        if (matches.length > 1) {
+            if (hsnInp && hsnInp.dataset.hsnAutofilled === '1') {
+                hsnInp.value = '';
+                delete hsnInp.dataset.hsnAutofilled;
+                delete hsnInp.dataset.hsnConfigId;
+            }
+            if (gstInp && gstInp.dataset.hsnAutofilled === '1') {
+                gstInp.value = '';
+                delete gstInp.dataset.hsnAutofilled;
+                updateGstSplit(gstInp);
+            }
+            setHsnMatchStatus(card, `Multiple HSNs match (${matches.length}) — please select`, 'text-warning fw-semibold');
+            return;
+        }
+
+        if (matches.length === 0) {
+            if (hsnInp && hsnInp.dataset.hsnAutofilled === '1') {
+                hsnInp.value = '';
+                delete hsnInp.dataset.hsnAutofilled;
+                delete hsnInp.dataset.hsnConfigId;
+            }
+            if (gstInp && gstInp.dataset.hsnAutofilled === '1') {
+                gstInp.value = '';
+                delete gstInp.dataset.hsnAutofilled;
+                updateGstSplit(gstInp);
+            }
+            setHsnMatchStatus(card, 'No HSN match — enter manually', 'text-muted');
+            return;
+        }
+
+        const match = matches[0];
+        if (hsnInp && match.hsn_code) {
+            hsnInp.value = String(match.hsn_code);
+            hsnInp.dataset.hsnAutofilled = '1';
+            if (match.id) hsnInp.dataset.hsnConfigId = String(match.id);
+        }
+        if (gstInp && match.gst_rate !== null && match.gst_rate !== undefined && match.gst_rate !== '') {
+            gstInp.value = String(Number(parseFloat(match.gst_rate).toFixed(2)));
+            gstInp.dataset.hsnAutofilled = '1';
+            updateGstSplit(gstInp);
+        }
+        setHsnMatchStatus(card, `Auto-matched HSN ${match.hsn_code}`, 'text-success');
+    }
+    window.autoMatchHsnFromFields = autoMatchHsnFromFields;
+
+    document.addEventListener('change', (e) => {
+        if (e.target && e.target.matches('.gen-category-input, .gen-subcategory-input, .tp-product-name-input')) {
+            autoMatchHsnFromFields(e.target);
+        } else if (e.target && e.target.matches('.gen-hsn')) {
+            delete e.target.dataset.hsnAutofilled;
+            setHsnMatchStatus(e.target.closest('.tp-product-card, .card, form'), '', '');
+        }
+    });
+    document.addEventListener('input', (e) => {
+        if (e.target && e.target.matches('.gen-gst, .gen-gst-type')) updateGstSplit(e.target);
+        if (e.target && e.target.matches('.gen-hsn')) setTimeout(() => updateGstSplit(e.target), 0);
+    });
+    document.addEventListener('change', (e) => {
+        if (e.target && e.target.matches('.gen-gst, .gen-gst-type')) updateGstSplit(e.target);
+        if (e.target && e.target.matches('.gen-hsn')) setTimeout(() => updateGstSplit(e.target), 0);
     });
 })();
 </script>

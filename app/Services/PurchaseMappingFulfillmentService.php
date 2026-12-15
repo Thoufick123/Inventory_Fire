@@ -41,6 +41,7 @@ class PurchaseMappingFulfillmentService {
 
         Database::ensureColumn('production_purchases', 'grn_id', 'INT UNSIGNED DEFAULT NULL AFTER total_amount');
         Database::ensureColumn('production_purchases', 'grn_number', 'VARCHAR(50) DEFAULT NULL AFTER grn_id');
+        Database::ensureColumn('third_party_mapping_bill_items', 'hsn_config_id', 'INT UNSIGNED DEFAULT NULL AFTER hsn_code');
         try {
             Database::execute("ALTER TABLE production_purchases MODIFY COLUMN seller_id INT UNSIGNED NULL DEFAULT NULL");
         } catch (\Throwable $e) {
