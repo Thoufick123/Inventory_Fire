@@ -134,7 +134,7 @@ $catalogQrNotice = $catalogQrNotices[0] ?? null;
                         </div>
                         <div id="qrCodeFeedback" class="mt-2"></div>
                     <!-- HSN Code & GST Tax Classification (Dual Support: Category-Default or Product-Specific) -->
-                    <div class="mt-3 pt-3 border-top">
+                    <div class="mt-3 pt-3 border-top d-none">
                         <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
                             <label class="form-label fw-bold text-dark mb-0">
                                 <i class="bi bi-receipt-cutoff text-success me-1"></i> HSN Code &amp; GST Tax Classification
@@ -2122,7 +2122,7 @@ function selectHsnOption(code, gst, desc) {
     document.getElementById('hsn_code').value = code;
     document.getElementById('gst_percentage').value = gst;
     const input = document.getElementById('hsnSearchInput');
-    if (input) input.value = `HSN ${code} — ${desc} [${gst}%]`;
+    if (input) input.value = `HSN ${code} ï¿½ ${desc} [${gst}%]`;
     closeHsnDropdown();
 }
 

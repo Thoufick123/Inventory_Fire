@@ -1352,6 +1352,50 @@ $isStandaloneQrPL = (count($selectedModules ?? []) === 1 && ($selectedModules[0]
         </div>
     <?php endif; ?>
 
+    <!-- HSN Config & Category / Product Mapping -->
+    <?php if (in_array('hsn_config', $selectedModules, true) && !empty($data['hsn_config'])): ?>
+        <div class="section">
+            <div class="section-header">
+                <h3 class="section-title">HSN Config &amp; Category / Product Mapping</h3>
+                <span class="section-count"><?= count($data['hsn_config']) ?> HSN codes</span>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>HSN Code</th>
+                        <th class="right">GST %</th>
+                        <th class="right">CGST %</th>
+                        <th class="right">SGST %</th>
+                        <th>Categories</th>
+                        <th>Subcategories</th>
+                        <th>Product Name</th>
+                        <th>Description</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($data['hsn_config'] as $hsn): ?>
+                        <?php
+                            $gstVal = (float)($hsn['gst_percentage'] ?? 0);
+                            $halfVal = $gstVal / 2;
+                        ?>
+                        <tr>
+                            <td class="mono strong"><?= e((string)($hsn['hsn_code'] ?? '')) ?></td>
+                            <td class="right mono"><?= number_format($gstVal, 2) ?>%</td>
+                            <td class="right mono"><?= number_format($halfVal, 2) ?>%</td>
+                            <td class="right mono"><?= number_format($halfVal, 2) ?>%</td>
+                            <td><?= e((string)($hsn['categories'] ?: '—')) ?></td>
+                            <td><?= e((string)($hsn['subcategories'] ?: '—')) ?></td>
+                            <td><?= e((string)($hsn['sub_subcategories'] ?: '—')) ?></td>
+                            <td><?= e((string)($hsn['product'] ?: '—')) ?></td>
+                            <td><span class="badge <?= !empty($hsn['is_active']) ? 'badge-success' : 'badge-secondary' ?>"><?= !empty($hsn['is_active']) ? 'ACTIVE' : 'INACTIVE' ?></span></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
     <!-- POS Coupons & Redemptions -->
     <?php if (in_array('coupons', $selectedModules, true) && !empty($data['coupons'])): ?>
         <div class="section">

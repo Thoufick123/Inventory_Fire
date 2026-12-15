@@ -2216,7 +2216,7 @@ class ExportService
         // 20e. HSN Config & Category/Product Mapping
         if (!empty($data['hsn_config'])) {
             fputcsv($out, ['=== HSN CONFIG & CATEGORY / PRODUCT MAPPING ===']);
-            fputcsv($out, ['HSN Code', 'GST %', 'CGST %', 'SGST %', 'IGST %', 'Categories', 'Subcategories', 'Sub-Subcategories', 'Products', 'Mapped Products', 'Mapped Variants', 'QR Batches', 'QR Total Qty', 'Status']);
+            fputcsv($out, ['HSN Code', 'GST %', 'CGST %', 'SGST %', 'IGST %', 'Categories', 'Subcategories', 'Product Name', 'Description', 'Mapped Products', 'Mapped Variants', 'QR Batches', 'QR Total Qty', 'Status']);
             foreach ($data['hsn_config'] as $hsn) {
                 $gst = (float)($hsn['gst_percentage'] ?? 0);
                 $halfGst = $gst / 2;
