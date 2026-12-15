@@ -3922,6 +3922,115 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     })();
+    const draftUnifiedHsnRows = <?= json_encode((static function () {
+        $rows = [];
+        try {
+            if (class_exists('Database')) {
+                $rows = Database::fetchAll("SELECT hsn_code, gst_percentage, categories, subcategories, product FROM production_hsn_config WHERE is_active = 1") ?: [];
+            }
+        } catch (\Throwable $e) {}
+        return $rows;
+    })(), JSON_UNESCAPED_UNICODE) ?>;
+    (function() {
+        function splitCsvLower(val) {
+            return String(val || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+        }
+        function normStr(val) {
+            return String(val || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        }
+        function findMatches(field, targetVal) {
+            const key = normStr(targetVal);
+            if (!key) return [];
+            const seen = new Set();
+            const out = [];
+            for (const r of draftUnifiedHsnRows) {
+                const fullVal = normStr(r[field]);
+                const isMatch = (fullVal === key) || (field !== 'product' && splitCsvLower(r[field]).includes(key));
+                if (isMatch) {
+                    const code = String(r.hsn_code || '').trim();
+                    if (code && !seen.has(code)) {
+                        seen.add(code);
+                        out.push({ hsn_code: code, gst_rate: parseFloat(r.gst_percentage ?? 0) });
+                    }
+                }
+            }
+            return out;
+        }
+        function resolveUnifiedHsnForCard(card) {
+            if (!card) return;
+            const prodInp = card.querySelector('.tp-product-name-input, .tp-product-name, .gen-product-input, .gen-product');
+            const subInp = card.querySelector('.gen-subcategory-input, .gen-subcategory');
+            const catInp = card.querySelector('.gen-category-input, .gen-category');
+            const hsnInp = card.querySelector('.gen-hsn');
+            const gstInp = card.querySelector('.gen-gst');
+            if (!hsnInp && !gstInp) return;
+
+            let source = 'MANUAL';
+            let matches = [];
+            if (prodInp && String(prodInp.value || '').trim() !== '') {
+                matches = findMatches('product', prodInp.value);
+                if (matches.length > 0) source = 'PRODUCT';
+            }
+            if (matches.length === 0 && subInp && String(subInp.value || '').trim() !== '') {
+                matches = findMatches('subcategories', subInp.value);
+                if (matches.length > 0) source = 'SUB_CATEGORY';
+            }
+            if (matches.length === 0 && catInp && String(catInp.value || '').trim() !== '') {
+                matches = findMatches('categories', catInp.value);
+                if (matches.length > 0) source = 'MAIN_CATEGORY';
+            }
+
+            if (matches.length === 1) {
+                const cfg = matches[0];
+                if (hsnInp) {
+                    hsnInp.value = cfg.hsn_code;
+                    hsnInp.dataset.hsnAutofilled = '1';
+                    hsnInp.dataset.hsnSource = source;
+                }
+                if (gstInp && !isNaN(cfg.gst_rate)) {
+                    gstInp.value = cfg.gst_rate.toFixed(2);
+                    gstInp.dataset.hsnAutofilled = '1';
+                }
+                if (typeof setHsnMatchStatus === 'function') {
+                    setHsnMatchStatus(card, `Auto-loaded (${source})`, 'text-success fw-semibold');
+                }
+            } else if (matches.length > 1) {
+                if (typeof setHsnMatchStatus === 'function') {
+                    setHsnMatchStatus(card, `Multiple HSNs match (${matches.length}) — please select`, 'text-warning fw-semibold');
+                }
+            } else {
+                if (hsnInp && hsnInp.dataset.hsnAutofilled === '1') {
+                    hsnInp.value = '';
+                    delete hsnInp.dataset.hsnAutofilled;
+                    delete hsnInp.dataset.hsnSource;
+                }
+                if (gstInp && gstInp.dataset.hsnAutofilled === '1') {
+                    gstInp.value = '';
+                    delete gstInp.dataset.hsnAutofilled;
+                }
+            }
+        }
+        window.resolveUnifiedHsnForCard = resolveUnifiedHsnForCard;
+        function handleTrigger(el) {
+            if (!el) return;
+            const card = el.closest('.tp-product-card, .card, form') || document;
+            resolveUnifiedHsnForCard(card);
+        }
+        const selector = '.tp-product-name-input, .tp-product-name, .gen-product-input, .gen-product, .gen-subcategory-input, .gen-subcategory, .gen-category-input, .gen-category';
+        document.addEventListener('change', function(e) {
+            if (e.target && e.target.matches && e.target.matches(selector)) handleTrigger(e.target);
+        });
+        document.addEventListener('input', function(e) {
+            if (e.target && e.target.matches && e.target.matches(selector)) handleTrigger(e.target);
+        });
+        document.addEventListener('click', function(e) {
+            if (e.target && e.target.closest && e.target.closest('.dropdown-menu, .autocomplete-items, .list-group, button')) {
+                setTimeout(function() {
+                    document.querySelectorAll('.tp-product-card').forEach(resolveUnifiedHsnForCard);
+                }, 50);
+            }
+        });
+    })();
     const draftCategoryHsnMap = <?= json_encode($categoryHsnMap ?? [], JSON_UNESCAPED_UNICODE) ?>;
     const draftHsnConfigProductsMap = <?= json_encode((static function () use ($hsnList) {
         $map = [];
@@ -4212,9 +4321,14 @@ document.addEventListener('DOMContentLoaded', function() {
         hideDraftHsnDropdown();
     }, true);
 
+    window.applyDraftHsnConfigToProductCard = applyDraftHsnConfigToProductCard;
     function applyDraftHsnConfigToProductCard(input) {
         const card = input?.closest('.tp-product-card');
         if (!card) return;
+        if (typeof window.resolveUnifiedHsnForCard === 'function') {
+            window.resolveUnifiedHsnForCard(card);
+            return;
+        }
 
         const productName = String(input.value || '').trim().toLowerCase();
         const config = draftHsnConfigProductsMap[productName];
@@ -5718,6 +5832,10 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
         }
 
         if (matches.length === 0) {
+            if (typeof window.resolveUnifiedHsnForCard === 'function') {
+                window.resolveUnifiedHsnForCard(card);
+                return;
+            }
             if (hsnInp && hsnInp.dataset.hsnAutofilled === '1') {
                 hsnInp.value = '';
                 delete hsnInp.dataset.hsnAutofilled;
