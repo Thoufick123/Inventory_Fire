@@ -74,14 +74,14 @@
             <table class="table table-hover align-middle mb-0" id="programsTable">
                 <thead class="table-light">
                     <tr>
-                        <th>Program Details</th>
-                        <th>Raw Material Roll</th>
-                        <th>Category Hierarchy (3-Tier)</th>
-                        <th>Roll Specs</th>
-                        <th>Schedule Dates</th>
-                        <th>Priority</th>
-                        <th>Concern</th>
-                        <th class="text-end">Actions</th>
+                        <th class="text-nowrap">Program Details</th>
+                        <th class="text-nowrap">Raw Material Roll</th>
+                        <th class="text-nowrap">Category Hierarchy (3-Tier)</th>
+                        <th class="text-nowrap">Roll Specs</th>
+                        <th class="text-nowrap">Schedule Dates</th>
+                        <th class="text-nowrap">Priority</th>
+                        <th class="text-nowrap">Concern</th>
+                        <th class="text-end text-nowrap">Actions</th>
                     </tr>
                 </thead>
                 <tbody id="programsTableBody">
@@ -125,7 +125,7 @@
                                 }
                             ?>
                             <tr class="programs-table-row">
-                                <td>
+                                <td class="py-2 text-nowrap">
                                     <a href="<?= url('production/programs/view/' . $prog['id']) ?>" class="fw-bold text-decoration-none text-primary fs-6">
                                         <?= e($prog['name'] ?: $prog['program_number']) ?>
                                     </a>
@@ -179,29 +179,29 @@
                                         <span class="text-muted fst-italic">No roll linked</span>
                                     <?php endif; ?>
                                 </td>
-                                <td>
+                                <td class="py-2">
                                     <?php if (count($catHierarchies) <= 1): ?>
-                                        <div class="fw-semibold text-dark">
+                                        <div class="fw-semibold text-dark text-truncate" style="max-width: 240px;" title="<?= e($catHierarchies[0] ?? '-') ?>">
                                             <i class="bi bi-diagram-3 text-primary me-1"></i><?= e($catHierarchies[0] ?? '-') ?>
                                         </div>
                                     <?php else: ?>
                                         <div class="d-flex flex-column gap-1">
                                             <?php foreach ($catHierarchies as $catPath): ?>
-                                                <div class="fw-semibold text-dark small">
+                                                <div class="fw-semibold text-dark small text-truncate" style="max-width: 240px;" title="<?= e($catPath) ?>">
                                                     <i class="bi bi-diagram-3 text-primary me-1"></i><?= e($catPath) ?>
                                                 </div>
                                             <?php endforeach; ?>
                                         </div>
                                     <?php endif; ?>
                                     <?php if (!empty($prog['unit_name'])): ?>
-                                        <div class="small text-muted">Unit: <?= e($prog['unit_name']) ?></div>
+                                        <div class="small text-muted text-nowrap">Unit: <?= e($prog['unit_name']) ?></div>
                                     <?php endif; ?>
                                 </td>
-                                <td>
+                                <td class="py-2 text-nowrap">
                                     <div><strong class="text-dark"><?= formatCleanNumber((float)($prog['roll_weight'] ?? 0), 2) ?></strong> <small class="text-muted">kg</small></div>
                                     <div class="small text-success fw-semibold"><?= formatCurrency((float)($prog['roll_price'] ?? 0)) ?></div>
                                 </td>
-                                <td>
+                                <td class="py-2 text-nowrap">
                                     <div class="small">
                                         <span class="text-muted">Start:</span> <strong><?= !empty($prog['start_date']) ? formatDate($prog['start_date']) : '-' ?></strong>
                                     </div>
@@ -209,9 +209,9 @@
                                         <span class="text-muted">End:</span> <strong><?= !empty($prog['end_date']) ? formatDate($prog['end_date']) : (!empty($prog['target_date']) ? formatDate($prog['target_date']) : '-') ?></strong>
                                     </div>
                                 </td>
-                                <td><span class="badge <?= $prioClass ?>"><?= e($prog['priority']) ?></span></td>
-                                <td><?= renderConcernBadge($prog) ?></td>
-                                <td class="text-end">
+                                <td class="py-2 text-nowrap"><span class="badge <?= $prioClass ?>"><?= e($prog['priority']) ?></span></td>
+                                <td class="py-2 text-nowrap"><?= renderConcernBadge($prog) ?></td>
+                                <td class="py-2 text-end text-nowrap">
                                     <div class="action-btns-group justify-content-end">
                                         <a href="<?= url('production/programs/view/' . $prog['id']) ?>" class="btn btn-action-icon btn-outline-info" title="View Details">
                                             <i class="bi bi-eye"></i>

@@ -137,15 +137,15 @@
             <table class="table table-hover align-middle mb-0" id="cuttingTable">
                 <thead class="table-light">
                     <tr>
-                        <th style="min-width: 170px;">Cutting Details</th>
-                        <th style="min-width: 180px;">Program & Catalog Hierarchy</th>
-                        <th style="min-width: 150px;">Fabric Roll Specs</th>
-                        <th style="min-width: 140px;">Cut Qty</th>
-                        <th style="min-width: 130px;">Scrap / Wastage</th>
-                        <th style="min-width: 110px;">Fabric Cost</th>
-                        <th>Status</th>
-                        <th>Concern</th>
-                        <th class="text-end" style="min-width: 120px;">Actions</th>
+                        <th class="text-nowrap" style="min-width: 190px;">Cutting Details</th>
+                        <th class="text-nowrap" style="min-width: 210px;">Program & Catalog Hierarchy</th>
+                        <th class="text-nowrap" style="min-width: 175px;">Fabric Roll Specs</th>
+                        <th class="text-nowrap" style="min-width: 100px;">Cut Qty</th>
+                        <th class="text-nowrap" style="min-width: 120px;">Scrap / Wastage</th>
+                        <th class="text-nowrap" style="min-width: 110px;">Fabric Cost</th>
+                        <th class="text-nowrap">Status</th>
+                        <th class="text-nowrap">Concern</th>
+                        <th class="text-end text-nowrap" style="min-width: 120px;">Actions</th>
                     </tr>
                 </thead>
                 <tbody id="cuttingTableBody">
@@ -201,25 +201,25 @@
                                 $wastagePct = $rollWeight > 0 ? (($wastageWeight / $rollWeight) * 100) : 0;
                             ?>
                             <tr class="cutting-table-row">
-                                <td>
-                                    <div class="fw-bold text-dark fs-6"><?= e($b['name'] ?: $b['batch_number']) ?></div>
-                                    <div class="small font-monospace text-primary"><?= e($b['batch_number']) ?></div>
-                                    <small class="text-muted"><i class="bi bi-calendar3 me-1"></i><?= formatDate($b['created_at']) ?></small>
+                                <td class="py-2">
+                                    <div class="fw-bold text-dark fs-6 text-nowrap"><?= e($b['name'] ?: $b['batch_number']) ?></div>
+                                    <div class="small font-monospace text-primary text-nowrap"><?= e($b['batch_number']) ?></div>
+                                    <small class="text-muted text-nowrap"><i class="bi bi-calendar3 me-1"></i><?= formatDate($b['created_at']) ?></small>
                                 </td>
-                                <td>
-                                    <a href="<?= url('production/programs/view/' . $b['program_id']) ?>" class="fw-semibold text-decoration-none text-dark">
+                                <td class="py-2">
+                                    <a href="<?= url('production/programs/view/' . $b['program_id']) ?>" class="fw-semibold text-decoration-none text-dark text-nowrap d-inline-block">
                                         <i class="bi bi-file-earmark-text text-primary me-1"></i><?= e($b['program_number']) ?>
                                     </a>
-                                    <div class="small text-muted"><?= e($b['product_name'] ?: 'Apparel Product') ?></div>
+                                    <div class="small text-muted text-truncate" style="max-width: 210px;" title="<?= e($b['product_name'] ?: 'Apparel Product') ?>"><?= e($b['product_name'] ?: 'Apparel Product') ?></div>
                                     <div class="mt-1 d-flex flex-column gap-1 align-items-start">
                                         <?php foreach ($catHierarchies as $catPath): ?>
-                                            <span class="badge bg-light text-secondary border font-monospace" style="font-size: 0.72rem;">
+                                            <span class="badge bg-light text-secondary border font-monospace text-truncate text-start" style="font-size: 0.72rem; max-width: 240px;" title="<?= e($catPath) ?>">
                                                 <?= e($catPath) ?>
                                             </span>
                                         <?php endforeach; ?>
                                     </div>
                                 </td>
-                                <td>
+                                <td class="py-2">
                                     <?php 
                                         $cRolls = $cuttingRollsMap[$b['id']] ?? [];
                                         if (empty($cRolls) && (!empty($b['roll_number']) || !empty($b['seller_roll_id']))) {

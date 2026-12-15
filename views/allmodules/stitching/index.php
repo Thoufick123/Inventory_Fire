@@ -47,14 +47,14 @@
             <table class="table table-hover align-middle mb-0" id="stitchingTable">
                 <thead class="table-light">
                     <tr>
-                        <th style="min-width: 165px;">Batch / Stitching Name</th>
-                        <th>Program</th>
-                        <th style="max-width: 210px;">Catalog</th>
-                        <th>Worker / Line</th>
-                        <th>Cut vs Stitched</th>
-                        <th>Total Weight</th>
-                        <th>Status &amp; QR</th>
-                        <th>Concern</th>
+                        <th style="min-width: 190px;">Batch / Stitching Name</th>
+                        <th style="min-width: 155px;">Program</th>
+                        <th style="min-width: 210px;">Catalog</th>
+                        <th class="text-nowrap">Worker / Line</th>
+                        <th class="text-nowrap">Cut vs Stitched</th>
+                        <th class="text-nowrap">Total Weight</th>
+                        <th class="text-nowrap">Status &amp; QR</th>
+                        <th class="text-nowrap">Concern</th>
                         <th class="text-end text-nowrap">Actions</th>
                     </tr>
                 </thead>
@@ -95,28 +95,28 @@
                                 }
                             ?>
                             <tr class="stitching-table-row">
-                                <td>
-                                    <div class="fw-bold text-dark"><?= e($b['name'] ?: ($b['batch_number'] ?: ('Batch #' . $b['id']))) ?></div>
-                                    <small class="text-muted"><code><?= e($b['batch_number'] ?: ('STCH-' . $b['id'])) ?></code> &bull; <?= formatDate($b['created_at']) ?></small>
+                                <td class="py-2">
+                                    <div class="fw-bold text-dark text-nowrap"><?= e($b['name'] ?: ($b['batch_number'] ?: ('Batch #' . $b['id']))) ?></div>
+                                    <small class="text-muted text-nowrap"><code><?= e($b['batch_number'] ?: ('STCH-' . $b['id'])) ?></code> &bull; <?= formatDate($b['created_at']) ?></small>
                                 </td>
-                                <td>
-                                    <a href="<?= url('production/programs/view/' . $b['program_id']) ?>" class="text-decoration-none fw-semibold">
+                                <td class="py-2">
+                                    <a href="<?= url('production/programs/view/' . $b['program_id']) ?>" class="text-decoration-none fw-semibold text-nowrap d-inline-block">
                                         <?= e($b['program_number']) ?>
                                     </a>
-                                    <div class="small text-muted"><?= e($b['program_name'] ?: $b['product_name']) ?></div>
+                                    <div class="small text-muted text-truncate" style="max-width: 180px;" title="<?= e($b['program_name'] ?: $b['product_name']) ?>"><?= e($b['program_name'] ?: $b['product_name']) ?></div>
                                     <?php if (!empty($b['cutting_batch_number']) || !empty($b['cutting_name'])): ?>
-                                        <div class="small text-primary mt-1"><i class="bi bi-scissors me-1"></i><?= e($b['cutting_name'] ?: $b['cutting_batch_number']) ?></div>
+                                        <div class="small text-primary text-truncate" style="max-width: 180px;" title="<?= e($b['cutting_name'] ?: $b['cutting_batch_number']) ?>"><i class="bi bi-scissors me-1"></i><?= e($b['cutting_name'] ?: $b['cutting_batch_number']) ?></div>
                                     <?php endif; ?>
                                 </td>
-                                <td>
+                                <td class="py-2">
                                     <div class="d-flex flex-column gap-1 align-items-start">
                                         <?php foreach (array_keys($catList) as $cText): ?>
-                                            <span class="badge bg-light text-dark border text-wrap text-start" style="max-width: 205px; line-height: 1.3;"><?= e($cText) ?></span>
+                                            <span class="badge bg-light text-dark border text-truncate text-start" style="max-width: 250px; line-height: 1.3;" title="<?= e($cText) ?>"><?= e($cText) ?></span>
                                         <?php endforeach; ?>
                                     </div>
                                 </td>
-                                <td><?= e($b['worker_name'] ?: 'Unassigned') ?></td>
-                                <td>
+                                <td class="py-2 text-nowrap"><?= e($b['worker_name'] ?: 'Unassigned') ?></td>
+                                <td class="py-2 text-nowrap">
                                     <div class="fw-bold text-success fs-6"><?= number_format($b['stitched_qty']) ?> Stitched</div>
                                     <small class="text-primary"><i class="bi bi-scissors me-1"></i>Cut: <?= number_format($b['received_qty'] ?? 0) ?> pcs</small>
                                     <?php if (!empty($b['rejected_qty']) || !empty($b['rework_qty'])): ?>
@@ -126,10 +126,10 @@
                                         </div>
                                     <?php endif; ?>
                                 </td>
-                                <td>
+                                <td class="py-2 text-nowrap">
                                     <span class="fw-bold text-info fs-6"><?= number_format($b['total_weight'] ?? 0, 2) ?> kg</span>
                                 </td>
-                                <td>
+                                <td class="py-2 text-nowrap">
                                     <span class="badge <?= $statusClass ?>"><?= e($b['status']) ?></span>
                                     <?php if (!empty($b['qr_batch_code'])): ?>
                                         <div class="mt-1 d-flex align-items-center gap-1 flex-wrap">
