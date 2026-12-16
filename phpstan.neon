@@ -1,9 +1,7 @@
 parameters:
     level: 5
     paths:
-        - app/Helpers/CSRF.php
-        - app/Helpers/Session.php
-        - app/Controllers/AuthController.php
+        - app
     scanDirectories:
         - app
     bootstrapFiles:
