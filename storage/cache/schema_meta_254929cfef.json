@@ -1,0 +1,1 @@
+{"columns":{"stock_transactions":{"qr_generation_id":true,"purchased_date":true,"expiry_date":true},"qr_generations":{"purchased_date":true,"expiry_date":true},"third_party_mapping_bills":{"invoice_date":true},"third_party_mapping_items":{"purchased_date":true,"expiry_date":true}},"indexes":[]}
