@@ -286,6 +286,18 @@ include BASE_PATH . '/views/partials/admin_concern_select.php';
                     color: var(--primary);
                     background: var(--bs-body-bg, white);
                 }
+                #addItemsCardBody .form-select {
+                    -webkit-appearance: none;
+                    -moz-appearance: none;
+                    appearance: none;
+                }
+                #addItemsCardBody .tp-item-image-input {
+                    width: 100%;
+                    max-width: 100%;
+                    box-sizing: border-box;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }
             </style>
             <div class="btn-group btn-group-sm" id="mappingEntryTabs" role="tablist">
                 <button class="btn btn-outline-primary fw-semibold active" id="tabThirdPartyBtn" data-bs-toggle="pill" data-bs-target="#tabThirdParty" type="button" role="tab" aria-selected="true">
@@ -364,21 +376,15 @@ include BASE_PATH . '/views/partials/admin_concern_select.php';
                                             const q = input.value.trim().toLowerCase();
                                             const isCat = inputSel === '.gen-category-input';
                                             let warnEl = isCat ? input.parentElement.querySelector('.gen-category-warning') : null;
-                                            if (!q) {
-                                                suggBox.classList.add('d-none');
-                                                suggBox.innerHTML = '';
-                                                if (warnEl) warnEl.remove();
-                                                return;
-                                            }
                                             const parentId = parentSelectSel ? (row.querySelector(parentSelectSel)?.value || '') : '';
                                             const opts = Array.from(hiddenSel.options).filter(o => o.value !== '');
-                                            const exact = opts.find(o => (!parentId || o.dataset.parent === parentId) && o.textContent.trim().toLowerCase() === q);
+                                            const exact = q ? opts.find(o => (!parentId || o.dataset.parent === parentId) && o.textContent.trim().toLowerCase() === q) : null;
                                             if (exact) {
                                                 hiddenSel.value = exact.value;
                                             } else if (isCat) {
                                                 hiddenSel.value = '';
                                             }
-                                            const matches = opts.filter(o => (!parentId || o.dataset.parent === parentId) && o.textContent.toLowerCase().includes(q)).slice(0, 15);
+                                            const matches = opts.filter(o => (!parentId || o.dataset.parent === parentId) && (!q || o.textContent.toLowerCase().includes(q))).slice(0, 100);
                                             if (!matches.length) {
                                                 suggBox.classList.add('d-none');
                                                 suggBox.innerHTML = '';
@@ -396,6 +402,7 @@ include BASE_PATH . '/views/partials/admin_concern_select.php';
                                             suggBox.innerHTML = matches.map(o => `<button type="button" class="list-group-item list-group-item-action py-1 px-2 small" data-val="${o.value}">${o.textContent}</button>`).join('');
                                             suggBox.classList.remove('d-none');
                                         }
+                                        input.addEventListener('focus', render);
                                         input.addEventListener('input', render);
                                         suggBox.addEventListener('click', (e) => {
                                             const btn = e.target.closest('button[data-val]');
@@ -435,11 +442,6 @@ include BASE_PATH . '/views/partials/admin_concern_select.php';
 
                                     function renderSuggestions() {
                                         const q = input.value.trim().toLowerCase();
-                                        if (!q) {
-                                            suggBox.classList.add('d-none');
-                                            suggBox.innerHTML = '';
-                                            return;
-                                        }
                                         const subSel = container.closest('.row')?.querySelector('.gen-subcategory');
                                         const subId = subSel ? subSel.value : '';
                                         const opts = Array.from(hiddenSel.options).filter(o => o.value !== '');
@@ -447,7 +449,7 @@ include BASE_PATH . '/views/partials/admin_concern_select.php';
                                             const parentMatch = !subId || o.dataset.parent === subId;
                                             const textMatch = !q || o.textContent.toLowerCase().includes(q);
                                             return parentMatch && textMatch;
-                                        }).slice(0, 15);
+                                        }).slice(0, 100);
 
                                         if (!matches.length) {
                                             suggBox.classList.add('d-none');
@@ -460,6 +462,7 @@ include BASE_PATH . '/views/partials/admin_concern_select.php';
                                         suggBox.classList.remove('d-none');
                                     }
 
+                                    input.addEventListener('focus', renderSuggestions);
                                     input.addEventListener('input', renderSuggestions);
                                     input.addEventListener('focus', renderSuggestions);
                                     suggBox.addEventListener('click', (e) => {
@@ -483,7 +486,7 @@ include BASE_PATH . '/views/partials/admin_concern_select.php';
                                 <!-- Row 2: Image, Unit, HSN Code, GST Type, GST %, GST Mode, Generate & Save -->
                                 <div class="col-12 mt-2">
                                     <div class="row g-2 align-items-end">
-                                        <div class="col-6 col-md-2">
+                                        <div class="col-12 col-sm-6 col-md-3">
                                             <label class="form-label small fw-semibold mb-1 text-nowrap">Image (Optional)</label>
                                             <input type="file" accept="image/*" class="form-control form-control-sm tp-item-image-input" id="tpItemImageInput">
                                         </div>
@@ -5729,9 +5732,7 @@ document.getElementById('createMappingSupplierForm')?.addEventListener('submit',
         });
     }
 
-    bindDropdown('.gen-category-input', catItems);
-    bindDropdown('.gen-subcategory-input', subcatItems);
-    bindDropdown('.tp-product-name-input', prodItems);
+    // Category, Sub Category, and Product Name already use their local .gen-*-suggestions dropdowns.
 
     document.addEventListener('click', (e) => {
         if (activeInput && e.target !== activeInput && !menu.contains(e.target)) hideMenu();

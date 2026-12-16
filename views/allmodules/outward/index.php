@@ -115,6 +115,9 @@ $damageOutwards  = $damageOutwards ?? [];
                 </button>
             </li>
         </ul>
+        <button type="button" class="btn btn-sm btn-outline-dark fw-semibold" onclick="openIoImageAuditModal('outward')">
+            <i class="bi bi-shield-check me-1"></i>Image Audit &amp; Analysis
+        </button>
     </div>
 </div>
 
@@ -205,6 +208,9 @@ $damageOutwards  = $damageOutwards ?? [];
                                     <div class="action-btns-group justify-content-end d-flex gap-1">
                                         <button type="button" class="btn btn-outline-info btn-action-icon" onclick="viewOutwardDispatchDetails(<?= $o['id'] ?>)" title="View Outward & Product Breakdown">
                                             <i class="bi bi-eye"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-outline-success btn-action-icon" onclick='openIoImageModal("outward", "b2b_dispatch", <?= (int)$o["id"] ?>, <?= json_encode($o["outward_number"] ?? ("OUT #" . $o["id"])) ?>)' title="Images &amp; Audit">
+                                            <i class="bi bi-image"></i>
                                         </button>
                                         <?php if (hasPermission('outward', 'edit')): ?>
                                             <button type="button" class="btn btn-outline-primary btn-action-icon" onclick='openEditOutwardModal(<?= json_encode($o, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)' title="Edit Outward & Dispatch">
@@ -333,6 +339,10 @@ $damageOutwards  = $damageOutwards ?? [];
                                             </button>
                                         <?php endif; ?>
                                         <?php if (hasPermission('outward', 'edit')): ?>
+                                            <button type="button" class="btn btn-sm btn-outline-success" title="Images &amp; Audit"
+                                                    onclick='openIoImageModal("outward", "damage", <?= (int)$do["id"] ?>, <?= json_encode($do["outward_number"] ?? ("DMG #" . $do["id"])) ?>)'>
+                                                <i class="bi bi-image"></i>
+                                            </button>
                                             <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit Outward"
                                                     data-action="<?= url('allmodules/outward/cutting/update/' . $co['id']) ?>"
                                                     data-title="Edit Cutting Outward — <?= e($co['outward_number']) ?>"
@@ -443,6 +453,10 @@ $damageOutwards  = $damageOutwards ?? [];
                                             </button>
                                         <?php endif; ?>
                                         <?php if (hasPermission('outward', 'edit')): ?>
+                                            <button type="button" class="btn btn-sm btn-outline-success" title="Images &amp; Audit"
+                                                    onclick='openIoImageModal("outward", "damage", <?= (int)$do["id"] ?>, <?= json_encode($do["outward_number"] ?? ("DMG #" . $do["id"])) ?>)'>
+                                                <i class="bi bi-image"></i>
+                                            </button>
                                             <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit Outward"
                                                     data-action="<?= url('allmodules/outward/damage/update/' . $do['id']) ?>"
                                                     data-title="Edit Damage Outward — <?= e($do['outward_number']) ?>"
@@ -1703,3 +1717,4 @@ if (document.readyState === 'loading') {
     });
 })();
 </script>
+<?php require_once dirname(__DIR__, 2) . '/partials/io_image_audit_modal.php'; ?>

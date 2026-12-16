@@ -656,6 +656,11 @@ class Router {
         $this->post('allmodules/outward/cutting/delete/{id}', 'AllmodulesController', 'deleteCuttingOutwardDispatch', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'delete']]);
         $this->post('allmodules/outward/damage/update/{id}', 'AllmodulesController', 'updateDamageOutwardDispatch', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'edit']]);
         $this->post('allmodules/outward/damage/delete/{id}', 'AllmodulesController', 'deleteDamageOutwardDispatch', ['AuthMiddleware', ['PermissionMiddleware', 'outward', 'delete']]);
+        $this->get('api/allmodules/io-images/list', 'AllmodulesController', 'ioImagesList', ['AuthMiddleware']);
+        $this->post('api/allmodules/io-images/upload', 'AllmodulesController', 'ioImagesUpload', ['AuthMiddleware']);
+        $this->post('api/allmodules/io-images/replace', 'AllmodulesController', 'ioImagesReplace', ['AuthMiddleware']);
+        $this->post('api/allmodules/io-images/delete', 'AllmodulesController', 'ioImagesDelete', ['AuthMiddleware']);
+        $this->get('api/allmodules/io-images/audit', 'AllmodulesController', 'ioImagesAudit', ['AuthMiddleware']);
 
         // Production Reports
         $this->get('allmodules/reports', 'AllmodulesController', 'reports', ['AuthMiddleware', ['PermissionMiddleware', 'reports', 'view']]);
