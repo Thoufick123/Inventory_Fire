@@ -400,8 +400,8 @@ $umeSavedColumnPrefs = ($umeAllowed && $umeUserId > 0 && class_exists('User'))
                 const titleClean = String(c.title || '').trim();
                 const isChecked = hasAnySavedMatch ? savedSet.has(titleClean.toLowerCase()) : true;
                 return `
-                    <label class="form-check form-check-inline mb-0 small bg-light border rounded px-2 py-0.5" style="cursor: pointer; font-size: 11px;">
-                        <input class="form-check-input ume-col-cb me-1" type="checkbox" value="${i}" data-col-title="${umeEsc(titleClean)}" ${isChecked ? 'checked' : ''} onchange="refreshUniversalModuleExportPreview()">
+                    <label class="d-inline-flex align-items-center gap-1 mb-0 small bg-light border rounded px-2 py-1" style="cursor: pointer; font-size: 11px;">
+                        <input class="form-check-input ume-col-cb m-0" type="checkbox" value="${i}" data-col-title="${umeEsc(titleClean)}" ${isChecked ? 'checked' : ''} onchange="refreshUniversalModuleExportPreview()">
                         <span>${umeEsc(titleClean)}</span>
                     </label>
                 `;

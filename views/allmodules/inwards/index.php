@@ -396,6 +396,9 @@ $canVerify = hasPermission('inward', 'verify');
                                             <td><?= renderConcernBadge($b) ?></td>
                                             <td class="text-end">
                                                 <div class="d-inline-flex gap-2">
+                                                    <button type="button" class="btn btn-sm btn-outline-success" onclick='openIoImageModal("inward", "production", <?= (int)$b["id"] ?>, <?= json_encode($b["batch_number"] ?? ("INW #" . $b["id"])) ?>)' title="Images &amp; Audit">
+                                                        <i class="bi bi-image"></i>
+                                                    </button>
                                                     <button type="button" class="btn btn-sm btn-outline-info btn-batch-history" data-batch-id="<?= $b['id'] ?>" data-batch-number="<?= e($b['batch_number']) ?>" title="Batch History &amp; Traceability Logs">
                                                         <i class="bi bi-clock-history"></i>
                                                     </button>
@@ -535,6 +538,10 @@ $canVerify = hasPermission('inward', 'verify');
                                                     </button>
                                                 <?php endif; ?>
                                                 <?php if (hasPermission('inward', 'edit')): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-success" title="Images &amp; Audit"
+                                                            onclick='openIoImageModal("inward", "cutting", <?= (int)$co["id"] ?>, <?= json_encode($co["outward_number"] ?? ("CUT #" . $co["id"])) ?>)'>
+                                                        <i class="bi bi-image"></i>
+                                                    </button>
                                                     <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit Inward Details"
                                                             data-action="<?= url('allmodules/inwards/cutting-outward/update/' . $co['id']) ?>"
                                                             data-title="Edit Cutting Outward — <?= e($co['outward_number']) ?>"
@@ -694,6 +701,10 @@ $canVerify = hasPermission('inward', 'verify');
                                                     </button>
                                                 <?php endif; ?>
                                                 <?php if (hasPermission('inward', 'edit')): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-success" title="Images &amp; Audit"
+                                                            onclick='openIoImageModal("inward", "damage", <?= (int)$do["id"] ?>, <?= json_encode($do["outward_number"] ?? ("DMG #" . $do["id"])) ?>)'>
+                                                        <i class="bi bi-image"></i>
+                                                    </button>
                                                     <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit Inward Details"
                                                             data-action="<?= url('allmodules/inwards/damage-outward/update/' . $do['id']) ?>"
                                                             data-title="Edit Damage Outward — <?= e($do['outward_number']) ?>"
@@ -834,6 +845,10 @@ $canVerify = hasPermission('inward', 'verify');
                                                     </button>
                                                 <?php endif; ?>
                                                 <?php if (hasPermission('inward', 'edit')): ?>
+                                                    <button type="button" class="btn btn-sm btn-outline-success" title="Images &amp; Audit"
+                                                            onclick='openIoImageModal("inward", "asset", <?= (int)$ao["id"] ?>, <?= json_encode($ao["outward_number"] ?? ("AST #" . $ao["id"])) ?>)'>
+                                                        <i class="bi bi-image"></i>
+                                                    </button>
                                                     <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit Inward Details"
                                                             data-action="<?= url('allmodules/inwards/asset-outward/update/' . $ao['id']) ?>"
                                                             data-title="Edit Asset Transfer — <?= e($ao['outward_number']) ?>"
@@ -2126,3 +2141,5 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 </script>
+
+<?php require_once dirname(__DIR__, 2) . '/partials/io_image_audit_modal.php'; ?>

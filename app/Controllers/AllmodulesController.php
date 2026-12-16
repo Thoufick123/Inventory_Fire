@@ -681,7 +681,7 @@ class AllmodulesController {
                 $specText,
                 number_format((float)($rr['damaged_quantity'] ?: 1), 2) . ' pcs',
                 (float)($rr['damaged_weight'] ?? 0) > 0 ? number_format((float)$rr['damaged_weight'], 2) : '—',
-                $rr['defect_type'] ?: '—',
+                ($rr['defect_type'] ?? '') ?: '—',
                 $rr['defect_notes'] ?: ($rr['resolution_notes'] ?: '—'),
                 number_format($replQty, 2),
                 number_format($replWeight, 2),
@@ -33621,6 +33621,275 @@ class AllmodulesController {
             'today'          => $res['today'],
             'summary'        => $res['summary'],
             'items'          => $res['items'],
+        ]);
+    }
+
+    private function ensureIoImageTables(): void
+    {
+        Database::query("CREATE TABLE IF NOT EXISTS inward_outward_images (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            module_type VARCHAR(20) NOT NULL,
+            tab_type VARCHAR(40) NOT NULL,
+            record_id INT NOT NULL,
+            record_label VARCHAR(120) NOT NULL DEFAULT '',
+            file_path VARCHAR(500) NOT NULL,
+            original_name VARCHAR(255) NOT NULL DEFAULT '',
+            file_size INT NOT NULL DEFAULT 0,
+            uploaded_by INT NULL,
+            uploaded_by_name VARCHAR(150) NOT NULL DEFAULT 'System',
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_io_img_rec (module_type, tab_type, record_id, is_active)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        Database::query("CREATE TABLE IF NOT EXISTS inward_outward_image_audit (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            module_type VARCHAR(20) NOT NULL,
+            tab_type VARCHAR(40) NOT NULL,
+            record_id INT NOT NULL,
+            record_label VARCHAR(120) NOT NULL DEFAULT '',
+            image_id INT NULL,
+            action VARCHAR(20) NOT NULL,
+            old_file_path VARCHAR(500) NULL,
+            new_file_path VARCHAR(500) NULL,
+            old_name VARCHAR(255) NULL,
+            new_name VARCHAR(255) NULL,
+            notes VARCHAR(500) NULL,
+            acted_by INT NULL,
+            acted_by_name VARCHAR(150) NOT NULL DEFAULT 'System',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_io_audit_mod (module_type, created_at),
+            INDEX idx_io_audit_rec (module_type, tab_type, record_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+
+    private function storeIoUploadedImage(array $file): ?array
+    {
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            return null;
+        }
+        $ext = strtolower(pathinfo((string)($file['name'] ?? ''), PATHINFO_EXTENSION));
+        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif'], true)) {
+            return null;
+        }
+        $baseDir = defined('PUBLIC_PATH') ? PUBLIC_PATH : (dirname(__DIR__, 2) . '/public');
+        $relDir = 'uploads/io_images/' . date('Ym');
+        $absDir = rtrim($baseDir, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relDir);
+        if (!is_dir($absDir)) {
+            @mkdir($absDir, 0775, true);
+        }
+        $filename = 'io_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+        $absPath = $absDir . DIRECTORY_SEPARATOR . $filename;
+        if (!@move_uploaded_file($file['tmp_name'], $absPath)) {
+            return null;
+        }
+        return [
+            'file_path' => $relDir . '/' . $filename,
+            'original_name' => (string)($file['name'] ?? $filename),
+            'file_size' => (int)($file['size'] ?? 0),
+        ];
+    }
+
+    public function ioImagesList(): void
+    {
+        $this->ensureIoImageTables();
+        $moduleType = trim((string)($_GET['module_type'] ?? ''));
+        $tabType = trim((string)($_GET['tab_type'] ?? ''));
+        $recordId = (int)($_GET['record_id'] ?? 0);
+
+        $images = Database::fetchAll(
+            "SELECT * FROM inward_outward_images WHERE module_type = ? AND tab_type = ? AND record_id = ? AND is_active = 1 ORDER BY id DESC",
+            [$moduleType, $tabType, $recordId]
+        );
+        foreach ($images as &$img) {
+            $img['url'] = url($img['file_path']);
+        }
+        unset($img);
+
+        $audit = Database::fetchAll(
+            "SELECT * FROM inward_outward_image_audit WHERE module_type = ? AND tab_type = ? AND record_id = ? ORDER BY id DESC LIMIT 100",
+            [$moduleType, $tabType, $recordId]
+        );
+        foreach ($audit as &$a) {
+            $a['old_url'] = !empty($a['old_file_path']) ? url($a['old_file_path']) : '';
+            $a['new_url'] = !empty($a['new_file_path']) ? url($a['new_file_path']) : '';
+        }
+        unset($a);
+
+        Response::json(['success' => true, 'images' => $images, 'audit' => $audit]);
+    }
+
+    public function ioImagesUpload(): void
+    {
+        $this->ensureIoImageTables();
+        $moduleType = trim((string)($_POST['module_type'] ?? ''));
+        $tabType = trim((string)($_POST['tab_type'] ?? ''));
+        $recordId = (int)($_POST['record_id'] ?? 0);
+        $recordLabel = trim((string)($_POST['record_label'] ?? ''));
+        $notes = trim((string)($_POST['notes'] ?? ''));
+        if ($moduleType === '' || $tabType === '' || $recordId <= 0) {
+            Response::json(['success' => false, 'message' => 'Invalid record reference.'], 400);
+            return;
+        }
+
+        $user = Auth::user();
+        $userId = $user['id'] ?? null;
+        $userName = trim((string)($user['name'] ?? 'System'));
+
+        $files = [];
+        if (!empty($_FILES['images']['name']) && is_array($_FILES['images']['name'])) {
+            foreach ($_FILES['images']['name'] as $idx => $name) {
+                $files[] = [
+                    'name' => $name,
+                    'type' => $_FILES['images']['type'][$idx] ?? '',
+                    'tmp_name' => $_FILES['images']['tmp_name'][$idx] ?? '',
+                    'error' => $_FILES['images']['error'][$idx] ?? UPLOAD_ERR_NO_FILE,
+                    'size' => $_FILES['images']['size'][$idx] ?? 0,
+                ];
+            }
+        } elseif (!empty($_FILES['image'])) {
+            $files[] = $_FILES['image'];
+        }
+
+        $uploaded = 0;
+        foreach ($files as $f) {
+            $stored = $this->storeIoUploadedImage($f);
+            if (!$stored) continue;
+            Database::query(
+                "INSERT INTO inward_outward_images (module_type, tab_type, record_id, record_label, file_path, original_name, file_size, uploaded_by, uploaded_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [$moduleType, $tabType, $recordId, $recordLabel, $stored['file_path'], $stored['original_name'], $stored['file_size'], $userId, $userName]
+            );
+            $imgId = (int)Database::lastInsertId();
+            Database::query(
+                "INSERT INTO inward_outward_image_audit (module_type, tab_type, record_id, record_label, image_id, action, new_file_path, new_name, notes, acted_by, acted_by_name) VALUES (?, ?, ?, ?, ?, 'UPLOAD', ?, ?, ?, ?, ?)",
+                [$moduleType, $tabType, $recordId, $recordLabel, $imgId, $stored['file_path'], $stored['original_name'], $notes, $userId, $userName]
+            );
+            $uploaded++;
+        }
+
+        if ($uploaded === 0) {
+            Response::json(['success' => false, 'message' => 'No valid image files uploaded (jpg, png, webp, avif, gif).'], 400);
+            return;
+        }
+        Response::json(['success' => true, 'uploaded' => $uploaded]);
+    }
+
+    public function ioImagesReplace(): void
+    {
+        $this->ensureIoImageTables();
+        $imageId = (int)($_POST['image_id'] ?? 0);
+        $notes = trim((string)($_POST['notes'] ?? ''));
+        $existing = Database::fetchOne("SELECT * FROM inward_outward_images WHERE id = ? AND is_active = 1", [$imageId]);
+        if (!$existing || empty($_FILES['image'])) {
+            Response::json(['success' => false, 'message' => 'Image or replacement file not found.'], 400);
+            return;
+        }
+        $stored = $this->storeIoUploadedImage($_FILES['image']);
+        if (!$stored) {
+            Response::json(['success' => false, 'message' => 'Invalid replacement image file.'], 400);
+            return;
+        }
+
+        $user = Auth::user();
+        $userId = $user['id'] ?? null;
+        $userName = trim((string)($user['name'] ?? 'System'));
+
+        Database::query(
+            "UPDATE inward_outward_images SET file_path = ?, original_name = ?, file_size = ?, uploaded_by = ?, uploaded_by_name = ? WHERE id = ?",
+            [$stored['file_path'], $stored['original_name'], $stored['file_size'], $userId, $userName, $imageId]
+        );
+        Database::query(
+            "INSERT INTO inward_outward_image_audit (module_type, tab_type, record_id, record_label, image_id, action, old_file_path, new_file_path, old_name, new_name, notes, acted_by, acted_by_name) VALUES (?, ?, ?, ?, ?, 'REPLACE', ?, ?, ?, ?, ?, ?, ?)",
+            [$existing['module_type'], $existing['tab_type'], $existing['record_id'], $existing['record_label'], $imageId, $existing['file_path'], $stored['file_path'], $existing['original_name'], $stored['original_name'], $notes, $userId, $userName]
+        );
+
+        Response::json(['success' => true]);
+    }
+
+    public function ioImagesDelete(): void
+    {
+        $this->ensureIoImageTables();
+        $imageId = (int)($_POST['image_id'] ?? 0);
+        $notes = trim((string)($_POST['notes'] ?? ''));
+        $existing = Database::fetchOne("SELECT * FROM inward_outward_images WHERE id = ? AND is_active = 1", [$imageId]);
+        if (!$existing) {
+            Response::json(['success' => false, 'message' => 'Image not found.'], 404);
+            return;
+        }
+
+        $user = Auth::user();
+        $userId = $user['id'] ?? null;
+        $userName = trim((string)($user['name'] ?? 'System'));
+
+        Database::query("UPDATE inward_outward_images SET is_active = 0 WHERE id = ?", [$imageId]);
+        Database::query(
+            "INSERT INTO inward_outward_image_audit (module_type, tab_type, record_id, record_label, image_id, action, old_file_path, old_name, notes, acted_by, acted_by_name) VALUES (?, ?, ?, ?, ?, 'DELETE', ?, ?, ?, ?, ?)",
+            [$existing['module_type'], $existing['tab_type'], $existing['record_id'], $existing['record_label'], $imageId, $existing['file_path'], $existing['original_name'], $notes, $userId, $userName]
+        );
+
+        Response::json(['success' => true]);
+    }
+
+    public function ioImagesAudit(): void
+    {
+        $this->ensureIoImageTables();
+        $moduleType = trim((string)($_GET['module_type'] ?? ''));
+        $action = trim((string)($_GET['action'] ?? ''));
+        $search = trim((string)($_GET['search'] ?? ''));
+
+        $where = ['1=1'];
+        $params = [];
+        if ($moduleType !== '') {
+            $where[] = 'module_type = ?';
+            $params[] = $moduleType;
+        }
+        if ($action !== '') {
+            $where[] = 'action = ?';
+            $params[] = $action;
+        }
+        if ($search !== '') {
+            $where[] = '(record_label LIKE ? OR acted_by_name LIKE ? OR old_name LIKE ? OR new_name LIKE ?)';
+            $like = '%' . $search . '%';
+            array_push($params, $like, $like, $like, $like);
+        }
+
+        $logs = Database::fetchAll(
+            "SELECT * FROM inward_outward_image_audit WHERE " . implode(' AND ', $where) . " ORDER BY id DESC LIMIT 200",
+            $params
+        );
+        foreach ($logs as &$l) {
+            $l['old_url'] = !empty($l['old_file_path']) ? url($l['old_file_path']) : '';
+            $l['new_url'] = !empty($l['new_file_path']) ? url($l['new_file_path']) : '';
+        }
+        unset($l);
+
+        $summaryRow = Database::fetchOne(
+            "SELECT
+                SUM(action = 'UPLOAD') AS total_uploads,
+                SUM(action = 'REPLACE') AS total_replaces,
+                SUM(action = 'DELETE') AS total_deletes,
+                COUNT(*) AS total_events
+             FROM inward_outward_image_audit" . ($moduleType !== '' ? " WHERE module_type = ?" : ""),
+            $moduleType !== '' ? [$moduleType] : []
+        );
+
+        $topActors = Database::fetchAll(
+            "SELECT acted_by_name, COUNT(*) AS cnt FROM inward_outward_image_audit"
+            . ($moduleType !== '' ? " WHERE module_type = ?" : "")
+            . " GROUP BY acted_by_name ORDER BY cnt DESC LIMIT 5",
+            $moduleType !== '' ? [$moduleType] : []
+        );
+
+        Response::json([
+            'success' => true,
+            'logs' => $logs,
+            'summary' => [
+                'total_uploads' => (int)($summaryRow['total_uploads'] ?? 0),
+                'total_replaces' => (int)($summaryRow['total_replaces'] ?? 0),
+                'total_deletes' => (int)($summaryRow['total_deletes'] ?? 0),
+                'total_events' => (int)($summaryRow['total_events'] ?? 0),
+            ],
+            'top_actors' => $topActors,
         ]);
     }
 }
