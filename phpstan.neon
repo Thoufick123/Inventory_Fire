@@ -1,0 +1,11 @@
+parameters:
+    level: 5
+    paths:
+        - app/Helpers/CSRF.php
+        - app/Helpers/Session.php
+        - app/Controllers/AuthController.php
+    scanDirectories:
+        - app
+    bootstrapFiles:
+        - config/app.php
+        - test/phpunit/bootstrap.php

@@ -1,0 +1,16 @@
+{
+  "name": "grm/inventory-management",
+  "description": "GRM Inventory Management System",
+  "type": "project",
+  "require": {
+    "php": ">=8.1"
+  },
+  "require-dev": {
+    "phpstan/phpstan": "^2.4",
+    "phpunit/phpunit": "^10.5"
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "sort-packages": true
+  }
+}

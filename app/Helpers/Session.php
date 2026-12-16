@@ -22,11 +22,15 @@ class Session {
                 ini_set('session.cookie_samesite', 'Lax');
                 ini_set('session.gc_maxlifetime', (string)$lifetime);
                 
+                $isSecure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                    || (($_SERVER['SERVER_PORT'] ?? null) == 443);
+
                 session_set_cookie_params([
                     'lifetime' => $lifetime,
                     'path'     => '/',
-                    'httponly'  => true,
-                    'samesite'  => 'Lax',
+                    'secure'   => $isSecure,
+                    'httponly' => true,
+                    'samesite' => 'Lax',
                 ]);
                 
                 session_start();

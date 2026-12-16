@@ -32,6 +32,25 @@ class AuthController {
         $password = $_POST['password'] ?? '';
         Session::set('_old_input', ['username' => $username]);
 
+        // Rate limiting: max 5 failed attempts per 15 minutes per IP + username
+        $rateKey = sha1(($_SERVER['REMOTE_ADDR'] ?? 'unknown') . '|' . strtolower($username));
+        $rateDir = BASE_PATH . '/storage/cache/rate_limit';
+        $rateFile = $rateDir . '/' . $rateKey . '.json';
+        $now = time();
+        $windowSeconds = 900;
+        $maxAttempts = 5;
+        $attempts = [];
+        if (is_file($rateFile)) {
+            $data = json_decode((string)@file_get_contents($rateFile), true);
+            if (is_array($data)) {
+                $attempts = array_values(array_filter($data, fn($ts) => is_int($ts) && ($now - $ts) < $windowSeconds));
+            }
+        }
+        if (count($attempts) >= $maxAttempts) {
+            Session::flash('error', 'Too many failed login attempts. Please try again in 15 minutes.');
+            Response::redirect(url('login'));
+        }
+
         // Validate input
         $validator = Validator::make($_POST)
             ->required('username', 'Username, Email or Employee ID')
@@ -48,8 +67,8 @@ class AuthController {
         $passwordValid = false;
         if ($user) {
             $passwordValid = !empty($user['password_hash']) && password_verify($password, $user['password_hash']);
-            // Bootstrap fallback ONLY if password_hash is completely empty
-            if (!$passwordValid && empty($user['password_hash']) && ($user['username'] === 'admin' || $user['email'] === 'admin@grm.com')) {
+            // Bootstrap fallback ONLY in local environment if password_hash is completely empty
+            if (!$passwordValid && empty($user['password_hash']) && env('APP_ENV', 'local') === 'local' && ($user['username'] === 'admin' || $user['email'] === 'admin@grm.com')) {
                 if ($password === 'admin123') {
                     $passwordValid = true;
                     $newHash = password_hash($password, PASSWORD_BCRYPT);
@@ -59,8 +78,18 @@ class AuthController {
         }
 
         if (!$user || !$passwordValid) {
+            $attempts[] = $now;
+            if (!is_dir($rateDir)) {
+                @mkdir($rateDir, 0750, true);
+            }
+            @file_put_contents($rateFile, json_encode($attempts), LOCK_EX);
             Session::flash('error', 'Invalid username, email, employee ID or password.');
             Response::redirect(url('login'));
+        }
+
+        // Clear rate limit on successful login
+        if (is_file($rateFile)) {
+            @unlink($rateFile);
         }
 
         // Clean up old input on success

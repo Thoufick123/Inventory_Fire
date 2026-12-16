@@ -39,8 +39,6 @@ class CSRF {
         if ($token === null) {
             $token = $_POST['_csrf_token'] 
                 ?? $_POST['csrf_token'] 
-                ?? $_GET['_csrf_token']
-                ?? $_GET['csrf_token']
                 ?? $_SERVER['HTTP_X_CSRF_TOKEN'] 
                 ?? $_SERVER['HTTP_X_XSRF_TOKEN'] 
                 ?? null;
